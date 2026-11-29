@@ -132,7 +132,7 @@ jobs:
           skip-existing: true
 
   github-release:
-    # After the upload, so that a GitHub release always has its PyPI version.
+    # After the upload, so that a release this job creates always has its PyPI version.
     needs: pypi
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -146,12 +146,19 @@ jobs:
         with:
           name: dist
           path: dist/
-      - name: Create the release with the version's CHANGELOG section as notes
+      # A release made on GitHub, which also pushes its tag, gets the same notes and files.
+      - name: Create or update the release with the version's CHANGELOG section as notes
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           version=${GITHUB_REF_NAME#v}
           awk -v head="## [$version] - " '/^## / { p = index($0, head) == 1; next } p' \
             CHANGELOG.md > "$RUNNER_TEMP/notes.md"
-          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" \
-            --verify-tag --title "telescopic $version" --notes-file "$RUNNER_TEMP/notes.md"
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null; then
+            gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+              --title "telescopic $version" --notes-file "$RUNNER_TEMP/notes.md"
+            gh release upload "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" \
+              --verify-tag --title "telescopic $version" --notes-file "$RUNNER_TEMP/notes.md"
+          fi

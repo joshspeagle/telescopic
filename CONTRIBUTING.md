@@ -153,13 +153,14 @@ you validated any statistical change.
 ## Releasing
 
 Releases go to PyPI from `.github/workflows/release.yml` through trusted publishing; no
-token is stored anywhere. Pushing a tag `vX.Y.Z` starts it. The build job checks that the
+token is stored anywhere. Pushing a tag `vX.Y.Z` starts it, and so does creating a
+release on GitHub with a new tag `vX.Y.Z`, which pushes that tag. The build job checks that the
 tag's commit passed CI on `main`, that the tag names the package's version and
 that `CHANGELOG.md` has that version's section. The workflow then uploads to TestPyPI,
 checks that TestPyPI serves this build and that it installs and imports in a clean
 environment, waits for a reviewer of the `pypi` environment to approve, uploads to PyPI,
-and creates the GitHub release with the version's CHANGELOG section as notes and the
-wheel and sdist attached.
+and creates the GitHub release, or updates the one already made, with the version's
+CHANGELOG section as notes and the wheel and sdist attached.
 
 1. In a pull request, set the version to `X.Y.Z` in `src/telescopic/__init__.py` and in
    `CITATION.cff` (with `date-released`), and turn *Unreleased* in `CHANGELOG.md` into
