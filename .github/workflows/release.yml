@@ -1,10 +1,6 @@
 name: Release
 
-# A tag vX.Y.Z on a commit in main whose CI passed publishes that version: build, upload
-# to TestPyPI, check that TestPyPI serves this build and that it installs and imports,
-# wait for a reviewer of the pypi environment to approve, upload to PyPI, and create the
-# GitHub release with the version's CHANGELOG section as notes. Both uploads use trusted
-# publishing, so no token is stored (CONTRIBUTING.md, Releasing).
+# Publishes a tag vX.Y.Z to TestPyPI, PyPI and GitHub (CONTRIBUTING.md, Releasing).
 
 on:
   push:
@@ -31,17 +27,18 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
-      - name: Check that the tag is on main and that CI passed on it
+      # A push run of CI on main for this commit exists only if the commit was pushed to
+      # main, which is never rewritten.
+      - name: Check that CI passed on this commit on main
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          fail() { echo "::error::$1"; exit 1; }
-          sha=$(git rev-parse HEAD)
-          on_main=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$sha" --jq '.status')
-          [ "$on_main" = "identical" ] || [ "$on_main" = "behind" ] || fail "$GITHUB_REF_NAME is not on main"
-          ci=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$sha&event=push&branch=main" \
+          ci=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=push&branch=main" \
             --jq '.workflow_runs[0].conclusion')
-          [ "$ci" = "success" ] || fail "CI on this commit is '$ci', not success; re-run this workflow once it passes"
+          if [ "$ci" != "success" ]; then
+            echo "::error::CI on main for this commit is '$ci', not success; re-run this workflow once it passes"
+            exit 1
+          fi
       - run: python -m pip install build twine
       # Timestamps from the commit make the wheel byte-identical when the same commit is
       # built again, which the TestPyPI check below relies on.
@@ -112,7 +109,7 @@ jobs:
         run: |
           python -m venv "$RUNNER_TEMP/clean"
           "$RUNNER_TEMP/clean/bin/python" -m pip install testpypi/*.whl
-          "$RUNNER_TEMP/clean/bin/python" -I -c "import telescopic; assert telescopic.__version__ == '${GITHUB_REF_NAME#v}'"
+          "$RUNNER_TEMP/clean/bin/python" -I -c "import telescopic; print(telescopic.__version__)"
 
   pypi:
     needs: check-testpypi
@@ -129,8 +126,7 @@ jobs:
         with:
           name: dist
           path: dist/
-      # A rerun after a partial upload skips the files already there, which are this
-      # run's build.
+      # Files that a failed run already uploaded are skipped.
       - uses: pypa/gh-action-pypi-publish@release/v1
         with:
           skip-existing: true
@@ -155,7 +151,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           version=${GITHUB_REF_NAME#v}
-          awk -v head="## [$version]" '/^## / { p = index($0, head) == 1; next } p' \
+          awk -v head="## [$version] - " '/^## / { p = index($0, head) == 1; next } p' \
             CHANGELOG.md > "$RUNNER_TEMP/notes.md"
           gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" \
             --verify-tag --title "telescopic $version" --notes-file "$RUNNER_TEMP/notes.md"

@@ -154,7 +154,7 @@ you validated any statistical change.
 
 Releases go to PyPI from `.github/workflows/release.yml` through trusted publishing; no
 token is stored anywhere. Pushing a tag `vX.Y.Z` starts it. The build job checks that the
-tag is on `main`, that CI passed on its commit, that it names the package's version and
+tag's commit passed CI on `main`, that the tag names the package's version and
 that `CHANGELOG.md` has that version's section. The workflow then uploads to TestPyPI,
 checks that TestPyPI serves this build and that it installs and imports in a clean
 environment, waits for a reviewer of the `pypi` environment to approve, uploads to PyPI,
@@ -176,5 +176,4 @@ wheel and sdist attached.
 3. Approve the `pypi` job on the workflow's run page once the TestPyPI check passes.
 4. Open a new *Unreleased* section and set the version to the next `.dev0`.
 
-If a job fails, rerun only the failed jobs: TestPyPI keeps the first upload of a
-version, and the check job fails when that upload is not this run's build.
+If a job fails, rerun only the failed jobs, so that the build stays the one on TestPyPI.
