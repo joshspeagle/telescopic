@@ -1,7 +1,9 @@
 name: CI
 
 on:
+  # Branches only: a release tag's commit has already passed on main.
   push:
+    branches: ["**"]
   pull_request:
   workflow_dispatch:
 

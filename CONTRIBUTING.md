@@ -149,3 +149,31 @@ A kernel follows the rules of the guide's
 
 Keep each change focused, add a line to `CHANGELOG.md` under *Unreleased*, and describe how
 you validated any statistical change.
+
+## Releasing
+
+Releases go to PyPI from `.github/workflows/release.yml` through trusted publishing; no
+token is stored anywhere. Pushing a tag `vX.Y.Z` starts it. The build job checks that the
+tag's commit passed CI on `main`, that the tag names the package's version and
+that `CHANGELOG.md` has that version's section. The workflow then uploads to TestPyPI,
+checks that TestPyPI serves this build and that it installs and imports in a clean
+environment, waits for a reviewer of the `pypi` environment to approve, uploads to PyPI,
+and creates the GitHub release with the version's CHANGELOG section as notes and the
+wheel and sdist attached.
+
+1. In a pull request, set the version to `X.Y.Z` in `src/telescopic/__init__.py` and in
+   `CITATION.cff` (with `date-released`), and turn *Unreleased* in `CHANGELOG.md` into
+   `## [X.Y.Z] - YYYY-MM-DD`.
+2. Merge the pull request, wait for CI on the merge commit to pass, then tag the merge
+   commit and push the tag:
+
+   ```bash
+   git switch main && git pull
+   git tag vX.Y.Z
+   git push origin vX.Y.Z
+   ```
+
+3. Approve the `pypi` job on the workflow's run page once the TestPyPI check passes.
+4. Open a new *Unreleased* section and set the version to the next `.dev0`.
+
+If a job fails, rerun only the failed jobs, so that the build stays the one on TestPyPI.
