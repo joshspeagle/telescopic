@@ -39,7 +39,7 @@ jobs:
           sha=$(git rev-parse HEAD)
           on_main=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$sha" --jq '.status')
           [ "$on_main" = "identical" ] || [ "$on_main" = "behind" ] || fail "$GITHUB_REF_NAME is not on main"
-          ci=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$sha&event=push" \
+          ci=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$sha&event=push&branch=main" \
             --jq '.workflow_runs[0].conclusion')
           [ "$ci" = "success" ] || fail "CI on this commit is '$ci', not success; re-run this workflow once it passes"
       - run: python -m pip install build twine
@@ -53,7 +53,7 @@ jobs:
           fail() { echo "::error::$1"; exit 1; }
           version=$(basename dist/*.whl | cut -d- -f2)
           [ "$GITHUB_REF_NAME" = "v$version" ] || fail "the tag $GITHUB_REF_NAME is not v$version, the package's version"
-          grep -q "^## \[$version\] - " CHANGELOG.md || fail "CHANGELOG.md has no section ## [$version] - YYYY-MM-DD"
+          grep -q "^## \[${version//./\\.}\] - " CHANGELOG.md || fail "CHANGELOG.md has no section ## [$version] - YYYY-MM-DD"
       - uses: actions/upload-artifact@v7
         with:
           name: dist
@@ -129,7 +129,11 @@ jobs:
         with:
           name: dist
           path: dist/
+      # A rerun after a partial upload skips the files already there, which are this
+      # run's build.
       - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          skip-existing: true
 
   github-release:
     # After the upload, so that a GitHub release always has its PyPI version.
