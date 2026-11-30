@@ -106,6 +106,7 @@ and, for `telescopic.plotting`, its three colors, and a table of its classes.
    :toctree: api
    :nosignatures:
 
+   telescopic.control_variates
    telescopic.engine
    ~telescopic.engine.Replicates
    ~telescopic.engine.Settings
