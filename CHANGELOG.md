@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- `MixtureStudentT` in `telescopic.kernels`, a multimodal Student-$t$ (or Gaussian)
+  mixture proposal for `Independence` with `MixtureStudentT.from_modes` for
+  finite-difference Hessian estimation and Laplace evidence weighting.
+
 ## [0.1.0] - 2026-11-29
 
 ### Added

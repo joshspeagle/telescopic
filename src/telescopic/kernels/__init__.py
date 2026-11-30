@@ -4,7 +4,7 @@ from telescopic._random import Draws
 from telescopic.kernels.base import Kernel, State
 from telescopic.kernels.gibbs import Gibbs
 from telescopic.kernels.hmc import HMC
-from telescopic.kernels.independence import Independence, MultivariateT
+from telescopic.kernels.independence import Independence, MixtureStudentT, MultivariateT
 from telescopic.kernels.mala import MALA
 from telescopic.kernels.metropolis import (
     IndependenceProposal,
@@ -27,6 +27,7 @@ __all__ = [
     "LangevinProposal",
     "MetropolisHastings",
     "Mixture",
+    "MixtureStudentT",
     "MultivariateT",
     "Proposal",
     "RandomWalk",
