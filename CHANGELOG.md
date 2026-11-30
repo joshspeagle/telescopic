@@ -21,6 +21,12 @@ All notable changes to this project are documented here. The format follows
 - `TamedMALA` (`telescopic.kernels.TamedMALA`): a gradient-based Metropolis-adjusted
   Langevin kernel with coordinate-wise drift taming, exact asymmetric acceptance ratios,
   and reflection-maximal coupling.
+- Unbiased cross-fitted Stein control variates (`telescopic.control_variates`):
+  multi-scale preconditioned Stein vector fields with optional bounded nonlinear bases
+  and diffeomorphic pushforward support (`make_stein_field`, `pushforward_stein_field`),
+  per-replicate Stein operator evaluation on signed measures (`stein_basis`),
+  coordinate-targeted LOOCV ridge regression with empirical-Bayes shrinkage
+  (`fit_control_weights`), and strict K-fold cross-fitting (`apply_control_variates`).
 
 ## [0.1.0] - 2026-11-29
 
