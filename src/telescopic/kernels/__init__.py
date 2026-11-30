@@ -15,6 +15,7 @@ from telescopic.kernels.metropolis import (
 )
 from telescopic.kernels.mixture import Mixture
 from telescopic.kernels.random_walk import RandomWalk
+from telescopic.kernels.tamed_mala import TamedMALA
 
 __all__ = [
     "HMC",
@@ -33,4 +34,5 @@ __all__ = [
     "RandomWalk",
     "RandomWalkProposal",
     "State",
+    "TamedMALA",
 ]

@@ -18,6 +18,9 @@ All notable changes to this project are documented here. The format follows
 - The Concepts page "Fitting the kernel to the target's shape", on why warps and
   proposals fitted to the target shorten the meeting times without biasing the
   estimates, and the guarantee for kernels chosen before the run in the theory page.
+- `TamedMALA` (`telescopic.kernels.TamedMALA`): a gradient-based Metropolis-adjusted
+  Langevin kernel with coordinate-wise drift taming, exact asymmetric acceptance ratios,
+  and reflection-maximal coupling.
 
 ## [0.1.0] - 2026-11-29
 
