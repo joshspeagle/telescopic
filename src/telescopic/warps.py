@@ -708,7 +708,7 @@ def detect_polynomial_shear(
 
 
 class Pullback(Kernel):
-    r"""A coupled Markov kernel lifted through a diffeomorphic :class:`Warp`.
+    r"""A coupled Markov kernel lifted through a diffeomorphic :class:`~telescopic.warps.Warp`.
 
     Given a coupled kernel :math:`\tilde{P}` on unwarped coordinates :math:`u` and a
     diffeomorphism :math:`x = T(u)`, ``Pullback(kernel, warp)`` runs :math:`\tilde{P}`
@@ -729,8 +729,8 @@ class Pullback(Kernel):
         Any coupled kernel that evaluates the log-density (such as
         :class:`~telescopic.kernels.MALA`, :class:`~telescopic.kernels.RandomWalk`,
         :class:`~telescopic.kernels.Independence`, or
-        :class:`~telescopic.kernels.Mixture`). If untuned, :meth:`tune` tunes it in
-        unwarped :math:`u`-space.
+        :class:`~telescopic.kernels.Mixture`). If untuned,
+        :meth:`~telescopic.warps.Pullback.tune` tunes it in unwarped :math:`u`-space.
     warp : Warp
         Diffeomorphism :math:`x = T(u)` matching ``kernel.ndim`` when fixed.
 
@@ -778,6 +778,12 @@ class Pullback(Kernel):
 
     @property
     def markov_fields(self) -> tuple[str, ...]:
+        """Markov fields of the wrapped kernel in a :class:`~telescopic.kernels.State`'s ``extra``.
+
+        Returns
+        -------
+        tuple of str
+        """
         return self.kernel.markov_fields
 
     @property
@@ -803,6 +809,31 @@ class Pullback(Kernel):
         *,
         pilot: PilotRun | None = None,
     ) -> tuple[Kernel, TuningReport | None]:
+        """Return a copy whose wrapped kernel is tuned in unwarped coordinates.
+
+        Parameters
+        ----------
+        target : Target
+            Checked with :meth:`~telescopic.kernels.Kernel.check_target` before tuning.
+        initial
+            An object with ``rvs(random_state=generator)``, a callable ``initial(rng)`` or
+            an array of points of shape ``(n, d)``, as for
+            :func:`telescopic.initial.as_initial`.
+        rng : None, int, numpy.random.SeedSequence or numpy.random.Generator
+            Seed of the tuning, in the tuning namespace.
+        pilot : PilotRun, optional
+            Adaptive Metropolis pilot chains from
+            :func:`telescopic.tuning.adaptive_metropolis`, mapped into unwarped
+            coordinates before tuning the wrapped kernel.
+
+        Returns
+        -------
+        kernel : Kernel
+            A :class:`~telescopic.warps.Pullback` wrapping the tuned inner kernel, or
+            ``self`` when already tuned.
+        report : TuningReport or None
+            ``None`` when there is nothing to tune.
+        """
         if self.is_tuned:
             return self, None
         self.check_target(target)
