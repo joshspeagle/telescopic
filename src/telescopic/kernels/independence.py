@@ -121,10 +121,10 @@ class MultivariateT:
 
 
 class MixtureStudentT:
-    r"""Multimodal Student-:math:`t` (or Gaussian) mixture proposal for :class:`Independence`.
+    r"""Multimodal Student-:math:`t` (or Gaussian) mixture proposal for the independence kernel.
 
-    The proposal density is the weighted sum of :math:`K` :class:`MultivariateT`
-    components,
+    The proposal density is the weighted sum of :math:`K`
+    :class:`~telescopic.kernels.MultivariateT` components,
 
     .. math::
 
@@ -154,7 +154,7 @@ class MixtureStudentT:
     Examples
     --------
     Build a two-component proposal covering two separated modes and pass it directly to
-    :class:`Independence`:
+    :class:`~telescopic.kernels.Independence`:
 
     >>> from telescopic import examples, kernels, sample
     >>> example = examples.mixture()
