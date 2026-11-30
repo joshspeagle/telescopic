@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+
+- `TamedMALA` (`telescopic.kernels.TamedMALA`): a gradient-based Metropolis-adjusted
+  Langevin kernel with coordinate-wise drift taming, exact asymmetric acceptance ratios,
+  and reflection-maximal coupling.
+
 ## [0.1.0] - 2026-11-29
 
 ### Added
