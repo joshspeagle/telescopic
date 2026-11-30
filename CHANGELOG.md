@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Composable diffeomorphic pullback warps in `telescopic.warps`: the `Warp` base class,
+  `ExponentialScaleWarp` for funnel geometries, volume-preserving `PolynomialShearWarp`
+  DAGs for curved ridges, automatic geometry detectors (`detect_exponential_warp` and
+  `detect_polynomial_shear`), and the `Pullback` coupled kernel wrapper.
+
 ## [0.1.0] - 2026-11-29
 
 ### Added

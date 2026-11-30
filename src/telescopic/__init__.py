@@ -11,6 +11,7 @@ from telescopic import (
     kernels,
     testing,
     tuning,
+    warps,
 )
 from telescopic.measure import SignedMeasure
 from telescopic.results import Estimate, Result, Summary
@@ -41,4 +42,5 @@ __all__ = [
     "sample",
     "testing",
     "tuning",
+    "warps",
 ]
