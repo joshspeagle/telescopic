@@ -4,6 +4,17 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+
+- Unbiased cross-fitted Stein control variates (`telescopic.control_variates`):
+  multi-scale preconditioned Stein vector fields with optional bounded nonlinear bases
+  and diffeomorphic pushforward support (`make_stein_field`, `pushforward_stein_field`),
+  per-replicate Stein operator evaluation on signed measures (`stein_basis`),
+  coordinate-targeted LOOCV ridge regression with empirical-Bayes shrinkage
+  (`fit_control_weights`), and strict K-fold cross-fitting (`apply_control_variates`).
+
 ## [0.1.0] - 2026-11-29
 
 ### Added
