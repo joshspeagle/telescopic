@@ -19,6 +19,12 @@ All notable changes to this project are documented here. The format follows
   proposals fitted to the target shorten the meeting times without biasing the
   estimates, and the guarantee for kernels chosen before the run in the theory page.
 
+### Fixed
+
+- `telescopic.warps.detect_polynomial_shear` no longer returns a warp with huge
+  coefficients near a funnel's neck, where the gradient overflows, or a wrong warp when
+  the target zeroed a gradient at one of its probes (#218).
+
 ## [0.1.0] - 2026-11-29
 
 ### Added
