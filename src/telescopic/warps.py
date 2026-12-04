@@ -645,7 +645,7 @@ def detect_polynomial_shear(
         probe_meta.append((c, u_vals, s_c))
 
     lp_probes, g_probes = target.log_prob_and_grad(np.asarray(probe_pts, dtype=np.float64))
-    if not (lp_probes[0] > -np.inf):
+    if not (lp_probes[0] > -np.inf and np.all(np.isfinite(g_probes[0]))):
         return None
     g_mode = g_probes[0]
 
@@ -654,28 +654,41 @@ def detect_polynomial_shear(
 
     for idx_c, (c, u_vals, s_c) in enumerate(probe_meta):
         base = 1 + idx_c * n_grid
-        valid = lp_probes[base : base + n_grid] > -np.inf
+        valid = (lp_probes[base : base + n_grid] > -np.inf) & np.all(
+            np.isfinite(g_probes[base : base + n_grid]), axis=1
+        )
         if int(np.sum(valid)) < 4:
             continue
         u_valid = u_vals[valid]
         g_valid = g_probes[base : base + n_grid][valid]
-        mat_x = np.column_stack([u_valid**2, u_valid, np.ones(len(u_valid), dtype=np.float64)])
-        xtx = mat_x.T @ mat_x + 1e-12 * np.eye(3, dtype=np.float64)
+        with np.errstate(over="ignore", invalid="ignore"):
+            mat_x = np.column_stack([u_valid**2, u_valid, np.ones(len(u_valid), dtype=np.float64)])
+            xtx = mat_x.T @ mat_x + 1e-12 * np.eye(3, dtype=np.float64)
+        if not np.all(np.isfinite(xtx)):
+            continue
 
         for j in range(d):
             if j == c:
                 continue
-            y_j = (g_valid[:, j] - g_mode[j]) / diag_h[j]
-            y_var = float(np.var(y_j))
-            if y_var < 1e-10:
+            with np.errstate(over="ignore", invalid="ignore"):
+                y_j = (g_valid[:, j] - g_mode[j]) / diag_h[j]
+                if not np.all(np.isfinite(y_j)):
+                    continue
+                y_var = float(np.var(y_j))
+                if not np.isfinite(y_var) or y_var < 1e-10:
+                    continue
+                sol = np.linalg.solve(xtx, mat_x.T @ y_j)
+                if not np.all(np.isfinite(sol)):
+                    continue
+                a_j = float(sol[0])
+                b_j = float(sol[1])
+                res_var = float(np.mean((y_j - mat_x @ sol) ** 2))
+            if not np.isfinite(res_var):
                 continue
-            sol = np.linalg.solve(xtx, mat_x.T @ y_j)
-            a_j = float(sol[0])
-            b_j = float(sol[1])
-            res_var = float(np.mean((y_j - mat_x @ sol) ** 2))
             r2 = max(0.0, 1.0 - res_var / max(y_var, 1e-10))
             s_j = abs(a_j) * (s_c**2) / float(sigma_diag[j])
-            if s_j > 0.15 and r2 > 0.45 and abs(a_j) > 1e-5:
+            # Reject extreme exponential-neck probe gradients whose quadratic fit explodes.
+            if np.isfinite(s_j) and 0.15 < s_j <= 1e4 and r2 > 0.45 and abs(a_j) > 1e-5:
                 cand_edges.append((s_j, c, j, a_j, b_j))
                 max_single_s = max(max_single_s, s_j)
 
