@@ -18,6 +18,12 @@ All notable changes to this project are documented here. The format follows
 - The Concepts page "Fitting the kernel to the target's shape", on why warps and
   proposals fitted to the target shorten the meeting times without biasing the
   estimates, and the guarantee for kernels chosen before the run in the theory page.
+- `telescopic.tuning.find_modes`, which finds the modes of a target by L-BFGS-B from
+  several starts and ranks them by Laplace mass, and
+  `telescopic.tuning.laplace_covariance`, the Laplace covariance at a mode, which
+  `MixtureStudentT.from_modes` now uses (#219, by biprateep).
+- `rvs` methods on `MultivariateT` and `MixtureStudentT`, so that a proposal can also
+  serve as the initial distribution (#219).
 
 ### Fixed
 

@@ -25,7 +25,7 @@ from telescopic.couplings import Shared
 from telescopic.kernels.base import Kernel
 from telescopic.kernels.metropolis import IndependenceProposal, MetropolisHastings
 from telescopic.target import Target
-from telescopic.tuning import PilotRun, TuningReport
+from telescopic.tuning import PilotRun, TuningReport, laplace_covariance
 
 
 class MultivariateT:
@@ -77,6 +77,24 @@ class MultivariateT:
         if self.df is not None:
             z = z / np.sqrt((draws.normal(self.df) ** 2).sum(axis=1) / self.df)[:, None]
         return self.mean + matvec(self._chol, z, blas=False)
+
+    def rvs(self, *, random_state: np.random.Generator) -> FloatArray:
+        """One draw, so that the proposal can serve as an initial distribution.
+
+        Parameters
+        ----------
+        random_state : numpy.random.Generator
+            The source of randomness.
+
+        Returns
+        -------
+        ndarray, shape (d,)
+        """
+        z = random_state.standard_normal(len(self.mean))
+        if self.df is not None:
+            z = z / math.sqrt((random_state.standard_normal(self.df) ** 2).sum() / self.df)
+        point: FloatArray = self.mean + self._chol @ z
+        return point
 
     def log_density(self, x: FloatArray) -> FloatArray:
         """Normalized log-density at the rows of ``x``.
@@ -333,11 +351,12 @@ class MixtureStudentT:
             raise ValueError(
                 f"target log_prob is -inf at modes[{row}] = {modes_array[row].tolist()}"
             )
-        local_covs = (
-            _mode_covariances(target, modes_array)
-            if covs is None
-            else real_array("covs", covs, "real numbers of shape (k, d, d)")
-        )
+        if covs is None:
+            local_covs = np.empty((len(modes_array), modes_array.shape[1], modes_array.shape[1]))
+            for j, mode in enumerate(modes_array):
+                local_covs[j] = laplace_covariance(target, mode)
+        else:
+            local_covs = real_array("covs", covs, "real numbers of shape (k, d, d)")
         with np.errstate(over="ignore"):
             proposal = cls(modes_array, scale * local_covs, df=df)
         # log det(scale * Sigma_j) differs from log det(Sigma_j) by d log(scale), the same
@@ -373,6 +392,21 @@ class MixtureStudentT:
             if rows.any():
                 out[rows] = component.mean + matvec(component._chol, z[rows], blas=False)
         return out
+
+    def rvs(self, *, random_state: np.random.Generator) -> FloatArray:
+        """One draw, so that the proposal can serve as an initial distribution.
+
+        Parameters
+        ----------
+        random_state : numpy.random.Generator
+            The source of randomness.
+
+        Returns
+        -------
+        ndarray, shape (d,)
+        """
+        index = int(np.searchsorted(self._cumulative, random_state.random(), side="right"))
+        return self.components[min(index, self._last)].rvs(random_state=random_state)
 
     def log_density(self, x: FloatArray) -> FloatArray:
         """Normalized log-density at the rows of ``x``.
@@ -422,35 +456,6 @@ def _locations(name: str, values: npt.ArrayLike) -> FloatArray:
         row = int(np.argmin(finite))
         raise ValueError(f"{name} must be finite, but row {row} is {array[row].tolist()}")
     return array
-
-
-def _mode_covariances(target: Target, modes: FloatArray) -> FloatArray:
-    # Inverse negative Hessians at the modes from central differences of the gradient,
-    # which are exact for a Gaussian at any step; one call per mode, so that a gradient
-    # the target zeroes is traced to its mode.
-    d = modes.shape[1]
-    covs = np.empty((len(modes), d, d), dtype=np.float64)
-    for j, mode in enumerate(modes):
-        step = np.cbrt(np.finfo(np.float64).eps) * np.maximum(np.abs(mode), 1.0)
-        offsets = step[:, None] * np.eye(d)
-        zeroed = target.n_grad_zeroed
-        log_probs, grads = target.log_prob_and_grad(
-            np.concatenate([mode + offsets, mode - offsets])
-        )
-        negative = -(grads[:d] - grads[d:]) / (2.0 * step[:, None])
-        negative = 0.5 * (negative + negative.T)
-        if (
-            target.n_grad_zeroed > zeroed
-            or not np.isfinite(log_probs).all()
-            or not np.isfinite(negative).all()
-            or np.linalg.eigvalsh(negative)[0] <= 0
-        ):
-            raise ValueError(
-                f"the negative Hessian of the log-density at modes[{j}] = {mode.tolist()} "
-                "is not finite and positive definite; pass covs"
-            )
-        covs[j] = np.linalg.inv(negative)
-    return covs
 
 
 # Spec R-KER-IMH; the tuned proposal is that of spec section 5.6 and D-25.

@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import numpy.typing as npt
+from scipy.special import logsumexp
 
 from telescopic._linalg import matvec
 from telescopic._progress import tuning_steps
@@ -21,14 +22,32 @@ from telescopic._random import (
     replicate_sources,
     root_seed,
 )
-from telescopic._types import FloatArray, Seed, instance, integer, integral, real, real_array
+from telescopic._types import (
+    FloatArray,
+    Seed,
+    instance,
+    integer,
+    integral,
+    real,
+    real_array,
+    vector,
+)
 from telescopic.initial import as_initial, draw
 from telescopic.target import Target
+from telescopic.warnings import ConvergenceWarning, warn
 
 if TYPE_CHECKING:
     from telescopic.kernels.base import Kernel
 
-__all__ = ["PilotRun", "TuningReport", "adaptive_metropolis", "choose_k", "dual_averaging"]
+__all__ = [
+    "PilotRun",
+    "TuningReport",
+    "adaptive_metropolis",
+    "choose_k",
+    "dual_averaging",
+    "find_modes",
+    "laplace_covariance",
+]
 
 TARGET_ACCEPTANCE = 0.234
 # The random-walk scale 2.38 / sqrt(d) of Roberts, Gelman & Gilks (1997), used by
@@ -40,6 +59,10 @@ STARTS_PER_CHAIN = 25
 DUAL_AVERAGING_STEPS = 1000
 # Steps of the pilot chains whose random numbers are drawn at once.
 DRAW_BLOCK = 256
+# find_modes: two optima of one mode lie within SEPARATION local standard deviations of
+# each other, and an optimum within MAX_DECREMENT of its maximum is a mode (DECISIONS #295).
+SEPARATION = 2.0
+MAX_DECREMENT = 0.5
 
 
 # Spec R-TUNE-1 and section 5.3.
@@ -452,3 +475,285 @@ def choose_k(meeting_times: npt.ArrayLike, quantile: float = 0.99) -> int:
             "kernel, or give k, lag and m explicitly"
         )
     return max(1, int(q))
+
+
+def find_modes(
+    target: Target,
+    initial: Any,
+    rng: Seed = None,
+    *,
+    n_starts: int | None = None,
+    max_modes: int = 6,
+    max_iter: int = 100,
+) -> tuple[FloatArray, FloatArray]:
+    r"""Find the modes of a target by L-BFGS-B from several starts, ranked by mass.
+
+    Draws ``n_starts`` points from ``initial`` and, from each start of finite density,
+    maximizes :math:`\log\pi` with L-BFGS-B (Byrd et al. 1995) until ``max_iter``
+    iterations or until it can make no progress. At each optimum
+    :math:`m` it computes the Laplace covariance :math:`\Sigma`
+    (:func:`laplace_covariance`) and keeps :math:`m` as a mode when its Newton decrement
+    :math:`\sqrt{g^\top\Sigma g}`, with :math:`g = \nabla\log\pi(m)`, is at most 0.5:
+    a local quadratic puts the maximum within half a standard deviation. Two modes are
+    the same when each lies within 2 standard deviations of the other under both
+    covariances, since two Gaussian bumps closer than that have one maximum; the one of
+    higher density is kept. The modes are ranked by their Laplace masses
+    :math:`\log\pi(m) + \frac{1}{2}\log\det\Sigma`, as
+    :meth:`~telescopic.kernels.MixtureStudentT.from_modes` weights them. The Laplace
+    mass is exact for a Gaussian mode and underrates a mode with heavier tails, by a
+    factor of 0.06 for a Student-:math:`t_5` mode in 10 dimensions, so ``max_modes``
+    should be large enough to keep every mode that matters.
+
+    Only modes that some start reaches are found. A mode far from every draw of
+    ``initial``, or whose basin holds no start, is missed without a warning; a proposal
+    built from the result then misses it too, and estimates can be confidently wrong
+    (:class:`~telescopic.kernels.Independence`). The result must be fixed before the run:
+    the starts come from the tuning stream of chain 0 (spec section 6.1), whose first
+    draw is the start of the first pilot chain of
+    :func:`adaptive_metropolis`, and so are independent of the replicates.
+
+    Parameters
+    ----------
+    target : Target
+        The target distribution, with a gradient.
+    initial
+        An object with ``rvs(random_state=generator)``, a callable ``initial(rng)`` or an
+        array of points of shape ``(n, d)``, as for
+        :func:`telescopic.initial.as_initial`.
+    rng : None, int, numpy.random.SeedSequence or numpy.random.Generator
+        The root of the random stream used to draw starting points.
+    n_starts : int, optional
+        Number of starting points, at least 1. Defaults to ``min(16, max(8, 2 * d))``.
+    max_modes : int
+        Maximum number of modes to return, at least 1.
+    max_iter : int
+        Maximum L-BFGS-B iterations per start, at least 1.
+
+    Returns
+    -------
+    modes : ndarray, shape (k, d)
+        The modes, in decreasing order of Laplace mass, with ``1 <= k <= max_modes``.
+    covs : ndarray, shape (k, d, d)
+        The Laplace covariance at each mode.
+
+    Raises
+    ------
+    ValueError
+        If the target has no gradient, if every start has log-density ``-inf``, or if
+        no optimum passes the checks above.
+
+    Warns
+    -----
+    ConvergenceWarning
+        When an optimum more than 2 standard deviations from every mode kept is not a
+        mode, because its negative Hessian is not positive definite or its Newton
+        decrement exceeds 0.5, as on the edge of the support; or when more than
+        ``max_modes`` modes are found, with the share of Laplace mass of those dropped.
+
+    Notes
+    -----
+    Each start costs at most ``max_iter`` L-BFGS-B iterations, of one gradient evaluation
+    or a few each, and each optimum :math:`2d` gradient evaluations more. Optima closer
+    than 2 standard deviations are one mode, so a mixture whose components are closer
+    than that gives one mode where it may have two maxima.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from telescopic import Target, examples
+    >>> from telescopic.tuning import find_modes
+    >>> example = examples.mixture()
+    >>> target = Target(example.log_prob, grad=example.grad, vectorize=True)
+    >>> modes, covs = find_modes(target, example.initial, rng=0)
+    >>> np.sort(modes[:, 0]).round(2).tolist(), covs.shape
+    ([-4.0, 4.0], (2, 1, 1))
+    """
+    instance("target", target, Target)
+    if not target.has_grad:
+        raise ValueError("find_modes needs a target with a gradient")
+    if n_starts is not None:
+        n_starts = integer("n_starts", n_starts, "an integer or None", minimum=1)
+    max_modes = integer("max_modes", max_modes, minimum=1)
+    max_iter = integer("max_iter", max_iter, minimum=1)
+    gen = replicate_generator(root_seed(rng), TUNING, 0)
+    dist = as_initial(initial)
+    first = draw(dist, gen)
+    d = len(first)
+    n_starts = min(16, max(8, 2 * d)) if n_starts is None else n_starts
+    starts = np.asarray([first, *(draw(dist, gen, d) for _ in range(n_starts - 1))])
+    start_log_probs = target.log_prob(starts)
+    if not np.isfinite(start_log_probs).any():
+        raise ValueError("every start drawn from initial has log-density -inf")
+
+    from scipy.optimize import minimize
+
+    best: list[Any] = []
+
+    def negative(x: FloatArray) -> tuple[float, FloatArray]:
+        # With both tolerances 0, L-BFGS-B steps on from an exact maximum, where the
+        # gradient is 0, to NaN, and some SciPy versions then return the NaN point; so
+        # the best point evaluated is kept here. A point outside the support gives inf
+        # with a gradient the target zeroed.
+        if not np.isfinite(x).all():
+            return np.inf, np.zeros(d)
+        log_prob, grad = target.log_prob_and_grad(x[None, :])
+        if log_prob[0] > best[1]:
+            best[:] = [x.copy(), float(log_prob[0]), grad[0]]
+        return -float(log_prob[0]), -grad[0]
+
+    modes: list[FloatArray] = []
+    log_probs: list[float] = []
+    precisions: list[FloatArray] = []
+    rejected: list[FloatArray] = []
+
+    def distance(offset: FloatArray, precision: FloatArray) -> float:
+        return float(np.sqrt(offset @ precision @ offset))
+
+    for i in np.argsort(-start_log_probs, kind="stable"):
+        if not np.isfinite(start_log_probs[i]):
+            continue
+        # With both tolerances 0, L-BFGS-B stops at max_iter or where it can make no
+        # progress, whatever the units of x or the size of log pi; the decrement decides.
+        best[:] = [starts[i], -np.inf, None]
+        minimize(
+            negative,
+            starts[i],
+            jac=True,
+            method="L-BFGS-B",
+            options={"maxiter": max_iter, "gtol": 0.0, "ftol": 0.0},
+        )
+        x, log_prob, gradient = best
+        if gradient is None:
+            rejected.append(x)
+            continue
+        try:
+            precision = _negative_hessian(target, x)
+        except ValueError:
+            rejected.append(x)
+            continue
+        # The Newton decrement: a local quadratic's distance to its maximum.
+        if distance(np.linalg.solve(precision, gradient), precision) > MAX_DECREMENT:
+            rejected.append(x)
+            continue
+        same = next(
+            (
+                j
+                for j, (mode, other) in enumerate(zip(modes, precisions, strict=True))
+                if max(distance(x - mode, other), distance(x - mode, precision)) <= SEPARATION
+            ),
+            None,
+        )
+        if same is None:
+            modes.append(x)
+            log_probs.append(log_prob)
+            precisions.append(precision)
+        elif log_prob > log_probs[same]:
+            modes[same], log_probs[same], precisions[same] = x, log_prob, precision
+
+    # An optimum that stopped short beside a kept mode is that mode's, not a missed one.
+    n_far = sum(
+        all(
+            distance(x - mode, precision) > SEPARATION
+            for mode, precision in zip(modes, precisions, strict=True)
+        )
+        for x in rejected
+    )
+    if n_far:
+        warn(
+            f"find_modes: {n_far} of {n_starts} optimizations ended at a point that is not "
+            "a mode, because its negative Hessian is not positive definite or the "
+            "optimizer stopped short of the maximum, away from every mode kept; a mode "
+            "may be missing",
+            ConvergenceWarning,
+        )
+    if not modes:
+        raise ValueError(
+            f"none of the {n_starts} optimizations ended at a mode, a point with a "
+            "positive-definite negative Hessian and a Newton decrement of at most "
+            f"{MAX_DECREMENT}; give the modes and covariances directly"
+        )
+    log_masses = np.asarray(log_probs) - 0.5 * np.linalg.slogdet(np.asarray(precisions))[1]
+    order = np.argsort(-log_masses, kind="stable")
+    if len(order) > max_modes:
+        shares = np.exp(log_masses - logsumexp(log_masses))
+        warn(
+            f"find_modes found {len(order)} modes and drops {len(order) - max_modes}, with "
+            f"{shares[order[max_modes:]].sum():.3g} of the Laplace mass; raise max_modes "
+            "to keep them",
+            ConvergenceWarning,
+        )
+    keep = order[:max_modes]
+    return np.asarray(modes)[keep], np.linalg.inv(np.asarray(precisions)[keep])
+
+
+def laplace_covariance(target: Target, mode: npt.ArrayLike) -> FloatArray:
+    r"""The Laplace covariance at a mode: the inverse negative Hessian of the log-density.
+
+    Computes :math:`\Sigma = [-\nabla^2 \log\pi(m)]^{-1}` from central differences of
+    ``target``'s gradient with the step :math:`h_i = \varepsilon_\mathrm{mach}^{1/3}
+    \max(1, \lvert m_i\rvert)` along coordinate :math:`i`
+    (:math:`\varepsilon_\mathrm{mach}` the float64 machine epsilon). Differences of the
+    gradient are exact for a Gaussian at any step. For another shape the step must be
+    small against the mode's width, which it is unless the mode is far narrower than
+    :math:`\max(1, \lvert m_i\rvert)`; for a Student-:math:`t_5` mode of scale 1 at
+    :math:`10^6` the variance comes out 8 times too large. Costs :math:`2d` gradient
+    evaluations in one call.
+
+    Parameters
+    ----------
+    target : Target
+        The target distribution, with a gradient.
+    mode : array_like, shape (d,)
+        A local maximum :math:`m` of :math:`\pi` in the interior of its support.
+
+    Returns
+    -------
+    ndarray, shape (d, d)
+        The covariance :math:`\Sigma`.
+
+    Raises
+    ------
+    ValueError
+        If the target has no gradient; or if the negative Hessian at ``mode`` is not
+        finite and positive definite, as at a saddle point or on the edge of the
+        support, if a probe has log-density ``-inf``, or if the target zeroed a
+        gradient there.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from telescopic import Target, examples
+    >>> from telescopic.tuning import laplace_covariance
+    >>> example = examples.gaussian(2)
+    >>> target = Target(example.log_prob, grad=example.grad, vectorize=True)
+    >>> bool(np.allclose(laplace_covariance(target, example.mean), example.cov))
+    True
+    """
+    instance("target", target, Target)
+    if not target.has_grad:
+        raise ValueError("laplace_covariance needs a target with a gradient")
+    cov: FloatArray = np.linalg.inv(_negative_hessian(target, vector("mode", mode)))
+    return cov
+
+
+def _negative_hessian(target: Target, mode: FloatArray) -> FloatArray:
+    # Central differences of the gradient, exact for a Gaussian at any step (DECISIONS #290).
+    d = len(mode)
+    step = np.cbrt(np.finfo(np.float64).eps) * np.maximum(np.abs(mode), 1.0)
+    offsets = step[:, None] * np.eye(d)
+    zeroed = target.n_grad_zeroed
+    log_probs, grads = target.log_prob_and_grad(np.concatenate([mode + offsets, mode - offsets]))
+    negative = -(grads[:d] - grads[d:]) / (2.0 * step[:, None])
+    negative = 0.5 * (negative + negative.T)
+    if (
+        target.n_grad_zeroed > zeroed
+        or not np.isfinite(log_probs).all()
+        or not np.isfinite(negative).all()
+        or np.linalg.eigvalsh(negative)[0] <= 0
+    ):
+        raise ValueError(
+            f"the negative Hessian of the log-density at {mode.tolist()} is not finite "
+            "and positive definite"
+        )
+    result: FloatArray = negative
+    return result

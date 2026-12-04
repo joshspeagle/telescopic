@@ -129,6 +129,12 @@ Kernel-specific tests:
 - **Mixture:** the component frequencies match the weights, which are normalized when they do not sum to 1. Component choice does not depend on the states (structural test with `fixed_draws`).
 - **Draw counts (R-KER-5):** each kernel consumes the random numbers it documents, checked with `fixed_draws` arrays of exactly that size.
 
+### 2.4a `tests/test_mixture_proposal.py`, `tests/test_modes.py` (R-KER-IMH, §5.6)
+
+- `MixtureStudentT`: marginals and faithfulness of its coupled step (`check_coupling`), its normalized `log_density` against SciPy, and `rvs` against the exact weights, means and covariances, with tolerances from the Monte Carlo error.
+- `laplace_covariance`: exact for a Gaussian at any scale, the exact curvature of a Student-$t$ mode, and `ValueError` for a flat, an indefinite or a zeroed Hessian.
+- `find_modes`: the mode and covariance of a Gaussian; ranking by Laplace mass, not height; a narrow mode beside a wide one, whichever is found first; separation in units of width; convergence whatever the units or the constant of $\log\pi$; the warnings for optima that are not modes and for modes beyond `max_modes`; and starts drawn from the tuning stream of chain 0.
+
 ### 2.5 `tests/test_estimators.py` (R-EST-4–8)
 
 **Algebraic identities (Hypothesis).** Paths are synthetic: random arrays $X_{0..T}$ and $Y_{0..T-L}$ with a forced meeting time $\tau$, and random $0 \le k \le m$, $L \ge 1$, `thin` $\ge 1$. On them:
