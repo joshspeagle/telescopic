@@ -468,6 +468,16 @@ The choice of component must not depend on the states (AJ24 §4.2). Switching be
 
 ---
 
+### 5.9 Pullback through a warp (R-KER-WARP)
+
+`telescopic.warps.Pullback(kernel, warp)` runs a kernel that evaluates the log-density on the pulled-back target of a diffeomorphism $x = T(u)$, a `Warp` with `u_to_x`, `x_to_u`, `log_det_jacobian` and `grad_x_to_grad_u`:
+$\log\tilde\pi(u) = \log\pi(T(u)) + \log\lvert\det J_T(u)\rvert$, with score $J_T(u)^\top\nabla_x\log\pi(x) + \nabla_u\log\lvert\det J_T(u)\rvert$ (Papaspiliopoulos, Roberts & Sköld 2007; Parno & Marzouk 2018; Hoffman et al. 2019).
+- **Exactness:** a $\tilde\pi$-invariant kernel in $u$ maps to a $\pi$-invariant kernel in $x$ for any diffeomorphism, and a coupling in $u$ to a coupling in $x$ with the same marginals; a warp that fits the target badly changes meeting times, never what is sampled.
+- **States** stay in $x$. Each step maps them to $u$, runs the wrapped kernel there, and maps the chains that moved back with the target values evaluated at their new points, kept from the step's own evaluations, so a step evaluates the target as often as the wrapped kernel on $\tilde\pi$ would. A rejected chain keeps its $x$ bit for bit. A chain that moves onto the $u$ of a chain that stayed takes that chain's $x$, so chains that meet in $u$ meet in $x$ although $T(T^{-1}(x))$ can differ from $x$ by rounding; two chains that both stayed keep their own $x$.
+- **Tuning:** `tune` tunes the wrapped kernel on $\tilde\pi$, from the initial distribution and pilot mapped to $u$; its report is in $u$.
+- **Warps:** `ExponentialScaleWarp(driver, gamma, shifts=None)`, $x_j = s_j + e^{\gamma_j (u_c - s_c)} (u_j - s_j)$ for $j \ne c$ and $x_c = u_c$, the non-centered form of a funnel; `PolynomialShearWarp(coeffs, shifts=None, ndim=None)`, $x_j = s_j + u_j + \sum_{i} (a_{ji} u_i^2 + b_{ji} u_i)$ over the parents $i$ of $j$ in an acyclic graph, of unit Jacobian.
+- **Detectors** (new heuristics): `detect_exponential_warp(target, points)` and `detect_polynomial_shear(target, mode, hessian, cov)` choose a warp from gradient probes. They must be called before the run, with points, modes and matrices whose random numbers are independent of the run's; the unbiasedness then holds whatever they return. Their constants are those of DECISIONS #293.
+
 ## 6. Execution
 
 ### 6.1 Replicates and random streams (R-EXEC-1)
@@ -896,6 +906,7 @@ These were decided without Josh's input so that work could proceed. Each is easy
 - Heng & Jacob 2019, Biometrika 106(2):287–302.
 - O'Leary, Wang & Jacob 2021, AISTATS; O'Leary & Wang 2024, AIHP; O'Leary 2021, arXiv:2102.01790.
 - Papp & Sherlock 2025, JRSSB 87(3):772–795.
+- Papaspiliopoulos, Roberts & Sköld 2007, Statist. Sci. 22(1):59–73; Parno & Marzouk 2018, SIAM/ASA JUQ 6(2):645–682; Hoffman et al. 2019, arXiv:1903.03704.
 - Biswas, Bhattacharya, Jacob & Johndrow 2022, JRSSB.
 - Douc, Jacob, Lee & Vats, arXiv:2206.05691.
 - Middleton, Deligiannidis, Doucet & Jacob 2020, EJS 14(2):2842–2891.

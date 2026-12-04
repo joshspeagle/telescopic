@@ -348,3 +348,72 @@ coupling. The choice never depends on the states, which keeps each chain's moves
 of the mixture (Atchadé & Jacob 2024, §4.2). `tune` tunes the untuned components on one
 pilot, and the start of the chains checks that every component works in their
 dimension. HMC is a mixture of its trajectories and its meeting step.
+
+## Warps
+
+A target whose shape changes from place to place, such as a funnel whose width shrinks
+exponentially along one coordinate or a banana curved along a parabola, defeats a kernel
+with one covariance: a step that suits the neck is too small for the mouth. A change of
+variables $x = T(u)$ that straightens the shape lets the kernel run where the target is
+close to Gaussian: in $u$ the target is
+$\tilde\pi(u) = \pi(T(u))\,\lvert\det J_T(u)\rvert$. This is the non-centered
+parameterization of hierarchical models (Papaspiliopoulos, Roberts & Sköld 2007), and
+the map of transport-map MCMC (Parno & Marzouk 2018; Hoffman et al. 2019).
+
+{class}`telescopic.warps.Pullback` wraps any kernel that evaluates the log-density, and
+runs it on $\tilde\pi$; states, estimates and the target's evaluation counts stay in
+$x$. The kernel in $u$ leaves $\tilde\pi$ invariant, so the kernel in $x$ leaves $\pi$
+invariant, for any warp: a warp that fits badly makes pairs meet later, and never biases
+the estimates. Chains that meet in $u$ meet in $x$ bit for bit.
+
+- {class}`telescopic.warps.ExponentialScaleWarp` sets
+  $x_j = s_j + e^{\gamma_j (u_c - s_c)} (u_j - s_j)$ for every coordinate $j$ other than the
+  driver $c$. Neal's funnel, where $x_j \mid v \sim \mathcal N(0, e^{v})$, becomes a
+  Gaussian with $\gamma_j = 1/2$.
+- {class}`telescopic.warps.PolynomialShearWarp` adds to each coordinate $x_j$ a quadratic
+  $a_{ji} u_i^2 + b_{ji} u_i$ in each of its parents $u_i$, in an acyclic graph; its
+  Jacobian determinant is 1. The banana $x_1 \mid x_0 \sim \mathcal N(x_0^2, \sigma^2)$
+  becomes a Gaussian.
+- {func}`telescopic.warps.detect_exponential_warp` and
+  {func}`telescopic.warps.detect_polynomial_shear` look for these shapes with a few
+  gradient evaluations and return a warp, or `None`. They are heuristics: call them
+  before the run, on initial or pilot draws, or a mode and its negative Hessian, found
+  with random numbers of their own. The estimates are then unbiased whatever they
+  return.
+- `tune` tunes the wrapped kernel in $u$, so the mean and covariance in its report are
+  those of $u$.
+- Start the chains where the warp makes the target close to Gaussian. On Neal's funnel,
+  the default initial distribution of {func}`telescopic.examples.funnel` maps to points
+  far out in $u$ wherever $v$ is negative, and the pilot pairs then fail to meet; drawing
+  $u$ from a standard Gaussian and mapping it to $x$ works. In 6 dimensions, MALA in $x$
+  from the default start stops with an error, because more than 1% of its pilot pairs
+  never meet, while the run below chooses its settings and estimates $E[v^2] = 9$.
+
+```{code-cell} ipython3
+import numpy as np
+from telescopic import Target, examples, kernels, sample
+from telescopic.warps import Pullback, detect_exponential_warp
+
+example = examples.funnel(6)
+target = Target(example.log_prob, grad=example.grad, vectorize=True)
+generators = np.random.default_rng(0).spawn(32)
+points = np.array([example.initial.rvs(random_state=g) for g in generators])
+warp = detect_exponential_warp(target, points)
+print(warp.driver, warp.gamma.round(3))
+
+
+def start(rng):
+    u = rng.standard_normal((1, 6)) * np.r_[3.0, np.ones(5)]
+    return warp.u_to_x(u)[0]
+
+
+result = sample(
+    example.log_prob, start, grad=example.grad,
+    kernel=Pullback(kernels.MALA(), warp), n_replicates=100, vectorize=True, rng=1,
+)
+result.estimate(lambda x: x[:, 0] ** 2)
+```
+
+A warning about the variance of the variance of $x_j$ can appear here: the variance of
+$x_j$ is $E[e^v] = e^{9/2}$, and its estimates are heavy-tailed on any funnel, whatever
+the kernel.
