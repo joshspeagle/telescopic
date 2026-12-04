@@ -587,13 +587,18 @@ def find_modes(
 
     from scipy.optimize import minimize
 
+    best: list[Any] = []
+
     def negative(x: FloatArray) -> tuple[float, FloatArray]:
         # With both tolerances 0, L-BFGS-B steps on from an exact maximum, where the
-        # gradient is 0, to NaN; inf there ends its line search at the last iterate. A
-        # point outside the support gives inf with a gradient the target zeroed.
+        # gradient is 0, to NaN, and some SciPy versions then return the NaN point; so
+        # the best point evaluated is kept here. A point outside the support gives inf
+        # with a gradient the target zeroed.
         if not np.isfinite(x).all():
             return np.inf, np.zeros(d)
         log_prob, grad = target.log_prob_and_grad(x[None, :])
+        if log_prob[0] > best[1]:
+            best[:] = [x.copy(), float(log_prob[0]), grad[0]]
         return -float(log_prob[0]), -grad[0]
 
     modes: list[FloatArray] = []
@@ -609,21 +614,24 @@ def find_modes(
             continue
         # With both tolerances 0, L-BFGS-B stops at max_iter or where it can make no
         # progress, whatever the units of x or the size of log pi; the decrement decides.
-        result = minimize(
+        best[:] = [starts[i], -np.inf, None]
+        minimize(
             negative,
             starts[i],
             jac=True,
             method="L-BFGS-B",
             options={"maxiter": max_iter, "gtol": 0.0, "ftol": 0.0},
         )
-        x = np.asarray(result.x, dtype=np.float64)
+        x, log_prob, gradient = best
+        if gradient is None:
+            rejected.append(x)
+            continue
         try:
             precision = _negative_hessian(target, x)
         except ValueError:
             rejected.append(x)
             continue
         # The Newton decrement: a local quadratic's distance to its maximum.
-        gradient = np.asarray(result.jac, dtype=np.float64)
         if distance(np.linalg.solve(precision, gradient), precision) > MAX_DECREMENT:
             rejected.append(x)
             continue
@@ -637,10 +645,10 @@ def find_modes(
         )
         if same is None:
             modes.append(x)
-            log_probs.append(-float(result.fun))
+            log_probs.append(log_prob)
             precisions.append(precision)
-        elif -result.fun > log_probs[same]:
-            modes[same], log_probs[same], precisions[same] = x, -float(result.fun), precision
+        elif log_prob > log_probs[same]:
+            modes[same], log_probs[same], precisions[same] = x, log_prob, precision
 
     # An optimum that stopped short beside a kept mode is that mode's, not a missed one.
     n_far = sum(

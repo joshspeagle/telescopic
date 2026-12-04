@@ -254,3 +254,20 @@ def test_find_modes_rejects_invalid_arguments(kwargs, message):
     target, _, _ = _rotated_gaussian()
     with pytest.raises(ValueError, match=message):
         find_modes(target, np.zeros((1, 5)), rng=0, **kwargs)
+
+
+def test_find_modes_keeps_the_best_point_when_the_optimizer_returns_nan(monkeypatch):
+    # SciPy 1.12's L-BFGS-B can step from an exact maximum to NaN and return that point.
+    import scipy.optimize
+
+    minimize = scipy.optimize.minimize
+
+    def returns_nan(*args, **kwargs):
+        result = minimize(*args, **kwargs)
+        result.x = np.full_like(result.x, np.nan)
+        return result
+
+    monkeypatch.setattr(scipy.optimize, "minimize", returns_nan)
+    target, mean, _ = _rotated_gaussian()
+    modes, _ = find_modes(target, Normal(np.zeros(5), 25.0 * np.eye(5)), rng=0)
+    np.testing.assert_allclose(modes, [mean], atol=1e-3)
