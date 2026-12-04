@@ -38,6 +38,8 @@ _Z90 = 1.2815515655446004
 _INV_SQRT2 = 1.0 / math.sqrt(2.0)
 _SQRT_2_OVER_PI = math.sqrt(2.0 / math.pi)
 _UNBOUNDED_KINDS = frozenset({"quadratic", "cubic"})
+# Target entries per chunk in stein_basis so intermediate (chunk, q, d) buffers stay small.
+_STEIN_BLOCK = 2**19
 
 # Multi-scale smooth basis templates: (basis_kind, anchor_name, scale).
 _BASIS_TEMPLATES: tuple[tuple[str, str, float], ...] = (
@@ -218,14 +220,14 @@ def make_stein_field(
         phi = np.zeros((n, q_total, ndim), dtype=np.float64)
         div_phi = np.zeros((n, q_total), dtype=np.float64)
 
-        for j in range(n_score):
-            phi[:, j, :] = sigma[:, j]
+        phi[:, :n_score, :] = sigma[:, :n_score].T
 
         if n_linear > 0:
             centered = pts - mu
-            for j in range(n_linear):
-                phi[:, n_score + j, :] = centered[:, j, None] * sigma[:, j]
-                div_phi[:, n_score + j] = sigma[j, j]
+            phi[:, n_score : n_score + n_linear, :] = (
+                centered[:, :n_linear, None] * sigma[:, :n_linear].T[None, :, :]
+            )
+            div_phi[:, n_score : n_score + n_linear] = np.diag(sigma)[:n_linear]
 
         offset = n_score + n_linear
         for idx_nl, (kind, coord, center, scale) in enumerate(active_specs):
@@ -406,10 +408,17 @@ def stein_basis(
     unique_atoms, inverse = np.unique(atoms, axis=0, return_inverse=True)
     inverse_flat = np.asarray(inverse).ravel()
     _, grads_unique = target.log_prob_and_grad(unique_atoms)
-    phi_raw, div_raw = field(read_only(unique_atoms))
-    phi_u, div_u = _check_field_output("field", phi_raw, div_raw, len(unique_atoms), ndim)
 
-    stein_u = np.einsum("nqd,nd->nq", phi_u, grads_unique) + div_u
+    # Evaluate the field in bounded row blocks so (block, q, d) stays small at high d.
+    n_unique = len(unique_atoms)
+    block = max(1, _STEIN_BLOCK // max(1, ndim * ndim))
+    stein_parts: list[FloatArray] = []
+    for start in range(0, n_unique, block):
+        stop = min(n_unique, start + block)
+        phi_raw, div_raw = field(read_only(unique_atoms[start:stop]))
+        phi_u, div_u = _check_field_output("field", phi_raw, div_raw, stop - start, ndim)
+        stein_parts.append(np.einsum("nqd,nd->nq", phi_u, grads_unique[start:stop]) + div_u)
+    stein_u = stein_parts[0] if len(stein_parts) == 1 else np.vstack(stein_parts)
     stein_atoms = stein_u[inverse_flat]
     return measures.per_replicate(lambda _: stein_atoms)
 
