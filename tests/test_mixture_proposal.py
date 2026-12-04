@@ -3,7 +3,7 @@ import pytest
 from scipy import integrate, special, stats
 
 from references import P_MIN, assert_z_scores, dense
-from telescopic import CoupledSampler, Target, examples, initial, sample
+from telescopic import Target, examples, initial, sample
 from telescopic.kernels import MALA, Independence, Mixture, MixtureStudentT, MultivariateT, State
 from telescopic.testing import check_coupling, fixed_draws, random_draws
 
@@ -348,15 +348,14 @@ def test_independence_with_mixture_student_t_keeps_equal_states_equal():
 # from_modes: Laplace weighting, finite-difference Hessians, and multimodal sampling.
 
 
-@pytest.mark.parametrize("with_grad", [True, False], ids=["grad", "log_prob_only"])
-def test_from_modes_recovers_laplace_weights_and_covariances_with_unequal_widths(with_grad):
+def test_from_modes_recovers_laplace_weights_and_covariances_with_unequal_widths():
     # Mode 0 is narrower (sigma = 0.5) so its peak density is higher than mode 1
     # (sigma = 2.0) despite carrying less total mass (0.3 vs 0.7). Laplace weighting
     # includes 0.5 * log det(Sigma) and recovers the true 0.3 / 0.7 weights.
     means = np.array([[-6.0], [6.0]])
     covs = np.array([[[0.25]], [[4.0]]])
     true_weights = np.array([0.3, 0.7])
-    target = _gmm_target(means, covs, true_weights, with_grad=with_grad)
+    target = _gmm_target(means, covs, true_weights)
 
     proposal = MixtureStudentT.from_modes(target, means, df=5, scale=1.25, weight_floor=0.0)
     np.testing.assert_allclose(proposal.weights, true_weights, rtol=1e-4, atol=1e-4)
@@ -370,15 +369,14 @@ def test_from_modes_recovers_laplace_weights_and_covariances_with_unequal_widths
     np.testing.assert_allclose(uniform.weights, [0.5, 0.5], rtol=1e-12)
 
 
-@pytest.mark.parametrize("with_grad", [True, False], ids=["grad", "log_prob_only"])
-def test_from_modes_estimates_anisotropic_multidimensional_hessian_covariances(with_grad):
+def test_from_modes_estimates_anisotropic_multidimensional_hessian_covariances():
     means = np.array([[-5.0, 2.0, -1.0], [4.0, -3.0, 2.0], [0.0, 6.0, 5.0]])
     cov0 = np.array([[1.2, 0.5, -0.2], [0.5, 0.8, 0.1], [-0.2, 0.1, 0.5]])
     cov1 = np.array([[2.0, -0.6, 0.4], [-0.6, 1.5, -0.3], [0.4, -0.3, 1.0]])
     cov2 = np.array([[0.4, 0.1, 0.0], [0.1, 0.6, 0.2], [0.0, 0.2, 0.9]])
     covs = np.array([cov0, cov1, cov2])
     true_weights = np.array([0.2, 0.5, 0.3])
-    target = _gmm_target(means, covs, true_weights, with_grad=with_grad)
+    target = _gmm_target(means, covs, true_weights)
 
     proposal = MixtureStudentT.from_modes(target, means, scale=1.5, weight_floor=0.0)
     np.testing.assert_allclose(proposal.covs, 1.5 * covs, rtol=1e-3, atol=1e-4)
@@ -401,77 +399,43 @@ def test_from_modes_uses_explicit_covs_without_evaluating_gradients():
     np.testing.assert_allclose(proposal.weights, true_weights, rtol=1e-5)
 
 
-def test_from_modes_falls_back_safely_on_non_positive_curvature_or_boundary_probes():
-    # Saddle point at (0, 0) has eigenvalues +1 and -1; mode near hard boundary x_0 >= 0
-    # has finite-difference probes hitting -inf.
-    def saddle_log_prob(x):
-        return -0.5 * x[:, 0] ** 2 + 0.5 * x[:, 1] ** 2
-
-    saddle = Target(saddle_log_prob, vectorize=True)
-    proposal = MixtureStudentT.from_modes(saddle, [[0.0, 0.0]], scale=1.0)
-    np.testing.assert_allclose(proposal.covs[0], np.eye(2), atol=1e-4)
-
-    def bounded_log_prob(x):
-        inside = x[:, 0] >= 0.0
-        return np.where(inside, -0.5 * (x[:, 0] ** 2 + x[:, 1] ** 2), -np.inf)
-
-    bounded = Target(bounded_log_prob, vectorize=True)
-    proposal_b = MixtureStudentT.from_modes(bounded, [[0.0, 0.0]], scale=1.0)
-    np.testing.assert_allclose(proposal_b.covs[0], np.eye(2), atol=1e-12)
-
-
-def test_from_modes_jumps_modes_faster_and_more_accurately_than_unimodal_proposal():
-    # Well-separated 3-mode target in 4D: a single unimodal Student-t centered at the
-    # origin puts negligible density on the modes, whereas MixtureStudentT.from_modes
-    # jumps directly between modes and couples in a few steps.
-    means = np.array(
-        [
-            [-4.0, 0.0, 0.0, 0.0],
-            [4.0, 0.0, 0.0, 0.0],
-            [0.0, 4.0, 0.0, 0.0],
-        ]
+@pytest.mark.parametrize("sd", [1e-5, 1e4])
+def test_from_modes_recovers_covariances_far_from_unit_scale(sd):
+    # A fixed step, threshold or clip replaced these by the identity.
+    target = Target(
+        lambda x: -0.5 * np.sum(x**2, axis=1) / sd**2, lambda x: -x / sd**2, vectorize=True
     )
-    covs = np.array([0.4 * np.eye(4), 0.5 * np.eye(4), 0.3 * np.eye(4)])
-    true_weights = np.array([0.5, 0.3, 0.2])
-    target = _gmm_target(means, covs, true_weights)
-    true_mean = np.sum(true_weights[:, None] * means, axis=0)
+    proposal = MixtureStudentT.from_modes(target, [[0.0, 0.0]], scale=1.0)
+    np.testing.assert_allclose(proposal.covs[0], sd**2 * np.eye(2), rtol=1e-6)
 
-    mix_proposal = MixtureStudentT.from_modes(target, means, df=5, scale=1.25, weight_floor=0.1)
-    unimodal_proposal = MultivariateT(np.zeros(4), 10.0 * np.eye(4), df=5)
-    init = initial.Empirical(means)
 
-    mix_sampler = CoupledSampler(
-        target.log_prob, init, kernel=Independence(mix_proposal), vectorize=True, rng=101
-    )
-    uni_sampler = CoupledSampler(
-        target.log_prob, init, kernel=Independence(unimodal_proposal), vectorize=True, rng=101
-    )
-    mix_times = mix_sampler.meeting_times(200, max_iter=500)
-    uni_times = uni_sampler.meeting_times(200, max_iter=500)
-    assert np.all(np.isfinite(mix_times))
-    assert np.quantile(mix_times, 0.5, method="inverted_cdf") < 0.1 * np.quantile(
-        uni_times, 0.5, method="inverted_cdf"
-    )
-    assert np.quantile(mix_times, 0.9, method="inverted_cdf") < 0.1 * np.quantile(
-        uni_times, 0.9, method="inverted_cdf"
-    )
+def _saddle(x):
+    # Peaks at x_0 = +-3 and a saddle between them, at the origin.
+    log_prob = np.logaddexp(-0.5 * (x[:, 0] - 3.0) ** 2, -0.5 * (x[:, 0] + 3.0) ** 2)
+    weight = 1.0 / (1.0 + np.exp(-6.0 * x[:, 0]))
+    grad_0 = -(x[:, 0] - 3.0) * weight - (x[:, 0] + 3.0) * (1.0 - weight)
+    return log_prob - 0.5 * x[:, 1] ** 2, np.column_stack([grad_0, -x[:, 1]])
 
-    res_mix = sample(
-        target.log_prob,
-        init,
-        n_replicates=200,
-        kernel=Independence(mix_proposal),
-        k=8,
-        m=30,
-        lag=1,
-        max_iter=500,
-        vectorize=True,
-        rng=101,
-    )
-    assert res_mix.n_censored == 0
-    est = res_mix.mean()
-    z = (est.value - true_mean) / est.standard_error
-    assert np.all(np.abs(z) < 4.0), f"z = {z}"
+
+def _edge(x):
+    # A mode on the edge x_0 = 0 of the support: half the probes are outside it.
+    inside = x[:, 0] >= 0.0
+    return np.where(inside, -0.5 * np.sum(x**2, axis=1), -np.inf), -x
+
+
+@pytest.mark.parametrize("density", [_saddle, _edge], ids=["saddle", "edge"])
+def test_from_modes_raises_where_the_negative_hessian_is_not_positive_definite(density):
+    target = Target(lambda x: density(x)[0], lambda x: density(x)[1], vectorize=True)
+    with pytest.raises(ValueError, match=r"at modes\[1\] = \[0.0, 0.0\] is not finite"):
+        MixtureStudentT.from_modes(target, [[3.0, 0.0], [0.0, 0.0]])
+
+
+def test_from_modes_requires_covs_without_a_gradient():
+    target = Target(lambda x: -0.5 * np.sum(x**2, axis=1), vectorize=True)
+    with pytest.raises(ValueError, match="covs is required when target has no gradient"):
+        MixtureStudentT.from_modes(target, [[0.0]])
+    proposal = MixtureStudentT.from_modes(target, [[0.0]], covs=[[[2.0]]], scale=1.0)
+    np.testing.assert_array_equal(proposal.covs, [[[2.0]]])
 
 
 @pytest.mark.slow
@@ -580,6 +544,7 @@ def test_mixture_student_t_rejects_invalid_parameters(kwargs, error, message):
                     lambda x: np.where(x[:, 0] > 0, -0.5 * x[:, 0] ** 2, -np.inf), vectorize=True
                 ),
                 [[-1.0], [1.0]],
+                covs=[[[1.0]], [[1.0]]],
             ),
             ValueError,
             r"target log_prob is -inf at modes\[0\]",

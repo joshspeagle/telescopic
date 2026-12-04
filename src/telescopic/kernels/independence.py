@@ -186,19 +186,6 @@ class MixtureStudentT:
             raise ValueError(f"covs must have shape {(k, d, d)}, not {covs_array.shape}")
         expected = "a positive integer, or None for the Gaussian"
         self.df = None if df is None else integer("df", df, expected, minimum=1)
-        if weights is None:
-            self.weights = np.full(k, 1.0 / k, dtype=np.float64)
-        else:
-            raw = real_array("weights", weights, "real numbers, one per component")
-            with np.errstate(over="ignore", invalid="ignore"):
-                total = raw.sum()
-            valid = np.all(raw >= 0) and 0 < total < np.inf
-            if raw.shape != (k,) or not valid:
-                raise ValueError(
-                    "weights must be one finite, non-negative number per component, not all "
-                    "zero, with a finite sum"
-                )
-            self.weights = raw / total
         components: list[MultivariateT] = []
         for i in range(k):
             try:
@@ -209,6 +196,18 @@ class MixtureStudentT:
         self.components = tuple(components)
         self.means = np.stack([component.mean for component in self.components])
         self.covs = np.stack([component.cov for component in self.components])
+        self._set_weights(np.full(k, 1.0 / k) if weights is None else weights)
+
+    def _set_weights(self, weights: npt.ArrayLike) -> None:
+        raw = real_array("weights", weights, "real numbers, one per component")
+        with np.errstate(over="ignore", invalid="ignore"):
+            total = raw.sum()
+        if raw.shape != (len(self.components),) or not (np.all(raw >= 0) and 0 < total < np.inf):
+            raise ValueError(
+                "weights must be one finite, non-negative number per component, not all "
+                "zero, with a finite sum"
+            )
+        self.weights: FloatArray = raw / total
         self.mean: FloatArray = np.einsum("k,kd->d", self.weights, self.means)
         # Rounding can leave the last cumulative weight below 1, so sample clamps to the
         # last component of positive weight.
@@ -233,38 +232,49 @@ class MixtureStudentT:
         scale: float = 1.25,
         weight_floor: float = 0.1,
     ) -> Self:
-        r"""Build a Laplace-weighted mixture proposal from discovered modes of ``target``.
+        r"""Build a Laplace-weighted mixture proposal from known modes of ``target``.
 
-        For each mode :math:`m_j` with local covariance :math:`\Sigma_j`, the Laplace
-        log-evidence is
-
-        .. math::
-
-           \log Z_j = \log\pi(m_j) + \frac{1}{2}\log\det\Sigma_j.
-
-        The mixture weights blend the normalized Laplace weights with a uniform floor of
-        size ``weight_floor`` so that minor modes remain reachable:
+        Each mode :math:`m_j` with local covariance :math:`\Sigma_j` gets the Laplace
+        approximation of its mass, up to a factor :math:`(2\pi)^{d/2}` common to all
+        modes,
 
         .. math::
 
-           w_j = (1 - \alpha)\,\frac{Z_j}{\sum_{l=1}^{K} Z_l} + \frac{\alpha}{K},
+           \log Z_j = \log\pi(m_j) + \frac{1}{2}\log\det\Sigma_j + \text{const},
 
-        where :math:`\alpha` is ``weight_floor``. Each component's scale matrix is
-        ``scale * covs[j]``. When ``covs`` is ``None``, each :math:`\Sigma_j` is
-        estimated as the inverse of the negative Hessian of :math:`\log\pi` at
-        :math:`m_j` using central finite differences of ``target``'s gradient when
-        available, or of its log-density otherwise.
+        and the weights blend the normalized Laplace weights with a uniform floor
+        :math:`\alpha` (``weight_floor``) so that every mode stays reachable:
+
+        .. math::
+
+           w_j = (1 - \alpha)\,\frac{Z_j}{\sum_{l=1}^{K} Z_l} + \frac{\alpha}{K}.
+
+        Component :math:`j` is a Student-:math:`t` (or Gaussian) located at :math:`m_j`
+        with scale matrix ``scale * covs[j]``. When ``covs`` is ``None``,
+        :math:`\Sigma_j` is the inverse of the negative Hessian of :math:`\log\pi` at
+        :math:`m_j`, from central differences of ``target``'s gradient with the step
+        :math:`\varepsilon^{1/3}\max(1, |m_{ji}|)` along coordinate :math:`i`
+        (:math:`\varepsilon` the float64 machine epsilon), exact for a Gaussian mode.
+        This costs :math:`2Kd` gradient evaluations.
+
+        The modes must be local maxima of :math:`\pi` in the interior of its support,
+        such as an optimizer's results, and must be fixed before the run from
+        information independent of its random numbers: the estimates are then unbiased
+        for any proposal, and the approximation affects only how fast pairs meet. A mode
+        the list misses gets only the tails of the other components.
 
         Parameters
         ----------
         target : Target
-            The target distribution, which must provide ``log_prob``.
+            The target distribution, which must provide ``log_prob``, and a gradient
+            when ``covs`` is ``None``.
         modes : array_like, shape (k, d)
             Locations of the modes, finite, with ``k >= 1`` and ``d >= 1``; each must
             have finite target log-density.
         covs : array_like, shape (k, d, d), optional
-            Local covariance matrix for each mode. Estimated by finite-difference
-            Hessians when ``None``.
+            Local covariance matrix of each mode. Estimated from the gradient when
+            ``None``; pass it when the target has no gradient, or when the scales of
+            the coordinates are far from those of the modes' locations.
         df : int or None
             Degrees of freedom for each component, or ``None`` for a Gaussian mixture.
         scale : float
@@ -277,6 +287,12 @@ class MixtureStudentT:
         Returns
         -------
         MixtureStudentT
+
+        Raises
+        ------
+        ValueError
+            If the negative Hessian at a mode is not finite or not positive definite,
+            as at a saddle point or a mode on the edge of the support; pass ``covs``.
 
         Examples
         --------
@@ -294,39 +310,33 @@ class MixtureStudentT:
         if not target.has_log_prob:
             raise ValueError("target must have a log_prob to build a proposal from modes")
         modes_array = _locations("modes", modes)
-        k, d = modes_array.shape
         scale = real("scale", scale, 0.0, np.inf)
         weight_floor = real(
             "weight_floor", weight_floor, 0.0, 1.0, closed_low=True, closed_high=True
         )
-        expected = "a positive integer, or None for the Gaussian"
-        checked_df = None if df is None else integer("df", df, expected, minimum=1)
-
+        if covs is None and not target.has_grad:
+            raise ValueError("covs is required when target has no gradient")
         mode_log_probs = target.log_prob(modes_array)
-        finite_lp = np.isfinite(mode_log_probs)
-        if not finite_lp.all():
-            row = int(np.argmin(finite_lp))
+        finite = np.isfinite(mode_log_probs)
+        if not finite.all():
+            row = int(np.argmin(finite))
             raise ValueError(
                 f"target log_prob is -inf at modes[{row}] = {modes_array[row].tolist()}"
             )
-
-        if covs is not None:
-            covs_array = real_array("covs", covs, "real numbers of shape (k, d, d)")
-            if covs_array.ndim != 3 or covs_array.shape != (k, d, d):
-                raise ValueError(f"covs must have shape {(k, d, d)}, not {covs_array.shape}")
-            local_covs = np.empty((k, d, d), dtype=np.float64)
-            log_dets = np.empty(k, dtype=np.float64)
-            for i in range(k):
-                matrix, chol = covariance(f"covs[{i}]", covs_array[i], d)
-                local_covs[i] = matrix
-                log_dets[i] = 2.0 * float(np.log(np.diag(chol)).sum())
-        else:
-            local_covs, log_dets = _mode_covariances(target, modes_array, mode_log_probs)
-
-        log_evidence = mode_log_probs + 0.5 * log_dets
-        log_laplace = log_evidence - float(logsumexp(log_evidence))
-        weights = (1.0 - weight_floor) * np.exp(log_laplace) + weight_floor / k
-        return cls(modes_array, scale * local_covs, weights=weights, df=checked_df)
+        local_covs = (
+            _mode_covariances(target, modes_array)
+            if covs is None
+            else real_array("covs", covs, "real numbers of shape (k, d, d)")
+        )
+        proposal = cls(modes_array, scale * local_covs, df=df)
+        # log det(scale * Sigma_j) differs from log det(Sigma_j) by d log(scale), the same
+        # for every mode, so it cancels in the normalized weights.
+        log_evidence = mode_log_probs + 0.5 * np.array(
+            [component._log_det for component in proposal.components]
+        )
+        laplace = np.exp(log_evidence - logsumexp(log_evidence))
+        proposal._set_weights((1.0 - weight_floor) * laplace + weight_floor / len(laplace))
+        return proposal
 
     def sample(self, draws: Draws) -> FloatArray:
         """One draw per row of ``draws``; uses 1 uniform and ``d + df`` normals per row.
@@ -377,8 +387,6 @@ class MixtureStudentT:
         return self._finite_log_density(x)
 
     def _finite_log_density(self, x: FloatArray) -> FloatArray:
-        if len(self._active) == 1:
-            return self._active[0][2].log_density(x)
         log_terms = np.column_stack(
             [log_weight + component.log_density(x) for _, log_weight, component in self._active]
         )
@@ -405,77 +413,31 @@ def _locations(name: str, values: npt.ArrayLike) -> FloatArray:
     return array
 
 
-def _mode_covariances(
-    target: Target, modes: FloatArray, mode_log_probs: FloatArray
-) -> tuple[FloatArray, FloatArray]:
-    # Local covariances as inverse negative Hessians at each mode, from one batched
-    # central-difference call of the gradient when available, or log_prob otherwise.
+def _mode_covariances(target: Target, modes: FloatArray) -> FloatArray:
+    # Inverse negative Hessians at the modes from one batched call of central
+    # differences of the gradient, which are exact for a Gaussian at any step.
     k, d = modes.shape
-    delta = 1e-4
-    eye = np.eye(d, dtype=np.float64)
-    hessians = np.empty((k, d, d), dtype=np.float64)
-    if target.has_grad:
-        pos = modes[:, None, :] + delta * eye[None, :, :]
-        neg = modes[:, None, :] - delta * eye[None, :, :]
-        probes = np.concatenate([pos.reshape(k * d, d), neg.reshape(k * d, d)], axis=0)
-        lp_probes, grads = target.log_prob_and_grad(probes)
-        grads = np.where(np.isfinite(lp_probes)[:, None], grads, np.nan)
-        g_pos = grads[: k * d].reshape(k, d, d)
-        g_neg = grads[k * d :].reshape(k, d, d)
-        hessians = -(g_pos - g_neg) / (2.0 * delta)
-    else:
-        probes_list: list[FloatArray] = []
-        pos = modes[:, None, :] + delta * eye[None, :, :]
-        neg = modes[:, None, :] - delta * eye[None, :, :]
-        probes_list.append(pos.reshape(k * d, d))
-        probes_list.append(neg.reshape(k * d, d))
-        pairs = [(i, j) for i in range(d) for j in range(i + 1, d)]
-        for i, j in pairs:
-            ei, ej = delta * eye[i], delta * eye[j]
-            probes_list.append(modes + ei + ej)
-            probes_list.append(modes + ei - ej)
-            probes_list.append(modes - ei + ej)
-            probes_list.append(modes - ei - ej)
-        all_lp = target.log_prob(np.concatenate(probes_list, axis=0))
-        all_lp = np.where(np.isfinite(all_lp), all_lp, np.nan)
-        lp_pos = all_lp[: k * d].reshape(k, d)
-        lp_neg = all_lp[k * d : 2 * k * d].reshape(k, d)
-        hessians[:] = 0.0
-        diag = -(lp_pos - 2.0 * mode_log_probs[:, None] + lp_neg) / (delta**2)
-        idx = np.arange(d)
-        hessians[:, idx, idx] = diag
-        offset = 2 * k * d
-        for i, j in pairs:
-            lp_pp = all_lp[offset : offset + k]
-            lp_pm = all_lp[offset + k : offset + 2 * k]
-            lp_mp = all_lp[offset + 2 * k : offset + 3 * k]
-            lp_mm = all_lp[offset + 3 * k : offset + 4 * k]
-            offset += 4 * k
-            entry = -(lp_pp - lp_pm - lp_mp + lp_mm) / (4.0 * delta**2)
-            hessians[:, i, j] = entry
-            hessians[:, j, i] = entry
-
+    step = np.cbrt(np.finfo(np.float64).eps) * np.maximum(np.abs(modes), 1.0)
+    offsets = step[:, :, None] * np.eye(d)
+    probes = np.concatenate([modes[:, None] + offsets, modes[:, None] - offsets])
+    zeroed = target.n_grad_zeroed
+    log_probs, grads = target.log_prob_and_grad(probes.reshape(2 * k * d, d))
+    grads = grads.reshape(2, k, d, d)
+    hessians = (grads[0] - grads[1]) / (2.0 * step[:, :, None])
+    valid = np.isfinite(log_probs).reshape(2, k, d).all(axis=(0, 2))
+    if target.n_grad_zeroed > zeroed:
+        valid[:] = False
     covs = np.empty((k, d, d), dtype=np.float64)
-    log_dets = np.empty(k, dtype=np.float64)
-    for m in range(k):
-        covs[m], log_dets[m] = _hessian_to_cov(hessians[m])
-    return covs, log_dets
-
-
-def _hessian_to_cov(hessian: FloatArray) -> tuple[FloatArray, float]:
-    # Invert a symmetric negative Hessian safely; non-finite entries or non-positive
-    # curvature directions fall back to unit variance rather than failing Cholesky.
-    d = len(hessian)
-    if not np.all(np.isfinite(hessian)):
-        return np.eye(d, dtype=np.float64), 0.0
-    symmetric = 0.5 * (hessian + hessian.T)
-    eigvals, eigvecs = np.linalg.eigh(symmetric)
-    positive = eigvals > 1e-8
-    safe_eigvals = np.where(positive, eigvals, 1.0)
-    variances = np.where(positive, np.clip(1.0 / safe_eigvals, 1e-8, 1e6), 1.0)
-    cov = (eigvecs * variances) @ eigvecs.T
-    cov = 0.5 * (cov + cov.T)
-    return cov, float(np.sum(np.log(variances)))
+    for j in range(k):
+        negative = -0.5 * (hessians[j] + hessians[j].T)
+        if valid[j] and np.linalg.eigvalsh(negative)[0] > 0:
+            covs[j] = np.linalg.inv(negative)
+        else:
+            raise ValueError(
+                f"the negative Hessian of the log-density at modes[{j}] = "
+                f"{modes[j].tolist()} is not finite and positive definite; pass covs"
+            )
+    return covs
 
 
 # Spec R-KER-IMH; the tuned proposal is that of spec section 5.6 and D-25.
