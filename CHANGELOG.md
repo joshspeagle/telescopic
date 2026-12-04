@@ -25,6 +25,12 @@ All notable changes to this project are documented here. The format follows
 - `rvs` methods on `MultivariateT` and `MixtureStudentT`, so that a proposal can also
   serve as the initial distribution (#219).
 
+### Fixed
+
+- `telescopic.warps.detect_polynomial_shear` no longer returns a warp with huge
+  coefficients near a funnel's neck, where the gradient overflows, or a wrong warp when
+  the target zeroed a gradient at one of its probes (#218).
+
 ## [0.1.0] - 2026-11-29
 
 ### Added
