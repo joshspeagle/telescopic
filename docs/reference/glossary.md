@@ -91,6 +91,13 @@ pair
   with $Y$ the {term}`lag` $L$ behind $X$
   ([Two chains that meet](../concepts/two-chains.md)).
 
+pullback
+  The density $\tilde\pi(u) = \pi(T(u))\,\lvert\det J_T(u)\rvert$ of the variable $u$
+  of a {term}`warp` $x = T(u)$. {class}`telescopic.warps.Pullback` runs a kernel on it
+  and maps the states back to $x$
+  ([Theory](../theory.md#guarantees-and-their-limits),
+  [Fitting the kernel to the target's shape](../concepts/shape.md#remedy-1-run-the-kernel-on-other-variables)).
+
 reflection-maximal coupling
   The {term}`maximal coupling` of two Gaussians with one covariance: it gives both
   chains the same proposal as often as two such draws can coincide, with probability
@@ -144,4 +151,10 @@ unbiased
   the conditions of [Theory](../theory.md#guarantees-and-their-limits), when the number
   of replicates is fixed before any result is seen
   ([The telescoping correction](../concepts/telescoping-correction.md#unbiased-for-any-burn-in)).
+
+warp
+  A smooth invertible map $x = T(u)$, fixed before the run, chosen so that the target
+  is close to Gaussian in $u$, where a kernel with one scale suits it
+  ([Fitting the kernel to the target's shape](../concepts/shape.md#remedy-1-run-the-kernel-on-other-variables),
+  [Warps](../guide/kernels.md#warps)).
 ```
