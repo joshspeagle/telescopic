@@ -15,6 +15,9 @@ All notable changes to this project are documented here. The format follows
   `ExponentialScaleWarp` for funnel geometries, volume-preserving `PolynomialShearWarp`
   DAGs for curved ridges, automatic geometry detectors (`detect_exponential_warp` and
   `detect_polynomial_shear`), and the `Pullback` coupled kernel wrapper.
+- The Concepts page "Fitting the kernel to the target's shape", on why warps and
+  proposals fitted to the target shorten the meeting times without biasing the
+  estimates, and the guarantee for kernels chosen before the run in the theory page.
 
 ## [0.1.0] - 2026-11-29
 
