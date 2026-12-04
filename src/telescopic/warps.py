@@ -422,8 +422,8 @@ def detect_exponential_warp(
     :math:`\log H_{jj}(x_c) = \text{const} - 2 \gamma_j x_c`, so the two half-step
     estimates of :math:`\gamma_j` agree. All coordinates are probed when
     :math:`d \le 16`; for :math:`d > 16`, the 6 smallest and 6 largest standard-deviation
-    coordinates are probed. This costs :math:`3(d + 1)` gradient evaluations per
-    candidate.
+    coordinates are probed. This costs :math:`3d` gradient evaluations per candidate,
+    in one call of the target each.
 
     The detected warp only changes how fast a :class:`Pullback` kernel mixes, never what
     it samples, but it must be fixed before the run: ``points`` come from initial or
@@ -492,43 +492,38 @@ def detect_exponential_warp(
     std_pts = np.std(pts, axis=0)
     candidates = _candidate_drivers(std_pts)
 
-    steps = []
-    for c in candidates:
-        sigma_c = max(float(std_pts[c]), 1e-2)
-        step_c = min(0.8 * sigma_c, 2.0)
-        steps.append(0.5 if step_c < 0.1 else step_c)
-    # Probe points, indexed by candidate, slice (+, 0, -) and offset: row 0 is the slice
-    # point itself and row 1 + j the slice point moved by delta along x_j.
-    centers = np.tile(mean_pts, (len(candidates), 3, 1))
-    for idx_c, (c, step_c) in enumerate(zip(candidates, steps, strict=True)):
-        centers[idx_c, :, c] += np.array([step_c, 0.0, -step_c])
-    offsets = np.concatenate([np.zeros((1, d)), delta * np.eye(d)])
-    probes = centers[:, :, None, :] + offsets
-    lp_all, g_all = target.log_prob_and_grad(probes.reshape(-1, d))
-    lp_all = lp_all.reshape(len(candidates), 3, d + 1)
-    g_all = g_all.reshape(len(candidates), 3, d + 1, d)
-    columns = np.arange(d)
-    # precisions[c, s, j] = -(g_j(p + delta e_j) - g_j(p)) / delta, a diagonal entry of
-    # the negative Hessian at slice s of candidate c.
-    precisions = -(g_all[:, :, 1 + columns, columns] - g_all[:, :, 0, :]) / delta
-
     best_driver = -1
     best_score = 0.0
     best_gamma = np.zeros(d, dtype=np.float64)
     best_shifts = np.zeros(d, dtype=np.float64)
 
-    for idx_c, (c, step_c) in enumerate(zip(candidates, steps, strict=True)):
-        if not np.all(lp_all[idx_c] > -np.inf):
+    for c in candidates:
+        step_c = min(0.8 * float(std_pts[c]), 2.0)
+        if step_c < 0.1:
+            step_c = 0.5
+        others = np.delete(np.arange(d), c)
+        # The slices (+, 0, -) along x_c, then each slice moved by delta along each other
+        # x_j, in one call per candidate.
+        slices = np.tile(mean_pts, (3, 1))
+        slices[:, c] += np.array([step_c, 0.0, -step_c])
+        moved = slices[:, None, :] + delta * np.eye(d)[others]
+        lp, g = target.log_prob_and_grad(np.concatenate([slices, moved.reshape(-1, d)]))
+        if not np.all(lp > -np.inf):
             continue
+        g_slices = g[:3]
+        g_moved = g[3:].reshape(3, d - 1, d)
+        # precisions[s, i] = -(g_j(p_s + delta e_j) - g_j(p_s)) / delta for j = others[i],
+        # a diagonal entry of the negative Hessian at slice s.
+        rows = np.arange(d - 1)
+        precisions = -(g_moved[:, rows, others] - g_slices[:, others]) / delta
+
         gamma_c = np.zeros(d, dtype=np.float64)
         shifts_c = np.zeros(d, dtype=np.float64)
         shifts_c[c] = float(mean_pts[c])
         consistent = 0
 
-        for j in range(d):
-            if j == c:
-                continue
-            h_pos, h_mid, h_neg = (float(h) for h in precisions[idx_c, :, j])
+        for i, j in enumerate(others):
+            h_pos, h_mid, h_neg = (float(h) for h in precisions[:, i])
             if not (h_pos > 1e-8 and h_mid > 1e-8 and h_neg > 1e-8):
                 continue
             g_upper = 0.5 * math.log(h_mid / h_pos) / step_c
@@ -542,7 +537,7 @@ def detect_exponential_warp(
             gamma_c[j] = est_gamma
             consistent += 1
             # For a Gaussian conditional, x_j + g_j / H_jj is the conditional mean.
-            g_pos, g_mid, g_neg = g_all[idx_c, :, 0, j]
+            g_pos, g_mid, g_neg = g_slices[:, j]
             s_pos = float(mean_pts[j] + g_pos / h_pos)
             s_mid = float(mean_pts[j] + g_mid / h_mid)
             s_neg = float(mean_pts[j] + g_neg / h_neg)
@@ -551,7 +546,7 @@ def detect_exponential_warp(
                 shifts_c[j] = s_mid
 
         score = consistent / float(d - 1)
-        if consistent and score > best_score:
+        if score > best_score:
             best_score = score
             best_driver = c
             best_gamma = gamma_c
@@ -622,10 +617,6 @@ def detect_polynomial_shear(
     d = len(mode_arr)
     hess_arr = _square_matrix("hessian", hessian, d)
     cov_arr = _square_matrix("cov", cov, d)
-
-    if d < 2:
-        return None
-
     for name, matrix in (("hessian", hess_arr), ("cov", cov_arr)):
         diagonal = np.diag(matrix)
         if not np.all(diagonal > 0):
@@ -634,6 +625,9 @@ def detect_polynomial_shear(
                 f"{name} must have a positive diagonal, as the negative Hessian of log pi "
                 f"and a covariance do, but {name}[{row}, {row}] = {diagonal[row]}"
             )
+    if d < 2:
+        return None
+
     diag_h = np.diag(hess_arr)
     sigma_diag = np.sqrt(np.diag(cov_arr))
     candidates = _candidate_drivers(sigma_diag)

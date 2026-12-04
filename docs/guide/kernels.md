@@ -375,8 +375,9 @@ the estimates. Chains that meet in $u$ meet in $x$ bit for bit.
   Jacobian determinant is 1. The banana $x_1 \mid x_0 \sim \mathcal N(x_0^2, \sigma^2)$
   becomes a Gaussian.
 - {func}`telescopic.warps.detect_exponential_warp` and
-  {func}`telescopic.warps.detect_polynomial_shear` look for these shapes with a few
-  gradient evaluations and return a warp, or `None`. They are heuristics: call them
+  {func}`telescopic.warps.detect_polynomial_shear` look for these shapes from gradient
+  probes, $3d$ per candidate driver and every coordinate a candidate up to $d = 16$, and
+  return a warp, or `None`. They are heuristics: call them
   before the run, on initial or pilot draws, or a mode and its negative Hessian, found
   with random numbers of their own. The estimates are then unbiased whatever they
   return.
@@ -389,7 +390,7 @@ the estimates. Chains that meet in $u$ meet in $x$ bit for bit.
   from the default start stops with an error, because more than 1% of its pilot pairs
   never meet, while the run below chooses its settings and estimates $E[v^2] = 9$.
 
-```{code-cell} ipython3
+```{code-cell} python
 import numpy as np
 from telescopic import Target, examples, kernels, sample
 from telescopic.warps import Pullback, detect_exponential_warp

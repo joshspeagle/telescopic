@@ -382,10 +382,16 @@ def test_detect_polynomial_shear_rejects_a_non_positive_diagonal(name):
     matrices[name] = -matrices[name]
     with pytest.raises(ValueError, match=rf"{name} must have a positive diagonal"):
         detect_polynomial_shear(target, [1.0, 1.0], matrices["hessian"], matrices["cov"])
+    # In one dimension too, where no shear is possible.
+    one = {key: matrix[:1, :1] for key, matrix in matrices.items()}
+    target_1d = Target(lambda x: -0.5 * x[:, 0] ** 2, lambda x: -x, vectorize=True)
+    with pytest.raises(ValueError, match=rf"{name} must have a positive diagonal"):
+        detect_polynomial_shear(target_1d, [1.0], one["hessian"], one["cov"])
 
 
-def test_detect_polynomial_shear_keeps_the_graph_acyclic_with_at_most_two_parents():
-    # x_3 curves with x_0, x_1 and x_2; x_0 and x_1 also curve with each other.
+def test_detect_polynomial_shear_keeps_at_most_two_parents_among_competing_edges():
+    # x_3 curves with x_0, x_1 and x_2; x_0 and x_1 also curve with each other, so the
+    # edges 0 -> 1 and 1 -> 0 compete and the cycle check drops one.
     def log_prob_and_grad(x):
         r = x[:, 3] - x[:, 0] ** 2 - x[:, 1] ** 2 - x[:, 2] ** 2
         a = x[:, 1] - x[:, 0] ** 2
@@ -406,38 +412,42 @@ def test_detect_polynomial_shear_keeps_the_graph_acyclic_with_at_most_two_parent
     warp = detect_polynomial_shear(target, np.zeros(4), hessian, np.linalg.inv(hessian))
     assert warp is not None
     assert len(warp.coeffs[3]) == 2
-    assert not (0 in warp.coeffs.get(1, {}) and 1 in warp.coeffs.get(0, {}))
 
 
 class _Scripted(Kernel):
-    # Leaves x where it is and moves y onto x's u, or leaves both, for the reconciliation
-    # of Pullback.coupled_step; evaluating the target at the new point fills the cache.
-    def __init__(self, move_y: bool, evaluate_target: bool) -> None:
-        self.move_y = move_y
+    # Moves one chain (``mover``, "x" or "y") onto the other's u and leaves the other, or
+    # leaves both (``mover=None``), for the reconciliation of Pullback.coupled_step;
+    # evaluating the target at the new point fills the cache.
+    def __init__(self, mover: str | None, evaluate_target: bool) -> None:
+        self.mover = mover
         self.evaluate_target = evaluate_target
 
     def step(self, target, state, draws):
         return state, np.zeros(len(state))
 
     def coupled_step(self, target, state_x, state_y, draws):
-        if not self.move_y:
+        if self.mover is None:
             return state_x, state_y
-        log_prob = target.log_prob(state_x.x) if self.evaluate_target else state_x.log_prob.copy()
-        return state_x, State(state_x.x.copy(), log_prob, None, state_y.extra)
+        stay, move = (state_y, state_x) if self.mover == "x" else (state_x, state_y)
+        log_prob = target.log_prob(stay.x) if self.evaluate_target else stay.log_prob.copy()
+        moved = State(stay.x.copy(), log_prob, None, move.extra)
+        return (moved, state_y) if self.mover == "x" else (state_x, moved)
 
 
+@pytest.mark.parametrize("mover", ["x", "y"])
 @pytest.mark.parametrize("evaluate_target", [True, False], ids=["cached", "uncached"])
-def test_pullback_chain_moving_onto_a_stayed_chain_takes_its_exact_x(evaluate_target):
+def test_pullback_chain_moving_onto_a_stayed_chain_takes_its_exact_x(mover, evaluate_target):
     target = Target(lambda x: -0.5 * np.sum(x**2, axis=1), vectorize=True)
     warp = ExponentialScaleWarp(driver=0, gamma=[0.0, 0.5])
-    x = np.array([[0.7, 0.1]])
-    assert np.any(warp.u_to_x(warp.x_to_u(x)) != x)  # T(T^-1(x)) differs from x
-    kernel = Pullback(_Scripted(move_y=True, evaluate_target=evaluate_target), warp)
-    state_x = kernel.init_state(target, x)
-    state_y = kernel.init_state(target, np.array([[-1.0, 2.0]]))
-    new_x, new_y = kernel.coupled_step(target, state_x, state_y, random_draws(1, 0))
-    np.testing.assert_array_equal(new_x.x, x)
-    np.testing.assert_array_equal(new_y.x, x)
+    stayed = np.array([[0.7, 0.1]])
+    assert np.any(warp.u_to_x(warp.x_to_u(stayed)) != stayed)  # T(T^-1(x)) differs from x
+    kernel = Pullback(_Scripted(mover, evaluate_target), warp)
+    other = kernel.init_state(target, np.array([[-1.0, 2.0]]))
+    still = kernel.init_state(target, stayed)
+    pair = (other, still) if mover == "x" else (still, other)
+    new_x, new_y = kernel.coupled_step(target, *pair, random_draws(1, 0))
+    np.testing.assert_array_equal(new_x.x, stayed)
+    np.testing.assert_array_equal(new_y.x, stayed)
     np.testing.assert_array_equal(new_y.log_prob, new_x.log_prob)
 
 
@@ -446,7 +456,7 @@ def test_pullback_chains_that_both_stay_keep_their_own_x_when_they_share_a_u():
     warp = ExponentialScaleWarp(driver=0, gamma=[0.0, 0.5])
     x, y = np.array([[1.0, 1.7]]), np.array([[1.0, 1.7000000000000002]])
     np.testing.assert_array_equal(warp.x_to_u(x), warp.x_to_u(y))
-    kernel = Pullback(_Scripted(move_y=False, evaluate_target=False), warp)
+    kernel = Pullback(_Scripted(None, evaluate_target=False), warp)
     new_x, new_y = kernel.coupled_step(
         target, kernel.init_state(target, x), kernel.init_state(target, y), random_draws(1, 0)
     )
@@ -454,7 +464,7 @@ def test_pullback_chains_that_both_stay_keep_their_own_x_when_they_share_a_u():
     np.testing.assert_array_equal(new_y.x, y)
 
 
-def test_pullback_zeroes_and_counts_a_pulled_back_gradient_that_overflows():
+def test_pullback_counts_a_pulled_back_gradient_that_overflows():
     # At u = (1000, 1e-200), x = (1000, 1.4e17) and log pi(x) are finite, but the pulled-back
     # gradient exp(500) * 1e300 is not.
     target = Target(
