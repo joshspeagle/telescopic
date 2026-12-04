@@ -58,6 +58,7 @@ and, for `telescopic.plotting`, its three colors, and a table of its classes.
    ~telescopic.kernels.HMC
    ~telescopic.kernels.Independence
    ~telescopic.kernels.MultivariateT
+   ~telescopic.kernels.MixtureStudentT
    ~telescopic.kernels.Gibbs
    ~telescopic.kernels.Mixture
    ~telescopic.kernels.MetropolisHastings

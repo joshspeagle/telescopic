@@ -8,6 +8,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `telescopic.kernels.MixtureStudentT`, a mixture of Student-$t$ (or Gaussian)
+  proposals for `Independence`, and `MixtureStudentT.from_modes`, which builds one from
+  known modes with Laplace weights and Hessians from the gradient.
 - Composable diffeomorphic pullback warps in `telescopic.warps`: the `Warp` base class,
   `ExponentialScaleWarp` for funnel geometries, volume-preserving `PolynomialShearWarp`
   DAGs for curved ridges, automatic geometry detectors (`detect_exponential_warp` and
