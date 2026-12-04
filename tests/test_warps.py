@@ -439,8 +439,12 @@ class _Scripted(Kernel):
 def test_pullback_chain_moving_onto_a_stayed_chain_takes_its_exact_x(mover, evaluate_target):
     target = Target(lambda x: -0.5 * np.sum(x**2, axis=1), vectorize=True)
     warp = ExponentialScaleWarp(driver=0, gamma=[0.0, 0.5])
-    stayed = np.array([[0.7, 0.1]])
-    assert np.any(warp.u_to_x(warp.x_to_u(stayed)) != stayed)  # T(T^-1(x)) differs from x
+    # A point whose round trip T(T^-1(x)) is inexact; which points are depends on the
+    # platform's exp and log, so search a fixed grid for one.
+    grid = np.column_stack([np.full(200, 0.7), np.linspace(0.1, 2.0, 200)])
+    inexact = np.any(warp.u_to_x(warp.x_to_u(grid)) != grid, axis=1)
+    assert np.any(inexact)
+    stayed = grid[np.argmax(inexact)][None, :]
     kernel = Pullback(_Scripted(mover, evaluate_target), warp)
     other = kernel.init_state(target, np.array([[-1.0, 2.0]]))
     still = kernel.init_state(target, stayed)
