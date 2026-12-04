@@ -159,6 +159,20 @@ so telescopic also counts those, and the wall time.
   seen. Choosing $R$ after looking at results, for example extending a run until the
   error bar is small, is optional stopping: the mean stays consistent and the large-$R$
   intervals stay valid, but exact unbiasedness is lost.
+- **Kernels chosen before the run:** the kernel can depend on anything computed before
+  the first replicate from random numbers of its own, such as tuned step sizes, a
+  proposal built from modes or a warp found by a detector. Write $\theta$ for these
+  choices and $P_\theta$ for the kernel they give. Given $\theta$, the replicates are
+  independent runs of one coupled kernel that leaves $\pi$ invariant, so
+  $\mathbb E[H \mid \theta] = \pi(h)$ whenever the conditions above hold for
+  $P_\theta$, and $\mathbb E[H] = \pi(h)$; the error bars keep their meaning given
+  $\theta$. A choice that depends on the replicates themselves, such as a proposal
+  refitted to the chains as they run, breaks both. A kernel run on another variable,
+  $x = T(u)$ for a diffeomorphism $T$, is such a choice: if $\tilde P$ leaves
+  $\tilde\pi(u) = \pi(T(u))\,\lvert\det J_T(u)\rvert$ invariant, the kernel that maps
+  $x$ to $u = T^{-1}(x)$, moves $u$ by $\tilde P$ and maps back leaves $\pi$ invariant,
+  because $T$ carries $\tilde\pi$ to $\pi$, and a coupling of $\tilde P$ that keeps
+  its marginals keeps them in $x$.
 - **Total-variation bounds:** meeting times give upper bounds on
   $d_{TV}(\pi_t, \pi)$ (see below).
 

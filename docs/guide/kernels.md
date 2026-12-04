@@ -239,7 +239,9 @@ there, which is the rule that keeps the target invariant, and the other kernel m
 them on.
 
 The meeting times have geometric tails only when the weights $\pi/q$ are bounded, so the
-proposal needs tails at least as heavy as the target's. With unbounded weights the
+proposal needs tails at least as heavy as the target's: with normalized weights at most
+$M$, each coupled step meets with probability at least $1/M$
+([Fitting the kernel to the target's shape](../concepts/shape.md#remedy-2-propose-from-a-fit-of-the-whole-target)). With unbounded weights the
 sampler is not geometrically ergodic (Mengersen & Tweedie 1996): a chain that reaches a
 point of weight $w$, for $\pi$ and $q$ normalized, stays there for $w$ steps or more on
 average. The replicates that carry the bias correction for the region where $\pi/q$ is
@@ -377,7 +379,8 @@ variables $x = T(u)$ that straightens the shape lets the kernel run where the ta
 close to Gaussian: in $u$ the target is
 $\tilde\pi(u) = \pi(T(u))\,\lvert\det J_T(u)\rvert$. This is the non-centered
 parameterization of hierarchical models (Papaspiliopoulos, Roberts & Sköld 2007), and
-the map of transport-map MCMC (Parno & Marzouk 2018; Hoffman et al. 2019).
+the map of transport-map MCMC (Parno & Marzouk 2018; Hoffman et al. 2019)
+([Fitting the kernel to the target's shape](../concepts/shape.md)).
 
 {class}`telescopic.warps.Pullback` wraps any kernel that evaluates the log-density, and
 runs it on $\tilde\pi$; states, estimates and the target's evaluation counts stay in
