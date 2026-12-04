@@ -414,14 +414,20 @@ def detect_exponential_warp(
 ) -> ExponentialScaleWarp | None:
     r"""Detect an exponential-scale funnel geometry from batched gradient probes.
 
-    For each candidate driver coordinate :math:`c`, the function estimates the local
+    For each candidate driver coordinate :math:`c`, the function estimates the
     conditional precision :math:`H_{jj}(x_c) = -\partial^2 \log \pi / \partial x_j^2`
-    at three slices :math:`\bar{x}_c - \Delta_c`, :math:`\bar{x}_c`, and
-    :math:`\bar{x}_c + \Delta_c`. An exponential scale coupling satisfies
+    of every other coordinate :math:`j`, by a forward difference of the gradient along
+    :math:`x_j` alone, at three slices :math:`\bar{x}_c - \Delta_c`, :math:`\bar{x}_c`,
+    and :math:`\bar{x}_c + \Delta_c`. An exponential scale coupling satisfies
     :math:`\log H_{jj}(x_c) = \text{const} - 2 \gamma_j x_c`, so the two half-step
     estimates of :math:`\gamma_j` agree. All coordinates are probed when
     :math:`d \le 16`; for :math:`d > 16`, the 6 smallest and 6 largest standard-deviation
-    coordinates are probed.
+    coordinates are probed. This costs :math:`3(d + 1)` gradient evaluations per
+    candidate.
+
+    The detected warp only changes how fast a :class:`Pullback` kernel mixes, never what
+    it samples, but it must be fixed before the run: ``points`` come from initial or
+    pilot draws whose random numbers are independent of the run's.
 
     Parameters
     ----------
@@ -439,8 +445,8 @@ def detect_exponential_warp(
         Maximum absolute exponent :math:`\lvert \gamma_j \rvert` accepted, in
         ``(min_gamma, inf)``.
     min_fraction : float
-        Minimum fraction of non-driver coordinates that must show consistent exponential
-        scaling, in ``(0, 1]``.
+        Minimum fraction of the :math:`d - 1` non-driver coordinates that must show
+        consistent exponential scaling, in ``(0, 1]``; at least one must.
 
     Returns
     -------
@@ -486,41 +492,34 @@ def detect_exponential_warp(
     std_pts = np.std(pts, axis=0)
     candidates = _candidate_drivers(std_pts)
 
-    probes: list[FloatArray] = []
-    meta: list[tuple[int, float]] = []
+    steps = []
     for c in candidates:
         sigma_c = max(float(std_pts[c]), 1e-2)
         step_c = min(0.8 * sigma_c, 2.0)
-        if step_c < 0.1:
-            step_c = 0.5
-        p_pos = mean_pts.copy()
-        p_pos[c] += step_c
-        p_mid = mean_pts.copy()
-        p_neg = mean_pts.copy()
-        p_neg[c] -= step_c
-        offset = np.full(d, delta, dtype=np.float64)
-        offset[c] = 0.0
-        probes.extend(
-            [p_pos, p_pos + offset, p_mid, p_mid + offset, p_neg, p_neg + offset],
-        )
-        meta.append((c, step_c))
-
-    lp_all, g_all = target.log_prob_and_grad(np.asarray(probes, dtype=np.float64))
+        steps.append(0.5 if step_c < 0.1 else step_c)
+    # Probe points, indexed by candidate, slice (+, 0, -) and offset: row 0 is the slice
+    # point itself and row 1 + j the slice point moved by delta along x_j.
+    centers = np.tile(mean_pts, (len(candidates), 3, 1))
+    for idx_c, (c, step_c) in enumerate(zip(candidates, steps, strict=True)):
+        centers[idx_c, :, c] += np.array([step_c, 0.0, -step_c])
+    offsets = np.concatenate([np.zeros((1, d)), delta * np.eye(d)])
+    probes = centers[:, :, None, :] + offsets
+    lp_all, g_all = target.log_prob_and_grad(probes.reshape(-1, d))
+    lp_all = lp_all.reshape(len(candidates), 3, d + 1)
+    g_all = g_all.reshape(len(candidates), 3, d + 1, d)
+    columns = np.arange(d)
+    # precisions[c, s, j] = -(g_j(p + delta e_j) - g_j(p)) / delta, a diagonal entry of
+    # the negative Hessian at slice s of candidate c.
+    precisions = -(g_all[:, :, 1 + columns, columns] - g_all[:, :, 0, :]) / delta
 
     best_driver = -1
     best_score = 0.0
     best_gamma = np.zeros(d, dtype=np.float64)
     best_shifts = np.zeros(d, dtype=np.float64)
-    thresh_count = 1 if d <= 3 else max(2, (d - 1) // 2)
 
-    for idx_c, (c, step_c) in enumerate(meta):
-        base = 6 * idx_c
-        if not np.all(lp_all[base : base + 6] > -np.inf):
+    for idx_c, (c, step_c) in enumerate(zip(candidates, steps, strict=True)):
+        if not np.all(lp_all[idx_c] > -np.inf):
             continue
-        g_pos_base, g_pos_off = g_all[base], g_all[base + 1]
-        g_mid_base, g_mid_off = g_all[base + 2], g_all[base + 3]
-        g_neg_base, g_neg_off = g_all[base + 4], g_all[base + 5]
-
         gamma_c = np.zeros(d, dtype=np.float64)
         shifts_c = np.zeros(d, dtype=np.float64)
         shifts_c[c] = float(mean_pts[c])
@@ -529,9 +528,7 @@ def detect_exponential_warp(
         for j in range(d):
             if j == c:
                 continue
-            h_pos = float(-(g_pos_off[j] - g_pos_base[j]) / delta)
-            h_mid = float(-(g_mid_off[j] - g_mid_base[j]) / delta)
-            h_neg = float(-(g_neg_off[j] - g_neg_base[j]) / delta)
+            h_pos, h_mid, h_neg = (float(h) for h in precisions[idx_c, :, j])
             if not (h_pos > 1e-8 and h_mid > 1e-8 and h_neg > 1e-8):
                 continue
             g_upper = 0.5 * math.log(h_mid / h_pos) / step_c
@@ -544,21 +541,21 @@ def detect_exponential_warp(
                 continue
             gamma_c[j] = est_gamma
             consistent += 1
-            # For a Gaussian conditional, x_j + g_j / H_jj equals the conditional mean.
-            s_pos = float(mean_pts[j] + g_pos_base[j] / h_pos)
-            s_mid = float(mean_pts[j] + g_mid_base[j] / h_mid)
-            s_neg = float(mean_pts[j] + g_neg_base[j] / h_neg)
+            # For a Gaussian conditional, x_j + g_j / H_jj is the conditional mean.
+            g_pos, g_mid, g_neg = g_all[idx_c, :, 0, j]
+            s_pos = float(mean_pts[j] + g_pos / h_pos)
+            s_mid = float(mean_pts[j] + g_mid / h_mid)
+            s_neg = float(mean_pts[j] + g_neg / h_neg)
             spread = max(abs(s_pos - s_mid), abs(s_neg - s_mid))
             if spread <= 0.25 * max(1.0, abs(s_mid)):
                 shifts_c[j] = s_mid
 
-        if consistent >= thresh_count:
-            score = consistent / float(d - 1)
-            if score > best_score:
-                best_score = score
-                best_driver = c
-                best_gamma = gamma_c
-                best_shifts = shifts_c
+        score = consistent / float(d - 1)
+        if consistent and score > best_score:
+            best_score = score
+            best_driver = c
+            best_gamma = gamma_c
+            best_shifts = shifts_c
 
     if best_driver >= 0 and best_score >= min_fraction:
         return ExponentialScaleWarp(driver=best_driver, gamma=best_gamma, shifts=best_shifts)
@@ -588,11 +585,11 @@ def detect_polynomial_shear(
     mode : array_like, shape (d,)
         Expansion point (typically the target mode) around which ridges are probed.
     hessian : array_like, shape (d, d)
-        Negative Hessian :math:`-\nabla^2 \log \pi` at ``mode``; only its diagonal is
-        used to normalize score responses.
+        Negative Hessian :math:`-\nabla^2 \log \pi` at ``mode``; only its diagonal, which
+        must be positive, is used to normalize score responses.
     cov : array_like, shape (d, d)
-        Local covariance matrix; its diagonal sets the coordinate standard deviations for
-        the probe grid and normalized curvature strengths.
+        Local covariance matrix; its diagonal, which must be positive, sets the coordinate
+        standard deviations for the probe grid and normalized curvature strengths.
 
     Returns
     -------
@@ -629,8 +626,16 @@ def detect_polynomial_shear(
     if d < 2:
         return None
 
-    diag_h = np.maximum(np.diag(hess_arr), 1e-6)
-    sigma_diag = np.sqrt(np.maximum(np.diag(cov_arr), 1e-6))
+    for name, matrix in (("hessian", hess_arr), ("cov", cov_arr)):
+        diagonal = np.diag(matrix)
+        if not np.all(diagonal > 0):
+            row = int(np.argmin(diagonal > 0))
+            raise ValueError(
+                f"{name} must have a positive diagonal, as the negative Hessian of log pi "
+                f"and a covariance do, but {name}[{row}, {row}] = {diagonal[row]}"
+            )
+    diag_h = np.diag(hess_arr)
+    sigma_diag = np.sqrt(np.diag(cov_arr))
     candidates = _candidate_drivers(sigma_diag)
     n_grid = len(_SHEAR_GRID)
 
@@ -719,9 +724,9 @@ class Pullback(Kernel):
         \log \tilde{\pi}(u) = \log \pi(T(u)) + \log \lvert \det J_T(u) \rvert,
 
     and maps states back to :math:`x`-space. Rejected chains keep their exact original
-    target coordinates, and met chains in :math:`u`-space receive identical target
-    coordinates bit for bit, preserving both the exact marginals and the absorbing
-    diagonal of the inner coupling.
+    target coordinates, and a chain that moves onto the :math:`u` of a chain that stayed
+    takes that chain's target coordinates, so chains that meet in :math:`u` meet in
+    :math:`x` bit for bit.
 
     Parameters
     ----------
@@ -865,19 +870,15 @@ class Pullback(Kernel):
         new_ux, new_uy = self.kernel.coupled_step(u_target, state_ux, state_uy, draws)
         new_x = self._from_u_state(new_ux, state_ux, state_x, target, u_target)
         new_y = self._from_u_state(new_uy, state_uy, state_y, target, u_target)
-        # Preserve bitwise equality in x-space whenever chains meet in u-space, even in
-        # the edge case where one chain stayed put and the other landed bitwise on it.
-        met_u = np.all(new_ux.x == new_uy.x, axis=1)
+        # A chain that moves onto the u of a chain that stayed gets T(u), which can differ
+        # from the stayed chain's x by rounding; it takes that x, so the pair meets in x.
+        # Chains that both stayed keep their own x, even where x_to_u maps them to one u.
+        met_u = np.all(new_ux.x == new_uy.x, axis=1) & np.any(new_x.x != new_y.x, axis=1)
         if np.any(met_u):
-            differ = met_u & np.any(new_x.x != new_y.x, axis=1)
-            if np.any(differ):
-                stayed_y = np.all(new_uy.x == state_uy.x, axis=1)
-                copy_to_x = differ & stayed_y
-                copy_to_y = differ & ~stayed_y
-                if np.any(copy_to_x):
-                    _copy_rows(new_x, new_y, copy_to_x)
-                if np.any(copy_to_y):
-                    _copy_rows(new_y, new_x, copy_to_y)
+            stayed_x = np.all(new_ux.x == state_ux.x, axis=1)
+            stayed_y = np.all(new_uy.x == state_uy.x, axis=1)
+            _copy_rows(new_x, new_y, met_u & stayed_y & ~stayed_x)
+            _copy_rows(new_y, new_x, met_u & stayed_x & ~stayed_y)
         return new_x, new_y
 
     def _to_u_state(self, state_x: State) -> State:
