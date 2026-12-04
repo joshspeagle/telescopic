@@ -59,6 +59,10 @@ STARTS_PER_CHAIN = 25
 DUAL_AVERAGING_STEPS = 1000
 # Steps of the pilot chains whose random numbers are drawn at once.
 DRAW_BLOCK = 256
+# find_modes: two optima of one mode lie within SEPARATION local standard deviations of
+# each other, and an optimum within MAX_DECREMENT of its maximum is a mode (DECISIONS #295).
+SEPARATION = 2.0
+MAX_DECREMENT = 0.5
 
 
 # Spec R-TUNE-1 and section 5.3.
@@ -545,7 +549,7 @@ def find_modes(
     Notes
     -----
     Each start costs at most ``max_iter`` L-BFGS-B iterations, of one gradient evaluation
-    or a few each, and each optimum :math:`2d + 1` gradient evaluations more.
+    or a few each, and each optimum :math:`2d` gradient evaluations more.
 
     Examples
     --------
@@ -586,46 +590,45 @@ def find_modes(
     modes: list[FloatArray] = []
     log_probs: list[float] = []
     precisions: list[FloatArray] = []
-    covs: list[FloatArray] = []
     n_rejected = 0
 
-    def distance(x: FloatArray, j: int) -> float:
-        offset = x - modes[j]
-        return float(np.sqrt(offset @ precisions[j] @ offset))
+    def distance(offset: FloatArray, precision: FloatArray) -> float:
+        return float(np.sqrt(offset @ precision @ offset))
 
     for i in np.argsort(-start_log_probs, kind="stable"):
         if not np.isfinite(start_log_probs[i]) or any(
-            distance(starts[i], j) <= 2.0 for j in range(len(modes))
+            distance(starts[i] - mode, precision) <= SEPARATION
+            for mode, precision in zip(modes, precisions, strict=True)
         ):
             continue
         result = minimize(
             negative, starts[i], jac=True, method="L-BFGS-B", options={"maxiter": max_iter}
         )
         x = np.asarray(result.x, dtype=np.float64)
-        log_prob, grad = target.log_prob_and_grad(x[None, :])
         try:
-            cov = laplace_covariance(target, x)
+            precision = _negative_hessian(target, x)
         except ValueError:
             n_rejected += 1
             continue
-        if float(grad[0] @ cov @ grad[0]) > 0.25:
+        # The Newton decrement: a local quadratic's distance to its maximum.
+        gradient = np.asarray(result.jac, dtype=np.float64)
+        if distance(np.linalg.solve(precision, gradient), precision) > MAX_DECREMENT:
             n_rejected += 1
             continue
-        precision = np.linalg.inv(cov)
-        same = [
-            j
-            for j in range(len(modes))
-            if distance(x, j) <= 2.0 and float((x - modes[j]) @ precision @ (x - modes[j])) <= 4.0
-        ]
-        if same:
-            j = same[0]
-            if log_prob[0] > log_probs[j]:
-                modes[j], log_probs[j], precisions[j], covs[j] = x, log_prob[0], precision, cov
-            continue
-        modes.append(x)
-        log_probs.append(float(log_prob[0]))
-        precisions.append(precision)
-        covs.append(cov)
+        same = next(
+            (
+                j
+                for j, (mode, other) in enumerate(zip(modes, precisions, strict=True))
+                if max(distance(x - mode, other), distance(x - mode, precision)) <= SEPARATION
+            ),
+            None,
+        )
+        if same is None:
+            modes.append(x)
+            log_probs.append(-float(result.fun))
+            precisions.append(precision)
+        elif -result.fun > log_probs[same]:
+            modes[same], log_probs[same], precisions[same] = x, -float(result.fun), precision
 
     if n_rejected:
         warn(
@@ -639,9 +642,7 @@ def find_modes(
             f"no optimum of the {n_starts} starts is a mode with a positive-definite "
             "negative Hessian; give the modes and covariances directly"
         )
-    log_masses = np.asarray(log_probs) + 0.5 * np.array(
-        [np.linalg.slogdet(cov)[1] for cov in covs]
-    )
+    log_masses = np.asarray(log_probs) - 0.5 * np.linalg.slogdet(np.asarray(precisions))[1]
     order = np.argsort(-log_masses, kind="stable")
     if len(order) > max_modes:
         shares = np.exp(log_masses - logsumexp(log_masses))
@@ -652,7 +653,7 @@ def find_modes(
             ConvergenceWarning,
         )
     keep = order[:max_modes]
-    return np.asarray(modes)[keep], np.asarray(covs)[keep]
+    return np.asarray(modes)[keep], np.linalg.inv(np.asarray(precisions)[keep])
 
 
 def laplace_covariance(target: Target, mode: npt.ArrayLike) -> FloatArray:
@@ -698,7 +699,12 @@ def laplace_covariance(target: Target, mode: npt.ArrayLike) -> FloatArray:
     instance("target", target, Target)
     if not target.has_grad:
         raise ValueError("laplace_covariance needs a target with a gradient")
-    mode = vector("mode", mode)
+    cov: FloatArray = np.linalg.inv(_negative_hessian(target, vector("mode", mode)))
+    return cov
+
+
+def _negative_hessian(target: Target, mode: FloatArray) -> FloatArray:
+    # Central differences of the gradient, exact for a Gaussian at any step (DECISIONS #290).
     d = len(mode)
     step = np.cbrt(np.finfo(np.float64).eps) * np.maximum(np.abs(mode), 1.0)
     offsets = step[:, None] * np.eye(d)
@@ -716,5 +722,5 @@ def laplace_covariance(target: Target, mode: npt.ArrayLike) -> FloatArray:
             f"the negative Hessian of the log-density at {mode.tolist()} is not finite "
             "and positive definite"
         )
-    cov: FloatArray = np.linalg.inv(negative)
-    return cov
+    result: FloatArray = negative
+    return result

@@ -25,7 +25,7 @@ def _gaussian_mixture(means, sds, weights):
     def grad(x):
         t = terms(x)
         resp = np.exp(t - logsumexp(t, axis=1, keepdims=True))
-        return -np.einsum("nk,nkd->nd", resp / sds**2, x[:, None, :] - means[None])
+        return -np.einsum("ik,ikl->il", resp / sds**2, x[:, None, :] - means[None])
 
     return Target(log_prob, grad=grad, vectorize=True)
 
