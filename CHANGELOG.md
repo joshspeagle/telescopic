@@ -27,6 +27,13 @@ All notable changes to this project are documented here. The format follows
   per-replicate Stein operator evaluation on signed measures (`stein_basis`),
   coordinate-targeted LOOCV ridge regression with empirical-Bayes shrinkage
   (`fit_control_weights`), and strict K-fold cross-fitting (`apply_control_variates`).
+- `telescopic.initial.StudentT`, a heavy-tailed multivariate Student-t initial
+  distribution supporting both single-component and weighted multi-component
+  mixtures.
+- `telescopic.tuning.find_modes`, `telescopic.tuning.laplace_covariance`, and
+  `telescopic.tuning.scan_step_size` for multi-start mode finding with valley
+  checks, batched finite-difference Laplace covariance estimation, and
+  coupled-chain contraction step-size selection.
 
 ## [0.1.0] - 2026-11-29
 
