@@ -249,6 +249,27 @@ def test_stein_basis_handles_empty_signed_measure():
     np.testing.assert_array_equal(z, 0.0)
 
 
+def test_stein_basis_chunked_evaluation_matches_direct_evaluation():
+    # At d=40 with 400 unique atoms, block = 2**19 // 1600 = 327 exercises multi-block stacking.
+    rng = np.random.default_rng(140)
+    d = 40
+    atoms = rng.standard_normal((400, d))
+    weights = np.full(400, 0.1)
+    replicate = np.repeat(np.arange(40), 10)
+    measure = SignedMeasure(atoms, weights, replicate, n_replicates=40)
+    target = Target(
+        lambda x: -0.5 * np.sum(x**2, axis=-1),
+        lambda x: -x,
+        vectorize=True,
+    )
+    field = make_stein_field(np.zeros(d), np.eye(d), max_features=2 * d)
+    z = stein_basis(target, measure, field)
+    expected_score = -measure.per_replicate(lambda x: x)
+    expected_linear = 1.0 - measure.per_replicate(lambda x: x**2)
+    np.testing.assert_allclose(z[:, :d], expected_score, rtol=1e-12, atol=1e-12)
+    np.testing.assert_allclose(z[:, d : 2 * d], expected_linear, rtol=1e-12, atol=1e-12)
+
+
 def test_stein_basis_has_zero_expectation_on_gaussian_target():
     example = examples.gaussian(3, rho=0.75)
     chol = np.linalg.cholesky(example.cov)
