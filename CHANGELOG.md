@@ -34,6 +34,12 @@ All notable changes to this project are documented here. The format follows
   `telescopic.tuning.scan_step_size` for multi-start mode finding with valley
   checks, batched finite-difference Laplace covariance estimation, and
   coupled-chain contraction step-size selection.
+- Geometry-aware automatic sampling planner in `telescopic.planning`:
+  `SamplingPlan`, `pushforward_warp_stein_field`, and `plan_sampler` combining
+  exponential-scale and polynomial-shear warp detection, pullback `TamedMALA`
+  and `Independence` mixtures, Laplace-weighted multimodal `MixtureStudentT`
+  proposals, contraction step-size scanning, lag-1 pilot window calibration, and
+  pushforward or bounded Stein control variates.
 
 ## [0.1.0] - 2026-11-29
 

@@ -129,6 +129,8 @@ and, for `telescopic.plotting`, its three colors, and a table of its classes.
    ~telescopic.engine.Settings
    ~telescopic.engine.Status
    telescopic.estimators
+   telescopic.planning
+   ~telescopic.planning.SamplingPlan
    telescopic.tuning
    ~telescopic.tuning.PilotRun
    ~telescopic.tuning.TuningReport
