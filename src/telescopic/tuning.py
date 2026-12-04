@@ -488,9 +488,9 @@ def find_modes(
 ) -> tuple[FloatArray, FloatArray]:
     r"""Find the modes of a target by L-BFGS-B from several starts, ranked by mass.
 
-    Draws ``n_starts`` points from ``initial`` and, from the start of highest density
-    down, maximizes :math:`\log\pi` with L-BFGS-B (Byrd et al. 1995), skipping a start
-    that lies within 2 local standard deviations of a mode already found. At each optimum
+    Draws ``n_starts`` points from ``initial`` and, from each start of finite density,
+    maximizes :math:`\log\pi` with L-BFGS-B (Byrd et al. 1995) until ``max_iter``
+    iterations or until it can make no progress. At each optimum
     :math:`m` it computes the Laplace covariance :math:`\Sigma`
     (:func:`laplace_covariance`) and keeps :math:`m` as a mode when its Newton decrement
     :math:`\sqrt{g^\top\Sigma g}`, with :math:`g = \nabla\log\pi(m)`, is at most 0.5:
@@ -499,7 +499,10 @@ def find_modes(
     covariances, since two Gaussian bumps closer than that have one maximum; the one of
     higher density is kept. The modes are ranked by their Laplace masses
     :math:`\log\pi(m) + \frac{1}{2}\log\det\Sigma`, as
-    :meth:`~telescopic.kernels.MixtureStudentT.from_modes` weights them.
+    :meth:`~telescopic.kernels.MixtureStudentT.from_modes` weights them. The Laplace
+    mass is exact for a Gaussian mode and underrates a mode with heavier tails, by a
+    factor of 0.06 for a Student-:math:`t_5` mode in 10 dimensions, so ``max_modes``
+    should be large enough to keep every mode that matters.
 
     Only modes that some start reaches are found. A mode far from every draw of
     ``initial``, or whose basin holds no start, is missed without a warning; a proposal
@@ -542,14 +545,17 @@ def find_modes(
     Warns
     -----
     ConvergenceWarning
-        When an optimum is not kept, because its negative Hessian is not positive
-        definite or its Newton decrement exceeds 0.5, or when more than ``max_modes``
-        modes are found, with the share of Laplace mass of those dropped.
+        When an optimum more than 2 standard deviations from every mode kept is not a
+        mode, because its negative Hessian is not positive definite or its Newton
+        decrement exceeds 0.5, as on the edge of the support; or when more than
+        ``max_modes`` modes are found, with the share of Laplace mass of those dropped.
 
     Notes
     -----
     Each start costs at most ``max_iter`` L-BFGS-B iterations, of one gradient evaluation
-    or a few each, and each optimum :math:`2d` gradient evaluations more.
+    or a few each, and each optimum :math:`2d` gradient evaluations more. Optima closer
+    than 2 standard deviations are one mode, so a mixture whose components are closer
+    than that gives one mode where it may have two maxima.
 
     Examples
     --------
@@ -582,38 +588,44 @@ def find_modes(
     from scipy.optimize import minimize
 
     def negative(x: FloatArray) -> tuple[float, FloatArray]:
-        log_prob, grad = target.log_prob_and_grad(x[None, :])
-        if not np.isfinite(log_prob[0]):
+        # With both tolerances 0, L-BFGS-B steps on from an exact maximum, where the
+        # gradient is 0, to NaN; inf there ends its line search at the last iterate. A
+        # point outside the support gives inf with a gradient the target zeroed.
+        if not np.isfinite(x).all():
             return np.inf, np.zeros(d)
+        log_prob, grad = target.log_prob_and_grad(x[None, :])
         return -float(log_prob[0]), -grad[0]
 
     modes: list[FloatArray] = []
     log_probs: list[float] = []
     precisions: list[FloatArray] = []
-    n_rejected = 0
+    rejected: list[FloatArray] = []
 
     def distance(offset: FloatArray, precision: FloatArray) -> float:
         return float(np.sqrt(offset @ precision @ offset))
 
     for i in np.argsort(-start_log_probs, kind="stable"):
-        if not np.isfinite(start_log_probs[i]) or any(
-            distance(starts[i] - mode, precision) <= SEPARATION
-            for mode, precision in zip(modes, precisions, strict=True)
-        ):
+        if not np.isfinite(start_log_probs[i]):
             continue
+        # With both tolerances 0, L-BFGS-B stops at max_iter or where it can make no
+        # progress, whatever the units of x or the size of log pi; the decrement decides.
         result = minimize(
-            negative, starts[i], jac=True, method="L-BFGS-B", options={"maxiter": max_iter}
+            negative,
+            starts[i],
+            jac=True,
+            method="L-BFGS-B",
+            options={"maxiter": max_iter, "gtol": 0.0, "ftol": 0.0},
         )
         x = np.asarray(result.x, dtype=np.float64)
         try:
             precision = _negative_hessian(target, x)
         except ValueError:
-            n_rejected += 1
+            rejected.append(x)
             continue
         # The Newton decrement: a local quadratic's distance to its maximum.
         gradient = np.asarray(result.jac, dtype=np.float64)
         if distance(np.linalg.solve(precision, gradient), precision) > MAX_DECREMENT:
-            n_rejected += 1
+            rejected.append(x)
             continue
         same = next(
             (
@@ -630,17 +642,27 @@ def find_modes(
         elif -result.fun > log_probs[same]:
             modes[same], log_probs[same], precisions[same] = x, -float(result.fun), precision
 
-    if n_rejected:
+    # An optimum that stopped short beside a kept mode is that mode's, not a missed one.
+    n_far = sum(
+        all(
+            distance(x - mode, precision) > SEPARATION
+            for mode, precision in zip(modes, precisions, strict=True)
+        )
+        for x in rejected
+    )
+    if n_far:
         warn(
-            f"find_modes: {n_rejected} optima were not kept as modes, because their "
-            "negative Hessian is not positive definite or the optimizer stopped short "
-            "of the maximum; a mode may be missing",
+            f"find_modes: {n_far} of {n_starts} optimizations ended at a point that is not "
+            "a mode, because its negative Hessian is not positive definite or the "
+            "optimizer stopped short of the maximum, away from every mode kept; a mode "
+            "may be missing",
             ConvergenceWarning,
         )
     if not modes:
         raise ValueError(
-            f"no optimum of the {n_starts} starts is a mode with a positive-definite "
-            "negative Hessian; give the modes and covariances directly"
+            f"none of the {n_starts} optimizations ended at a mode, a point with a "
+            "positive-definite negative Hessian and a Newton decrement of at most "
+            f"{MAX_DECREMENT}; give the modes and covariances directly"
         )
     log_masses = np.asarray(log_probs) - 0.5 * np.linalg.slogdet(np.asarray(precisions))[1]
     order = np.argsort(-log_masses, kind="stable")
@@ -663,8 +685,11 @@ def laplace_covariance(target: Target, mode: npt.ArrayLike) -> FloatArray:
     ``target``'s gradient with the step :math:`h_i = \varepsilon_\mathrm{mach}^{1/3}
     \max(1, \lvert m_i\rvert)` along coordinate :math:`i`
     (:math:`\varepsilon_\mathrm{mach}` the float64 machine epsilon). Differences of the
-    gradient are exact for a Gaussian at any step. Costs :math:`2d` gradient evaluations
-    in one call.
+    gradient are exact for a Gaussian at any step. For another shape the step must be
+    small against the mode's width, which it is unless the mode is far narrower than
+    :math:`\max(1, \lvert m_i\rvert)`; for a Student-:math:`t_5` mode of scale 1 at
+    :math:`10^6` the variance comes out 8 times too large. Costs :math:`2d` gradient
+    evaluations in one call.
 
     Parameters
     ----------

@@ -426,7 +426,7 @@ def _edge(x):
 @pytest.mark.parametrize("density", [_saddle, _edge], ids=["saddle", "edge"])
 def test_from_modes_raises_where_the_negative_hessian_is_not_positive_definite(density):
     target = Target(lambda x: density(x)[0], lambda x: density(x)[1], vectorize=True)
-    with pytest.raises(ValueError, match=r"modes\[1\]: .* at \[0.0, 0.0\] is not finite"):
+    with pytest.raises(ValueError, match=r"at \[0.0, 0.0\] is not finite"):
         MixtureStudentT.from_modes(target, [[3.0, 0.0], [0.0, 0.0]])
 
 
@@ -437,7 +437,7 @@ def test_from_modes_names_the_mode_where_the_target_zeroes_a_gradient():
         lambda x: np.where(x > 10.0, np.nan, -(x - 5.0)),
         vectorize=True,
     )
-    with pytest.raises(ValueError, match=r"modes\[1\]: .* at \[10.0\]"):
+    with pytest.raises(ValueError, match=r"at \[10.0\] is not finite"):
         MixtureStudentT.from_modes(target, [[5.0], [10.0]])
 
 
@@ -639,6 +639,22 @@ def test_mixture_rvs_draws_the_mixture_as_an_initial_distribution():
     for side, mean, variance in [(~right, -20.0, 5 / 3), (right, 20.0, 4 * 5 / 3)]:
         draws = x[side]
         assert abs(draws.mean() - mean) < 5 * np.sqrt(variance / len(draws))
-        # The t_5 variance estimate has finite variance only beyond 4 moments, so the
-        # check is loose: within 25% of the exact value.
-        assert abs(draws.var() / variance - 1) < 0.25
+        # A t_5 has excess kurtosis 6, so the sample variance over the exact one has
+        # variance about (2 + 6) / n.
+        assert abs(draws.var() / variance - 1) < 5 * np.sqrt(8 / len(draws))
+
+
+@pytest.mark.parametrize("df", [5, None])
+def test_multivariate_t_rvs_draws_the_covariance_of_its_scale_matrix(df):
+    # The draws' covariance is cov * df / (df - 2), or cov for the Gaussian. A sample
+    # variance of n draws has a relative standard deviation sqrt((2 + kappa) / n), with
+    # kappa the excess kurtosis, 6 for a t_5 and 0 for a Gaussian; covariances have less.
+    cov = np.array([[1.0, 0.9], [0.9, 1.81]])
+    proposal = MultivariateT([1.0, -2.0], cov, df=df)
+    generator = np.random.default_rng(4)
+    n = 20_000
+    x = np.array([proposal.rvs(random_state=generator) for _ in range(n)])
+    largest = (1.0 if df is None else df / (df - 2)) * 1.81
+    error = largest * np.sqrt((2.0 if df is None else 8.0) / n)
+    np.testing.assert_allclose(np.cov(x.T), largest / 1.81 * cov, atol=5 * error)
+    np.testing.assert_allclose(x.mean(axis=0), [1.0, -2.0], atol=5 * np.sqrt(largest / n))

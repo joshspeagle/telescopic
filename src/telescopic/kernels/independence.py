@@ -354,10 +354,7 @@ class MixtureStudentT:
         if covs is None:
             local_covs = np.empty((len(modes_array), modes_array.shape[1], modes_array.shape[1]))
             for j, mode in enumerate(modes_array):
-                try:
-                    local_covs[j] = laplace_covariance(target, mode)
-                except ValueError as error:
-                    raise ValueError(f"modes[{j}]: {error}; pass covs") from None
+                local_covs[j] = laplace_covariance(target, mode)
         else:
             local_covs = real_array("covs", covs, "real numbers of shape (k, d, d)")
         with np.errstate(over="ignore"):

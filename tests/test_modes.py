@@ -1,9 +1,12 @@
+import warnings
+
 import numpy as np
 import pytest
 from scipy.special import logsumexp
 
 from telescopic import Target
-from telescopic.initial import Normal
+from telescopic._random import TUNING, replicate_generator, root_seed
+from telescopic.initial import Normal, as_initial, draw
 from telescopic.tuning import find_modes, laplace_covariance
 from telescopic.warnings import ConvergenceWarning
 
@@ -57,6 +60,42 @@ def test_laplace_covariance_is_exact_for_a_gaussian_of_any_scale():
     np.testing.assert_allclose(laplace_covariance(rotated, rotated_mean), rotated_cov, rtol=1e-6)
 
 
+def test_laplace_covariance_of_a_student_t_mode_is_its_curvature():
+    # log pi = -(nu + 1)/2 log(1 + x^2/nu) has -(log pi)'' = (nu + 1)/nu at 0; a step that
+    # is not small against the width, such as 0.1, misses it by about 2%.
+    nu = 5.0
+    target = Target(
+        lambda x: -0.5 * (nu + 1) * np.log1p(x[:, 0] ** 2 / nu),
+        grad=lambda x: -(nu + 1) * x / (nu + x**2),
+        vectorize=True,
+    )
+    np.testing.assert_allclose(laplace_covariance(target, [0.0]), [[nu / (nu + 1)]], rtol=1e-6)
+
+
+def _quadratic(negative_hessian, zero_beyond=np.inf):
+    # A gradient that is NaN where x_0 > zero_beyond, which the target zeroes.
+    h = np.asarray(negative_hessian, dtype=np.float64)
+    return Target(
+        lambda x: -0.5 * np.einsum("ij,jk,ik->i", x, h, x),
+        grad=lambda x: np.where(x[:, :1] > zero_beyond, np.nan, -x @ h),
+        vectorize=True,
+    )
+
+
+@pytest.mark.parametrize(
+    "target",
+    [
+        _quadratic(np.diag([1.0, 0.0])),
+        _quadratic([[1.0, 2.0], [2.0, 1.0]]),
+        _quadratic(np.eye(2), zero_beyond=0.0),
+    ],
+    ids=["flat", "rotated-saddle", "zeroed-gradient"],
+)
+def test_laplace_covariance_raises_where_the_negative_hessian_is_not_reliable(target):
+    with pytest.raises(ValueError, match=r"at \[0.0, 0.0\] is not finite and positive"):
+        laplace_covariance(target, [0.0, 0.0])
+
+
 def test_laplace_covariance_needs_a_gradient():
     with pytest.raises(ValueError, match="needs a target with a gradient"):
         laplace_covariance(Target(lambda x: -0.5 * (x**2).sum(axis=1), vectorize=True), [0.0])
@@ -70,7 +109,7 @@ def test_find_modes_finds_one_mode_of_a_gaussian_with_its_covariance():
 
 
 def test_find_modes_ranks_modes_by_mass_not_by_height():
-    # In d = 10 the wide mode holds 70% of the mass, but its peak is 5 nats lower.
+    # In d = 10 the wide mode holds 70% of the mass, but its peak is 3.85 nats lower.
     d = 10
     means = np.zeros((2, d))
     means[1, 0] = 20.0
@@ -89,6 +128,17 @@ def test_find_modes_keeps_a_narrow_mode_beside_a_wide_one():
     np.testing.assert_allclose(modes, means[::-1], atol=1e-2)
 
 
+def test_find_modes_keeps_a_narrow_mode_found_after_a_wide_one():
+    # The start of highest density is in the wide mode, and the start (1.6, 1.6) lies
+    # within 2 of its standard deviations but in the basin of the narrow mode.
+    means = np.array([[0.0, 0.0], [7.0, 0.0]])
+    target = _gaussian_mixture(means, [1.0, 4.0], [0.3, 0.7])
+    modes, _ = find_modes(target, [[7.0, 0.0], [1.6, 1.6]], rng=0, n_starts=8)
+    # The wide component's slope moves the narrow maximum to x = 0.0139.
+    np.testing.assert_allclose(modes, means[::-1], atol=0.02)
+    np.testing.assert_allclose(target.log_prob_and_grad(modes)[1], 0.0, atol=1e-8)
+
+
 def test_find_modes_separates_modes_in_units_of_their_width():
     # Equal modes 100 standard deviations apart, but 1.0 apart in the coordinates.
     means = np.array([[0.0, 0.0], [1.0, 0.0]])
@@ -103,15 +153,70 @@ def test_find_modes_warns_with_the_mass_of_the_modes_beyond_max_modes():
     with pytest.warns(ConvergenceWarning, match="drops 1, with 0.2 of the Laplace mass"):
         modes, _ = find_modes(target, means + 0.5, rng=0, n_starts=8, max_modes=2)
     np.testing.assert_allclose(modes, means[:2], atol=1e-4)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert len(find_modes(target, means + 0.5, rng=0, n_starts=8, max_modes=3)[0]) == 3
 
 
-def test_find_modes_rejects_an_optimum_short_of_the_maximum():
-    target, _, _ = _rotated_gaussian()
+@pytest.mark.parametrize(
+    ("target", "start"),
+    [
+        (_rotated_gaussian()[0], np.full(5, 40.0)),
+        # One iteration from 5 standard deviations away: the decrement, in standard
+        # deviations, rejects the point it stops at, whatever the units.
+        (
+            Target(lambda x: -0.5 * (x[:, 0] / 1e3) ** 2, grad=lambda x: -x / 1e6, vectorize=True),
+            np.array([5e3]),
+        ),
+    ],
+    ids=["rotated", "wide"],
+)
+def test_find_modes_rejects_an_optimum_short_of_the_maximum(target, start):
     with (
-        pytest.warns(ConvergenceWarning, match="1 optima were not kept"),
-        pytest.raises(ValueError, match="no optimum of the 1 starts"),
+        pytest.warns(ConvergenceWarning, match="1 of 1 optimizations ended at a point"),
+        pytest.raises(ValueError, match="none of the 1 optimizations ended at a mode"),
     ):
-        find_modes(target, np.full((1, 5), 40.0), rng=0, n_starts=1, max_iter=1)
+        find_modes(target, start[None, :], rng=0, n_starts=1, max_iter=1)
+
+
+def test_find_modes_warns_when_an_optimum_ends_on_the_edge_of_the_support():
+    # A half-normal on x > 0 has its maximum on the edge, where no Hessian exists.
+    target = Target(
+        lambda x: np.where(x[:, 0] > 0, -0.5 * x[:, 0] ** 2, -np.inf),
+        grad=lambda x: -x,
+        vectorize=True,
+    )
+    with (
+        pytest.warns(ConvergenceWarning, match="not positive definite"),
+        pytest.raises(ValueError, match="none of the 1 optimizations"),
+    ):
+        find_modes(target, [[3.0]], rng=0, n_starts=1)
+
+
+@pytest.mark.parametrize(("scale", "offset"), [(1e6, 0.0), (1.0, -1e12)])
+def test_find_modes_converges_whatever_the_units_or_the_constant_of_log_pi(scale, offset):
+    target = Target(
+        lambda x: offset - 0.5 * ((x / scale) ** 2).sum(axis=1),
+        grad=lambda x: -x / scale**2,
+        vectorize=True,
+    )
+    modes, covs = find_modes(target, Normal([0.0, 0.0], 4 * scale**2 * np.eye(2)), rng=0)
+    np.testing.assert_allclose(modes, [[0.0, 0.0]], atol=1e-3 * scale)
+    np.testing.assert_allclose(covs, [scale**2 * np.eye(2)], rtol=1e-4)
+
+
+def test_find_modes_draws_its_starts_from_the_tuning_stream_of_chain_0():
+    seen = []
+
+    def log_prob(x):
+        seen.append(x.copy())
+        return -0.5 * (x**2).sum(axis=1)
+
+    initial = Normal([0.0, 0.0], 4 * np.eye(2))
+    find_modes(Target(log_prob, grad=lambda x: -x, vectorize=True), initial, rng=7)
+    generator = replicate_generator(root_seed(7), TUNING, 0)
+    expected = [draw(as_initial(initial), generator, 2) for _ in range(8)]
+    np.testing.assert_array_equal(seen[0], expected)
 
 
 @pytest.mark.parametrize(
