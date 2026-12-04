@@ -568,8 +568,11 @@ def detect_polynomial_shear(
     Along each candidate driver coordinate :math:`c`, the function probes the target
     gradient on a 6-point grid around ``mode`` and fits the scaled score response
     :math:`(g_j(x) - g_j(x^*)) / H_{jj}^* \approx a_{jc} u_c^2 + b_{jc} u_c + c_{jc}`.
-    Strong, well-fit quadratic edges are assembled greedily in descending order of
-    normalized curvature strength into an acyclic graph. All coordinates are probed when
+    Well-fit quadratic edges whose normalized curvature strength
+    :math:`s_{jc} = |a_{jc}|\,\sigma_c^2 / \sigma_j` lies in :math:`(0.15, 10^4]` are
+    assembled greedily in descending order of strength into an acyclic graph; a strength
+    above :math:`10^4` comes from the exponential growth of the gradient near a funnel's
+    neck, not from a quadratic ridge. All coordinates are probed when
     :math:`d \le 16`; for :math:`d > 16`, the 6 smallest and 6 largest standard-deviation
     coordinates are probed.
 
@@ -590,7 +593,8 @@ def detect_polynomial_shear(
     -------
     PolynomialShearWarp or None
         The detected volume-preserving shear warp, or ``None`` if no significant quadratic
-        ridge is found.
+        ridge is found, ``mode`` is outside the support, or the target zeroed a gradient
+        that was not finite at one of the probes.
 
     Examples
     --------
@@ -644,8 +648,10 @@ def detect_polynomial_shear(
             probe_pts.append(pt)
         probe_meta.append((c, u_vals, s_c))
 
+    zeroed = target.n_grad_zeroed
     lp_probes, g_probes = target.log_prob_and_grad(np.asarray(probe_pts, dtype=np.float64))
-    if not (lp_probes[0] > -np.inf and np.all(np.isfinite(g_probes[0]))):
+    # A gradient the target zeroed reads as a flat probe; the fit cannot tell which.
+    if not lp_probes[0] > -np.inf or target.n_grad_zeroed > zeroed:
         return None
     g_mode = g_probes[0]
 
@@ -654,9 +660,7 @@ def detect_polynomial_shear(
 
     for idx_c, (c, u_vals, s_c) in enumerate(probe_meta):
         base = 1 + idx_c * n_grid
-        valid = (lp_probes[base : base + n_grid] > -np.inf) & np.all(
-            np.isfinite(g_probes[base : base + n_grid]), axis=1
-        )
+        valid = lp_probes[base : base + n_grid] > -np.inf
         if int(np.sum(valid)) < 4:
             continue
         u_valid = u_vals[valid]
@@ -687,7 +691,6 @@ def detect_polynomial_shear(
                 continue
             r2 = max(0.0, 1.0 - res_var / max(y_var, 1e-10))
             s_j = abs(a_j) * (s_c**2) / float(sigma_diag[j])
-            # Reject extreme exponential-neck probe gradients whose quadratic fit explodes.
             if np.isfinite(s_j) and 0.15 < s_j <= 1e4 and r2 > 0.45 and abs(a_j) > 1e-5:
                 cand_edges.append((s_j, c, j, a_j, b_j))
                 max_single_s = max(max_single_s, s_j)

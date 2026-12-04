@@ -429,6 +429,22 @@ def test_detect_polynomial_shear_ignores_overflowing_funnel_neck_gradients(v0):
     assert warp is None
 
 
+def test_detect_polynomial_shear_returns_none_when_the_target_zeroes_a_probe_gradient():
+    example = examples.banana()
+
+    def grad(x):
+        # Not finite below x_0 = 0, where the log-density stays finite: one probe is
+        # zeroed, and fitting it as flat gave the shear (1.32, 1.73) for the exact (1, 2).
+        g = example.grad(x)
+        g[x[:, 0] < 0] = np.nan
+        return g
+
+    target = Target(example.log_prob, grad=grad, vectorize=True)
+    hessian = np.array([[82.0, -40.0], [-40.0, 20.0]])
+    assert detect_polynomial_shear(target, [1.0, 1.0], hessian, np.linalg.inv(hessian)) is None
+    assert target.n_grad_zeroed == 1
+
+
 class _Scripted(Kernel):
     # Moves one chain (``mover``, "x" or "y") onto the other's u and leaves the other, or
     # leaves both (``mover=None``), for the reconciliation of Pullback.coupled_step;
