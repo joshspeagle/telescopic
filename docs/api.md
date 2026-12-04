@@ -74,6 +74,20 @@ and, for `telescopic.plotting`, its three colors, and a table of its classes.
    ~telescopic.couplings.Shared
 ```
 
+## Warps
+
+```{eval-rst}
+.. autosummary::
+   :toctree: api
+   :nosignatures:
+
+   telescopic.warps
+   ~telescopic.warps.Warp
+   ~telescopic.warps.ExponentialScaleWarp
+   ~telescopic.warps.PolynomialShearWarp
+   ~telescopic.warps.Pullback
+```
+
 ## Diagnostics, plots and checks
 
 ```{eval-rst}
