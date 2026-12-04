@@ -674,24 +674,20 @@ def detect_polynomial_shear(
         for j in range(d):
             if j == c:
                 continue
+            # Near a funnel's neck the probe gradients are large enough for their
+            # variance to overflow; a variance that is not finite rejects the edge.
             with np.errstate(over="ignore", invalid="ignore"):
                 y_j = (g_valid[:, j] - g_mode[j]) / diag_h[j]
-                if not np.all(np.isfinite(y_j)):
-                    continue
                 y_var = float(np.var(y_j))
                 if not np.isfinite(y_var) or y_var < 1e-10:
                     continue
                 sol = np.linalg.solve(xtx, mat_x.T @ y_j)
-                if not np.all(np.isfinite(sol)):
-                    continue
-                a_j = float(sol[0])
-                b_j = float(sol[1])
                 res_var = float(np.mean((y_j - mat_x @ sol) ** 2))
-            if not np.isfinite(res_var):
-                continue
+            a_j = float(sol[0])
+            b_j = float(sol[1])
             r2 = max(0.0, 1.0 - res_var / max(y_var, 1e-10))
             s_j = abs(a_j) * (s_c**2) / float(sigma_diag[j])
-            if np.isfinite(s_j) and 0.15 < s_j <= 1e4 and r2 > 0.45 and abs(a_j) > 1e-5:
+            if 0.15 < s_j <= 1e4 and r2 > 0.45 and abs(a_j) > 1e-5:
                 cand_edges.append((s_j, c, j, a_j, b_j))
                 max_single_s = max(max_single_s, s_j)
 
