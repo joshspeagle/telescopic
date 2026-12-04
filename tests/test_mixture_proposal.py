@@ -8,7 +8,7 @@ from telescopic.kernels import MALA, Independence, Mixture, MixtureStudentT, Mul
 from telescopic.testing import check_coupling, fixed_draws, random_draws
 
 
-def _gmm_target(means, covs, weights, *, with_grad=True, vectorize=True):
+def _gmm_target(means, covs, weights, *, vectorize=True):
     means = np.asarray(means, dtype=np.float64)
     covs = np.asarray(covs, dtype=np.float64)
     weights = np.asarray(weights, dtype=np.float64)
@@ -38,7 +38,7 @@ def _gmm_target(means, covs, weights, *, with_grad=True, vectorize=True):
         out = np.einsum("ij,ijk->ik", resp, comp_grads)
         return out[0] if np.ndim(x) == 1 else out
 
-    return Target(log_prob, grad=grad if with_grad else None, vectorize=vectorize)
+    return Target(log_prob, grad=grad, vectorize=vectorize)
 
 
 # Log-density normalization, exactness, and overflow safety.
@@ -387,7 +387,7 @@ def test_from_modes_uses_explicit_covs_without_evaluating_gradients():
     means = np.array([[-4.0, 0.0], [4.0, 0.0]])
     covs = np.array([[[0.5, 0.0], [0.0, 0.5]], [[2.0, 0.0], [0.0, 2.0]]])
     true_weights = np.array([0.25, 0.75])
-    target = _gmm_target(means, covs, true_weights, with_grad=True)
+    target = _gmm_target(means, covs, true_weights)
 
     proposal = MixtureStudentT.from_modes(
         target, means, covs=covs, df=None, scale=2.0, weight_floor=0.0
@@ -428,6 +428,17 @@ def test_from_modes_raises_where_the_negative_hessian_is_not_positive_definite(d
     target = Target(lambda x: density(x)[0], lambda x: density(x)[1], vectorize=True)
     with pytest.raises(ValueError, match=r"at modes\[1\] = \[0.0, 0.0\] is not finite"):
         MixtureStudentT.from_modes(target, [[3.0, 0.0], [0.0, 0.0]])
+
+
+def test_from_modes_names_the_mode_where_the_target_zeroes_a_gradient():
+    # The gradient is NaN beyond x = 10, which the target counts and zeroes.
+    target = Target(
+        lambda x: -0.5 * np.sum((x - 5.0) ** 2, axis=1),
+        lambda x: np.where(x > 10.0, np.nan, -(x - 5.0)),
+        vectorize=True,
+    )
+    with pytest.raises(ValueError, match=r"at modes\[1\] = \[10.0\]"):
+        MixtureStudentT.from_modes(target, [[5.0], [10.0]])
 
 
 def test_from_modes_requires_covs_without_a_gradient():

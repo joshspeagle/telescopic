@@ -242,20 +242,22 @@ class MixtureStudentT:
 
            \log Z_j = \log\pi(m_j) + \frac{1}{2}\log\det\Sigma_j + \text{const},
 
-        and the weights blend the normalized Laplace weights with a uniform floor
-        :math:`\alpha` (``weight_floor``) so that every mode stays reachable:
+        and the weights blend the normalized Laplace weights of the :math:`K` modes with a
+        uniform floor :math:`\varphi` (``weight_floor``) so that every mode stays
+        reachable:
 
         .. math::
 
-           w_j = (1 - \alpha)\,\frac{Z_j}{\sum_{l=1}^{K} Z_l} + \frac{\alpha}{K}.
+           w_j = (1 - \varphi)\,\frac{Z_j}{\sum_{l=1}^{K} Z_l} + \frac{\varphi}{K}.
 
         Component :math:`j` is a Student-:math:`t` (or Gaussian) located at :math:`m_j`
         with scale matrix ``scale * covs[j]``. When ``covs`` is ``None``,
         :math:`\Sigma_j` is the inverse of the negative Hessian of :math:`\log\pi` at
         :math:`m_j`, from central differences of ``target``'s gradient with the step
-        :math:`\varepsilon^{1/3}\max(1, |m_{ji}|)` along coordinate :math:`i`
-        (:math:`\varepsilon` the float64 machine epsilon), exact for a Gaussian mode.
-        This costs :math:`2Kd` gradient evaluations.
+        :math:`\varepsilon_\mathrm{mach}^{1/3}\max(1, |m_{ji}|)` along coordinate :math:`i`
+        (:math:`\varepsilon_\mathrm{mach}` the float64 machine epsilon), exact for a
+        Gaussian mode.
+        This costs :math:`2d` gradient evaluations per mode.
 
         The modes must be local maxima of :math:`\pi` in the interior of its support,
         such as an optimizer's results, and must be fixed before the run from
@@ -273,15 +275,16 @@ class MixtureStudentT:
             have finite target log-density.
         covs : array_like, shape (k, d, d), optional
             Local covariance matrix of each mode. Estimated from the gradient when
-            ``None``; pass it when the target has no gradient, or when the scales of
-            the coordinates are far from those of the modes' locations.
+            ``None``; pass it when the target has no gradient, or when a mode's width
+            along a coordinate is far from :math:`\max(1, |m_{ji}|)`, the scale of the
+            difference step.
         df : int or None
             Degrees of freedom for each component, or ``None`` for a Gaussian mixture.
         scale : float
             Positive multiplier applied to each local covariance to form the proposal's
             scale matrix.
         weight_floor : float
-            Uniform weight floor :math:`\alpha` in ``[0, 1]``. ``0`` gives pure Laplace
+            Uniform weight floor :math:`\varphi` in ``[0, 1]``. ``0`` gives pure Laplace
             weights and ``1`` gives uniform weights.
 
         Returns
@@ -292,7 +295,12 @@ class MixtureStudentT:
         ------
         ValueError
             If the negative Hessian at a mode is not finite or not positive definite,
-            as at a saddle point or a mode on the edge of the support; pass ``covs``.
+            as at a saddle point or a mode on the edge of the support (pass ``covs``);
+            if ``covs`` is ``None`` and the target has no gradient; if the target's
+            log-density is ``-inf`` at a mode; or if an argument is out of range.
+        TypeError
+            If ``target`` is not a :class:`~telescopic.Target`, or an argument has the
+            wrong type.
 
         Examples
         --------
@@ -314,6 +322,8 @@ class MixtureStudentT:
         weight_floor = real(
             "weight_floor", weight_floor, 0.0, 1.0, closed_low=True, closed_high=True
         )
+        if df is not None:
+            integer("df", df, "a positive integer, or None for the Gaussian", minimum=1)
         if covs is None and not target.has_grad:
             raise ValueError("covs is required when target has no gradient")
         mode_log_probs = target.log_prob(modes_array)
@@ -328,7 +338,8 @@ class MixtureStudentT:
             if covs is None
             else real_array("covs", covs, "real numbers of shape (k, d, d)")
         )
-        proposal = cls(modes_array, scale * local_covs, df=df)
+        with np.errstate(over="ignore"):
+            proposal = cls(modes_array, scale * local_covs, df=df)
         # log det(scale * Sigma_j) differs from log det(Sigma_j) by d log(scale), the same
         # for every mode, so it cancels in the normalized weights.
         log_evidence = mode_log_probs + 0.5 * np.array(
@@ -414,29 +425,31 @@ def _locations(name: str, values: npt.ArrayLike) -> FloatArray:
 
 
 def _mode_covariances(target: Target, modes: FloatArray) -> FloatArray:
-    # Inverse negative Hessians at the modes from one batched call of central
-    # differences of the gradient, which are exact for a Gaussian at any step.
-    k, d = modes.shape
-    step = np.cbrt(np.finfo(np.float64).eps) * np.maximum(np.abs(modes), 1.0)
-    offsets = step[:, :, None] * np.eye(d)
-    probes = np.concatenate([modes[:, None] + offsets, modes[:, None] - offsets])
-    zeroed = target.n_grad_zeroed
-    log_probs, grads = target.log_prob_and_grad(probes.reshape(2 * k * d, d))
-    grads = grads.reshape(2, k, d, d)
-    hessians = (grads[0] - grads[1]) / (2.0 * step[:, :, None])
-    valid = np.isfinite(log_probs).reshape(2, k, d).all(axis=(0, 2))
-    if target.n_grad_zeroed > zeroed:
-        valid[:] = False
-    covs = np.empty((k, d, d), dtype=np.float64)
-    for j in range(k):
-        negative = -0.5 * (hessians[j] + hessians[j].T)
-        if valid[j] and np.linalg.eigvalsh(negative)[0] > 0:
-            covs[j] = np.linalg.inv(negative)
-        else:
+    # Inverse negative Hessians at the modes from central differences of the gradient,
+    # which are exact for a Gaussian at any step; one call per mode, so that a gradient
+    # the target zeroes is traced to its mode.
+    d = modes.shape[1]
+    covs = np.empty((len(modes), d, d), dtype=np.float64)
+    for j, mode in enumerate(modes):
+        step = np.cbrt(np.finfo(np.float64).eps) * np.maximum(np.abs(mode), 1.0)
+        offsets = step[:, None] * np.eye(d)
+        zeroed = target.n_grad_zeroed
+        log_probs, grads = target.log_prob_and_grad(
+            np.concatenate([mode + offsets, mode - offsets])
+        )
+        negative = -(grads[:d] - grads[d:]) / (2.0 * step[:, None])
+        negative = 0.5 * (negative + negative.T)
+        if (
+            target.n_grad_zeroed > zeroed
+            or not np.isfinite(log_probs).all()
+            or not np.isfinite(negative).all()
+            or np.linalg.eigvalsh(negative)[0] <= 0
+        ):
             raise ValueError(
-                f"the negative Hessian of the log-density at modes[{j}] = "
-                f"{modes[j].tolist()} is not finite and positive definite; pass covs"
+                f"the negative Hessian of the log-density at modes[{j}] = {mode.tolist()} "
+                "is not finite and positive definite; pass covs"
             )
+        covs[j] = np.linalg.inv(negative)
     return covs
 
 
