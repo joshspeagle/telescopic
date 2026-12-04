@@ -161,18 +161,20 @@ so telescopic also counts those, and the wall time.
   intervals stay valid, but exact unbiasedness is lost.
 - **Kernels chosen before the run:** the kernel can depend on anything computed before
   the first replicate from random numbers of its own, such as tuned step sizes, a
-  proposal built from modes or a warp found by a detector. Write $\theta$ for these
-  choices and $P_\theta$ for the kernel they give. Given $\theta$, the replicates are
-  independent runs of one coupled kernel that leaves $\pi$ invariant, so
-  $\mathbb E[H \mid \theta] = \pi(h)$ whenever the conditions above hold for
-  $P_\theta$, and $\mathbb E[H] = \pi(h)$; the error bars keep their meaning given
-  $\theta$. A choice that depends on the replicates themselves, such as a proposal
-  refitted to the chains as they run, breaks both. A kernel run on another variable,
-  $x = T(u)$ for a diffeomorphism $T$, is such a choice: if $\tilde P$ leaves
+  proposal built from modes, or a warp. Write $\theta$ for these choices and $P_\theta$
+  for the kernel they give. Given $\theta$, the replicates are independent runs of one
+  coupled kernel, so if $P_\theta$ leaves $\pi$ invariant, its coupling preserves both
+  marginals and keeps the pair together after meeting, and the conditions above hold
+  for it, then $\mathbb E[H^{(L)}_{k:m} \mid \theta] = \pi(h)$, and
+  $\mathbb E[H^{(L)}_{k:m}] = \pi(h)$ when $\mathbb E\lvert H^{(L)}_{k:m}\rvert < \infty$;
+  the error bars keep their meaning given $\theta$. A warp is one such choice. For a
+  diffeomorphism $x = T(u)$, if $\tilde P$ leaves
   $\tilde\pi(u) = \pi(T(u))\,\lvert\det J_T(u)\rvert$ invariant, the kernel that maps
   $x$ to $u = T^{-1}(x)$, moves $u$ by $\tilde P$ and maps back leaves $\pi$ invariant,
-  because $T$ carries $\tilde\pi$ to $\pi$, and a coupling of $\tilde P$ that keeps
-  its marginals keeps them in $x$.
+  because $T$ carries $\tilde\pi$ to $\pi$; a coupling of $\tilde P$ that preserves its
+  marginals preserves them in $x$, and chains equal in $u$ are equal in $x$. A choice
+  that depends on the replicates themselves, such as a proposal refitted to the chains
+  as they run, can break both the unbiasedness and the error bars.
 - **Total-variation bounds:** meeting times give upper bounds on
   $d_{TV}(\pi_t, \pi)$ (see below).
 

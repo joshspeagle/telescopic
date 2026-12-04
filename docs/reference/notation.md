@@ -117,6 +117,16 @@ $\widehat{\mathrm{Cov}}_\pi(h)$, $\widehat{\mathrm{Var}}$
 $\beta$-quantile
 : {meth}`result.quantile(q) <telescopic.Result.quantile>` with `q` $= \beta$.
 
+$\theta$, $P_\theta$
+: The choices made before the run and the kernel they give: the tuned parameters in
+  `result.kernel`, and any proposal or warp passed in `kernel`.
+
+$T$, $J_T$, $\tilde\pi$
+: A warp $x = T(u)$, its Jacobian and the pulled-back target: a
+  {class}`telescopic.warps.Warp`, whose `u_to_x` applies $T$, `x_to_u` its inverse and
+  `log_det_jacobian` gives $\log\lvert\det J_T\rvert$;
+  {class}`telescopic.warps.Pullback` runs a kernel on $\tilde\pi$.
+
 ## Keeping a subset
 
 $K$

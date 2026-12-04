@@ -93,9 +93,10 @@ pair
 
 pullback
   The density $\tilde\pi(u) = \pi(T(u))\,\lvert\det J_T(u)\rvert$ of the variable $u$
-  of a {term}`warp` $x = T(u)$. A kernel that leaves it invariant, run on $u$ and mapped
-  back, leaves $\pi$ invariant
-  ([Fitting the kernel to the target's shape](../concepts/shape.md#remedy-1-run-the-kernel-on-other-variables)).
+  of a {term}`warp` $x = T(u)$. {class}`telescopic.warps.Pullback` runs a kernel on it
+  and maps the states back to $x$
+  ([Theory](../theory.md#guarantees-and-their-limits),
+  [Fitting the kernel to the target's shape](../concepts/shape.md#remedy-1-run-the-kernel-on-other-variables)).
 
 reflection-maximal coupling
   The {term}`maximal coupling` of two Gaussians with one covariance: it gives both
