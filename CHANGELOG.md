@@ -18,13 +18,12 @@ All notable changes to this project are documented here. The format follows
 - The Concepts page "Fitting the kernel to the target's shape", on why warps and
   proposals fitted to the target shorten the meeting times without biasing the
   estimates, and the guarantee for kernels chosen before the run in the theory page.
-- `telescopic.initial.StudentT`, a heavy-tailed multivariate Student-t initial
-  distribution supporting both single-component and weighted multi-component
-  mixtures.
-- `telescopic.tuning.find_modes`, `telescopic.tuning.laplace_covariance`, and
-  `telescopic.tuning.scan_step_size` for multi-start mode finding with valley
-  checks, batched finite-difference Laplace covariance estimation, and
-  coupled-chain contraction step-size selection.
+- `telescopic.tuning.find_modes`, which finds the modes of a target by L-BFGS-B from
+  several starts and ranks them by Laplace mass, and
+  `telescopic.tuning.laplace_covariance`, the Laplace covariance at a mode, which
+  `MixtureStudentT.from_modes` now uses (#219, by biprateep).
+- `rvs` methods on `MultivariateT` and `MixtureStudentT`, so that a proposal can also
+  serve as the initial distribution (#219).
 
 ## [0.1.0] - 2026-11-29
 

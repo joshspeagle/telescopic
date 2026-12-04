@@ -9,9 +9,9 @@ import numpy as np
 import numpy.typing as npt
 
 from telescopic._linalg import covariance
-from telescopic._types import Distribution, FloatArray, real, real_array, vector
+from telescopic._types import Distribution, FloatArray, real_array, vector
 
-__all__ = ["Empirical", "Normal", "StudentT", "Uniform", "as_initial", "draw"]
+__all__ = ["Empirical", "Normal", "Uniform", "as_initial", "draw"]
 
 
 class Normal:
@@ -48,148 +48,6 @@ class Normal:
 
     def __repr__(self) -> str:
         return f"Normal(mean={self.mean.tolist()}, cov={self.cov.tolist()})"
-
-
-class StudentT:
-    r"""Heavy-tailed multivariate Student-:math:`t` initial distribution or mixture.
-
-    A single component draws :math:`x = \mu + \sqrt{\nu / w}\, C z` with
-    :math:`z \sim \mathcal N(0, I_d)`, :math:`w \sim \chi^2_\nu` and
-    :math:`CC^\top = \Sigma`. For :math:`\nu > 1` the mean is :math:`\mu`, and
-    for :math:`\nu > 2` the covariance is :math:`\frac{\nu}{\nu - 2}\Sigma`.
-    Passing a two-dimensional ``mean`` of shape ``(K, d)`` defines a
-    :math:`K`-component mixture that chooses component :math:`k` with
-    probability proportional to ``weights[k]`` before drawing from it.
-
-    Parameters
-    ----------
-    mean : array_like, shape (d,) or (K, d)
-        Location vector :math:`\mu` for one component, or stacked location
-        vectors for a ``K``-component mixture.
-    cov : array_like, shape (d, d), (d,), (K, d, d) or (K, d)
-        Positive-definite scale matrix :math:`\Sigma` (or diagonal scale
-        variances) for one component, or one per mixture component.
-    df : float
-        Degrees of freedom :math:`\nu`, positive and finite.
-    weights : array_like, shape (K,), optional
-        Non-negative mixture weights with a positive finite sum, normalized
-        internally. Equal weights by default.
-
-    Examples
-    --------
-    Draws from a single component or a mixture have shape ``(d,)``:
-
-    >>> import numpy as np
-    >>> from telescopic.initial import StudentT, draw
-    >>> init = StudentT([0.0, 1.0], [1.0, 2.0], df=4)
-    >>> point = draw(init, np.random.default_rng(0))
-    >>> point.shape, bool(np.all(np.isfinite(point)))
-    ((2,), True)
-    """
-
-    def __init__(
-        self,
-        mean: npt.ArrayLike,
-        cov: npt.ArrayLike,
-        df: float = 4,
-        *,
-        weights: npt.ArrayLike | None = None,
-    ) -> None:
-        self.df = real("df", df, 0.0, np.inf)
-        raw_mean = real_array("mean", mean, "real numbers of shape (d,) or (K, d)")
-        if raw_mean.ndim == 1:
-            self.mean = vector("mean", raw_mean)
-            d = len(self.mean)
-            raw_cov = real_array("cov", cov, "real numbers of shape (d, d) or (d,)")
-            self.cov, chol = covariance(
-                "cov", np.diag(raw_cov) if raw_cov.ndim == 1 else raw_cov, d
-            )
-            self._means = self.mean[None, :]
-            self._chols = chol[None, :, :]
-            k = 1
-        elif raw_mean.ndim == 2:
-            if raw_mean.shape[0] == 0 or raw_mean.shape[1] == 0:
-                raise ValueError(
-                    f"mean must have shape (K, d) with K >= 1 and d >= 1, not {raw_mean.shape}"
-                )
-            finite = np.isfinite(raw_mean).all(axis=1)
-            if not finite.all():
-                row = int(np.argmin(finite))
-                raise ValueError(f"mean must be finite, but row {row} is {raw_mean[row].tolist()}")
-            k, d = raw_mean.shape
-            self.mean = raw_mean
-            raw_cov = real_array("cov", cov, "real numbers of shape (K, d, d) or (K, d)")
-            if raw_cov.ndim == 2:
-                if raw_cov.shape != (k, d):
-                    raise ValueError(
-                        f"cov must have shape {(k, d, d)} or {(k, d)}, not {raw_cov.shape}"
-                    )
-                pairs = [covariance(f"cov[{i}]", np.diag(raw_cov[i]), d) for i in range(k)]
-            elif raw_cov.ndim == 3:
-                if raw_cov.shape != (k, d, d):
-                    raise ValueError(
-                        f"cov must have shape {(k, d, d)} or {(k, d)}, not {raw_cov.shape}"
-                    )
-                pairs = [covariance(f"cov[{i}]", raw_cov[i], d) for i in range(k)]
-            else:
-                raise ValueError(
-                    f"cov must have shape {(k, d, d)} or {(k, d)}, not {raw_cov.shape}"
-                )
-            self.cov = np.stack([item[0] for item in pairs])
-            self._means = self.mean
-            self._chols = np.stack([item[1] for item in pairs])
-        else:
-            raise ValueError(
-                f"mean must have shape (d,) or (K, d) with K >= 1 and d >= 1, not {raw_mean.shape}"
-            )
-        if weights is None:
-            self.weights = np.full(k, 1.0 / k, dtype=np.float64)
-        else:
-            raw_weights = real_array("weights", weights, "real numbers, one per component")
-            with np.errstate(over="ignore", invalid="ignore"):
-                total = raw_weights.sum()
-            valid = bool(np.all(raw_weights >= 0) and 0 < total < np.inf)
-            if raw_weights.shape != (k,) or not valid:
-                raise ValueError(
-                    "weights must be one finite, non-negative number per component, "
-                    "not all zero, with a finite sum"
-                )
-            self.weights = raw_weights / total
-        self._last = int(np.nonzero(self.weights)[0][-1])
-        self._cumulative = np.cumsum(self.weights)
-
-    def rvs(self, *, random_state: np.random.Generator) -> FloatArray:
-        """One draw.
-
-        Parameters
-        ----------
-        random_state : numpy.random.Generator
-            The source of randomness.
-
-        Returns
-        -------
-        ndarray, shape (d,)
-            One finite float64 draw.
-        """
-        if len(self._means) == 1:
-            index = 0
-        else:
-            u = float(random_state.random())
-            index = min(int(np.searchsorted(self._cumulative, u, side="right")), self._last)
-        loc = self._means[index]
-        chol = self._chols[index]
-        z = random_state.standard_normal(len(loc))
-        chi2 = float(random_state.chisquare(self.df))
-        scale = float(np.sqrt(self.df / max(chi2, np.finfo(np.float64).tiny)))
-        point: FloatArray = loc + scale * (chol @ z)
-        return point
-
-    def __repr__(self) -> str:
-        if self.mean.ndim == 1:
-            return f"StudentT(mean={self.mean.tolist()}, cov={self.cov.tolist()}, df={self.df:g})"
-        return (
-            f"StudentT({len(self._means)} components, ndim={self._means.shape[1]}, df={self.df:g})"
-        )
 
 
 class Uniform:

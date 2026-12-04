@@ -38,7 +38,6 @@ and, for `telescopic.plotting`, its three colors, and a table of its classes.
    ~telescopic.Target
    telescopic.initial
    ~telescopic.initial.Normal
-   ~telescopic.initial.StudentT
    ~telescopic.initial.Uniform
    ~telescopic.initial.Empirical
 ```
