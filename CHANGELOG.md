@@ -18,6 +18,28 @@ All notable changes to this project are documented here. The format follows
 - The Concepts page "Fitting the kernel to the target's shape", on why warps and
   proposals fitted to the target shorten the meeting times without biasing the
   estimates, and the guarantee for kernels chosen before the run in the theory page.
+- `TamedMALA` (`telescopic.kernels.TamedMALA`): a gradient-based Metropolis-adjusted
+  Langevin kernel with coordinate-wise drift taming, exact asymmetric acceptance ratios,
+  and reflection-maximal coupling.
+- Unbiased cross-fitted Stein control variates (`telescopic.control_variates`):
+  multi-scale preconditioned Stein vector fields with optional bounded nonlinear bases
+  and diffeomorphic pushforward support (`make_stein_field`, `pushforward_stein_field`),
+  per-replicate Stein operator evaluation on signed measures (`stein_basis`),
+  coordinate-targeted LOOCV ridge regression with empirical-Bayes shrinkage
+  (`fit_control_weights`), and strict K-fold cross-fitting (`apply_control_variates`).
+- `telescopic.initial.StudentT`, a heavy-tailed multivariate Student-t initial
+  distribution supporting both single-component and weighted multi-component
+  mixtures.
+- `telescopic.tuning.find_modes`, `telescopic.tuning.laplace_covariance`, and
+  `telescopic.tuning.scan_step_size` for multi-start mode finding with valley
+  checks, batched finite-difference Laplace covariance estimation, and
+  coupled-chain contraction step-size selection.
+- Geometry-aware automatic sampling planner in `telescopic.planning`:
+  `SamplingPlan`, `pushforward_warp_stein_field`, and `plan_sampler` combining
+  exponential-scale and polynomial-shear warp detection, pullback `TamedMALA`
+  and `Independence` mixtures, Laplace-weighted multimodal `MixtureStudentT`
+  proposals, contraction step-size scanning, lag-1 pilot window calibration, and
+  pushforward or bounded Stein control variates.
 
 ## [0.1.0] - 2026-11-29
 

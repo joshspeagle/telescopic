@@ -2,6 +2,7 @@
 
 # telescopic.plotting is left out: it needs matplotlib, which is optional.
 from telescopic import (
+    control_variates,
     couplings,
     diagnostics,
     engine,
@@ -9,6 +10,7 @@ from telescopic import (
     examples,
     initial,
     kernels,
+    planning,
     testing,
     tuning,
     warps,
@@ -32,6 +34,7 @@ __all__ = [
     "Target",
     "TelescopicWarning",
     "__version__",
+    "control_variates",
     "couplings",
     "diagnostics",
     "engine",
@@ -39,6 +42,7 @@ __all__ = [
     "examples",
     "initial",
     "kernels",
+    "planning",
     "sample",
     "testing",
     "tuning",

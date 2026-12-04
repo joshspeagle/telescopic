@@ -38,6 +38,7 @@ and, for `telescopic.plotting`, its three colors, and a table of its classes.
    ~telescopic.Target
    telescopic.initial
    ~telescopic.initial.Normal
+   ~telescopic.initial.StudentT
    ~telescopic.initial.Uniform
    ~telescopic.initial.Empirical
 ```
@@ -55,6 +56,7 @@ and, for `telescopic.plotting`, its three colors, and a table of its classes.
    ~telescopic.kernels.Draws
    ~telescopic.kernels.RandomWalk
    ~telescopic.kernels.MALA
+   ~telescopic.kernels.TamedMALA
    ~telescopic.kernels.HMC
    ~telescopic.kernels.Independence
    ~telescopic.kernels.MultivariateT
@@ -121,11 +123,14 @@ and, for `telescopic.plotting`, its three colors, and a table of its classes.
    :toctree: api
    :nosignatures:
 
+   telescopic.control_variates
    telescopic.engine
    ~telescopic.engine.Replicates
    ~telescopic.engine.Settings
    ~telescopic.engine.Status
    telescopic.estimators
+   telescopic.planning
+   ~telescopic.planning.SamplingPlan
    telescopic.tuning
    ~telescopic.tuning.PilotRun
    ~telescopic.tuning.TuningReport

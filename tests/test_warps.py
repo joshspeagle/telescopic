@@ -1,3 +1,5 @@
+import warnings
+
 import numpy as np
 import pytest
 
@@ -412,6 +414,19 @@ def test_detect_polynomial_shear_keeps_at_most_two_parents_among_competing_edges
     warp = detect_polynomial_shear(target, np.zeros(4), hessian, np.linalg.inv(hessian))
     assert warp is not None
     assert len(warp.coeffs[3]) == 2
+
+
+@pytest.mark.parametrize("v0", [-50.0, -350.0])
+def test_detect_polynomial_shear_ignores_overflowing_funnel_neck_gradients(v0):
+    example = examples.funnel(3)
+    target = Target(example.log_prob, grad=example.grad, vectorize=True)
+    mode = np.array([v0, 0.01, 0.01])
+    hess = np.eye(3)
+    cov = np.diag([100.0, 1.0, 1.0])
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        warp = detect_polynomial_shear(target, mode, hess, cov)
+    assert warp is None
 
 
 class _Scripted(Kernel):
