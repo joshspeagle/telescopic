@@ -193,6 +193,22 @@ mass, such as a draw clipped onto the edge of an open support.
   gives a Gaussian). A proposal of your own has `sample(draws)` and `log_density(x)`,
   the normalized density of what `sample` draws, positive wherever `sample` can land; a
   `log_density` that returns NaN or `+inf` raises `ValueError` with the point.
+- A {class}`telescopic.kernels.MixtureStudentT` mixes such components, one per mode, so
+  that a target with several modes gets a proposal with mass on each (Oh & Berger 1993;
+  Ardia, Hoogerheide & van Dijk 2009). `MixtureStudentT.from_modes(target, modes)`
+  builds one from a list of modes, such as an optimizer's results from several starts.
+  Each component is centered at a mode, with the inverse negative Hessian of
+  $\log\pi$ there, times `scale=1.25`, as its scale matrix, and its weight is the
+  Laplace approximation of the mode's mass,
+  $Z_j \propto \pi(m_j)\,\det(\Sigma_j)^{1/2}$, mixed with a uniform share
+  `weight_floor=0.1` so that a mode the approximation underrates is still proposed.
+  The Hessians come from central differences of the gradient; a target without a
+  gradient, or whose coordinates' scales are far from those of the modes' locations,
+  gives `covs` instead, and a point that is not a maximum, such as a saddle or a mode
+  on the edge of the support, raises `ValueError`. The modes must be found before the
+  run, from information independent of its random numbers: the estimates are then
+  unbiased whatever the proposal, and how well it fits only changes how fast pairs
+  meet. A mode missing from the list gets only the tails of the other components.
 - `tune` sets a Student-$t$ with 5 degrees of freedom, located at the pilot's mean, with
   the pilot's covariance as scale matrix. The report's `max_weight_ratio` is the largest
   weight $\pi/q$ among the pilot's states, relative to their median; a large value

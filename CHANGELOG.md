@@ -8,9 +8,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
-- `MixtureStudentT` in `telescopic.kernels`, a multimodal Student-$t$ (or Gaussian)
-  mixture proposal for `Independence` with `MixtureStudentT.from_modes` for
-  finite-difference Hessian estimation and Laplace evidence weighting.
+- `telescopic.kernels.MixtureStudentT`, a mixture of Student-$t$ (or Gaussian)
+  proposals for `Independence`, and `MixtureStudentT.from_modes`, which builds one from
+  known modes with Laplace weights and Hessians from the gradient.
 
 ## [0.1.0] - 2026-11-29
 

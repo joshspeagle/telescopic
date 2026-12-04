@@ -11,7 +11,8 @@ If you use telescopic, please cite the software, whose citation is in the reposi
 - the reflection-maximal coupling of the random walk: Jacob, O'Leary & Atchadé (2020)
   and O'Leary (2021);
 - coupled HMC: Heng & Jacob (2019);
-- the coupled independence sampler: O'Leary, Wang & Jacob (2021);
+- the coupled independence sampler: O'Leary, Wang & Jacob (2021), with mixture
+  proposals from modes as in Oh & Berger (1993) and Ardia, Hoogerheide & van Dijk (2009);
 - the two-scale Gibbs coupling: Biswas, Bhattacharya, Jacob & Johndrow (2022).
 
 ## References
@@ -20,6 +21,9 @@ The list below collects the works cited in this documentation and in the docstri
 
 - Andrieu, C. & Thoms, J. (2008). A tutorial on adaptive MCMC. Stat. Comput. 18(4),
   343–373.
+- Ardia, D., Hoogerheide, L. F. & van Dijk, H. K. (2009). Adaptive mixture of Student-t
+  distributions as a flexible candidate distribution for efficient simulation: the R
+  package AdMit. J. Stat. Softw. 29(3), 1–32.
 - Atchadé, Y. F. & Jacob, P. E. (2024). Unbiased Markov chain Monte Carlo: what, why,
   and how. arXiv:2406.06851.
 - Beskos, A., Pillai, N., Roberts, G., Sanz-Serna, J.-M. & Stuart, A. (2013). Optimal
@@ -55,6 +59,8 @@ The list below collects the works cited in this documentation and in the docstri
   chain Monte Carlo for intractable target distributions. Electron. J. Stat. 14(2),
   2842–2891.
 - Neal, R. M. (2003). Slice sampling. Ann. Statist. 31(3), 705–767.
+- Oh, M.-S. & Berger, J. O. (1993). Integration of multimodal functions by Monte Carlo
+  importance sampling. J. Am. Stat. Assoc. 88(422), 450–456.
 - O'Leary, J. (2021). Couplings of the random-walk Metropolis algorithm.
   arXiv:2102.01790.
 - O'Leary, J., Wang, G. & Jacob, P. E. (2021). Maximal couplings of the
