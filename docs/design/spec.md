@@ -906,6 +906,7 @@ These were decided without Josh's input so that work could proceed. Each is easy
 - Heng & Jacob 2019, Biometrika 106(2):287–302.
 - O'Leary, Wang & Jacob 2021, AISTATS; O'Leary & Wang 2024, AIHP; O'Leary 2021, arXiv:2102.01790.
 - Oh & Berger 1993, JASA 88(422):450–456; Ardia, Hoogerheide & van Dijk 2009, J. Stat. Softw. 29(3).
+- Byrd, Lu, Nocedal & Zhu 1995, SIAM J. Sci. Comput. 16(5):1190–1208 (L-BFGS-B).
 - Papp & Sherlock 2025, JRSSB 87(3):772–795.
 - Papaspiliopoulos, Roberts & Sköld 2007, Statist. Sci. 22(1):59–73; Parno & Marzouk 2018, SIAM/ASA JUQ 6(2):645–682; Hoffman et al. 2019, arXiv:1903.03704.
 - Biswas, Bhattacharya, Jacob & Johndrow 2022, JRSSB.
