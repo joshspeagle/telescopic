@@ -18,7 +18,7 @@ from telescopic import kernels
 
 ## When the automatic step fails
 
-Without `step_size`, MALA and HMC tune their step toward the acceptance rate that suits
+Without `step_size`, MALA, TamedMALA and HMC tune their step toward the acceptance rate that suits
 the kernel alone, on chains near the bulk of the target, and Heng & Jacob (2019, §5)
 show that settings that suit HMC alone can fail to bring coupled chains together. On
 targets that are not log-concave, such as the banana of

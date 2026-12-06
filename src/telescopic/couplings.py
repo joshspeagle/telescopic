@@ -137,8 +137,9 @@ class Reflection(Coupling):
 
     def supports(self, proposal: Proposal) -> bool:
         from telescopic.kernels.metropolis import LangevinProposal, RandomWalkProposal
+        from telescopic.kernels.tamed_mala import _TamedLangevinProposal
 
-        return type(proposal) in (RandomWalkProposal, LangevinProposal)
+        return type(proposal) in (RandomWalkProposal, LangevinProposal, _TamedLangevinProposal)
 
 
 # Spec R-CPL-2, with eta = 1.

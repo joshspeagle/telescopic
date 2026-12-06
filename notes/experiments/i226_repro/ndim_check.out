@@ -1,0 +1,4 @@
+ndim=None pilot=1024: cover 0.894 (MCSE 0.010), median sd of adjusted 2.18e-01
+ndim=None pilot=8192: cover 0.894 (MCSE 0.010), median sd of adjusted 2.07e-01
+ndim=1 pilot=1024: cover 0.946 (MCSE 0.007), median sd of adjusted 9.62e-06
+ndim=1 pilot=8192: cover 0.940 (MCSE 0.008), median sd of adjusted 1.02e-05

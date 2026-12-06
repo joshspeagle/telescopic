@@ -18,6 +18,7 @@ from telescopic.kernels import (
     RandomWalk,
     RandomWalkProposal,
     State,
+    TamedMALA,
 )
 from telescopic.target import Target
 from telescopic.testing import fixed_draws, random_draws
@@ -151,6 +152,7 @@ def test_kernels_with_coupling_objects_survive_pickling():
         RandomWalk(np.eye(d), coupling=Maximal()),
         RandomWalk(np.eye(d), coupling=Reflection()),
         MALA(0.5, cov=np.eye(d)),
+        TamedMALA(0.5, cov=np.eye(d), alpha=0.75),
         Independence(q),
         MetropolisHastings(RandomWalkProposal(np.eye(d), np.eye(d)), Maximal()),
         MetropolisHastings(IndependenceProposal(q), Shared()),

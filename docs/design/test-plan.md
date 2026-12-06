@@ -114,6 +114,7 @@ Kernel-specific tests:
   - draws per step as documented;
   - identical coupled proposals cost one evaluation of the target.
 - **MALA:** the acceptance ratio includes both proposal densities. Checked against a reference for a non-Gaussian target, where omitting the reverse term changes the answer.
+- **TamedMALA:** draw for draw against an independent reference of the tamed proposal and ratio on a non-Gaussian target, for the step and the coupled step; it runs the kernel contracts of `test_kernels.py`; the shared draw, support and pickling tests include it; the tamed drift is bounded by $1/\alpha$ and stays finite where the raw drift overflows; tuning keeps `alpha`.
 - **HMC:**
   - trajectories equal an independent leapfrog implementation draw for draw, and on $\mathcal N(0, 1)$, where the leapfrog map is linear, each chain's one-step law matches the exact one, which holds only for a reversible, volume-preserving integrator with the right acceptance;
   - shared momentum contracts two chains on a Gaussian;

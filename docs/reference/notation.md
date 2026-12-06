@@ -103,7 +103,9 @@ $\alpha$
 : One minus the confidence level: the argument `level` of `result.estimate` is
   $1 - \alpha$, 0.95 by default. `estimate.interval` holds the interval
   $\bar H \pm t_{R-1,\,1-\alpha/2}\,\hat\sigma/\sqrt R$. Not the $\alpha$ of the
-  {term}`tail index`.
+  {term}`tail index`, nor the argument `alpha` of {class}`~telescopic.kernels.TamedMALA`,
+  which bounds each coordinate of its whitened drift by $1/\alpha$
+  ([Choose a kernel](../guide/kernels.md)).
 
 $a_r$, $\bar a$, $\sqrt{\mathrm{diag}(S_a)/R}$
 : `estimate.replicates[r]`, `estimate.value` and `estimate.standard_error`.
@@ -168,15 +170,15 @@ of the kernels, not in Theory.
 $\Sigma$
 : The argument `cov` of a kernel: the shape of the proposal, whose covariance is
   $\lambda^2\Sigma$ for {class}`~telescopic.kernels.RandomWalk` and $\epsilon^2\Sigma$
-  for {class}`~telescopic.kernels.MALA`, or the inverse mass matrix of
-  {class}`~telescopic.kernels.HMC`.
+  for {class}`~telescopic.kernels.MALA` and {class}`~telescopic.kernels.TamedMALA`, or
+  the inverse mass matrix of {class}`~telescopic.kernels.HMC`.
 
 $\lambda$
 : The argument `scale` of {class}`~telescopic.kernels.RandomWalk`.
 
 $\epsilon$
-: The argument `step_size` of {class}`~telescopic.kernels.MALA` and
-  {class}`~telescopic.kernels.HMC`.
+: The argument `step_size` of {class}`~telescopic.kernels.MALA`,
+  {class}`~telescopic.kernels.TamedMALA` and {class}`~telescopic.kernels.HMC`.
 
 $j$
 : The argument `jitter` of {class}`~telescopic.kernels.HMC`, which varies the step from

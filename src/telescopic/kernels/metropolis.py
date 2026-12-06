@@ -275,9 +275,15 @@ class LangevinProposal(_GaussianProposal):
     def needs_grad(self) -> bool:
         return True
 
+    def _drift(self, state: State, blas: bool) -> FloatArray:
+        # The whitened drift h = B^T grad log pi(x), so that the mean of q(. | x) is
+        # x + B h / 2.
+        drift: FloatArray = matvec(self.factor.T, cast(FloatArray, state.grad), blas=blas)
+        return drift
+
     def sample(self, target: Target, state: State, draws: Draws) -> tuple[FloatArray, Any]:
         blas = target.vectorize
-        drift = _drift(state, self.factor, blas)
+        drift = self._drift(state, blas)
         z = draws.normal(len(self.factor))
         return state.x + matvec(self.factor, 0.5 * drift + z, blas=blas), (z, drift)
 
@@ -288,13 +294,14 @@ class LangevinProposal(_GaussianProposal):
         self, target: Target, current: State, proposed: State, forward: Any
     ) -> FloatArray:
         residual, drift = forward
-        return _log_alpha(current, proposed, residual, drift, self.factor, target.vectorize)
+        proposal_drift = self._drift(proposed, target.vectorize)
+        return _log_alpha(current, proposed, residual, drift, proposal_drift)
 
     def reflect(
         self, target: Target, state_x: State, state_y: State, draws: Draws
     ) -> CoupledProposals:
         blas = target.vectorize
-        drift_x, drift_y = _drift(state_x, self.factor, blas), _drift(state_y, self.factor, blas)
+        drift_x, drift_y = self._drift(state_x, blas), self._drift(state_y, blas)
         # The whitened difference of the proposals' means, B^{-1}(mu_x - mu_y), which is
         # also the direction of the reflection in whitened coordinates. Infinite drifts,
         # from a gradient that overflowed, can give inf - inf = NaN, which fails the
@@ -574,27 +581,19 @@ class MetropolisHastings(Kernel):
         return f"MetropolisHastings({self._proposal!r}, {self._coupling!r})"
 
 
-def _drift(state: State, chol: FloatArray, blas: bool) -> FloatArray:
-    # The whitened drift h = B^T grad log pi(x), with chol = B = epsilon C, so that the
-    # mean of q(. | x) is x + B h / 2.
-    drift: FloatArray = matvec(chol.T, cast(FloatArray, state.grad), blas=blas)
-    return drift
-
-
 def _log_alpha(
     current: State,
     proposal: State,
     residual: FloatArray,
     drift: FloatArray,
-    chol: FloatArray,
-    blas: bool,
+    proposal_drift: FloatArray,
 ) -> FloatArray:
     # log pi(x') - log pi(x) + log q(x | x') - log q(x' | x): x' = x + B(h / 2 + r) gives
     # B^{-1}(x' - mu(x)) = r and B^{-1}(x - mu(x')) = -(r + (h + h') / 2); the Gaussian
     # constants cancel. A rejected proposal (log pi = -inf) carries a zero gradient and may
     # hold non-finite positions: no warnings, and a NaN ratio rejects as -inf does.
     with np.errstate(over="ignore", invalid="ignore"):
-        back = residual + 0.5 * (drift + _drift(proposal, chol, blas))
+        back = residual + 0.5 * (drift + proposal_drift)
         log_q = 0.5 * (
             np.einsum("ij,ij->i", residual, residual) - np.einsum("ij,ij->i", back, back)
         )

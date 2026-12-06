@@ -18,6 +18,7 @@ from telescopic.kernels import (
     MultivariateT,
     RandomWalk,
     State,
+    TamedMALA,
     hmc,
     independence,
 )
@@ -34,6 +35,7 @@ NAMES = [
     "independence",
     "mixture",
     "mala",
+    "tamed-mala",
     "hmc",
     "gibbs",
     "gibbs-crn",
@@ -75,6 +77,7 @@ def kernels(cov):
         "independence": Independence(MultivariateT(np.zeros(d), 1.5 * cov, df=None)),
         "mixture": Mixture([RandomWalk(cov, scale=0.5), RandomWalk(cov, scale=2.0)], [0.3, 0.7]),
         "mala": MALA(0.9, cov=cov),
+        "tamed-mala": TamedMALA(0.9, cov=cov, alpha=0.5),
         "hmc": HMC(0.3, 4, cov=cov, meeting_weight=0.3, meeting_scale=0.5),
         "gibbs": Gibbs(shifted, [[i] for i in range(d)], eta=0.5),
         "gibbs-crn": Gibbs(shifted, [[i] for i in range(d)], coupling="crn"),
@@ -208,12 +211,16 @@ def one_step_law(kernel, x):
                 1.0, np.exp((x * x - t * t) / 6)
             )
         if isinstance(k, MALA):
-            # q(. | y) = N(y (1 - e^2 / 2), e^2).
-            e = k.step_size
+            # q(. | y) = N(y + e d(y) / 2, e^2), with d(y) = h / (1 + alpha |h|) and
+            # h = -e y; MALA's alpha is 0.
+            e, alpha = k.step_size, getattr(k, "alpha", 0.0)
+
+            def mean(y):
+                return y - 0.5 * e * e * y / (1 + alpha * e * np.abs(y))
+
             log_q = stats.norm(0, e).logpdf
-            log_alpha = -0.5 * (t * t - x * x) + log_q(x - t * (1 - e * e / 2))
-            log_alpha -= log_q(t - x * (1 - e * e / 2))
-            return np.exp(log_q(t - x * (1 - e * e / 2)) + np.minimum(0.0, log_alpha))
+            log_alpha = -0.5 * (t * t - x * x) + log_q(x - mean(t)) - log_q(t - mean(x))
+            return np.exp(log_q(t - mean(x)) + np.minimum(0.0, log_alpha))
         if isinstance(k, Gibbs):
             return stats.norm.pdf(t)
         # The jittered trajectory: the mean over u of trajectories at the step e_u, by the
@@ -425,14 +432,21 @@ def chains(name, setup):
     # of two states at least 1 - epsilon^2 ||C||_2^2 / 2 times as far apart (a bound
     # while epsilon^2 ||C||_2^2 / 2 <= 1, as here), then the proposal. HMC: the
     # leapfrog's half kick, then 4 drifts and kicks; its last kick moves only the
-    # momentum.
+    # momentum. TamedMALA's taming is 1-Lipschitz, which keeps MALA's bound on the
+    # distance of the means, and is counted as one more stage with l = 1.
     mean, mala = [0.9 * a_t, 0.45 * a], [0.9 * a_t, 0.45 * a, 0.9 * a]
+    tamed_mean, tamed = [0.9 * a_t, 1.0, 0.45 * a], [0.9 * a_t, 1.0, 0.45 * a, 0.9 * a]
     leapfrog = [0.15 * a_t, *[0.3 * a, 0.3 * a_t] * 3, 0.3 * a]
     return {
         "reflection": ([[a]], [[a]], [reflect(1.0, gap)]),
         "maximal": ([[a]], [], []),
         "mixture": ([[2 * a]], [[2 * a]], [reflect(0.5, gap), reflect(2.0, gap)]),
         "mala": ([mala], [mala], [mean + reflect(0.9, (1 - (0.9 * a_2) ** 2 / 2) * gap)]),
+        "tamed-mala": (
+            [tamed],
+            [tamed],
+            [tamed_mean + reflect(0.9, (1 - (0.9 * a_2) ** 2 / 2) * gap)],
+        ),
         "hmc": ([leapfrog, [0.5 * a]], [leapfrog, [0.5 * a]], [leapfrog, reflect(0.5, gap)]),
     }.get(name, ([], [], []))
 
@@ -1044,7 +1058,12 @@ def test_gradient_kernels_enter_the_support_from_a_start_outside_it():
         grad=lambda x: np.where(x > 0, -x, np.nan),
         vectorize=True,
     )
-    for kernel in (MALA(1.0, cov=np.eye(1)), HMC(1.0, 1, cov=np.eye(1), jitter=0)):
+    kernels = (
+        MALA(1.0, cov=np.eye(1)),
+        TamedMALA(1.0, cov=np.eye(1)),
+        HMC(1.0, 1, cov=np.eye(1), jitter=0),
+    )
+    for kernel in kernels:
         start = kernel.init_state(target, np.array([[-0.5], [-0.5]]))
         np.testing.assert_array_equal(start.grad, 0.0)
         # Momenta or normals of 1 and -1 propose 0.5 and -1.5; HMC's first uniform
@@ -1472,10 +1491,11 @@ def test_kernel_parameters_of_the_wrong_type_raise_type_errors_naming_them(make,
     ("kernel", "step", "coupled"),
     [
         (MALA(0.5, cov=np.eye(2)), (2, 1), (2, 2)),
+        (TamedMALA(0.5, cov=np.eye(2)), (2, 1), (2, 2)),
         (HMC(0.5, 2, cov=np.eye(2), meeting_weight=0.5), (2, 3), (2, 3)),
         (HMC(0.5, 2, cov=np.eye(2), jitter=0, meeting_weight=0.5), (2, 2), (2, 2)),
     ],
-    ids=["mala", "hmc trajectory", "hmc trajectory without jitter"],
+    ids=["mala", "tamed-mala", "hmc trajectory", "hmc trajectory without jitter"],
 )
 def test_kernels_consume_the_draws_they_document(kernel, step, coupled):
     # The first uniform 0.1 chooses HMC's trajectory component.

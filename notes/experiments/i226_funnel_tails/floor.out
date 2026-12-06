@@ -1,0 +1,4 @@
+alpha=0.5 R=200: v_R = -3.48, predicted center 0 - M(v_R) = +0.72; observed median of 40 repeats +0.821
+alpha=0.5 R=8000: v_R = -4.12, predicted center 0 - M(v_R) = +0.54; observed pooled +0.578 +- 0.239
+alpha=0.05 R=200: v_R = -2.24, predicted center 0 - M(v_R) = +1.19; observed median of 100 repeats +1.204
+alpha=0.05 R=20000: v_R = -2.70, predicted center 0 - M(v_R) = +1.03; observed pooled +1.220 +- 0.099
