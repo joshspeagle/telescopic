@@ -18,6 +18,7 @@ from telescopic.kernels import (
     MultivariateT,
     RandomWalk,
     State,
+    TamedMALA,
     hmc,
     independence,
 )
@@ -75,6 +76,7 @@ def kernels(cov):
         "independence": Independence(MultivariateT(np.zeros(d), 1.5 * cov, df=None)),
         "mixture": Mixture([RandomWalk(cov, scale=0.5), RandomWalk(cov, scale=2.0)], [0.3, 0.7]),
         "mala": MALA(0.9, cov=cov),
+        "tamed-mala": TamedMALA(0.9, cov=cov, alpha=0.5),
         "hmc": HMC(0.3, 4, cov=cov, meeting_weight=0.3, meeting_scale=0.5),
         "gibbs": Gibbs(shifted, [[i] for i in range(d)], eta=0.5),
         "gibbs-crn": Gibbs(shifted, [[i] for i in range(d)], coupling="crn"),

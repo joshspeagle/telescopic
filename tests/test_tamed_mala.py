@@ -270,8 +270,7 @@ def test_tamed_mala_with_overflowing_drift_or_proposal_emits_no_warning():
     kernel = TamedMALA(10.0, cov=[[1.0]], alpha=0.5)
     sx = kernel.init_state(laplace, np.array([[1.0], [-1.0]]))
     sy = kernel.init_state(laplace, np.array([[-1.0], [1.5]]))
-    factor, _ = kernel._ready()
-    np.testing.assert_array_equal(kernel._drift(sx, factor, blas=True), [[-2.0], [2.0]])
+    np.testing.assert_array_equal(kernel._ready()[0]._drift(sx, blas=True), [[-2.0], [2.0]])
     moved, _ = kernel.step(laplace, sx, fixed_draws([[0.3], [-0.4]], [[0.5], [0.5]]))
     new_x, new_y = kernel.coupled_step(
         laplace, sx, sy, fixed_draws([[0.3], [-0.4]], [[0.5, 0.5], [0.5, 0.5]])
@@ -388,8 +387,7 @@ def test_tamed_mala_bounds_drift_and_stays_stable_in_neals_funnel_neck():
     untamed = MALA(0.5, cov=np.eye(d))
 
     # Tamed whitened drift is bounded coordinate-wise by 1 / alpha = 2.0.
-    factor, _ = tamed._ready()
-    drift = tamed._drift(start, factor, blas=True)
+    drift = tamed._ready()[0]._drift(start, blas=True)
     assert np.all(np.isfinite(drift))
     assert np.max(np.abs(drift)) < 1.0 / tamed.alpha
 
