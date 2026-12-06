@@ -6,10 +6,12 @@ import numpy as np
 import numpy.typing as npt
 
 from telescopic._types import FloatArray, real
+from telescopic.kernels.base import State
 from telescopic.kernels.mala import MALA
 from telescopic.kernels.metropolis import LangevinProposal
 
 
+# Spec R-KER-TMALA.
 class TamedMALA(MALA):
     r"""MALA whose whitened drift is tamed coordinate by coordinate.
 
@@ -17,12 +19,12 @@ class TamedMALA(MALA):
     :math:`h = B^\top\nabla\log\pi(x)`, each coordinate is replaced by
 
     .. math::
-        d_i(x) = \frac{h_i}{1 + \alpha\lvert h_i\rvert},
+        \tilde h_i(x) = \frac{h_i}{1 + \alpha\lvert h_i\rvert},
 
     which is bounded by :math:`1/\alpha`, and the proposal is
-    :math:`x' = x + B(d(x)/2 + z)`, a draw from
-    :math:`q(\cdot \mid x) = \mathcal N(x + Bd(x)/2, \epsilon^2\Sigma)`. The map
-    :math:`d` is a deterministic function of the state, so the Metropolis-Hastings ratio
+    :math:`x' = x + B(\tilde h(x)/2 + z)`, a draw from
+    :math:`q(\cdot \mid x) = \mathcal N(x + B\tilde h(x)/2, \epsilon^2\Sigma)`. The map
+    :math:`\tilde h` is a deterministic function of the state, so the Metropolis-Hastings ratio
     with :math:`\log q(x \mid x') - \log q(x' \mid x)` keeps :math:`\pi` invariant, and
     the covariance does not depend on the state, so the reflection-maximal coupling with
     a shared uniform leaves each chain's transition that of this kernel and keeps met
@@ -38,7 +40,7 @@ class TamedMALA(MALA):
     taming acts on the coordinates of :math:`B^\top\nabla\log\pi`, so it depends on the
     order of the variables through the Cholesky factor :math:`C`.
 
-    No theorem makes this kernel geometrically ergodic. On Neal's funnel
+    No proof of geometric ergodicity is known for this taming. On Neal's funnel
     (:func:`telescopic.examples.funnel`) neither this kernel nor MALA is geometrically
     ergodic, whatever the step size, ``alpha`` or ``cov``: their chains stick in the
     neck, the meeting times have heavy tails, and one replicate can hold most of the
@@ -92,11 +94,30 @@ class TamedMALA(MALA):
         return TamedMALA(self.step_size, cov=cov, alpha=self.alpha)
 
     def _langevin(self) -> LangevinProposal | None:
-        proposal = super()._langevin()
-        if proposal is not None:
-            proposal._taming = self.alpha
+        if self._chol is None or self._inverse is None or self.step_size is None:
+            return None
+        proposal = _TamedLangevinProposal._trusted(
+            self.step_size * self._chol, self._inverse / self.step_size
+        )
+        proposal.alpha = self.alpha
         return proposal
 
     def __repr__(self) -> str:
         cov = "None" if self.cov is None else f"<{len(self.cov)}x{len(self.cov)}>"
         return f"TamedMALA(step_size={self.step_size}, cov={cov}, alpha={self.alpha})"
+
+
+class _TamedLangevinProposal(LangevinProposal):
+    # Its own type, so that a coupling lists it by name (Coupling.supports).
+    alpha: float
+
+    def _drift(self, state: State, blas: bool) -> FloatArray:
+        # h~_i = h_i / (1 + alpha |h_i|), whose limit where the denominator overflows is
+        # sign(h_i) / alpha; a NaN stays NaN and fails the step.
+        drift = super()._drift(state, blas)
+        with np.errstate(over="ignore", invalid="ignore"):
+            denominator = 1.0 + self.alpha * np.abs(drift)
+            tamed: FloatArray = np.where(
+                np.isinf(denominator), np.copysign(1.0 / self.alpha, drift), drift / denominator
+            )
+        return tamed

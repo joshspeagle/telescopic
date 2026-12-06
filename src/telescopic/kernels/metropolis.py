@@ -275,23 +275,11 @@ class LangevinProposal(_GaussianProposal):
     def needs_grad(self) -> bool:
         return True
 
-    # TamedMALA's alpha; None for MALA's drift.
-    _taming: float | None = None
-
     def _drift(self, state: State, blas: bool) -> FloatArray:
         # The whitened drift h = B^T grad log pi(x), so that the mean of q(. | x) is
-        # x + B h / 2, or TamedMALA's h_i / (1 + alpha |h_i|), whose limit where the
-        # denominator overflows is sign(h_i) / alpha; a NaN stays NaN and fails the step.
+        # x + B h / 2.
         drift: FloatArray = matvec(self.factor.T, cast(FloatArray, state.grad), blas=blas)
-        if self._taming is None:
-            return drift
-        alpha = self._taming
-        with np.errstate(over="ignore", invalid="ignore"):
-            denominator = 1.0 + alpha * np.abs(drift)
-            tamed: FloatArray = np.where(
-                np.isinf(denominator), np.copysign(1.0 / alpha, drift), drift / denominator
-            )
-        return tamed
+        return drift
 
     def sample(self, target: Target, state: State, draws: Draws) -> tuple[FloatArray, Any]:
         blas = target.vectorize
@@ -306,9 +294,7 @@ class LangevinProposal(_GaussianProposal):
         self, target: Target, current: State, proposed: State, forward: Any
     ) -> FloatArray:
         residual, drift = forward
-        # A rejected proposal may hold an overflowing gradient; its ratio is NaN or -inf.
-        with np.errstate(over="ignore", invalid="ignore"):
-            proposal_drift = self._drift(proposed, target.vectorize)
+        proposal_drift = self._drift(proposed, target.vectorize)
         return _log_alpha(current, proposed, residual, drift, proposal_drift)
 
     def reflect(
