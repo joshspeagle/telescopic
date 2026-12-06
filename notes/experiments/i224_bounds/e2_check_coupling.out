@@ -1,0 +1,40 @@
+upper2-gamma1.5   box   rwmh  interior  passed=True
+upper2-gamma1.5   box   rwmh  near edge passed=True
+upper2-gamma1.5   box   mala  interior  passed=True
+upper2-gamma1.5   box   mala  near edge passed=True
+upper2-gamma1.5   box   hmc   interior  passed=True
+upper2-gamma1.5   box   hmc   near edge passed=True
+upper2-gamma1.5   gbox  rwmh  interior  passed=True
+upper2-gamma1.5   gbox  rwmh  near edge passed=True
+upper2-gamma1.5   gbox  mala  interior  passed=True
+upper2-gamma1.5   gbox  mala  near edge passed=True
+upper2-gamma1.5   gbox  hmc   interior  passed=True
+upper2-gamma1.5   gbox  hmc   near edge passed=True
+product8          box   rwmh  interior  passed=True
+product8          box   rwmh  near edge passed=True
+product8          box   mala  interior  passed=True
+product8          box   mala  near edge passed=True
+product8          box   hmc   interior  passed=True
+product8          box   hmc   near edge passed=True
+product8          gbox  rwmh  interior  passed=True
+product8          gbox  rwmh  near edge passed=True
+product8          gbox  mala  interior  passed=True
+product8          gbox  mala  near edge passed=False
+CouplingReport(stay=(1.0, 1.0), moves=(1.0, 1.0), met=0.0, stale=0, near_misses=0)
+product8          gbox  hmc   interior  passed=True
+product8          gbox  hmc   near edge passed=True
+exp1              gbox  rwmh  interior  passed=True
+exp1              gbox  rwmh  near edge passed=True
+exp1              gbox  mala  interior  passed=True
+exp1              gbox  mala  near edge passed=True
+exp1              gbox  hmc   interior  passed=True
+exp1              gbox  hmc   near edge passed=True
+truncnorm[1,inf)  gbox  rwmh  interior  passed=True
+truncnorm[1,inf)  gbox  rwmh  near edge passed=True
+truncnorm[1,inf)  gbox  mala  interior  passed=True
+truncnorm[1,inf)  gbox  mala  near edge passed=True
+truncnorm[1,inf)  gbox  hmc   interior  passed=True
+truncnorm[1,inf)  gbox  hmc   near edge passed=True
+product8 near-edge points in u: [0.0, 1.0, -2.718, -2.718, -2.718, -3.363, -8.294, 8.006] and [0.0, 1.0, -2.689, -2.689, -2.689, -3.179, -8.198, 7.911]
+product8          gbox  mala  near edge, second point 1e-3 away in u: passed=False
+CouplingReport(stay=(1.0, 1.0), moves=(1.0, 1.0), met=0.0, stale=0, near_misses=0)

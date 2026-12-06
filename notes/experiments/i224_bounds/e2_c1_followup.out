@@ -1,0 +1,15 @@
+1. Per tuning seed (e2_main.npy)
+  base tune 20261103 N=500: E x1: 1.6461 (0.0056, z=-0.47, top replicate 0.09 of SS); E x1^2: 7.0592 (0.1286, z=-2.57, top replicate 0.18 of SS)
+  base tune 20261104 N=500: E x1: 1.6577 (0.0055, z=+1.62, top replicate 0.12 of SS); E x1^2: 7.5719 (0.1974, z=+0.93, top replicate 0.30 of SS)
+  base tune 20261105 N=500: E x1: 1.6327 (0.0103, z=-1.55, top replicate 0.23 of SS); E x1^2: 6.9643 (0.2712, z=-1.57, top replicate 0.45 of SS)
+  box  tune 20261103 N=500: E x1: 1.6247 (0.0115, z=-2.10, top replicate 0.09 of SS); E x1^2: 6.7915 (0.2277, z=-2.62, top replicate 0.20 of SS)
+  box  tune 20261104 N=500: E x1: 1.6365 (0.0066, z=-1.85, top replicate 0.04 of SS); E x1^2: 6.9567 (0.1344, z=-3.22, top replicate 0.09 of SS)
+  box  tune 20261105 N=500: E x1: 1.6350 (0.0116, z=-1.18, top replicate 0.12 of SS); E x1^2: 6.9194 (0.2510, z=-1.87, top replicate 0.34 of SS)
+
+2. z of the mean of exp(2 Z) (truth e^2) over 2,000 repetitions, seed 20261216
+  block   1: P(z < -3.5) = 0.0245, P(z < -4.12) = 0.0125, P(z > 3.5) = 0.0000, median z -0.24
+  block  50: P(z < -3.5) = 0.0035, P(z < -4.12) = 0.0025, P(z > 3.5) = 0.0000, median z -0.09
+
+3. Fresh evaluation seeds 20261216..20261220 with the kernels and settings of e2_main's tunings
+  base N=1500 unmet=0: E x0=0.0010(0.0007,+1.45) E x0^2=1.0001(0.0008,+0.17) P x0>2=0.0228(0.0001,+0.61) E x1=1.6448(0.0044,-0.89) E x1^2=7.2182(0.1241,-1.38) P x1>5=0.0537(0.0003,-0.37) E x2=0.9984(0.0008,-2.04) E x2^2=2.2815(0.0017,-2.47) P x2>3=0.0353(0.0001,-2.61)
+  box  N=1500 unmet=0: E x0=-0.0023(0.0012,-1.98) E x0^2=1.0008(0.0018,+0.44) P x0>2=0.0228(0.0002,+0.19) E x1=1.6529(0.0065,+0.64) E x1^2=7.2922(0.1487,-0.65) P x1>5=0.0545(0.0005,+1.41) E x2=0.9999(0.0014,-0.06) E x2^2=2.2856(0.0034,-0.02) P x2>3=0.0356(0.0002,+0.43)
