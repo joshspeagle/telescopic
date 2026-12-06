@@ -21,6 +21,7 @@ the draws differ, the offset of the second from its mean mirrors that of the fir
 |---|---|---|---|---|
 | `RandomWalk` | `"auto"`, `"rwmh"` | log-density | reflection-maximal proposals, common uniform | `cov` |
 | `MALA` | `"mala"` | log-density, gradient | reflection-maximal proposals, common uniform | `cov`, `step_size` |
+| `TamedMALA` | none | log-density, gradient | reflection-maximal proposals, common uniform | `cov`, `step_size` |
 | `HMC` | `"hmc"` | log-density, gradient | common step, momentum and uniform; reflection-maximal meeting step | `cov`, `step_size` |
 | `Independence` | `"independence"` | log-density | common proposal and uniform | `proposal` |
 | `Gibbs` | none | full conditionals | per block: maximal, {term}`common random numbers`, or both | nothing |
@@ -128,6 +129,22 @@ Metropolis-Hastings ratio, which includes the proposal densities.
   to its target. Its weights are a heuristic, not a published method, and it sees only
   a few steps of each chain, so its step can be far from dual averaging's where meeting
   times have heavy tails; check the run's diagnostics.
+
+{class}`telescopic.kernels.TamedMALA` is MALA with each coordinate $h_i$ of the whitened
+drift $h = \epsilon C^\top\nabla\log\pi(x)$ replaced by $h_i/(1 + \alpha\lvert h_i\rvert)$,
+which never exceeds $1/\alpha$ (`alpha`, default 0.5). The acceptance ratio uses the
+tamed drift in both directions, so the kernel leaves the target invariant, and its
+coupling, tuning and cost are MALA's.
+
+- It keeps a very large gradient, such as near the neck of a funnel, from throwing the
+  proposal far into the tails, where MALA rejects almost every proposal.
+- It also shortens the drift where the gradient is small, so on a smooth target it
+  takes smaller steps than MALA and costs more for the same precision: there MALA is
+  the better choice.
+- It does not make a funnel easy. On {func}`telescopic.examples.funnel` neither kernel
+  converges geometrically: chains stick in the neck, a few replicates meet very late,
+  and the error bars are not reliable at a practical number of replicates. Sample the
+  non-centered form with {class}`telescopic.warps.ExponentialScaleWarp` instead.
 
 ## HMC
 

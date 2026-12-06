@@ -18,9 +18,10 @@ All notable changes to this project are documented here. The format follows
 - The Concepts page "Fitting the kernel to the target's shape", on why warps and
   proposals fitted to the target shorten the meeting times without biasing the
   estimates, and the guarantee for kernels chosen before the run in the theory page.
-- `TamedMALA` (`telescopic.kernels.TamedMALA`): a gradient-based Metropolis-adjusted
-  Langevin kernel with coordinate-wise drift taming, exact asymmetric acceptance ratios,
-  and reflection-maximal coupling.
+- `telescopic.kernels.TamedMALA(step_size=None, *, cov=None, alpha=0.5)`, MALA whose
+  whitened drift is tamed coordinate by coordinate to at most $1/\alpha$, with the same
+  coupling, tuning and cost. It is for targets with very large gradients; on smooth
+  targets MALA is better.
 - `telescopic.tuning.find_modes`, which finds the modes of a target by L-BFGS-B from
   several starts and ranks them by Laplace mass, and
   `telescopic.tuning.laplace_covariance`, the Laplace covariance at a mode, which
