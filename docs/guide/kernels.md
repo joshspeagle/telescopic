@@ -193,6 +193,25 @@ mass, such as a draw clipped onto the edge of an open support.
   gives a Gaussian). A proposal of your own has `sample(draws)` and `log_density(x)`,
   the normalized density of what `sample` draws, positive wherever `sample` can land; a
   `log_density` that returns NaN or `+inf` raises `ValueError` with the point.
+- A {class}`telescopic.kernels.MixtureStudentT` mixes such components, one per mode, so
+  that a target with several modes gets a proposal with mass on each; mixtures of
+  Student-$t$ distributions are a standard proposal for multimodal targets (Oh & Berger
+  1993; Ardia, Hoogerheide & van Dijk 2009). `MixtureStudentT.from_modes(target, modes)`
+  builds one from a list of modes, such as an optimizer's results from several starts.
+  Each component is centered at a mode, with the inverse negative Hessian of
+  $\log\pi$ there, times `scale=1.25`, as its scale matrix, and its weight is the
+  Laplace approximation of the mode's mass,
+  $Z_j \propto \pi(m_j)\,\det(\Sigma_j)^{1/2}$, mixed with a uniform share
+  `weight_floor=0.1` so that a mode the approximation underrates is still proposed.
+  The Hessians come from central differences of the gradient, with a step proportional
+  to $\max(1, |m_{ji}|)$; a target without a gradient, or a mode much narrower or
+  wider than that along a coordinate, gives `covs` instead. A point where the negative
+  Hessian is not positive definite, such as a saddle or a mode on the edge of the
+  support, raises `ValueError`; a point on a slope does not, so the modes should come
+  from an optimizer. The modes must be found before the
+  run, from information independent of its random numbers: the estimates are then
+  unbiased whatever the proposal, and how well it fits only changes how fast pairs
+  meet. A mode missing from the list gets only the tails of the other components.
 - `tune` sets a Student-$t$ with 5 degrees of freedom, located at the pilot's mean, with
   the pilot's covariance as scale matrix. The report's `max_weight_ratio` is the largest
   weight $\pi/q$ among the pilot's states, relative to their median; a large value
@@ -220,7 +239,9 @@ there, which is the rule that keeps the target invariant, and the other kernel m
 them on.
 
 The meeting times have geometric tails only when the weights $\pi/q$ are bounded, so the
-proposal needs tails at least as heavy as the target's. With unbounded weights the
+proposal needs tails at least as heavy as the target's: with normalized weights at most
+$W$, each coupled step meets with probability at least $1/W$
+([Fitting the kernel to the target's shape](../concepts/shape.md#remedy-2-propose-from-a-fit-of-the-whole-target)). With unbounded weights the
 sampler is not geometrically ergodic (Mengersen & Tweedie 1996): a chain that reaches a
 point of weight $w$, for $\pi$ and $q$ normalized, stays there for $w$ steps or more on
 average. The replicates that carry the bias correction for the region where $\pi/q$ is
@@ -348,3 +369,74 @@ coupling. The choice never depends on the states, which keeps each chain's moves
 of the mixture (Atchadé & Jacob 2024, §4.2). `tune` tunes the untuned components on one
 pilot, and the start of the chains checks that every component works in their
 dimension. HMC is a mixture of its trajectories and its meeting step.
+
+## Warps
+
+A target whose shape changes from place to place, such as a funnel whose width shrinks
+exponentially along one coordinate or a banana curved along a parabola, defeats a kernel
+with one covariance: a step that suits the neck is too small for the mouth. A change of
+variables $x = T(u)$ that straightens the shape lets the kernel run where the target is
+close to Gaussian: in $u$ the target is
+$\tilde\pi(u) = \pi(T(u))\,\lvert\det J_T(u)\rvert$. This is the non-centered
+parameterization of hierarchical models (Papaspiliopoulos, Roberts & Sköld 2007), and
+the map of transport-map MCMC (Parno & Marzouk 2018; Hoffman et al. 2019)
+([Fitting the kernel to the target's shape](../concepts/shape.md)).
+
+{class}`telescopic.warps.Pullback` wraps any kernel that evaluates the log-density, and
+runs it on $\tilde\pi$; states, estimates and the target's evaluation counts stay in
+$x$. It leaves $\pi$ invariant for any warp fixed before the run
+([Theory](../theory.md#guarantees-and-their-limits)), and chains that meet in $u$ meet in
+$x$ bit for bit; a warp that fits badly makes pairs meet later.
+
+- {class}`telescopic.warps.ExponentialScaleWarp` sets
+  $x_j = s_j + e^{\gamma_j (u_c - s_c)} (u_j - s_j)$ for every coordinate $j$ other than the
+  driver $c$. Neal's funnel, where $x_j \mid v \sim \mathcal N(0, e^{v})$, becomes a
+  Gaussian with $\gamma_j = 1/2$.
+- {class}`telescopic.warps.PolynomialShearWarp` adds to each coordinate $x_j$ a quadratic
+  $a_{ji} u_i^2 + b_{ji} u_i$ in each of its parents $u_i$, in an acyclic graph; its
+  Jacobian determinant is 1. The banana $x_1 \mid x_0 \sim \mathcal N(x_0^2, \sigma^2)$
+  becomes a Gaussian.
+- {func}`telescopic.warps.detect_exponential_warp` and
+  {func}`telescopic.warps.detect_polynomial_shear` look for these shapes from gradient
+  probes, $3d$ per candidate driver and every coordinate a candidate up to $d = 16$, and
+  return a warp, or `None`. They are heuristics: call them
+  before the run, on initial or pilot draws, or a mode and its negative Hessian, found
+  with random numbers of their own. The estimates are then unbiased whatever they
+  return.
+- `tune` tunes the wrapped kernel in $u$, so the mean and covariance in its report are
+  those of $u$.
+- Start the chains where the warp makes the target close to Gaussian. On Neal's funnel,
+  the default initial distribution of {func}`telescopic.examples.funnel` maps to points
+  far out in $u$ wherever $v$ is negative, and the pilot pairs then fail to meet; drawing
+  $u$ from a standard Gaussian and mapping it to $x$ works. In 6 dimensions, MALA in $x$
+  from the default start stops with an error, because more than 1% of its pilot pairs
+  never meet, while the run below chooses its settings and estimates $E[v^2] = 9$.
+
+```{code-cell} python
+import numpy as np
+from telescopic import Target, examples, kernels, sample
+from telescopic.warps import Pullback, detect_exponential_warp
+
+example = examples.funnel(6)
+target = Target(example.log_prob, grad=example.grad, vectorize=True)
+generators = np.random.default_rng(0).spawn(32)
+points = np.array([example.initial.rvs(random_state=g) for g in generators])
+warp = detect_exponential_warp(target, points)
+print(warp.driver, warp.gamma.round(3))
+
+
+def start(rng):
+    u = rng.standard_normal((1, 6)) * np.r_[3.0, np.ones(5)]
+    return warp.u_to_x(u)[0]
+
+
+result = sample(
+    example.log_prob, start, grad=example.grad,
+    kernel=Pullback(kernels.MALA(), warp), n_replicates=100, vectorize=True, rng=1,
+)
+result.estimate(lambda x: x[:, 0] ** 2)
+```
+
+A warning about the variance of the variance of $x_j$ can appear here: the variance of
+$x_j$ is $E[e^v] = e^{9/2}$, and its estimates are heavy-tailed on any funnel, whatever
+the kernel.

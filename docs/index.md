@@ -75,6 +75,7 @@ concepts/telescoping-correction
 concepts/signed-measures
 concepts/error-bars
 concepts/meeting-times
+concepts/shape
 ```
 
 ```{toctree}

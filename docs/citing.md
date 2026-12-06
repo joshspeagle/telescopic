@@ -11,8 +11,11 @@ If you use telescopic, please cite the software, whose citation is in the reposi
 - the reflection-maximal coupling of the random walk: Jacob, O'Leary & Atchadé (2020)
   and O'Leary (2021);
 - coupled HMC: Heng & Jacob (2019);
-- the coupled independence sampler: O'Leary, Wang & Jacob (2021);
-- the two-scale Gibbs coupling: Biswas, Bhattacharya, Jacob & Johndrow (2022).
+- the coupled independence sampler: O'Leary, Wang & Jacob (2021), with mixture
+  proposals from modes as in Oh & Berger (1993) and Ardia, Hoogerheide & van Dijk (2009);
+- the two-scale Gibbs coupling: Biswas, Bhattacharya, Jacob & Johndrow (2022);
+- warps: Papaspiliopoulos, Roberts & Sköld (2007) for non-centered parameterizations,
+  and Parno & Marzouk (2018) and Hoffman et al. (2019) for MCMC through a transport map.
 
 ## References
 
@@ -20,6 +23,9 @@ The list below collects the works cited in this documentation and in the docstri
 
 - Andrieu, C. & Thoms, J. (2008). A tutorial on adaptive MCMC. Stat. Comput. 18(4),
   343–373.
+- Ardia, D., Hoogerheide, L. F. & van Dijk, H. K. (2009). Adaptive mixture of Student-t
+  distributions as a flexible candidate distribution for efficient simulation: the R
+  package AdMit. J. Stat. Softw. 29(3), 1–32.
 - Atchadé, Y. F. & Jacob, P. E. (2024). Unbiased Markov chain Monte Carlo: what, why,
   and how. arXiv:2406.06851.
 - Beskos, A., Pillai, N., Roberts, G., Sanz-Serna, J.-M. & Stuart, A. (2013). Optimal
@@ -45,6 +51,9 @@ The list below collects the works cited in this documentation and in the docstri
   Biometrika 106(2), 287–302.
 - Hill, B. M. (1975). A simple general approach to inference about the tail of a
   distribution. Ann. Statist. 3(5), 1163–1174.
+- Hoffman, M., Sountsov, P., Dillon, J. V., Langmore, I., Tran, D. & Vasudevan, S.
+  (2019). NeuTra-lizing bad geometry in Hamiltonian Monte Carlo using neural transport.
+  arXiv:1903.03704.
 - Hoffman, M. D. & Gelman, A. (2014). The No-U-Turn sampler: adaptively setting path
   lengths in Hamiltonian Monte Carlo. J. Mach. Learn. Res. 15, 1593–1623.
 - Jacob, P. E., O'Leary, J. & Atchadé, Y. F. (2020). Unbiased Markov chain Monte Carlo
@@ -55,10 +64,16 @@ The list below collects the works cited in this documentation and in the docstri
   chain Monte Carlo for intractable target distributions. Electron. J. Stat. 14(2),
   2842–2891.
 - Neal, R. M. (2003). Slice sampling. Ann. Statist. 31(3), 705–767.
+- Oh, M.-S. & Berger, J. O. (1993). Integration of multimodal functions by Monte Carlo
+  importance sampling. J. Am. Stat. Assoc. 88(422), 450–456.
 - O'Leary, J. (2021). Couplings of the random-walk Metropolis algorithm.
   arXiv:2102.01790.
 - O'Leary, J., Wang, G. & Jacob, P. E. (2021). Maximal couplings of the
   Metropolis-Hastings algorithm. AISTATS, PMLR 130.
+- Papaspiliopoulos, O., Roberts, G. O. & Sköld, M. (2007). A general framework for the
+  parametrization of hierarchical models. Statist. Sci. 22(1), 59–73.
+- Parno, M. D. & Marzouk, Y. M. (2018). Transport map accelerated Markov chain Monte
+  Carlo. SIAM/ASA J. Uncertain. Quantif. 6(2), 645–682.
 - Roberts, G. O., Gelman, A. & Gilks, W. R. (1997). Weak convergence and optimal scaling
   of random walk Metropolis algorithms. Ann. Appl. Probab. 7(1), 110–120.
 - Roberts, G. O. & Rosenthal, J. S. (1998). Optimal scaling of discrete approximations

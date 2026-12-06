@@ -59,6 +59,7 @@ and, for `telescopic.plotting`, its three colors, and a table of its classes.
    ~telescopic.kernels.HMC
    ~telescopic.kernels.Independence
    ~telescopic.kernels.MultivariateT
+   ~telescopic.kernels.MixtureStudentT
    ~telescopic.kernels.Gibbs
    ~telescopic.kernels.Mixture
    ~telescopic.kernels.MetropolisHastings
@@ -72,6 +73,20 @@ and, for `telescopic.plotting`, its three colors, and a table of its classes.
    ~telescopic.couplings.Reflection
    ~telescopic.couplings.Maximal
    ~telescopic.couplings.Shared
+```
+
+## Warps
+
+```{eval-rst}
+.. autosummary::
+   :toctree: api
+   :nosignatures:
+
+   telescopic.warps
+   ~telescopic.warps.Warp
+   ~telescopic.warps.ExponentialScaleWarp
+   ~telescopic.warps.PolynomialShearWarp
+   ~telescopic.warps.Pullback
 ```
 
 ## Diagnostics, plots and checks
