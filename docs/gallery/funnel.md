@@ -214,8 +214,13 @@ $v$, so in the coordinates $(v, z_1, \dots, z_9)$ the target is the Gaussian
 $\mathcal N(0, 9) \times \mathcal N(0, I)$, whose scale is the same everywhere. This is the
 non-centered parameterization of the funnel. The law of $v$ does not change, and an
 expectation of a function $h$ of the original point is that of
-$h(v, e^{v/2} z)$ in the new coordinates. The log-density and its gradient, up to a
-constant, and an initial distribution twice as wide as the new target in each coordinate:
+$h(v, e^{v/2} z)$ in the new coordinates. This page writes the new coordinates out by
+hand; {class}`telescopic.warps.Pullback` runs a kernel through such a change of
+coordinates and keeps the states and the estimates in the original ones
+([Warps](../guide/kernels.md#warps),
+[Fitting the kernel to the target's shape](../concepts/shape.md)). The log-density and
+its gradient, up to a constant, and an initial distribution twice as wide as the new
+target in each coordinate:
 
 ```{code-cell} python
 def log_prob(theta):

@@ -1,0 +1,981 @@
+import warnings
+
+import numpy as np
+import pytest
+
+from references import P_MIN, assert_z_scores, dense, gaussian_log_prob
+from telescopic import Result, Target, engine, examples, initial, sample
+from telescopic.kernels import (
+    MALA,
+    Gibbs,
+    Independence,
+    Kernel,
+    Mixture,
+    MultivariateT,
+    RandomWalk,
+    State,
+)
+from telescopic.testing import check_coupling, fixed_draws, random_draws
+from telescopic.warps import (
+    ExponentialScaleWarp,
+    PolynomialShearWarp,
+    Pullback,
+    Warp,
+    detect_exponential_warp,
+    detect_polynomial_shear,
+)
+
+
+def _fd_jacobian(warp: Warp, u: np.ndarray, eps: float = 1e-6) -> np.ndarray:
+    d = warp.ndim
+    jac = np.zeros((d, d), dtype=np.float64)
+    for k in range(d):
+        step = np.zeros((1, d), dtype=np.float64)
+        step[0, k] = eps
+        jac[:, k] = (warp.u_to_x(u + step)[0] - warp.u_to_x(u - step)[0]) / (2.0 * eps)
+    return jac
+
+
+def _make_banana_nd(d: int, driver: int = 0, sigma_driver: float = 0.6, sigma_other: float = 1.2):
+    # High-dimensional banana where the driver has a smaller standard deviation than the
+    # nuisance coordinates, and child = (driver + 1) % d curves quadratically with driver.
+    child = (driver + 1) % d
+    curvature = 1.0
+    sigma_c = np.sqrt(0.05)
+
+    def log_prob(x):
+        u_drv = x[..., driver]
+        bend = x[..., child] - curvature * u_drv**2
+        lp = -0.5 * (u_drv / sigma_driver) ** 2 - 0.5 * (bend / sigma_c) ** 2
+        for j in range(d):
+            if j not in (driver, child):
+                lp = lp - 0.5 * (x[..., j] / sigma_other) ** 2
+        return lp
+
+    def grad(x):
+        g = np.zeros_like(x)
+        u_drv = x[..., driver]
+        bend = x[..., child] - curvature * u_drv**2
+        g[..., driver] = -u_drv / (sigma_driver**2) + (2.0 * curvature * u_drv * bend) / (
+            sigma_c**2
+        )
+        g[..., child] = -bend / (sigma_c**2)
+        for j in range(d):
+            if j not in (driver, child):
+                g[..., j] = -x[..., j] / (sigma_other**2)
+        return g
+
+    hess = np.zeros((d, d), dtype=np.float64)
+    hess[driver, driver] = 1.0 / (sigma_driver**2)
+    hess[child, child] = 1.0 / (sigma_c**2)
+    for j in range(d):
+        if j not in (driver, child):
+            hess[j, j] = 1.0 / (sigma_other**2)
+    cov = np.linalg.inv(hess)
+    return Target(log_prob, grad=grad, vectorize=True), np.zeros(d), hess, cov, child
+
+
+# Exact invertibility, Jacobian determinants, and gradient transforms.
+
+
+@pytest.mark.parametrize(
+    ("driver", "gamma", "shifts"),
+    [
+        (0, [0.0, 0.5, 0.5, 0.5], None),
+        (2, [-0.4, 0.3, 0.0, 0.7], [1.0, -2.0, 0.5, 3.0]),
+        (0, [0.0], [2.5]),
+    ],
+)
+def test_exponential_scale_warp_is_exactly_invertible(driver, gamma, shifts):
+    warp = ExponentialScaleWarp(driver=driver, gamma=gamma, shifts=shifts)
+    rng = np.random.default_rng(1)
+    u = rng.standard_normal((25, warp.ndim))
+    u_copy = u.copy()
+    x = warp.u_to_x(u)
+    np.testing.assert_array_equal(u, u_copy)
+    x_copy = x.copy()
+    u_rec = warp.x_to_u(x)
+    np.testing.assert_array_equal(x, x_copy)
+    np.testing.assert_allclose(u_rec, u, rtol=1e-12, atol=1e-12)
+    np.testing.assert_allclose(warp.u_to_x(u_rec), x, rtol=1e-12, atol=1e-12)
+
+
+@pytest.mark.parametrize(
+    ("coeffs", "shifts", "ndim"),
+    [
+        ({1: {0: (1.0, 2.0)}}, [1.0, 1.0], None),
+        ({1: {0: (0.7, -0.3)}, 2: {1: (-0.5, 0.4), 0: (0.2, 0.1)}, 3: {2: (0.6, -0.8)}}, None, 4),
+        ({}, [0.5, -0.5, 1.0], 3),
+    ],
+)
+def test_polynomial_shear_warp_is_exactly_invertible(coeffs, shifts, ndim):
+    warp = PolynomialShearWarp(coeffs=coeffs, shifts=shifts, ndim=ndim)
+    rng = np.random.default_rng(2)
+    u = rng.standard_normal((25, warp.ndim))
+    u_copy = u.copy()
+    x = warp.u_to_x(u)
+    np.testing.assert_array_equal(u, u_copy)
+    np.testing.assert_allclose(warp.x_to_u(x), u, rtol=1e-12, atol=1e-12)
+    np.testing.assert_array_equal(warp.log_det_jacobian(u), np.zeros(len(u)))
+
+
+def test_exponential_scale_warp_jacobian_and_gradient_match_finite_differences():
+    warp = ExponentialScaleWarp(
+        driver=1, gamma=[0.4, 0.0, -0.6, 0.3], shifts=[0.5, -1.0, 2.0, 0.0]
+    )
+    rng = np.random.default_rng(3)
+    u_pts = rng.standard_normal((8, 4))
+    a_mat = dense(4)
+    shift = np.array([0.3, -0.7, 1.1, -0.2])
+
+    def log_pi(x):
+        diff = x - shift
+        return -0.5 * np.einsum("ij,jk,ik->i", diff, a_mat, diff) - 0.1 * np.sum(x**3, axis=1)
+
+    def grad_log_pi(x):
+        return -(x - shift) @ a_mat - 0.3 * (x**2)
+
+    log_det = warp.log_det_jacobian(u_pts)
+    x_pts = warp.u_to_x(u_pts)
+    grad_u = warp.grad_x_to_grad_u(x_pts, grad_log_pi(x_pts))
+
+    eps = 1e-6
+    for row in range(len(u_pts)):
+        u_row = u_pts[row : row + 1]
+        _, fd_log_det = np.linalg.slogdet(_fd_jacobian(warp, u_row, eps))
+        np.testing.assert_allclose(log_det[row], fd_log_det, rtol=1e-7, atol=1e-7)
+
+        fd_grad = np.zeros(4, dtype=np.float64)
+        for k in range(4):
+            step = np.zeros((1, 4), dtype=np.float64)
+            step[0, k] = eps
+            lp_p = log_pi(warp.u_to_x(u_row + step))[0] + warp.log_det_jacobian(u_row + step)[0]
+            lp_m = log_pi(warp.u_to_x(u_row - step))[0] + warp.log_det_jacobian(u_row - step)[0]
+            fd_grad[k] = (lp_p - lp_m) / (2.0 * eps)
+        np.testing.assert_allclose(grad_u[row], fd_grad, rtol=1e-6, atol=1e-6)
+
+
+def test_polynomial_shear_warp_jacobian_and_gradient_match_finite_differences():
+    # Depth-3 DAG: 0 -> 1 -> 2 -> 3 plus skip edge 0 -> 2.
+    coeffs = {
+        1: {0: (0.8, -0.5)},
+        2: {1: (-0.4, 0.3), 0: (0.25, 0.15)},
+        3: {2: (0.5, -0.2)},
+    }
+    warp = PolynomialShearWarp(coeffs=coeffs, shifts=[0.4, -0.6, 0.2, 1.0])
+    rng = np.random.default_rng(4)
+    u_pts = rng.standard_normal((8, 4)) * 0.7
+    a_mat = dense(4)
+
+    def log_pi(x):
+        return -0.5 * np.einsum("ij,jk,ik->i", x, a_mat, x)
+
+    def grad_log_pi(x):
+        return -(x @ a_mat)
+
+    log_det = warp.log_det_jacobian(u_pts)
+    x_pts = warp.u_to_x(u_pts)
+    grad_u = warp.grad_x_to_grad_u(x_pts, grad_log_pi(x_pts))
+
+    eps = 1e-6
+    for row in range(len(u_pts)):
+        u_row = u_pts[row : row + 1]
+        _, fd_log_det = np.linalg.slogdet(_fd_jacobian(warp, u_row, eps))
+        np.testing.assert_allclose(log_det[row], 0.0, atol=1e-15)
+        np.testing.assert_allclose(fd_log_det, 0.0, atol=1e-8)
+
+        fd_grad = np.zeros(4, dtype=np.float64)
+        for k in range(4):
+            step = np.zeros((1, 4), dtype=np.float64)
+            step[0, k] = eps
+            lp_p = log_pi(warp.u_to_x(u_row + step))[0]
+            lp_m = log_pi(warp.u_to_x(u_row - step))[0]
+            fd_grad[k] = (lp_p - lp_m) / (2.0 * eps)
+        np.testing.assert_allclose(grad_u[row], fd_grad, rtol=1e-6, atol=1e-6)
+
+
+# Automatic geometry detection.
+
+
+def test_detect_exponential_warp_recovers_neals_funnel():
+    example = examples.funnel(10)
+    target = Target(example.log_prob, grad=example.grad, vectorize=True)
+    rng = np.random.default_rng(10)
+    pts = np.array([example.initial.rvs(random_state=rng) for _ in range(32)])
+    warp = detect_exponential_warp(target, pts)
+    assert warp is not None
+    assert warp.driver == 0
+    assert warp.gamma[0] == 0.0
+    np.testing.assert_allclose(warp.gamma[1:], 0.5, atol=1e-2)
+    np.testing.assert_allclose(warp.shifts[1:], 0.0, atol=1e-4)
+
+
+def test_detect_exponential_warp_handles_shifted_and_high_dim_funnel():
+    # 20D funnel (> 16) with driver at coordinate 17 (smallest SD) and nonzero shifts.
+    d, driver = 20, 17
+    true_shifts = np.linspace(-2.0, 2.0, d)
+    true_gamma = np.full(d, -0.45)
+    true_gamma[driver] = 0.0
+
+    def log_prob(x):
+        v = x[..., driver] - true_shifts[driver]
+        lp = -0.5 * (v / 3.0) ** 2
+        for j in range(d):
+            if j != driver:
+                inv_var = np.exp(-2.0 * true_gamma[j] * v)
+                lp = lp - true_gamma[j] * v - 0.5 * inv_var * (x[..., j] - true_shifts[j]) ** 2
+        return lp
+
+    def grad(x):
+        v = x[..., driver] - true_shifts[driver]
+        g = np.zeros_like(x)
+        dv = -v / 9.0
+        for j in range(d):
+            if j != driver:
+                inv_var = np.exp(-2.0 * true_gamma[j] * v)
+                diff = x[..., j] - true_shifts[j]
+                g[..., j] = -inv_var * diff
+                dv = dv - true_gamma[j] + true_gamma[j] * inv_var * (diff**2)
+        g[..., driver] = dv
+        return g
+
+    target = Target(log_prob, grad=grad, vectorize=True)
+    rng = np.random.default_rng(11)
+    # Sample from true distribution: driver has smallest SD (3.0 vs exp(0.45^2 * 9) ~ 6.2).
+    v_draws = true_shifts[driver] + 3.0 * rng.standard_normal(64)
+    pts = np.zeros((64, d), dtype=np.float64)
+    pts[:, driver] = v_draws
+    for j in range(d):
+        if j != driver:
+            scale = np.exp(true_gamma[j] * (v_draws - true_shifts[driver]))
+            pts[:, j] = true_shifts[j] + scale * rng.standard_normal(64)
+
+    warp = detect_exponential_warp(target, pts)
+    assert warp is not None
+    assert warp.driver == driver
+    np.testing.assert_allclose(warp.gamma, true_gamma, atol=1e-2)
+    mask = np.arange(d) != driver
+    np.testing.assert_allclose(warp.shifts[mask], true_shifts[mask], atol=1e-3)
+
+
+def test_detect_exponential_warp_returns_none_on_gaussian_and_banana():
+    gauss = examples.gaussian(6)
+    g_target = Target(gauss.log_prob, grad=gauss.grad, vectorize=True)
+    rng = np.random.default_rng(12)
+    g_pts = rng.standard_normal((24, 6))
+    assert detect_exponential_warp(g_target, g_pts) is None
+
+    ban = examples.banana()
+    b_target = Target(ban.log_prob, grad=ban.grad, vectorize=True)
+    b_pts = np.column_stack([1.0 + 0.7 * rng.standard_normal(40), 1.5 + rng.standard_normal(40)])
+    assert detect_exponential_warp(b_target, b_pts) is None
+
+
+def test_detect_polynomial_shear_recovers_2d_banana():
+    example = examples.banana()
+    target = Target(example.log_prob, grad=example.grad, vectorize=True)
+    mode = np.array([1.0, 1.0])
+    hess = np.array([[82.0, -40.0], [-40.0, 20.0]])
+    warp = detect_polynomial_shear(target, mode, hess, np.linalg.inv(hess))
+    assert warp is not None
+    assert 1 in warp.coeffs
+    assert 0 in warp.coeffs[1]
+    np.testing.assert_allclose(warp.coeffs[1][0], (1.0, 2.0), atol=1e-5)
+    np.testing.assert_allclose(warp.shifts, mode)
+
+
+def test_detect_polynomial_shear_finds_narrow_driver_in_12d_and_20d_bananas():
+    # d = 12 (<= 16, all axes probed) with driver 0 having the smallest SD (0.6 < 1.2).
+    target12, mode12, hess12, cov12, child12 = _make_banana_nd(12, driver=0)
+    warp12 = detect_polynomial_shear(target12, mode12, hess12, cov12)
+    assert warp12 is not None
+    assert child12 in warp12.coeffs
+    assert 0 in warp12.coeffs[child12]
+    np.testing.assert_allclose(warp12.coeffs[child12][0], (1.0, 0.0), atol=1e-5)
+
+    # d = 20 (> 16, 6 smallest + 6 largest SD axes probed) with narrow driver at index 18.
+    target20, mode20, hess20, cov20, child20 = _make_banana_nd(20, driver=18)
+    warp20 = detect_polynomial_shear(target20, mode20, hess20, cov20)
+    assert warp20 is not None
+    assert child20 in warp20.coeffs
+    assert 18 in warp20.coeffs[child20]
+    np.testing.assert_allclose(warp20.coeffs[child20][18], (1.0, 0.0), atol=1e-5)
+
+
+def test_detect_polynomial_shear_returns_none_on_gaussian():
+    gauss = examples.gaussian(6, rho=0.8)
+    target = Target(gauss.log_prob, grad=gauss.grad, vectorize=True)
+    hess = np.linalg.inv(gauss.cov)
+    assert detect_polynomial_shear(target, gauss.mean, hess, gauss.cov) is None
+
+
+def test_detect_polynomial_shear_handles_multi_parent_dag_without_cycles():
+    # x_2 curves quadratically with both x_0 and x_1, so x_2 receives two parents with no cycle.
+    def log_prob(x):
+        r = x[..., 2] - x[..., 0] ** 2 - x[..., 1] ** 2
+        return -0.5 * (x[..., 0] ** 2 + x[..., 1] ** 2) - 10.0 * (r**2)
+
+    def grad(x):
+        r = x[..., 2] - x[..., 0] ** 2 - x[..., 1] ** 2
+        g0 = -x[..., 0] + 40.0 * x[..., 0] * r
+        g1 = -x[..., 1] + 40.0 * x[..., 1] * r
+        g2 = -20.0 * r
+        return np.stack([g0, g1, g2], axis=-1)
+
+    target = Target(log_prob, grad=grad, vectorize=True)
+    hess = np.diag([1.0, 1.0, 20.0])
+    warp = detect_polynomial_shear(target, np.zeros(3), hess, np.linalg.inv(hess))
+    assert warp is not None
+    assert 2 in warp.coeffs
+    assert set(warp.coeffs[2]) == {0, 1}
+    assert "PolynomialShearWarp" in repr(warp)
+
+
+def _scaled_funnel(precision, gammas):
+    # v ~ N(0, 9) and z | v ~ N(0, D precision^-1 D) with D = diag(exp(gammas * v)).
+    precision = np.asarray(precision, dtype=np.float64)
+    gammas = np.asarray(gammas, dtype=np.float64)
+
+    def log_prob_and_grad(x):
+        v, z = x[:, 0], x[:, 1:]
+        scale = np.exp(-gammas * v[:, None])
+        w = z * scale
+        pw = w @ precision
+        log_prob = -(v**2) / 18 - 0.5 * np.sum(pw * w, axis=1) - gammas.sum() * v
+        grad_v = -v / 9 - gammas.sum() + np.sum(pw * w * gammas, axis=1)
+        return log_prob, np.column_stack([grad_v, -pw * scale])
+
+    return Target(
+        lambda x: log_prob_and_grad(x)[0], lambda x: log_prob_and_grad(x)[1], vectorize=True
+    )
+
+
+def test_detect_exponential_warp_reads_each_precision_of_a_correlated_funnel():
+    # Probing all non-driver coordinates at once read row sums of the Hessian, which a
+    # negative correlation cancels.
+    target = _scaled_funnel([[1.0, -0.9], [-0.9, 1.0]], [0.5, 0.25])
+    points = np.random.default_rng(0).standard_normal((64, 3)) * [3.0, 1.0, 1.0]
+    warp = detect_exponential_warp(target, points)
+    assert warp is not None
+    assert warp.driver == 0
+    np.testing.assert_allclose(warp.gamma, [0.0, 0.5, 0.25], atol=1e-3)
+
+
+def test_detect_exponential_warp_honors_a_small_min_fraction():
+    # Three of nine non-driver coordinates scale: a fraction of 1/3.
+    gammas = np.zeros(9)
+    gammas[:3] = 0.5
+    target = _scaled_funnel(np.eye(9), gammas)
+    points = np.random.default_rng(1).standard_normal((64, 10)) * np.r_[3.0, np.ones(9)]
+    assert detect_exponential_warp(target, points, min_fraction=0.4) is None
+    warp = detect_exponential_warp(target, points, min_fraction=0.3)
+    assert warp is not None
+    assert warp.driver == 0
+    np.testing.assert_allclose(warp.gamma, np.r_[0.0, gammas], atol=1e-3)
+
+
+@pytest.mark.parametrize("name", ["hessian", "cov"])
+def test_detect_polynomial_shear_rejects_a_non_positive_diagonal(name):
+    # The Hessian of log pi in place of its negative gave shear coefficients near 2e7.
+    example = examples.banana()
+    target = Target(example.log_prob, grad=example.grad, vectorize=True)
+    hessian = np.array([[82.0, -40.0], [-40.0, 20.0]])
+    matrices = {"hessian": hessian, "cov": np.linalg.inv(hessian)}
+    matrices[name] = -matrices[name]
+    with pytest.raises(ValueError, match=rf"{name} must have a positive diagonal"):
+        detect_polynomial_shear(target, [1.0, 1.0], matrices["hessian"], matrices["cov"])
+    # In one dimension too, where no shear is possible.
+    one = {key: matrix[:1, :1] for key, matrix in matrices.items()}
+    target_1d = Target(lambda x: -0.5 * x[:, 0] ** 2, lambda x: -x, vectorize=True)
+    with pytest.raises(ValueError, match=rf"{name} must have a positive diagonal"):
+        detect_polynomial_shear(target_1d, [1.0], one["hessian"], one["cov"])
+
+
+def test_detect_polynomial_shear_keeps_at_most_two_parents_among_competing_edges():
+    # x_3 curves with x_0, x_1 and x_2; x_0 and x_1 also curve with each other, so the
+    # edges 0 -> 1 and 1 -> 0 compete and the cycle check drops one.
+    def log_prob_and_grad(x):
+        r = x[:, 3] - x[:, 0] ** 2 - x[:, 1] ** 2 - x[:, 2] ** 2
+        a = x[:, 1] - x[:, 0] ** 2
+        b = x[:, 0] - x[:, 1] ** 2
+        log_prob = -0.5 * np.sum(x[:, :3] ** 2, axis=1) - 10 * r**2 - 5 * a**2 - 5 * b**2
+        grad = -x.copy()
+        grad[:, 3] = 0.0
+        grad[:, 0] += 40 * x[:, 0] * r + 20 * x[:, 0] * a - 10 * b
+        grad[:, 1] += 40 * x[:, 1] * r - 10 * a + 20 * x[:, 1] * b
+        grad[:, 2] += 40 * x[:, 2] * r
+        grad[:, 3] = -20 * r
+        return log_prob, grad
+
+    target = Target(
+        lambda x: log_prob_and_grad(x)[0], lambda x: log_prob_and_grad(x)[1], vectorize=True
+    )
+    hessian = np.diag([21.0, 21.0, 1.0, 20.0])
+    warp = detect_polynomial_shear(target, np.zeros(4), hessian, np.linalg.inv(hessian))
+    assert warp is not None
+    assert len(warp.coeffs[3]) == 2
+
+
+@pytest.mark.parametrize("v0", [-50.0, -350.0])
+def test_detect_polynomial_shear_ignores_overflowing_funnel_neck_gradients(v0):
+    example = examples.funnel(3)
+    target = Target(example.log_prob, grad=example.grad, vectorize=True)
+    mode = np.array([v0, 0.01, 0.01])
+    hess = np.eye(3)
+    cov = np.diag([100.0, 1.0, 1.0])
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        warp = detect_polynomial_shear(target, mode, hess, cov)
+    assert warp is None
+
+
+def test_detect_polynomial_shear_returns_none_when_the_target_zeroes_a_probe_gradient():
+    example = examples.banana()
+
+    def grad(x):
+        # Not finite below x_0 = 0, where the log-density stays finite: one probe is
+        # zeroed, and fitting it as flat gave the shear (1.32, 1.73) for the exact (1, 2).
+        g = example.grad(x)
+        g[x[:, 0] < 0] = np.nan
+        return g
+
+    target = Target(example.log_prob, grad=grad, vectorize=True)
+    hessian = np.array([[82.0, -40.0], [-40.0, 20.0]])
+    assert detect_polynomial_shear(target, [1.0, 1.0], hessian, np.linalg.inv(hessian)) is None
+    assert target.n_grad_zeroed == 1
+
+
+class _Scripted(Kernel):
+    # Moves one chain (``mover``, "x" or "y") onto the other's u and leaves the other, or
+    # leaves both (``mover=None``), for the reconciliation of Pullback.coupled_step;
+    # evaluating the target at the new point fills the cache.
+    def __init__(self, mover: str | None, evaluate_target: bool) -> None:
+        self.mover = mover
+        self.evaluate_target = evaluate_target
+
+    def step(self, target, state, draws):
+        return state, np.zeros(len(state))
+
+    def coupled_step(self, target, state_x, state_y, draws):
+        if self.mover is None:
+            return state_x, state_y
+        stay, move = (state_y, state_x) if self.mover == "x" else (state_x, state_y)
+        log_prob = target.log_prob(stay.x) if self.evaluate_target else stay.log_prob.copy()
+        moved = State(stay.x.copy(), log_prob, None, move.extra)
+        return (moved, state_y) if self.mover == "x" else (state_x, moved)
+
+
+@pytest.mark.parametrize("mover", ["x", "y"])
+@pytest.mark.parametrize("evaluate_target", [True, False], ids=["cached", "uncached"])
+def test_pullback_chain_moving_onto_a_stayed_chain_takes_its_exact_x(mover, evaluate_target):
+    target = Target(lambda x: -0.5 * np.sum(x**2, axis=1), vectorize=True)
+    warp = ExponentialScaleWarp(driver=0, gamma=[0.0, 0.5])
+    # A point whose round trip T(T^-1(x)) is inexact; which points are depends on the
+    # platform's exp and log, so search a fixed grid for one.
+    grid = np.column_stack([np.full(200, 0.7), np.linspace(0.1, 2.0, 200)])
+    inexact = np.any(warp.u_to_x(warp.x_to_u(grid)) != grid, axis=1)
+    assert np.any(inexact)
+    stayed = grid[np.argmax(inexact)][None, :]
+    kernel = Pullback(_Scripted(mover, evaluate_target), warp)
+    other = kernel.init_state(target, np.array([[-1.0, 2.0]]))
+    still = kernel.init_state(target, stayed)
+    pair = (other, still) if mover == "x" else (still, other)
+    new_x, new_y = kernel.coupled_step(target, *pair, random_draws(1, 0))
+    np.testing.assert_array_equal(new_x.x, stayed)
+    np.testing.assert_array_equal(new_y.x, stayed)
+    np.testing.assert_array_equal(new_y.log_prob, new_x.log_prob)
+
+
+def test_pullback_chains_that_both_stay_keep_their_own_x_when_they_share_a_u():
+    target = Target(lambda x: -0.5 * np.sum(x**2, axis=1), vectorize=True)
+    warp = ExponentialScaleWarp(driver=0, gamma=[0.0, 0.5])
+    x, y = np.array([[1.0, 1.7]]), np.array([[1.0, 1.7000000000000002]])
+    np.testing.assert_array_equal(warp.x_to_u(x), warp.x_to_u(y))
+    kernel = Pullback(_Scripted(None, evaluate_target=False), warp)
+    new_x, new_y = kernel.coupled_step(
+        target, kernel.init_state(target, x), kernel.init_state(target, y), random_draws(1, 0)
+    )
+    np.testing.assert_array_equal(new_x.x, x)
+    np.testing.assert_array_equal(new_y.x, y)
+
+
+def test_pullback_counts_a_pulled_back_gradient_that_overflows():
+    # At u = (1000, 1e-200), x = (1000, 1.4e17) and log pi(x) are finite, but the pulled-back
+    # gradient exp(500) * 1e300 is not.
+    target = Target(
+        lambda x: -0.5 * x[:, 0] ** 2,
+        lambda x: np.column_stack([-x[:, 0], np.full(len(x), 1e300)]),
+        vectorize=True,
+    )
+    warp = ExponentialScaleWarp(driver=0, gamma=[0.0, 0.5])
+    kernel = Pullback(RandomWalk(np.eye(2), scale=1.0), warp)
+    points = np.array([[0.0, 1e-200], [0.0, 1e-200]])
+    start = State(points, *target.log_prob_and_grad(points))  # a carried gradient
+    zeroed = target.n_grad_zeroed
+    moved, accept = kernel.step(
+        target, start, fixed_draws([[1000.0, 0.0], [0.0, 0.0]], [[0.5], [0.5]])
+    )
+    assert target.n_grad_zeroed == zeroed + 1
+    np.testing.assert_array_equal(accept, [0.0, 1.0])
+    np.testing.assert_array_equal(moved.x[0], start.x[0])
+
+
+def test_warps_and_pullback_repr_and_inferred_ndim():
+    e_warp = ExponentialScaleWarp(driver=0, gamma=[0.0, 0.5])
+    p_warp = PolynomialShearWarp({1: {0: (1.0, 0.0)}})
+    assert p_warp.ndim == 2
+    assert repr(e_warp) == "ExponentialScaleWarp(driver=0, ndim=2)"
+    assert repr(p_warp) == "PolynomialShearWarp(ndim=2, n_edges=1)"
+    pb = Pullback(RandomWalk(np.eye(2)), e_warp)
+    assert "Pullback(" in repr(pb)
+    assert "ExponentialScaleWarp(" in repr(pb)
+
+
+# Pullback kernel: oracle, marginals, faithfulness, absorbing diagonal, counts, tuning.
+
+
+def _funnel_setup(d: int = 4):
+    example = examples.funnel(d)
+    target = Target(example.log_prob, grad=example.grad, vectorize=True)
+    gamma = [0.0] + [0.5] * (d - 1)
+    warp = ExponentialScaleWarp(driver=0, gamma=gamma)
+    cov_u = np.diag([9.0] + [1.0] * (d - 1))
+    return example, target, warp, cov_u
+
+
+def _banana_setup():
+    example = examples.banana()
+    target = Target(example.log_prob, grad=example.grad, vectorize=True)
+    warp = PolynomialShearWarp({1: {0: (1.0, 2.0)}}, shifts=[1.0, 1.0])
+    cov_u = np.diag([0.5, 0.05])
+    return example, target, warp, cov_u
+
+
+@pytest.mark.parametrize("kernel_kind", ["rw", "mala", "independence"])
+def test_pullback_step_matches_direct_u_space_oracle(kernel_kind):
+    _, target_x, warp, cov_u = _funnel_setup(3)
+    d = 3
+    if kernel_kind == "rw":
+        inner = RandomWalk(cov_u, scale=0.8)
+    elif kernel_kind == "mala":
+        inner = MALA(0.7, cov=cov_u)
+    else:
+        inner = Independence(MultivariateT(np.zeros(d), 1.5 * cov_u, df=5))
+
+    def lp_u(u):
+        return target_x.log_prob(warp.u_to_x(u)) + warp.log_det_jacobian(u)
+
+    def grad_u(u):
+        x = warp.u_to_x(u)
+        _, gx = target_x.log_prob_and_grad(x)
+        return warp.grad_x_to_grad_u(x, gx)
+
+    target_u = Target(lp_u, grad=grad_u, vectorize=True)
+    pullback = Pullback(inner, warp)
+
+    rng = np.random.default_rng(20)
+    x0 = warp.u_to_x(rng.standard_normal((12, d)))
+    y0 = warp.u_to_x(rng.standard_normal((12, d)))
+    u0, v0 = warp.x_to_u(x0), warp.x_to_u(y0)
+
+    n_norm = d + 5
+    normals = rng.standard_normal((12, n_norm))
+    uniforms = rng.random((12, 3))
+
+    sx = pullback.init_state(target_x, x0)
+    su = inner.init_state(target_u, u0)
+    new_x, acc_x = pullback.step(target_x, sx, fixed_draws(normals, uniforms))
+    new_u, acc_u = inner.step(target_u, su, fixed_draws(normals, uniforms))
+    np.testing.assert_allclose(acc_x, acc_u, rtol=1e-12, atol=1e-12)
+    np.testing.assert_allclose(warp.x_to_u(new_x.x), new_u.x, rtol=1e-12, atol=1e-12)
+
+    sy = pullback.init_state(target_x, y0)
+    sv = inner.init_state(target_u, v0)
+    cx, cy = pullback.coupled_step(target_x, sx, sy, fixed_draws(normals, uniforms))
+    cu, cv = inner.coupled_step(target_u, su, sv, fixed_draws(normals, uniforms))
+    np.testing.assert_allclose(warp.x_to_u(cx.x), cu.x, rtol=1e-12, atol=1e-12)
+    np.testing.assert_allclose(warp.x_to_u(cy.x), cv.x, rtol=1e-12, atol=1e-12)
+
+
+@pytest.mark.parametrize("warp_kind", ["funnel", "banana"])
+@pytest.mark.parametrize("kernel_kind", ["rw", "mala", "independence", "mixture"])
+def test_pullback_passes_check_coupling(warp_kind, kernel_kind):
+    if warp_kind == "funnel":
+        _, target, warp, cov_u = _funnel_setup(3)
+        x0, y0 = np.array([0.0, 0.0, 0.0]), np.array([0.5, 0.3, -0.2])
+    else:
+        _, target, warp, cov_u = _banana_setup()
+        x0, y0 = np.array([1.0, 1.0]), np.array([1.4, 1.9])
+    d = warp.ndim
+
+    if kernel_kind == "rw":
+        inner = RandomWalk(cov_u, scale=0.9)
+    elif kernel_kind == "mala":
+        inner = MALA(0.8, cov=cov_u)
+    elif kernel_kind == "independence":
+        inner = Independence(MultivariateT(np.zeros(d), 1.5 * cov_u, df=5))
+    else:
+        inner = Mixture(
+            [MALA(0.8, cov=cov_u), Independence(MultivariateT(np.zeros(d), 1.5 * cov_u, df=5))],
+            [0.7, 0.3],
+        )
+
+    kernel = Pullback(inner, warp)
+    report = check_coupling(kernel, target, x0, y0, n=10_000, rng=30)
+    assert report.passed(alpha=P_MIN), report
+
+
+@pytest.mark.parametrize("warp_kind", ["funnel", "banana"])
+@pytest.mark.parametrize("kernel_kind", ["rw", "mala", "independence", "mixture"])
+def test_pullback_equal_states_stay_equal(warp_kind, kernel_kind):
+    if warp_kind == "funnel":
+        _, target, warp, cov_u = _funnel_setup(4)
+    else:
+        _, target, warp, cov_u = _banana_setup()
+    d = warp.ndim
+
+    if kernel_kind == "rw":
+        inner = RandomWalk(cov_u, scale=0.8)
+    elif kernel_kind == "mala":
+        inner = MALA(0.7, cov=cov_u)
+    elif kernel_kind == "independence":
+        inner = Independence(MultivariateT(np.zeros(d), 1.5 * cov_u, df=5))
+    else:
+        inner = Mixture(
+            [MALA(0.7, cov=cov_u), Independence(MultivariateT(np.zeros(d), 1.5 * cov_u, df=5))],
+            [0.6, 0.4],
+        )
+
+    kernel = Pullback(inner, warp)
+    rng = np.random.default_rng(31)
+    pts = warp.u_to_x(rng.standard_normal((30, d)))
+    sx = kernel.init_state(target, pts)
+    sy = kernel.init_state(target, pts.copy())
+    for step in range(40):
+        sx, sy = kernel.coupled_step(target, sx, sy, random_draws(30, step))
+        np.testing.assert_array_equal(sx.x, sy.x)
+        np.testing.assert_array_equal(sx.log_prob, sy.log_prob)
+        if kernel.needs_grad:
+            np.testing.assert_array_equal(sx.grad, sy.grad)
+
+
+def test_pullback_preserves_target_evaluation_counts_and_state_invariants():
+    example, target, warp, cov_u = _funnel_setup(3)
+    kernel = Pullback(MALA(0.7, cov=cov_u), warp)
+    pts = warp.u_to_x(np.random.default_rng(40).standard_normal((20, 3)))
+    sx = kernel.init_state(target, pts)
+    sy = kernel.init_state(target, pts.copy())
+    assert target.n_log_prob == 40
+    assert target.n_grad == 40
+
+    # Equal states propose identical points: evaluated once per row, no re-evaluation on accept.
+    before_x = (sx.x.copy(), sx.log_prob.copy(), sx.grad.copy())
+    new_x, new_y = kernel.coupled_step(target, sx, sy, random_draws(20, 41))
+    assert target.n_log_prob == 60
+    assert target.n_grad == 60
+    np.testing.assert_array_equal(sx.x, before_x[0])
+    np.testing.assert_array_equal(sx.log_prob, before_x[1])
+    np.testing.assert_array_equal(sx.grad, before_x[2])
+    np.testing.assert_allclose(new_x.log_prob, example.log_prob(new_x.x), rtol=1e-12)
+    np.testing.assert_allclose(new_x.grad, example.grad(new_x.x), rtol=1e-12)
+    np.testing.assert_array_equal(new_x.x, new_y.x)
+
+
+def test_pullback_random_walk_works_without_grad_and_preserves_grad_when_carried():
+    example = examples.banana()
+    warp = PolynomialShearWarp({1: {0: (1.0, 2.0)}}, shifts=[1.0, 1.0])
+    cov_u = np.diag([0.5, 0.05])
+    kernel = Pullback(RandomWalk(cov_u, scale=0.9), warp)
+    assert not kernel.needs_grad
+
+    # Gradient-free target works cleanly.
+    no_grad_target = Target(example.log_prob, vectorize=True)
+    sx = kernel.init_state(no_grad_target, np.array([[1.0, 1.0], [1.2, 1.5]]))
+    assert sx.grad is None
+    moved, _ = kernel.step(no_grad_target, sx, random_draws(2, 42))
+    assert moved.grad is None
+
+    # When states carry gradients (for example, inside a Mixture with MALA), gradients stay valid.
+    grad_target = Target(example.log_prob, grad=example.grad, vectorize=True)
+    pts = np.array([[1.0, 1.0], [1.2, 1.5], [0.5, 0.2]])
+    lp, g = grad_target.log_prob_and_grad(pts)
+    state_with_grad = State(pts, lp, g)
+    moved_g, _ = kernel.step(grad_target, state_with_grad, random_draws(3, 43))
+    assert moved_g.grad is not None
+    np.testing.assert_allclose(moved_g.grad, example.grad(moved_g.x), rtol=1e-12)
+
+
+def test_pullback_rejects_overflowing_proposals_and_handles_zero_density_starts():
+    example = examples.funnel(3)
+    target = Target(example.log_prob, grad=example.grad, vectorize=True)
+    warp = ExponentialScaleWarp(driver=0, gamma=[0.0, 0.5, 0.5])
+    kernel = Pullback(RandomWalk(np.eye(3), scale=1.0), warp)
+
+    start = kernel.init_state(target, np.array([[0.0, 0.5, -0.5]]))
+    # Proposal jumps to u_0 = 2000 where exp(0.5 * 2000) overflows float64: must reject cleanly.
+    moved, accept = kernel.step(target, start, fixed_draws([[2000.0, 0.0, 0.0]], [[0.5]]))
+    np.testing.assert_array_equal(moved.x, start.x)
+    np.testing.assert_array_equal(accept, [0.0])
+
+    # Zero-density start accepts a finite-density proposal cleanly without NaN warnings.
+    truncated = Target(
+        lambda x: np.where(x[:, 0] > 0, -0.5 * np.sum(x**2, axis=1), -np.inf),
+        grad=lambda x: -x,
+        vectorize=True,
+    )
+    mala = Pullback(MALA(0.5, cov=np.eye(3)), warp)
+    zero_start = mala.init_state(truncated, np.array([[-1.0, 0.1, 0.1]]))
+    assert zero_start.log_prob[0] == -np.inf
+    moved_z, accept_z = mala.step(truncated, zero_start, fixed_draws([[4.0, 0.0, 0.0]], [[0.5]]))
+    assert moved_z.log_prob[0] > -np.inf
+    assert accept_z[0] == 1.0
+
+
+def test_pullback_row_transition_is_independent_of_batch_for_pointwise_target():
+    example = examples.banana()
+    target = Target(example.log_prob, grad=example.grad, vectorize=False)
+    warp = PolynomialShearWarp({1: {0: (1.0, 2.0)}}, shifts=[1.0, 1.0])
+    kernel = Pullback(MALA(0.7, cov=np.diag([0.5, 0.05])), warp)
+
+    rng = np.random.default_rng(44)
+    n = 8
+    x = rng.standard_normal((n, 2)) + 1.0
+    y = rng.standard_normal((n, 2)) + 1.0
+    normals = rng.standard_normal((n, 4))
+    uniforms = rng.random((n, 3))
+
+    sx = kernel.init_state(target, x)
+    sy = kernel.init_state(target, y)
+    bx, by = kernel.coupled_step(target, sx, sy, fixed_draws(normals, uniforms))
+
+    for i in range(n):
+        ax, ay = kernel.coupled_step(
+            target,
+            sx.take([i]),
+            sy.take([i]),
+            fixed_draws(normals[i : i + 1], uniforms[i : i + 1]),
+        )
+        np.testing.assert_array_equal(ax.x[0], bx.x[i])
+        np.testing.assert_array_equal(ay.x[0], by.x[i])
+
+
+@pytest.mark.parametrize("inner", [RandomWalk(), MALA(), Independence()])
+def test_pullback_tunes_untuned_inner_kernels_in_u_space(inner):
+    example = examples.banana()
+    target = Target(example.log_prob, grad=example.grad, vectorize=True)
+    warp = PolynomialShearWarp({1: {0: (1.0, 2.0)}}, shifts=[1.0, 1.0])
+    kernel = Pullback(inner, warp)
+    assert not kernel.is_tuned
+    tuned, report = kernel.tune(target, example.initial, rng=50)
+    assert isinstance(tuned, Pullback)
+    assert tuned.is_tuned
+    assert report is not None
+    # Already tuned kernel returns itself with None report.
+    again, report2 = tuned.tune(target, example.initial, rng=50)
+    assert again is tuned
+    assert report2 is None
+
+
+def test_pullback_mixture_shares_warped_pilot_during_tuning():
+    example = examples.banana()
+    target = Target(example.log_prob, grad=example.grad, vectorize=True)
+    warp = PolynomialShearWarp({1: {0: (1.0, 2.0)}}, shifts=[1.0, 1.0])
+    mix = Mixture([Pullback(RandomWalk(), warp), Pullback(Independence(), warp)], [0.5, 0.5])
+    tuned, report = mix.tune(target, example.initial, rng=51)
+    assert tuned.is_tuned
+    assert report is not None
+
+
+# Input validation tests.
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "exc", "match"),
+    [
+        ({"driver": -1, "gamma": [0.0, 0.5]}, ValueError, "driver must be at least 0"),
+        ({"driver": 2, "gamma": [0.0, 0.5]}, ValueError, r"driver must be in \[0, 2\)"),
+        ({"driver": True, "gamma": [0.0, 0.5]}, TypeError, "driver must be"),
+        ({"driver": 0, "gamma": [0.5, 0.5]}, ValueError, r"gamma\[0\] must be 0"),
+        ({"driver": 0, "gamma": [0.0, np.nan]}, ValueError, "gamma must be finite"),
+        ({"driver": 0, "gamma": [0.0, 0.5], "shifts": [0.0]}, ValueError, "shifts must have"),
+    ],
+)
+def test_exponential_scale_warp_rejects_invalid_inputs(kwargs, exc, match):
+    with pytest.raises(exc, match=match):
+        ExponentialScaleWarp(**kwargs)
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "exc", "match"),
+    [
+        ({"coeffs": "bad"}, TypeError, "coeffs must be a mapping"),
+        ({"coeffs": {}}, ValueError, "ndim or shifts must be given"),
+        ({"coeffs": {0: {0: (1.0, 0.0)}}, "ndim": 2}, ValueError, "acyclic"),
+        ({"coeffs": {1: {0: (1.0, 0.0)}, 0: {1: (1.0, 0.0)}}, "ndim": 2}, ValueError, "cycle"),
+        (
+            {"coeffs": {1: {0: (1.0, 0.0)}, 2: {1: (1.0, 0.0)}, 0: {2: (1.0, 0.0)}}, "ndim": 3},
+            ValueError,
+            "cycle",
+        ),
+        ({"coeffs": {2: {0: (1.0, 0.0)}}, "ndim": 2}, ValueError, "child index"),
+        ({"coeffs": {1: {3: (1.0, 0.0)}}, "ndim": 2}, ValueError, "parent index"),
+        ({"coeffs": {1: {0: (1.0,)}}, "ndim": 2}, ValueError, r"\(a, b\) pair"),
+        ({"coeffs": {1: {0: (np.inf, 0.0)}}, "ndim": 2}, ValueError, "must be in"),
+        ({"coeffs": {}, "shifts": [0.0, 0.0], "ndim": 3}, ValueError, "shifts must have shape"),
+    ],
+)
+def test_polynomial_shear_warp_rejects_invalid_inputs(kwargs, exc, match):
+    with pytest.raises(exc, match=match):
+        PolynomialShearWarp(**kwargs)
+
+
+def test_warp_point_validation_and_pullback_validation():
+    warp = ExponentialScaleWarp(driver=0, gamma=[0.0, 0.5])
+    with pytest.raises(ValueError, match=r"u must have shape \(n, 2\)"):
+        warp.u_to_x(np.zeros((3, 3)))
+    with pytest.raises(ValueError, match="same number of rows"):
+        warp.grad_x_to_grad_u(np.zeros((2, 2)), np.zeros((3, 2)))
+
+    with pytest.raises(TypeError, match="kernel must be a Kernel"):
+        Pullback("mala", warp)
+    with pytest.raises(TypeError, match="warp must be a Warp"):
+        Pullback(RandomWalk(np.eye(2)), "warp")
+    with pytest.raises(ValueError, match="kernel works in 3 dimensions, but warp works in 2"):
+        Pullback(RandomWalk(np.eye(3)), warp)
+    with pytest.raises(ValueError, match="Gibbs"):
+        Pullback(Gibbs(lambda x, b: initial.Normal([0.0], [[1.0]]), [[0], [1]]), warp)
+
+    no_grad = Target(gaussian_log_prob, vectorize=True)
+    with pytest.raises(ValueError, match="requires a target with a gradient"):
+        detect_exponential_warp(no_grad, np.zeros((4, 2)))
+    with pytest.raises(ValueError, match="requires a target with a gradient"):
+        detect_polynomial_shear(no_grad, np.zeros(2), np.eye(2), np.eye(2))
+
+    # 1D targets return None cleanly.
+    t1 = Target(gaussian_log_prob, grad=lambda x: -x, vectorize=True)
+    assert detect_exponential_warp(t1, np.zeros((4, 1))) is None
+    assert detect_polynomial_shear(t1, np.zeros(1), np.eye(1), np.eye(1)) is None
+
+
+# End-to-end sampling and unbiasedness verification.
+
+
+def test_pullback_end_to_end_sample_on_banana_and_funnel():
+    ban = examples.banana()
+    b_warp = PolynomialShearWarp({1: {0: (1.0, 2.0)}}, shifts=[1.0, 1.0])
+    b_kernel = Pullback(
+        Mixture(
+            [
+                MALA(0.8, cov=np.diag([0.5, 0.05])),
+                Independence(MultivariateT(np.zeros(2), np.diag([1.0, 0.1]), df=5)),
+            ],
+            [0.5, 0.5],
+        ),
+        b_warp,
+    )
+    b_res = sample(
+        ban.log_prob,
+        ban.initial,
+        grad=ban.grad,
+        kernel=b_kernel,
+        n_replicates=32,
+        k=5,
+        m=20,
+        lag=1,
+        vectorize=True,
+        rng=60,
+    )
+    assert b_res.n_censored == 0
+    assert np.all(np.isfinite(b_res.mean().value))
+
+    fun = examples.funnel(4)
+    f_warp = ExponentialScaleWarp(driver=0, gamma=[0.0, 0.5, 0.5, 0.5])
+    f_cov = np.diag([9.0, 1.0, 1.0, 1.0])
+    f_kernel = Pullback(
+        Mixture(
+            [MALA(0.8, cov=f_cov), Independence(MultivariateT(np.zeros(4), 1.5 * f_cov, df=5))],
+            [0.5, 0.5],
+        ),
+        f_warp,
+    )
+    f_res = sample(
+        fun.log_prob,
+        fun.initial,
+        grad=fun.grad,
+        kernel=f_kernel,
+        n_replicates=32,
+        k=5,
+        m=20,
+        lag=1,
+        vectorize=True,
+        rng=61,
+    )
+    assert f_res.n_censored == 0
+    assert np.all(np.isfinite(f_res.mean().value))
+
+
+@pytest.mark.slow
+def test_pullback_gives_unbiased_expectations_on_detected_funnel():
+    example = examples.funnel(6)
+    target = Target(example.log_prob, grad=example.grad, vectorize=True)
+    pts = np.array(
+        [example.initial.rvs(random_state=np.random.default_rng(70 + i)) for i in range(32)]
+    )
+    warp = detect_exponential_warp(target, pts)
+    assert warp is not None
+    cov_u = np.diag([9.0] + [1.0] * 5)
+    kernel = Pullback(
+        Mixture(
+            [MALA(0.8, cov=cov_u), Independence(MultivariateT(np.zeros(6), 1.5 * cov_u, df=5))],
+            [0.5, 0.5],
+        ),
+        warp,
+    )
+
+    def z_scores(n, rng):
+        reps = engine.run(
+            target, kernel, example.initial, range(n), k=5, m=25, lag=2, rng=rng, lanes=256
+        )
+        res = Result(reps)
+        assert res.n_censored == 0
+        # Check all 6 coordinate means and the driver variance (v^2 has exact expectation 9.0).
+        mean_est = res.mean()
+        mean_z = (mean_est.value - example.mean) / mean_est.standard_error
+        v2_est = res.estimate(lambda x: x[:, 0] ** 2)
+        v2_z = np.array([(v2_est.value - 9.0) / v2_est.standard_error])
+        return np.concatenate([mean_z, v2_z])
+
+    assert_z_scores(z_scores, n=256, seed=71)
+
+
+@pytest.mark.slow
+def test_pullback_gives_unbiased_expectations_on_detected_banana():
+    example = examples.banana()
+    target = Target(example.log_prob, grad=example.grad, vectorize=True)
+    mode = np.array([1.0, 1.0])
+    hess = np.array([[82.0, -40.0], [-40.0, 20.0]])
+    warp = detect_polynomial_shear(target, mode, hess, np.linalg.inv(hess))
+    assert warp is not None
+    cov_u = np.diag([0.5, 0.05])
+    kernel = Pullback(
+        Mixture(
+            [MALA(0.8, cov=cov_u), Independence(MultivariateT(np.zeros(2), 1.5 * cov_u, df=5))],
+            [0.5, 0.5],
+        ),
+        warp,
+    )
+
+    def z_scores(n, rng):
+        reps = engine.run(
+            target, kernel, example.initial, range(n), k=5, m=25, lag=2, rng=rng, lanes=256
+        )
+        res = Result(reps)
+        assert res.n_censored == 0
+        mean_est = res.mean()
+        mean_z = (mean_est.value - example.mean) / mean_est.standard_error
+        sq_est = res.estimate(lambda x: x**2)
+        true_sq = np.diag(example.cov) + example.mean**2
+        sq_z = (sq_est.value - true_sq) / sq_est.standard_error
+        return np.concatenate([mean_z, sq_z])
+
+    assert_z_scores(z_scores, n=256, seed=72)

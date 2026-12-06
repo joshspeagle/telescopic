@@ -4,16 +4,32 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## [Unreleased]
 
 ### Added
 
+- `telescopic.kernels.MixtureStudentT`, a mixture of Student-$t$ (or Gaussian)
+  proposals for `Independence`, and `MixtureStudentT.from_modes`, which builds one from
+  known modes with Laplace weights and Hessians from the gradient.
+- Composable diffeomorphic pullback warps in `telescopic.warps`: the `Warp` base class,
+  `ExponentialScaleWarp` for funnel geometries, volume-preserving `PolynomialShearWarp`
+  DAGs for curved ridges, automatic geometry detectors (`detect_exponential_warp` and
+  `detect_polynomial_shear`), and the `Pullback` coupled kernel wrapper.
+- The Concepts page "Fitting the kernel to the target's shape", on why warps and
+  proposals fitted to the target shorten the meeting times without biasing the
+  estimates, and the guarantee for kernels chosen before the run in the theory page.
 - Unbiased cross-fitted Stein control variates (`telescopic.control_variates`):
   multi-scale preconditioned Stein vector fields with optional bounded nonlinear bases
   and diffeomorphic pushforward support (`make_stein_field`, `pushforward_stein_field`),
   per-replicate Stein operator evaluation on signed measures (`stein_basis`),
   coordinate-targeted LOOCV ridge regression with empirical-Bayes shrinkage
   (`fit_control_weights`), and strict K-fold cross-fitting (`apply_control_variates`).
+
+### Fixed
+
+- `telescopic.warps.detect_polynomial_shear` no longer returns a warp with huge
+  coefficients near a funnel's neck, where the gradient overflows, or a wrong warp when
+  the target zeroed a gradient at one of its probes (#218).
 
 ## [0.1.0] - 2026-11-29
 

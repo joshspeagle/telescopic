@@ -3,15 +3,24 @@
 from __future__ import annotations
 
 import math
-from typing import Any, cast
+from typing import Any, Self, cast
 
 import numpy as np
 import numpy.typing as npt
-from scipy.special import gammaln
+from scipy.special import gammaln, logsumexp
 
 from telescopic._linalg import covariance, inverse_lower, matvec
 from telescopic._random import Draws
-from telescopic._types import FloatArray, ProposalDistribution, Seed, integer, vector
+from telescopic._types import (
+    FloatArray,
+    ProposalDistribution,
+    Seed,
+    instance,
+    integer,
+    real,
+    real_array,
+    vector,
+)
 from telescopic.couplings import Shared
 from telescopic.kernels.base import Kernel
 from telescopic.kernels.metropolis import IndependenceProposal, MetropolisHastings
@@ -109,6 +118,339 @@ class MultivariateT:
 
     def __repr__(self) -> str:
         return f"MultivariateT(mean={self.mean.tolist()}, df={self.df})"
+
+
+class MixtureStudentT:
+    r"""Multimodal Student-:math:`t` (or Gaussian) mixture proposal for the independence kernel.
+
+    The proposal density is the weighted sum of :math:`K`
+    :class:`~telescopic.kernels.MultivariateT` components,
+
+    .. math::
+
+       q(x) = \sum_{j=1}^{K} w_j \, q_j(x),
+
+    where :math:`w_j \ge 0`, :math:`\sum_j w_j = 1`, and each :math:`q_j` is a
+    multivariate Student-:math:`t` distribution with location :math:`\mu_j`, scale matrix
+    :math:`\Sigma_j`, and :math:`\nu` degrees of freedom (or a Gaussian when
+    ``df=None``). Draws select a component with one uniform and sample from it using
+    standard normals only, so every row uses 1 uniform and ``d + df`` normals (or ``d``
+    normals when ``df=None``).
+
+    Parameters
+    ----------
+    means : array_like, shape (k, d)
+        Component locations :math:`\mu_1, \dots, \mu_K`, finite, with ``k >= 1`` and
+        ``d >= 1``.
+    covs : array_like, shape (k, d, d)
+        Symmetric positive-definite scale matrices :math:`\Sigma_1, \dots, \Sigma_K`.
+    weights : array_like, shape (k,), optional
+        Non-negative mixture weights with a finite positive sum, normalized internally.
+        Uniform weights are used when omitted.
+    df : int or None
+        The degrees of freedom :math:`\nu`, a positive integer, or ``None`` for a
+        Gaussian mixture.
+
+    Examples
+    --------
+    Build a two-component proposal covering two separated modes and pass it directly to
+    :class:`~telescopic.kernels.Independence`:
+
+    >>> from telescopic import examples, kernels, sample
+    >>> example = examples.mixture()
+    >>> proposal = kernels.MixtureStudentT(
+    ...     means=[[-4.0], [4.0]],
+    ...     covs=[[[1.5]], [[1.5]]],
+    ...     weights=[0.5, 0.5],
+    ...     df=5,
+    ... )
+    >>> result = sample(
+    ...     example.log_prob, example.initial, kernel=kernels.Independence(proposal),
+    ...     n_replicates=50, vectorize=True, rng=0,
+    ... )
+    >>> len(proposal.components), result.tuning is None
+    (2, True)
+    """
+
+    def __init__(
+        self,
+        means: npt.ArrayLike,
+        covs: npt.ArrayLike,
+        weights: npt.ArrayLike | None = None,
+        df: int | None = 5,
+    ) -> None:
+        means_array = _locations("means", means)
+        k, d = means_array.shape
+        covs_array = real_array("covs", covs, "real numbers of shape (k, d, d)")
+        if covs_array.ndim != 3 or covs_array.shape != (k, d, d):
+            raise ValueError(f"covs must have shape {(k, d, d)}, not {covs_array.shape}")
+        expected = "a positive integer, or None for the Gaussian"
+        self.df = None if df is None else integer("df", df, expected, minimum=1)
+        components: list[MultivariateT] = []
+        for i in range(k):
+            try:
+                component = MultivariateT(means_array[i], covs_array[i], df=self.df)
+            except ValueError as error:
+                raise ValueError(f"covs[{i}]: {error}") from None
+            components.append(component)
+        self.components = tuple(components)
+        self.means = np.stack([component.mean for component in self.components])
+        self.covs = np.stack([component.cov for component in self.components])
+        self._set_weights(np.full(k, 1.0 / k) if weights is None else weights)
+
+    def _set_weights(self, weights: npt.ArrayLike) -> None:
+        raw = real_array("weights", weights, "real numbers, one per component")
+        with np.errstate(over="ignore", invalid="ignore"):
+            total = raw.sum()
+        if raw.shape != (len(self.components),) or not (np.all(raw >= 0) and 0 < total < np.inf):
+            raise ValueError(
+                "weights must be one finite, non-negative number per component, not all "
+                "zero, with a finite sum"
+            )
+        self.weights: FloatArray = raw / total
+        self.mean: FloatArray = np.einsum("k,kd->d", self.weights, self.means)
+        # Rounding can leave the last cumulative weight below 1, so sample clamps to the
+        # last component of positive weight.
+        self._last = int(np.nonzero(self.weights)[0][-1])
+        self._cumulative: FloatArray = np.cumsum(self.weights)
+        self._active = tuple(
+            (i, math.log(float(weight)), component)
+            for i, (weight, component) in enumerate(
+                zip(self.weights, self.components, strict=True)
+            )
+            if weight > 0.0
+        )
+
+    @classmethod
+    def from_modes(
+        cls,
+        target: Target,
+        modes: npt.ArrayLike,
+        *,
+        covs: npt.ArrayLike | None = None,
+        df: int | None = 5,
+        scale: float = 1.25,
+        weight_floor: float = 0.1,
+    ) -> Self:
+        r"""Build a Laplace-weighted mixture proposal from known modes of ``target``.
+
+        Each mode :math:`m_j` with local covariance :math:`\Sigma_j` gets the Laplace
+        approximation of its mass, up to a factor :math:`(2\pi)^{d/2}` common to all
+        modes,
+
+        .. math::
+
+           \log Z_j = \log\pi(m_j) + \frac{1}{2}\log\det\Sigma_j + \text{const},
+
+        and the weights blend the normalized Laplace weights of the :math:`K` modes with a
+        uniform floor :math:`\varphi` (``weight_floor``) so that every mode stays
+        reachable:
+
+        .. math::
+
+           w_j = (1 - \varphi)\,\frac{Z_j}{\sum_{l=1}^{K} Z_l} + \frac{\varphi}{K}.
+
+        Component :math:`j` is a Student-:math:`t` (or Gaussian) located at :math:`m_j`
+        with scale matrix ``scale * covs[j]``. When ``covs`` is ``None``,
+        :math:`\Sigma_j` is the inverse of the negative Hessian of :math:`\log\pi` at
+        :math:`m_j`, from central differences of ``target``'s gradient with the step
+        :math:`\varepsilon_\mathrm{mach}^{1/3}\max(1, |m_{ji}|)` along coordinate :math:`i`
+        (:math:`\varepsilon_\mathrm{mach}` the float64 machine epsilon), exact for a
+        Gaussian mode.
+        This costs :math:`2d` gradient evaluations per mode.
+
+        The modes must be local maxima of :math:`\pi` in the interior of its support,
+        such as an optimizer's results, and must be fixed before the run from
+        information independent of its random numbers: the estimates are then unbiased
+        for any proposal, and the approximation affects only how fast pairs meet. A mode
+        the list misses gets only the tails of the other components.
+
+        Parameters
+        ----------
+        target : Target
+            The target distribution, which must provide ``log_prob``, and a gradient
+            when ``covs`` is ``None``.
+        modes : array_like, shape (k, d)
+            Locations of the modes, finite, with ``k >= 1`` and ``d >= 1``; each must
+            have finite target log-density.
+        covs : array_like, shape (k, d, d), optional
+            Local covariance matrix of each mode. Estimated from the gradient when
+            ``None``; pass it when the target has no gradient, or when a mode's width
+            along a coordinate is far from :math:`\max(1, |m_{ji}|)`, the scale of the
+            difference step.
+        df : int or None
+            Degrees of freedom for each component, or ``None`` for a Gaussian mixture.
+        scale : float
+            Positive multiplier applied to each local covariance to form the proposal's
+            scale matrix.
+        weight_floor : float
+            Uniform weight floor :math:`\varphi` in ``[0, 1]``. ``0`` gives pure Laplace
+            weights and ``1`` gives uniform weights.
+
+        Returns
+        -------
+        MixtureStudentT
+
+        Raises
+        ------
+        ValueError
+            If the negative Hessian at a mode is not finite or not positive definite,
+            as at a saddle point or a mode on the edge of the support (pass ``covs``);
+            if ``covs`` is ``None`` and the target has no gradient; if the target's
+            log-density is ``-inf`` at a mode; or if an argument is out of range.
+        TypeError
+            If ``target`` is not a :class:`~telescopic.Target`, or an argument has the
+            wrong type.
+
+        Examples
+        --------
+        Construct a Laplace-weighted proposal from the two modes of the bimodal example
+        target:
+
+        >>> from telescopic import Target, examples, kernels
+        >>> example = examples.mixture()
+        >>> target = Target(example.log_prob, grad=example.grad, vectorize=True)
+        >>> proposal = kernels.MixtureStudentT.from_modes(target, [[-4.0], [4.0]])
+        >>> proposal.weights.shape, proposal.df
+        ((2,), 5)
+        """
+        instance("target", target, Target)
+        if not target.has_log_prob:
+            raise ValueError("target must have a log_prob to build a proposal from modes")
+        modes_array = _locations("modes", modes)
+        scale = real("scale", scale, 0.0, np.inf)
+        weight_floor = real(
+            "weight_floor", weight_floor, 0.0, 1.0, closed_low=True, closed_high=True
+        )
+        if df is not None:
+            integer("df", df, "a positive integer, or None for the Gaussian", minimum=1)
+        if covs is None and not target.has_grad:
+            raise ValueError("covs is required when target has no gradient")
+        mode_log_probs = target.log_prob(modes_array)
+        finite = np.isfinite(mode_log_probs)
+        if not finite.all():
+            row = int(np.argmin(finite))
+            raise ValueError(
+                f"target log_prob is -inf at modes[{row}] = {modes_array[row].tolist()}"
+            )
+        local_covs = (
+            _mode_covariances(target, modes_array)
+            if covs is None
+            else real_array("covs", covs, "real numbers of shape (k, d, d)")
+        )
+        with np.errstate(over="ignore"):
+            proposal = cls(modes_array, scale * local_covs, df=df)
+        # log det(scale * Sigma_j) differs from log det(Sigma_j) by d log(scale), the same
+        # for every mode, so it cancels in the normalized weights.
+        log_evidence = mode_log_probs + 0.5 * np.array(
+            [component._log_det for component in proposal.components]
+        )
+        laplace = np.exp(log_evidence - logsumexp(log_evidence))
+        proposal._set_weights((1.0 - weight_floor) * laplace + weight_floor / len(laplace))
+        return proposal
+
+    def sample(self, draws: Draws) -> FloatArray:
+        """One draw per row of ``draws``; uses 1 uniform and ``d + df`` normals per row.
+
+        Parameters
+        ----------
+        draws : Draws
+            The random numbers of ``n`` chains.
+
+        Returns
+        -------
+        ndarray, shape (n, d)
+        """
+        d = len(self.mean)
+        u = draws.uniform()
+        index = np.minimum(np.searchsorted(self._cumulative, u, side="right"), self._last)
+        z = draws.normal(d)
+        if self.df is not None:
+            z = z / np.sqrt((draws.normal(self.df) ** 2).sum(axis=1) / self.df)[:, None]
+        out = np.empty((len(u), d), dtype=np.float64)
+        for k, _, component in self._active:
+            rows = index == k
+            if rows.any():
+                out[rows] = component.mean + matvec(component._chol, z[rows], blas=False)
+        return out
+
+    def log_density(self, x: FloatArray) -> FloatArray:
+        """Normalized log-density at the rows of ``x``.
+
+        Parameters
+        ----------
+        x : ndarray, shape (n, d)
+            The points.
+
+        Returns
+        -------
+        ndarray, shape (n,)
+        """
+        if len(x) == 0:
+            return np.empty(0, dtype=np.float64)
+        if not np.isfinite(x).all():
+            out = np.full(len(x), -np.inf, dtype=np.float64)
+            out[np.isnan(x).any(axis=1)] = np.nan
+            finite = np.isfinite(x).all(axis=1)
+            if finite.any():
+                out[finite] = self._finite_log_density(x[finite])
+            return out
+        return self._finite_log_density(x)
+
+    def _finite_log_density(self, x: FloatArray) -> FloatArray:
+        log_terms = np.column_stack(
+            [log_weight + component.log_density(x) for _, log_weight, component in self._active]
+        )
+        result: FloatArray = np.asarray(logsumexp(log_terms, axis=1), dtype=np.float64)
+        return result
+
+    def __repr__(self) -> str:
+        return (
+            f"MixtureStudentT(n_components={len(self.components)}, "
+            f"ndim={len(self.mean)}, df={self.df})"
+        )
+
+
+def _locations(name: str, values: npt.ArrayLike) -> FloatArray:
+    array = real_array(name, values, "real numbers of shape (k, d)")
+    if array.ndim != 2 or array.size == 0:
+        raise ValueError(
+            f"{name} must have shape (k, d) with k >= 1 and d >= 1, not {array.shape}"
+        )
+    finite = np.isfinite(array).all(axis=1)
+    if not finite.all():
+        row = int(np.argmin(finite))
+        raise ValueError(f"{name} must be finite, but row {row} is {array[row].tolist()}")
+    return array
+
+
+def _mode_covariances(target: Target, modes: FloatArray) -> FloatArray:
+    # Inverse negative Hessians at the modes from central differences of the gradient,
+    # which are exact for a Gaussian at any step; one call per mode, so that a gradient
+    # the target zeroes is traced to its mode.
+    d = modes.shape[1]
+    covs = np.empty((len(modes), d, d), dtype=np.float64)
+    for j, mode in enumerate(modes):
+        step = np.cbrt(np.finfo(np.float64).eps) * np.maximum(np.abs(mode), 1.0)
+        offsets = step[:, None] * np.eye(d)
+        zeroed = target.n_grad_zeroed
+        log_probs, grads = target.log_prob_and_grad(
+            np.concatenate([mode + offsets, mode - offsets])
+        )
+        negative = -(grads[:d] - grads[d:]) / (2.0 * step[:, None])
+        negative = 0.5 * (negative + negative.T)
+        if (
+            target.n_grad_zeroed > zeroed
+            or not np.isfinite(log_probs).all()
+            or not np.isfinite(negative).all()
+            or np.linalg.eigvalsh(negative)[0] <= 0
+        ):
+            raise ValueError(
+                f"the negative Hessian of the log-density at modes[{j}] = {mode.tolist()} "
+                "is not finite and positive definite; pass covs"
+            )
+        covs[j] = np.linalg.inv(negative)
+    return covs
 
 
 # Spec R-KER-IMH; the tuned proposal is that of spec section 5.6 and D-25.
