@@ -1,0 +1,49 @@
+alpha=0.5 v=-16.0: IS log10 a(v) =   -30.879, median over x of log10 a(x) =   -31.552, log10 mean IS weight = -27.990
+alpha=0.5 v=-15.0: IS log10 a(v) =   -28.883, median over x of log10 a(x) =   -29.513, log10 mean IS weight = -26.079
+alpha=0.5 v=-14.0: IS log10 a(v) =   -26.889, median over x of log10 a(x) =   -27.630, log10 mean IS weight = -24.163
+alpha=0.5 v=-13.0: IS log10 a(v) =   -24.903, median over x of log10 a(x) =   -25.680, log10 mean IS weight = -22.472
+alpha=0.5 v=-12.0: IS log10 a(v) =   -22.886, median over x of log10 a(x) =   -23.690, log10 mean IS weight = -20.422
+alpha=0.5 v=-11.0: IS log10 a(v) =   -21.187, median over x of log10 a(x) =   -21.726, log10 mean IS weight = -18.293
+alpha=0.5 v=-10.0: IS log10 a(v) =   -19.081, median over x of log10 a(x) =   -19.663, log10 mean IS weight = -16.151
+alpha=0.5 v= -9.0: IS log10 a(v) =   -17.191, median over x of log10 a(x) =   -17.683, log10 mean IS weight = -14.211
+alpha=0.5 v= -8.0: IS log10 a(v) =   -14.851, median over x of log10 a(x) =   -15.617, log10 mean IS weight = -12.180
+alpha=0.5 v= -7.0: IS log10 a(v) =   -12.838, median over x of log10 a(x) =   -13.426, log10 mean IS weight = -10.173
+alpha=0.5 v= -6.0: IS log10 a(v) =   -10.537, median over x of log10 a(x) =   -11.324, log10 mean IS weight =  -7.795
+alpha=0.5 v= -5.0: IS log10 a(v) =    -8.488, median over x of log10 a(x) =    -9.122, log10 mean IS weight =  -5.848
+alpha=0.5 v= -4.0: IS log10 a(v) =    -6.239, median over x of log10 a(x) =    -6.847, log10 mean IS weight =  -3.320
+alpha=0.5 v= -3.0: IS log10 a(v) =    -3.985, median over x of log10 a(x) =    -4.618, log10 mean IS weight =  -1.920; plain MC log10 a(v) =   -4.323
+alpha=0.5 v= -2.0: IS log10 a(v) =    -2.339, median over x of log10 a(x) =    -2.735, log10 mean IS weight =  -0.221; plain MC log10 a(v) =   -2.284
+alpha=0.5 v= -1.0: IS log10 a(v) =    -1.098, median over x of log10 a(x) =    -1.245, log10 mean IS weight =  -0.200; plain MC log10 a(v) =   -1.021
+alpha=0.5 v= +0.0: IS log10 a(v) =    -0.432, median over x of log10 a(x) =    -0.506, log10 mean IS weight =  -0.021; plain MC log10 a(v) =   -0.422
+alpha=0.5 v= +1.0: IS log10 a(v) =    -0.181, median over x of log10 a(x) =    -0.465, log10 mean IS weight =  -0.030; plain MC log10 a(v) =   -0.187
+alpha=0.5 v= +2.0: IS log10 a(v) =    +0.024, median over x of log10 a(x) =    -2.236, log10 mean IS weight =  +0.109; plain MC log10 a(v) =   -0.114
+alpha=0.5 v= +3.0: IS log10 a(v) =    -0.729, median over x of log10 a(x) =   -10.685, log10 mean IS weight =  -0.584; plain MC log10 a(v) =   -0.091
+alpha=0.5 v= +4.0: IS log10 a(v) =    -4.056, median over x of log10 a(x) =   -34.439, log10 mean IS weight =  -4.025; plain MC log10 a(v) =   -0.084
+alpha=0.5: slope of log a(v) on [-16, -10] = 4.51 (asymptotic prediction 4.5)
+alpha=0.5: slope of log a(v) on [-10, -6] = 4.94 (asymptotic prediction 4.5)
+alpha=0.5: slope of log a(v) on [-6, -3] = 5.04 (asymptotic prediction 4.5)
+alpha=0.05 v=-16.0: IS log10 a(v) =  -182.479, median over x of log10 a(x) =  -228.690, log10 mean IS weight = -179.070
+alpha=0.05 v=-15.0: IS log10 a(v) =  -177.354, median over x of log10 a(x) =  -220.984, log10 mean IS weight = -176.133
+alpha=0.05 v=-14.0: IS log10 a(v) =  -173.486, median over x of log10 a(x) =  -214.506, log10 mean IS weight = -171.578
+alpha=0.05 v=-13.0: IS log10 a(v) =  -151.220, median over x of log10 a(x) =  -205.580, log10 mean IS weight = -151.024
+alpha=0.05 v=-12.0: IS log10 a(v) =  -140.099, median over x of log10 a(x) =  -194.067, log10 mean IS weight = -140.090
+alpha=0.05 v=-11.0: IS log10 a(v) =  -122.853, median over x of log10 a(x) =  -177.595, log10 mean IS weight = -122.079
+alpha=0.05 v=-10.0: IS log10 a(v) =   -96.965, median over x of log10 a(x) =  -156.918, log10 mean IS weight = -96.661
+alpha=0.05 v= -9.0: IS log10 a(v) =   -75.435, median over x of log10 a(x) =  -131.934, log10 mean IS weight = -73.494
+alpha=0.05 v= -8.0: IS log10 a(v) =   -52.073, median over x of log10 a(x) =  -103.065, log10 mean IS weight = -50.810
+alpha=0.05 v= -7.0: IS log10 a(v) =   -41.928, median over x of log10 a(x) =   -73.189, log10 mean IS weight = -36.753
+alpha=0.05 v= -6.0: IS log10 a(v) =   -27.927, median over x of log10 a(x) =   -49.286, log10 mean IS weight = -22.559
+alpha=0.05 v= -5.0: IS log10 a(v) =   -19.951, median over x of log10 a(x) =   -29.740, log10 mean IS weight = -16.409
+alpha=0.05 v= -4.0: IS log10 a(v) =   -13.581, median over x of log10 a(x) =   -16.994, log10 mean IS weight =  -9.259
+alpha=0.05 v= -3.0: IS log10 a(v) =    -8.059, median over x of log10 a(x) =    -8.517, log10 mean IS weight =  -4.303; plain MC log10 a(v) =  -17.217
+alpha=0.05 v= -2.0: IS log10 a(v) =    -3.872, median over x of log10 a(x) =    -4.045, log10 mean IS weight =  -1.557; plain MC log10 a(v) =   -3.994
+alpha=0.05 v= -1.0: IS log10 a(v) =    -1.343, median over x of log10 a(x) =    -1.499, log10 mean IS weight =  -0.257; plain MC log10 a(v) =   -1.347
+alpha=0.05 v= +0.0: IS log10 a(v) =    -0.405, median over x of log10 a(x) =    -0.446, log10 mean IS weight =  -0.007; plain MC log10 a(v) =   -0.393
+alpha=0.05 v= +1.0: IS log10 a(v) =    -0.249, median over x of log10 a(x) =    -0.369, log10 mean IS weight =  -0.135; plain MC log10 a(v) =   -0.149
+alpha=0.05 v= +2.0: IS log10 a(v) =    -0.063, median over x of log10 a(x) =    -1.584, log10 mean IS weight =  -0.001; plain MC log10 a(v) =   -0.087
+alpha=0.05 v= +3.0: IS log10 a(v) =    +0.585, median over x of log10 a(x) =    -7.681, log10 mean IS weight =  +0.630; plain MC log10 a(v) =   -0.072
+alpha=0.05 v= +4.0: IS log10 a(v) =    -2.923, median over x of log10 a(x) =   -28.371, log10 mean IS weight =  -2.923; plain MC log10 a(v) =   -0.069
+alpha=0.05: slope of log a(v) on [-16, -10] = 32.81 (asymptotic prediction 4.5)
+alpha=0.05: slope of log a(v) on [-10, -6] = 39.51 (asymptotic prediction 4.5)
+alpha=0.05: slope of log a(v) on [-6, -3] = 15.19 (asymptotic prediction 4.5)
+wall 5 s

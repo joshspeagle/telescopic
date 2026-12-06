@@ -1,0 +1,24 @@
+Part 1: Gaussian linear model, OLS cross-fit, R=32, K=4, q=8, b=1.0, sigma=0.3
+  sigma_e^2 = 2.0900, E[delta' Sigma delta] = 1.3017, V1 = 3.3917
+  C (simulated) = 7.3422 +- 1.1859; first-order prediction K/(K-1) tr((Sigma^-1 B)^2) = 5.3333
+  Var(est): simulated 0.11080, identity V1/R + C/R^2 = 0.11316
+  E[s^2/R]: simulated 0.10591, identity V1/R - C/(R^2(R-1)) = 0.10576
+  coverage 0.916
+Part 1: Gaussian linear model, OLS cross-fit, R=32, K=4, q=16, b=1.0, sigma=0.05
+  sigma_e^2 = 2.0025, E[delta' Sigma delta] = 4.7843, V1 = 6.7868
+  C (simulated) = 6.1313 +- 3.4883; first-order prediction K/(K-1) tr((Sigma^-1 B)^2) = 5.3333
+  Var(est): simulated 0.21558, identity V1/R + C/R^2 = 0.21807
+  E[s^2/R]: simulated 0.21205, identity V1/R - C/(R^2(R-1)) = 0.21189
+  coverage 0.920
+Part 2: Gamma(4), i.i.d. exact draws as replicates, h = x, q = 25, R = 32, K = 4, M = 1500
+  A none                       bias -1.44e-02 (z -1.6)  Var(est) 1.278e-01  mean s2/R 1.244e-01  ratio 0.974  cover 0.943 (MCSE 0.006)  median excess kurtosis of H_cv 0.0
+  B cross-fit FCW (PR)         bias -7.54e-03 (z -1.9)  Var(est) 2.428e-02  mean s2/R 1.818e-02  ratio 0.749  cover 0.736 (MCSE 0.006)  median excess kurtosis of H_cv 11.4
+  B' cross-fit OLS             bias -5.31e-05 (z -0.1)  Var(est) 1.966e-04  mean s2/R 1.607e-04  ratio 0.818  cover 0.429 (MCSE 0.006)  median excess kurtosis of H_cv 0.6
+  F pilot FCW                  bias -7.58e-08 (z -1.3)  Var(est) 4.809e-12  mean s2/R 4.755e-12  ratio 0.989  cover 0.926 (MCSE 0.006)  median excess kurtosis of H_cv 0.9
+  D split FCW (half)           bias -9.29e-07 (z -2.6)  Var(est) 1.858e-10  mean s2/R 1.681e-10  ratio 0.905  cover 0.923 (MCSE 0.006)  median excess kurtosis of H_cv 0.2
+Part 2: Gamma(4), i.i.d. exact draws as replicates, h = x, q = 25, R = 128, K = 4, M = 1500
+  A none                       bias -7.53e-03 (z -1.7)  Var(est) 3.045e-02  mean s2/R 3.122e-02  ratio 1.025  cover 0.951 (MCSE 0.006)  median excess kurtosis of H_cv 0.8
+  B cross-fit FCW (PR)         bias +2.24e-03 (z +1.4)  Var(est) 3.805e-03  mean s2/R 3.188e-03  ratio 0.838  cover 0.849 (MCSE 0.006)  median excess kurtosis of H_cv 34.7
+  B' cross-fit OLS             bias +5.73e-12 (z +0.5)  Var(est) 2.372e-19  mean s2/R 1.647e-19  ratio 0.695  cover 0.495 (MCSE 0.006)  median excess kurtosis of H_cv 29.0
+  F pilot FCW                  bias -3.50e-08 (z -1.5)  Var(est) 8.083e-13  mean s2/R 8.479e-13  ratio 1.049  cover 0.947 (MCSE 0.006)  median excess kurtosis of H_cv 2.5
+  D split FCW (half)           bias -7.95e-08 (z -1.1)  Var(est) 7.271e-12  mean s2/R 7.582e-12  ratio 1.043  cover 0.947 (MCSE 0.006)  median excess kurtosis of H_cv 1.7

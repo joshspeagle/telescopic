@@ -1,0 +1,10 @@
+alpha=0.5 v=-3: log10 a(v) seeds 31, 32: -4.03 -4.09
+alpha=0.5 v=-4: log10 a(v) seeds 31, 32: -6.15 -6.22
+alpha=0.5 v=-5: log10 a(v) seeds 31, 32: -8.38 -8.44
+alpha=0.5 v=-6: log10 a(v) seeds 31, 32: -10.60 -10.69
+alpha=0.5 v=-8: log10 a(v) seeds 31, 32: -14.88 -14.99
+alpha=0.05 v=-3: log10 a(v) seeds 31, 32: -8.03 -8.04
+alpha=0.05 v=-4: log10 a(v) seeds 31, 32: -13.31 -13.35
+alpha=0.05 v=-5: log10 a(v) seeds 31, 32: -19.77 -19.71
+alpha=0.05 v=-6: log10 a(v) seeds 31, 32: -27.97 -27.72
+alpha=0.05 v=-8: log10 a(v) seeds 31, 32: -50.29 -50.44

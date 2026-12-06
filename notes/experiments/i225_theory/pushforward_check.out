@@ -1,0 +1,2 @@
+exponential: q = 32; max relative error of div phi against finite differences 5.6e-11; max relative |A_pi phi(x) - A_pi~ psi(u)| 1.9e-16
+shear: q = 32; max relative error of div phi against finite differences 2.2e-11; max relative |A_pi phi(x) - A_pi~ psi(u)| 1.2e-17
