@@ -1,0 +1,763 @@
+====================================================================================================
+Configurations: wall s, CPU s, runs (of 15), timed out, errors, refusals; per tuning k, m, step, B^2, cap
+exp1              hmc   box  I1        12.6s cpu=  12.0s runs=15 errors=0 refusals=0
+     tune 20261301: k=66 m=660 step=1.2252 B^2=4.94 pilot 50/99/max 31/67/76
+     tune 20261302: k=72 m=720 step=1.2822 B^2=5.06 pilot 50/99/max 29/73/76
+     tune 20261303: k=63 m=630 step=1.2229 B^2=4.65 pilot 50/99/max 29/64/67
+exp1              hmc   cap  I1 c=2   13.4s cpu=  12.7s runs=15 errors=0 refusals=0
+     tune 20261301: k=59 m=590 step=1.1030 B^2=4.00 cap: step 1.225->1.103 lambda_max 1.64 n_steps 1 pilot 50/99/max 31/60/71
+     tune 20261302: k=71 m=710 step=1.1403 B^2=4.00 cap: step 1.282->1.140 lambda_max 1.54 n_steps 1 pilot 50/99/max 27/72/78
+     tune 20261303: k=62 m=620 step=1.1340 B^2=4.00 cap: step 1.223->1.134 lambda_max 1.56 n_steps 1 pilot 50/99/max 29/63/66
+exp1              mala  base I1         2.9s cpu=   2.7s runs=15 errors=0 refusals=0
+     tune 20261301: k=17 m=170 step=1.0573 B^2=1.16 pilot 50/99/max 3/18/22
+     tune 20261302: k=34 m=340 step=1.1214 B^2=1.09 pilot 50/99/max 3/35/46
+     tune 20261303: k=34 m=340 step=1.0211 B^2=0.96 pilot 50/99/max 3/35/37
+     warning: run0/20261311: replicate 33 holds 81% of the variance of the variance of x0: heavy tails or rare excursions make the error bars unreliable; check the 
+     warning: run0/20261313: replicate 5 holds 71% of the variance of the variance of x0: heavy tails or rare excursions make the error bars unreliable; check the i
+exp1              mala  box  I1         2.9s cpu=   2.8s runs=15 errors=0 refusals=0
+     tune 20261301: k=7 m=70 step=1.7246 B^2=9.78 pilot 50/99/max 3/8/9
+     tune 20261302: k=8 m=80 step=1.7777 B^2=9.72 pilot 50/99/max 3/9/10
+     tune 20261303: k=6 m=60 step=1.7671 B^2=9.72 pilot 50/99/max 3/7/8
+exp1              mala  cap  I1 c=1    3.5s cpu=   3.3s runs=15 errors=0 refusals=0
+     tune 20261301: k=7 m=70 step=0.7799 B^2=2.00 cap: step 1.725->0.780 lambda_max 1.64 pilot 50/99/max 2/8/18
+     tune 20261302: k=19 m=190 step=0.8063 B^2=2.00 cap: step 1.778->0.806 lambda_max 1.54 pilot 50/99/max 2/20/26
+     tune 20261303: k=14 m=140 step=0.8019 B^2=2.00 cap: step 1.767->0.802 lambda_max 1.56 pilot 50/99/max 2/15/24
+     warning: run0/20261311: replicate 84 holds 96% of the variance of the variance of x0: heavy tails or rare excursions make the error bars unreliable; check the 
+     warning: run0/20261312: replicate 58 holds 78% of the variance of the variance of x0: heavy tails or rare excursions make the error bars unreliable; check the 
+exp1              mala  cap  I1 c=2    2.6s cpu=   2.4s runs=15 errors=0 refusals=0
+     tune 20261301: k=5 m=50 step=1.1030 B^2=4.00 cap: step 1.725->1.103 lambda_max 1.64 pilot 50/99/max 2/6/6
+     tune 20261302: k=7 m=70 step=1.1403 B^2=4.00 cap: step 1.778->1.140 lambda_max 1.54 pilot 50/99/max 2/8/12
+     tune 20261303: k=7 m=70 step=1.1340 B^2=4.00 cap: step 1.767->1.134 lambda_max 1.56 pilot 50/99/max 2/8/11
+     warning: run0/20261313: replicate 9 holds 54% of the variance of the variance of x0: heavy tails or rare excursions make the error bars unreliable; check the i
+     warning: run1/20261312: replicate 15 holds 84% of the variance of the variance of x0: heavy tails or rare excursions make the error bars unreliable; check the 
+exp1              mala  cap  I1 c=3    2.8s cpu=   2.6s runs=15 errors=0 refusals=0
+     tune 20261301: k=5 m=50 step=1.3508 B^2=6.00 cap: step 1.725->1.351 lambda_max 1.64 pilot 50/99/max 2/6/7
+     tune 20261302: k=6 m=60 step=1.3965 B^2=6.00 cap: step 1.778->1.397 lambda_max 1.54 pilot 50/99/max 2/7/8
+     tune 20261303: k=7 m=70 step=1.3889 B^2=6.00 cap: step 1.767->1.389 lambda_max 1.56 pilot 50/99/max 2/8/9
+     warning: run1/20261312: replicate 15 holds 51% of the variance of the variance of x0: heavy tails or rare excursions make the error bars unreliable; check the 
+     warning: run2/20261312: replicate 92 holds 52% of the variance of the variance of x0: heavy tails or rare excursions make the error bars unreliable; check the 
+exp1              rwmh  base I1         1.6s cpu=   1.5s runs=15 errors=0 refusals=0
+     tune 20261301: k=22 m=220 pilot 50/99/max 5/23/24
+     tune 20261302: k=24 m=240 pilot 50/99/max 4/25/26
+     tune 20261303: k=25 m=250 pilot 50/99/max 5/26/34
+     warning: run2/20261313: replicate 87 holds 52% of the variance of the variance of x0: heavy tails or rare excursions make the error bars unreliable; check the 
+exp1              rwmh  box  I1         1.9s cpu=   1.8s runs=15 errors=0 refusals=0
+     tune 20261301: k=13 m=130 pilot 50/99/max 3/14/20
+     tune 20261302: k=9 m=90 pilot 50/99/max 3/10/11
+     tune 20261303: k=11 m=110 pilot 50/99/max 4/12/14
+     warning: run1/20261312: replicate 15 holds 84% of the variance of the variance of x0: heavy tails or rare excursions make the error bars unreliable; check the 
+gamma1.5          hmc   base I1        17.4s cpu=  16.2s runs=15 errors=0 refusals=0
+     tune 20261301: k=126 m=1260 step=0.3640 B^2=0.19 pilot 50/99/max 48/127/128
+     tune 20261302: k=131 m=1310 step=0.3742 B^2=0.18 pilot 50/99/max 51/132/136
+     tune 20261303: k=121 m=1210 step=0.3403 B^2=0.18 pilot 50/99/max 47/122/178
+gamma1.5          hmc   box  I1        13.1s cpu=  12.4s runs=15 errors=0 refusals=0
+     tune 20261301: k=67 m=670 step=1.1891 B^2=4.28 pilot 50/99/max 30/68/72
+     tune 20261302: k=75 m=750 step=1.3637 B^2=4.36 pilot 50/99/max 27/76/78
+     tune 20261303: k=63 m=630 step=1.1635 B^2=4.17 pilot 50/99/max 29/64/66
+gamma1.5          hmc   cap  I1 c=2   11.4s cpu=  10.8s runs=15 errors=0 refusals=0
+     tune 20261301: k=57 m=570 step=1.0674 B^2=3.45 cap: step 1.189->1.067 lambda_max 1.76 n_steps 1 pilot 50/99/max 31/58/71
+     tune 20261302: k=69 m=690 step=1.2121 B^2=3.45 cap: step 1.364->1.212 lambda_max 1.36 n_steps 1 pilot 50/99/max 24/70/75
+     tune 20261303: k=58 m=580 step=1.0576 B^2=3.45 cap: step 1.163->1.058 lambda_max 1.79 n_steps 1 pilot 50/99/max 27/59/62
+gamma1.5          mala  base I1        14.8s cpu=  14.2s runs=15 errors=0 refusals=0
+     tune 20261301: k=26 m=260 step=1.3331 B^2=2.53 pilot 50/99/max 3/27/101
+     tune 20261302: k=23 m=230 step=1.3944 B^2=2.51 pilot 50/99/max 3/24/25
+     tune 20261303: k=51 m=510 step=1.2714 B^2=2.46 pilot 50/99/max 3/52/55
+     warning: run0/20261311: replicate 5 has not met after 10000 iterations, and the run waits for it: a first Ctrl-C starts no new replicate but lets this one fini
+     warning: run0/20261311: 1 of 100 pairs reached max_iter = 10260 without meeting and are excluded, which biases the estimates; run a new sampler with a larger m
+gamma1.5          mala  box  I1         2.4s cpu=   2.3s runs=15 errors=0 refusals=0
+     tune 20261301: k=9 m=90 step=1.7056 B^2=8.80 pilot 50/99/max 3/10/11
+     tune 20261302: k=7 m=70 step=1.9080 B^2=8.54 pilot 50/99/max 3/8/9
+     tune 20261303: k=7 m=70 step=1.6624 B^2=8.52 pilot 50/99/max 3/8/9
+gamma1.5          mala  cap  I1 c=2    2.5s cpu=   2.4s runs=15 errors=0 refusals=0
+     tune 20261301: k=5 m=50 step=1.0674 B^2=3.45 cap: step 1.706->1.067 lambda_max 1.76 pilot 50/99/max 2/6/6
+     tune 20261302: k=12 m=120 step=1.2121 B^2=3.45 cap: step 1.908->1.212 lambda_max 1.36 pilot 50/99/max 2/13/13
+     tune 20261303: k=11 m=110 step=1.0576 B^2=3.45 cap: step 1.662->1.058 lambda_max 1.79 pilot 50/99/max 2/12/14
+     warning: run0/20261313: replicate 9 holds 73% of the variance of the variance of x0: heavy tails or rare excursions make the error bars unreliable; check the i
+     warning: run2/20261311: replicate 8 holds 63% of the variance of the variance of x0: heavy tails or rare excursions make the error bars unreliable; check the i
+gamma1.5          rwmh  base I1         1.6s cpu=   1.6s runs=15 errors=0 refusals=0
+     tune 20261301: k=16 m=160 pilot 50/99/max 4/17/17
+     tune 20261302: k=18 m=180 pilot 50/99/max 4/19/19
+     tune 20261303: k=18 m=180 pilot 50/99/max 4/19/20
+     warning: run0/20261313: replicate 72 holds 79% of the variance of the variance of x0: heavy tails or rare excursions make the error bars unreliable; check the 
+     warning: run0/20261314: replicate 10 holds 73% of the variance of the variance of x0: heavy tails or rare excursions make the error bars unreliable; check the 
+gamma1.5          rwmh  box  I1         1.7s cpu=   1.6s runs=15 errors=0 refusals=0
+     tune 20261301: k=13 m=130 pilot 50/99/max 3/14/16
+     tune 20261302: k=10 m=100 pilot 50/99/max 3/11/15
+     tune 20261303: k=11 m=110 pilot 50/99/max 3/12/14
+     warning: run0/20261312: replicate 87 holds 51% of the variance of the variance of x0: heavy tails or rare excursions make the error bars unreliable; check the 
+     warning: run1/20261312: replicate 15 holds 62% of the variance of the variance of x0: heavy tails or rare excursions make the error bars unreliable; check the 
+beta0.5,0.5       hmc   box  I1        16.8s cpu=  15.8s runs=15 errors=0 refusals=0
+     tune 20261301: k=74 m=740 step=1.1038 B^2=12.17 pilot 50/99/max 32/75/78
+     tune 20261302: k=92 m=920 step=1.2093 B^2=12.80 pilot 50/99/max 35/93/100
+     tune 20261303: k=77 m=770 step=1.1153 B^2=11.41 pilot 50/99/max 31/78/91
+beta0.5,0.5       hmc   cap  I1 c=2   17.3s cpu=  16.4s runs=15 errors=0 refusals=0
+     tune 20261301: k=68 m=680 step=0.8951 B^2=8.00 cap: step 1.104->0.895 lambda_max 2.5 n_steps 2 pilot 50/99/max 31/69/72
+     tune 20261302: k=74 m=740 step=0.9563 B^2=8.00 cap: step 1.209->0.956 lambda_max 2.19 n_steps 2 pilot 50/99/max 25/75/81
+     tune 20261303: k=64 m=640 step=0.9340 B^2=8.00 cap: step 1.115->0.934 lambda_max 2.29 n_steps 2 pilot 50/99/max 29/65/70
+beta0.5,0.5       mala  base I1         9.1s cpu=   8.3s runs=15 errors=0 refusals=0
+     tune 20261301: k=40 m=400 step=0.7276 B^2=0.07 pilot 50/99/max 2/41/217
+     tune 20261302: k=242 m=2420 step=0.2615 B^2=0.01 pilot 50/99/max 3/243/365
+     tune 20261303: k=137 m=1370 step=0.2160 B^2=0.01 pilot 50/99/max 6/138/650
+     warning: run0/20261312: replicate 91 holds 97% of the variance of the mean of x0: heavy tails or rare excursions make the error bars unreliable; check the init
+     warning: run2/20261315: replicate 42 holds 70% of the variance of the variance of x0: heavy tails or rare excursions make the error bars unreliable; check the 
+beta0.5,0.5       mala  box  I1         3.6s cpu=   3.3s runs=15 errors=0 refusals=0
+     tune 20261301: k=8 m=80 step=1.6079 B^2=25.83 pilot 50/99/max 3/9/10
+     tune 20261302: k=8 m=80 step=1.7257 B^2=26.06 pilot 50/99/max 3/9/10
+     tune 20261303: k=9 m=90 step=1.6985 B^2=26.46 pilot 50/99/max 3/10/11
+beta0.5,0.5       mala  cap  I1 c=2    3.0s cpu=   2.9s runs=15 errors=0 refusals=0
+     tune 20261301: k=5 m=50 step=0.8951 B^2=8.00 cap: step 1.608->0.895 lambda_max 2.5 pilot 50/99/max 2/6/18
+     tune 20261302: k=4 m=40 step=0.9563 B^2=8.00 cap: step 1.726->0.956 lambda_max 2.19 pilot 50/99/max 2/5/6
+     tune 20261303: k=6 m=60 step=0.9340 B^2=8.00 cap: step 1.698->0.934 lambda_max 2.29 pilot 50/99/max 2/7/8
+beta0.5,0.5       rwmh  base I1         1.3s cpu=   1.2s runs=15 errors=0 refusals=0
+     tune 20261301: k=9 m=90 pilot 50/99/max 3/10/10
+     tune 20261302: k=18 m=180 pilot 50/99/max 3/19/23
+     tune 20261303: k=15 m=150 pilot 50/99/max 3/16/18
+     warning: run1/20261311: replicate 55 holds 68% of the variance of the variance of x0: heavy tails or rare excursions make the error bars unreliable; check the 
+     warning: run2/20261314: replicate 41 holds 54% of the variance of the variance of x0: heavy tails or rare excursions make the error bars unreliable; check the 
+beta0.5,0.5       rwmh  box  I1         2.2s cpu=   2.0s runs=15 errors=0 refusals=0
+     tune 20261301: k=13 m=130 pilot 50/99/max 3/14/16
+     tune 20261302: k=11 m=110 pilot 50/99/max 3/12/14
+     tune 20261303: k=11 m=110 pilot 50/99/max 4/12/15
+beta2,5           hmc   base I1         8.2s cpu=   7.7s runs=15 errors=0 refusals=0
+     tune 20261301: k=72 m=720 step=0.9933 B^2=0.02 pilot 50/99/max 31/73/76
+     tune 20261302: k=88 m=880 step=1.1623 B^2=0.03 pilot 50/99/max 36/89/93
+     tune 20261303: k=86 m=860 step=1.1492 B^2=0.03 pilot 50/99/max 38/87/95
+beta2,5           hmc   box  I1        10.2s cpu=   9.9s runs=15 errors=0 refusals=0
+     tune 20261301: k=54 m=540 step=1.2029 B^2=1.34 pilot 50/99/max 30/55/71
+     tune 20261302: k=60 m=600 step=1.2571 B^2=1.39 pilot 50/99/max 26/61/63
+     tune 20261303: k=61 m=610 step=1.2901 B^2=1.31 pilot 50/99/max 27/62/65
+beta2,5           hmc   cap  I1 c=2   11.6s cpu=  10.9s runs=15 errors=0 refusals=0
+     tune 20261301: k=59 m=590 step=1.1117 B^2=1.14 cap: step 1.203->1.112 lambda_max 1.62 n_steps 1 pilot 50/99/max 27/60/74
+     tune 20261302: k=59 m=590 step=1.1388 B^2=1.14 cap: step 1.257->1.139 lambda_max 1.54 n_steps 1 pilot 50/99/max 24/60/72
+     tune 20261303: k=56 m=560 step=1.2064 B^2=1.14 cap: step 1.290->1.206 lambda_max 1.37 n_steps 1 pilot 50/99/max 25/57/60
+beta2,5           mala  base I1        67.3s cpu=  64.5s runs=15 errors=0 refusals=2
+     tune 20261301: k=32 m=320 step=1.8443 B^2=0.09 pilot 50/99/max 3/33/134
+     tune 20261302: k=54 m=540 step=1.9443 B^2=0.08 pilot 50/99/max 3/inf/inf
+     tune 20261303: k=451 m=4510 step=1.9109 B^2=0.08 pilot 50/99/max 3/inf/inf
+     refusal: more than 1.0% of the pilot pairs never met within their cap, so k cannot be chosen: try a wider initial distribution or a better-tuned kernel, or giv
+     warning: run0/20261312: replicate 54 holds 70% of the variance of the variance of x0: heavy tails or rare excursions make the error bars unreliable; check the 
+     warning: run0/20261313: replicate 1 has not met after 10000 iterations, and the run waits for it: a first Ctrl-C starts no new replicate but lets this one fini
+beta2,5           mala  box  I1         3.0s cpu=   2.7s runs=15 errors=0 refusals=0
+     tune 20261301: k=9 m=90 step=1.6999 B^2=2.67 pilot 50/99/max 3/10/11
+     tune 20261302: k=6 m=60 step=1.7353 B^2=2.65 pilot 50/99/max 3/7/7
+     tune 20261303: k=8 m=80 step=1.8612 B^2=2.72 pilot 50/99/max 3/9/10
+beta2,5           mala  cap  I1 c=2    2.5s cpu=   2.4s runs=15 errors=0 refusals=0
+     tune 20261301: k=3 m=30 step=1.1117 B^2=1.14 cap: step 1.700->1.112 lambda_max 1.62 pilot 50/99/max 2/4/6
+     tune 20261302: k=3 m=30 step=1.1388 B^2=1.14 cap: step 1.735->1.139 lambda_max 1.54 pilot 50/99/max 2/4/5
+     tune 20261303: k=6 m=60 step=1.2064 B^2=1.14 cap: step 1.861->1.206 lambda_max 1.37 pilot 50/99/max 2/7/8
+beta2,5           rwmh  base I1         1.0s cpu=   1.0s runs=15 errors=0 refusals=0
+     tune 20261301: k=12 m=120 pilot 50/99/max 3/13/14
+     tune 20261302: k=10 m=100 pilot 50/99/max 3/11/18
+     tune 20261303: k=11 m=110 pilot 50/99/max 3/12/12
+beta2,5           rwmh  box  I1         1.9s cpu=   1.8s runs=15 errors=0 refusals=0
+     tune 20261301: k=13 m=130 pilot 50/99/max 3/14/16
+     tune 20261302: k=10 m=100 pilot 50/99/max 3/11/18
+     tune 20261303: k=9 m=90 pilot 50/99/max 3/10/12
+truncnorm[1,inf)  hmc   box  I1        14.8s cpu=  14.1s runs=15 errors=0 refusals=0
+     tune 20261301: k=76 m=760 step=1.1155 B^2=2.54 pilot 50/99/max 31/77/77
+     tune 20261302: k=84 m=840 step=1.1005 B^2=2.56 pilot 50/99/max 31/85/110
+     tune 20261303: k=68 m=680 step=1.1539 B^2=2.43 pilot 50/99/max 29/69/89
+truncnorm[1,inf)  hmc   cap  I1 c=2   15.8s cpu=  15.2s runs=15 errors=0 refusals=0
+     tune 20261301: k=70 m=700 step=0.8959 B^2=1.64 cap: step 1.116->0.896 lambda_max 2.49 n_steps 2 pilot 50/99/max 31/71/72
+     tune 20261302: k=67 m=670 step=0.8805 B^2=1.64 cap: step 1.101->0.880 lambda_max 2.58 n_steps 2 pilot 50/99/max 28/68/81
+     tune 20261303: k=69 m=690 step=0.9475 B^2=1.64 cap: step 1.154->0.948 lambda_max 2.23 n_steps 2 pilot 50/99/max 29/70/70
+truncnorm[1,inf)  mala  base I1         2.1s cpu=   2.0s runs=15 errors=0 refusals=0
+     tune 20261301: k=9 m=90 step=1.3941 B^2=0.40 pilot 50/99/max 3/10/17
+     tune 20261302: k=14 m=140 step=1.5455 B^2=0.41 pilot 50/99/max 3/15/23
+     tune 20261303: k=11 m=110 step=1.4247 B^2=0.39 pilot 50/99/max 3/12/13
+truncnorm[1,inf)  mala  box  I1        12.8s cpu=  12.6s runs=15 errors=0 refusals=0
+     tune 20261301: k=28 m=280 step=1.6088 B^2=5.28 pilot 50/99/max 4/29/61
+     tune 20261302: k=35 m=350 step=1.5708 B^2=5.21 pilot 50/99/max 4/36/166
+     tune 20261303: k=43 m=430 step=1.6772 B^2=5.13 pilot 50/99/max 4/44/63
+     warning: run0/20261311: replicate 19 holds 94% of the variance of the variance of x0: heavy tails or rare excursions make the error bars unreliable; check the 
+     warning: run0/20261313: replicate 30 holds 97% of the variance of the variance of x0: heavy tails or rare excursions make the error bars unreliable; check the 
+truncnorm[1,inf)  mala  cap  I1 c=1    2.9s cpu=   2.8s runs=15 errors=0 refusals=0
+     tune 20261301: k=8 m=80 step=0.6335 B^2=0.82 cap: step 1.609->0.633 lambda_max 2.49 pilot 50/99/max 2/9/19
+     tune 20261302: k=17 m=170 step=0.6226 B^2=0.82 cap: step 1.571->0.623 lambda_max 2.58 pilot 50/99/max 2/18/25
+     tune 20261303: k=9 m=90 step=0.6700 B^2=0.82 cap: step 1.677->0.670 lambda_max 2.23 pilot 50/99/max 2/10/13
+     warning: run0/20261315: replicate 61 holds 69% of the variance of the mean of x0: heavy tails or rare excursions make the error bars unreliable; check the init
+truncnorm[1,inf)  mala  cap  I1 c=2    2.4s cpu=   2.4s runs=15 errors=0 refusals=0
+     tune 20261301: k=5 m=50 step=0.8959 B^2=1.64 cap: step 1.609->0.896 lambda_max 2.49 pilot 50/99/max 2/6/6
+     tune 20261302: k=5 m=50 step=0.8805 B^2=1.64 cap: step 1.571->0.880 lambda_max 2.58 pilot 50/99/max 2/6/9
+     tune 20261303: k=6 m=60 step=0.9475 B^2=1.64 cap: step 1.677->0.948 lambda_max 2.23 pilot 50/99/max 2/7/7
+     warning: run0/20261315: replicate 61 holds 57% of the variance of the mean of x0: heavy tails or rare excursions make the error bars unreliable; check the init
+truncnorm[1,inf)  mala  cap  I1 c=3    2.6s cpu=   2.5s runs=15 errors=0 refusals=0
+     tune 20261301: k=7 m=70 step=1.0972 B^2=2.46 cap: step 1.609->1.097 lambda_max 2.49 pilot 50/99/max 2/8/8
+     tune 20261302: k=7 m=70 step=1.0784 B^2=2.46 cap: step 1.571->1.078 lambda_max 2.58 pilot 50/99/max 2/8/9
+     tune 20261303: k=7 m=70 step=1.1605 B^2=2.46 cap: step 1.677->1.160 lambda_max 2.23 pilot 50/99/max 2/8/11
+truncnorm[1,inf)  rwmh  base I1         1.7s cpu=   1.6s runs=15 errors=0 refusals=0
+     tune 20261301: k=18 m=180 pilot 50/99/max 5/19/24
+     tune 20261302: k=36 m=360 pilot 50/99/max 4/37/49
+     tune 20261303: k=39 m=390 pilot 50/99/max 5/40/41
+     warning: run0/20261313: replicate 1 holds 79% of the variance of the variance of x0: heavy tails or rare excursions make the error bars unreliable; check the i
+     warning: run0/20261314: replicate 96 holds 67% of the variance of the variance of x0: heavy tails or rare excursions make the error bars unreliable; check the 
+truncnorm[1,inf)  rwmh  box  I1         2.1s cpu=   2.0s runs=15 errors=0 refusals=0
+     tune 20261301: k=12 m=120 pilot 50/99/max 3/13/14
+     tune 20261302: k=17 m=170 pilot 50/99/max 4/18/19
+     tune 20261303: k=14 m=140 pilot 50/99/max 3/15/21
+product3          hmc   base I1       285.6s cpu= 272.1s runs=15 errors=0 refusals=0
+     tune 20261301: k=559 m=5590 step=0.0735 B^2=0.01,0.02,0.01 pilot 50/99/max 120/560/665
+     tune 20261302: k=656 m=6560 step=0.0868 B^2=0.01,0.02,0.01 pilot 50/99/max 115/657/699
+     tune 20261303: k=436 m=4360 step=0.0439 B^2=0.00,0.01,0.00 pilot 50/99/max 126/437/497
+     warning: run0/20261311: replicate 41 holds 54% of the variance of the variance of x1: heavy tails or rare excursions make the error bars unreliable; check the 
+     warning: run0/20261315: replicate 22 holds 63% of the variance of the variance of x1: heavy tails or rare excursions make the error bars unreliable; check the 
+product3          hmc   box  I1        30.0s cpu=  28.4s runs=15 errors=0 refusals=0
+     tune 20261301: k=88 m=880 step=0.6710 B^2=0.45,2.41,0.34 pilot 50/99/max 38/89/97
+     tune 20261302: k=106 m=1060 step=0.6911 B^2=0.46,2.55,0.39 pilot 50/99/max 40/107/113
+     tune 20261303: k=92 m=920 step=0.5776 B^2=0.35,2.43,0.31 pilot 50/99/max 38/93/94
+     warning: run0/20261311: replicate 9 holds 75% of the variance of the variance of x1: heavy tails or rare excursions make the error bars unreliable; check the i
+     warning: run0/20261314: replicate 86 holds 93% of the variance of the variance of x1: heavy tails or rare excursions make the error bars unreliable; check the 
+product3          hmc   cap  I1 c=2   28.1s cpu=  26.8s runs=15 errors=0 refusals=0
+     tune 20261301: k=76 m=760 step=0.5976 B^2=0.35,1.91,0.27 cap: step 0.671->0.598 lambda_max 5.6 n_steps 2 pilot 50/99/max 34/77/79
+     tune 20261302: k=97 m=970 step=0.5972 B^2=0.34,1.90,0.29 cap: step 0.691->0.597 lambda_max 5.61 n_steps 2 pilot 50/99/max 33/98/100
+     tune 20261303: k=72 m=720 step=0.5117 B^2=0.27,1.90,0.24 cap: step 0.578->0.512 lambda_max 7.64 n_steps 2 pilot 50/99/max 33/73/81
+     warning: run0/20261312: replicate 18 holds 81% of the variance of the variance of x1: heavy tails or rare excursions make the error bars unreliable; check the 
+     warning: run0/20261315: replicate 23 holds 70% of the variance of the variance of x1: heavy tails or rare excursions make the error bars unreliable; check the 
+product3          mala  base I1        79.7s cpu=  76.1s runs=15 errors=0 refusals=2
+     tune 20261301: k=401 m=4010 step=0.6675 B^2=0.46,1.62,0.54 pilot 50/99/max 8/inf/inf
+     tune 20261302: k=481 m=4810 step=0.6488 B^2=0.45,1.23,0.58 pilot 50/99/max 9/482/3429
+     tune 20261303: k=172 m=1720 step=0.4445 B^2=0.20,1.18,0.28 pilot 50/99/max 13/inf/inf
+     refusal: more than 1.0% of the pilot pairs never met within their cap, so k cannot be chosen: try a wider initial distribution or a better-tuned kernel, or giv
+     warning: tune0: pilot pair 13 has not met after 10000 iterations; the meeting times may be heavy-tailed, so look at the kernel and the initial distribution
+     warning: run0/20261311: 2 of 100 pairs reached max_iter = 14010 without meeting and are excluded, which biases the estimates; run a new sampler with a larger m
+product3          mala  box  I1         4.5s cpu=   4.4s runs=15 errors=0 refusals=0
+     tune 20261301: k=13 m=130 step=1.1016 B^2=1.20,6.49,0.92 pilot 50/99/max 3/14/22
+     tune 20261302: k=13 m=130 step=1.0783 B^2=1.11,6.20,0.94 pilot 50/99/max 4/14/15
+     tune 20261303: k=16 m=160 step=0.9371 B^2=0.91,6.39,0.81 pilot 50/99/max 4/17/20
+     warning: run0/20261313: replicate 52 holds 94% of the variance of the variance of x1: heavy tails or rare excursions make the error bars unreliable; check the 
+     warning: run1/20261312: replicate 15 holds 99% of the variance of the variance of x1: heavy tails or rare excursions make the error bars unreliable; check the 
+product3          mala  cap  I1 c=2    6.8s cpu=   6.6s runs=15 errors=0 refusals=0
+     tune 20261301: k=28 m=280 step=0.5976 B^2=0.35,1.91,0.27 cap: step 1.102->0.598 lambda_max 5.6 pilot 50/99/max 5/29/41
+     tune 20261302: k=36 m=360 step=0.5972 B^2=0.34,1.90,0.29 cap: step 1.078->0.597 lambda_max 5.61 pilot 50/99/max 5/37/40
+     tune 20261303: k=29 m=290 step=0.5117 B^2=0.27,1.90,0.24 cap: step 0.937->0.512 lambda_max 7.64 pilot 50/99/max 6/30/50
+     warning: run0/20261311: replicate 85 holds 75% of the variance of the variance of x1: heavy tails or rare excursions make the error bars unreliable; check the 
+     warning: run0/20261312: replicate 19 holds 88% of the variance of the mean of x1: heavy tails or rare excursions make the error bars unreliable; check the init
+product3          rwmh  base I1         3.0s cpu=   2.8s runs=15 errors=0 refusals=0
+     tune 20261301: k=52 m=520 pilot 50/99/max 7/53/70
+     tune 20261302: k=59 m=590 pilot 50/99/max 9/60/71
+     tune 20261303: k=61 m=610 pilot 50/99/max 13/62/64
+     warning: run0/20261311: replicate 94 holds 75% of the variance of the variance of x1: heavy tails or rare excursions make the error bars unreliable; check the 
+     warning: run0/20261312: replicate 19 holds 84% of the variance of the variance of x1: heavy tails or rare excursions make the error bars unreliable; check the 
+product3          rwmh  box  I1         4.9s cpu=   4.4s runs=15 errors=0 refusals=0
+     tune 20261301: k=33 m=330 pilot 50/99/max 6/34/85
+     tune 20261302: k=30 m=300 pilot 50/99/max 9/31/46
+     tune 20261303: k=40 m=400 pilot 50/99/max 9/41/54
+     warning: run0/20261311: replicate 14 holds 59% of the variance of the variance of x1: heavy tails or rare excursions make the error bars unreliable; check the 
+     warning: run0/20261313: replicate 52 holds 72% of the variance of the variance of x1: heavy tails or rare excursions make the error bars unreliable; check the 
+hier2             hmc   base I1       600.0s cpu= 490.6s runs= 4 TIMED OUT errors=0 refusals=0
+     tune 20261301: k=3216 m=32160 step=0.0760 B^2=0.00,0.01 pilot 50/99/max 439/3217/4223
+     warning: run0/20261312: replicate 47 holds 69% of the variance of the mean of x1: heavy tails or rare excursions make the error bars unreliable; check the init
+     warning: run0/20261314: replicate 24 holds 63% of the variance of the mean of x0: heavy tails or rare excursions make the error bars unreliable; check the init
+hier2             hmc   box  I1       585.6s cpu= 544.2s runs=15 errors=0 refusals=0
+     tune 20261301: k=328 m=3280 step=0.3247 B^2=0.18,0.08 pilot 50/99/max 97/329/inf
+     tune 20261302: k=1259 m=12590 step=0.3180 B^2=0.19,0.14 pilot 50/99/max 98/1260/inf
+     tune 20261303: k=255 m=2550 step=0.3429 B^2=0.18,0.12 pilot 50/99/max 80/256/263
+     warning: tune0: pilot pair 97 has not met after 10000 iterations; the meeting times may be heavy-tailed, so look at the kernel and the initial distribution
+     warning: run0/20261311: 1 of 100 pairs reached max_iter = 13280 without meeting and are excluded, which biases the estimates; run a new sampler with a larger m
+hier2             hmc   cap  I1 c=2  446.7s cpu= 431.6s runs=15 errors=0 refusals=0
+     tune 20261301: k=303 m=3030 step=0.0565 B^2=0.01,0.00 cap: step 0.325->0.056 lambda_max 628 n_steps 18 pilot 50/99/max 81/304/308
+     tune 20261302: k=338 m=3380 step=0.0586 B^2=0.01,0.00 cap: step 0.318->0.059 lambda_max 583 n_steps 18 pilot 50/99/max 98/339/577
+     tune 20261303: k=255 m=2550 step=0.0425 B^2=0.00,0.00 cap: step 0.343->0.042 lambda_max 1.11e+03 n_steps 24 pilot 50/99/max 79/256/259
+     warning: run1/20261311: replicate 34 holds 67% of the variance of the mean of x0: heavy tails or rare excursions make the error bars unreliable; check the init
+hier2             mala  base I1       402.9s cpu= 385.8s runs=15 errors=0 refusals=3
+     tune 20261301: k=2277 m=22770 step=0.8033 B^2=0.24,0.64 pilot 50/99/max 10/inf/inf
+     tune 20261302: k=1646 m=16460 step=0.7158 B^2=0.21,0.71 pilot 50/99/max 10/inf/inf
+     tune 20261303: k=5210 m=52100 step=0.7827 B^2=0.22,0.63 pilot 50/99/max 8/inf/inf
+     refusal: more than 1.0% of the pilot pairs never met within their cap, so k cannot be chosen: try a wider initial distribution or a better-tuned kernel, or giv
+     warning: tune0: pilot pair 0 has not met after 10000 iterations; the meeting times may be heavy-tailed, so look at the kernel and the initial distribution
+     warning: run0/20261311: 15 of 100 pairs reached max_iter = 32770 without meeting and are excluded, which biases the estimates; run a new sampler with a larger 
+hier2             mala  box  I1       600.0s cpu= 508.7s runs=10 TIMED OUT errors=0 refusals=3
+     tune 20261301: k=4956 m=49560 step=0.8098 B^2=1.11,0.51 pilot 50/99/max 5/inf/inf
+     tune 20261302: k=473 m=4730 step=0.6854 B^2=0.90,0.63 pilot 50/99/max 6/inf/inf
+     tune 20261303: k=8664 m=86640 step=0.7411 B^2=0.86,0.58 pilot 50/99/max 5/inf/inf
+     refusal: more than 1.0% of the pilot pairs never met within their cap, so k cannot be chosen: try a wider initial distribution or a better-tuned kernel, or giv
+     warning: tune0: pilot pair 0 has not met after 10000 iterations; the meeting times may be heavy-tailed, so look at the kernel and the initial distribution
+     warning: run0/20261311: 13 of 100 pairs reached max_iter = 59560 without meeting and are excluded, which biases the estimates; run a new sampler with a larger 
+hier2             mala  cap  I1 c=2  600.0s cpu= 491.8s runs=11 TIMED OUT errors=0 refusals=0
+     tune 20261301: k=2696 m=26960 step=0.0565 B^2=0.01,0.00 cap: step 0.810->0.056 lambda_max 628 pilot 50/99/max 417/2697/3396
+     tune 20261302: k=3606 m=36060 step=0.0586 B^2=0.01,0.00 cap: step 0.685->0.059 lambda_max 583 pilot 50/99/max 281/3607/4697
+     tune 20261303: k=8021 m=80210 step=0.0425 B^2=0.00,0.00 cap: step 0.741->0.042 lambda_max 1.11e+03 pilot 50/99/max 539/8022/8540
+     warning: run0/20261311: replicate 91 holds 53% of the variance of the variance of x1: heavy tails or rare excursions make the error bars unreliable; check the 
+     warning: run1/20261315: replicate 44 holds 95% of the variance of the variance of x1: heavy tails or rare excursions make the error bars unreliable; check the 
+hier2             rwmh  base I1         5.6s cpu=   5.3s runs=15 errors=0 refusals=0
+     tune 20261301: k=98 m=980 pilot 50/99/max 8/99/175
+     tune 20261302: k=91 m=910 pilot 50/99/max 7/92/117
+     tune 20261303: k=86 m=860 pilot 50/99/max 9/87/93
+     warning: run1/20261311: replicate 29 holds 78% of the variance of the mean of x0: heavy tails or rare excursions make the error bars unreliable; check the init
+     warning: run1/20261312: replicate 68 holds 71% of the variance of the mean of x0: heavy tails or rare excursions make the error bars unreliable; check the init
+hier2             rwmh  box  I1         6.5s cpu=   6.3s runs=15 errors=0 refusals=0
+     tune 20261301: k=46 m=460 pilot 50/99/max 8/47/62
+     tune 20261302: k=43 m=430 pilot 50/99/max 7/44/51
+     tune 20261303: k=72 m=720 pilot 50/99/max 6/73/76
+upper2-gamma1.5   hmc   base I1        19.6s cpu=  19.1s runs=15 errors=0 refusals=0
+     tune 20261301: k=127 m=1270 step=0.3473 B^2=0.17 pilot 50/99/max 51/128/133
+     tune 20261302: k=160 m=1600 step=0.3193 B^2=0.17 pilot 50/99/max 54/161/164
+     tune 20261303: k=165 m=1650 step=0.3203 B^2=0.16 pilot 50/99/max 45/166/172
+upper2-gamma1.5   hmc   box  I1        11.2s cpu=  10.8s runs=15 errors=0 refusals=0
+     tune 20261301: k=63 m=630 step=1.1891 B^2=4.28 pilot 50/99/max 30/64/77
+     tune 20261302: k=75 m=750 step=1.3637 B^2=4.36 pilot 50/99/max 27/76/78
+     tune 20261303: k=61 m=610 step=1.1635 B^2=4.17 pilot 50/99/max 29/62/64
+upper2-gamma1.5   hmc   cap  I1 c=2   12.2s cpu=  11.5s runs=15 errors=0 refusals=0
+     tune 20261301: k=61 m=610 step=1.0674 B^2=3.45 cap: step 1.189->1.067 lambda_max 1.76 n_steps 1 pilot 50/99/max 31/62/72
+     tune 20261302: k=65 m=650 step=1.2121 B^2=3.45 cap: step 1.364->1.212 lambda_max 1.36 n_steps 1 pilot 50/99/max 24/66/67
+     tune 20261303: k=58 m=580 step=1.0576 B^2=3.45 cap: step 1.163->1.058 lambda_max 1.79 n_steps 1 pilot 50/99/max 27/59/59
+upper2-gamma1.5   mala  base I1        17.6s cpu=  16.9s runs=15 errors=0 refusals=0
+     tune 20261301: k=71 m=710 step=1.3467 B^2=2.56 pilot 50/99/max 3/72/197
+     tune 20261302: k=10 m=100 step=1.2431 B^2=2.62 pilot 50/99/max 3/11/11
+     tune 20261303: k=21 m=210 step=1.3299 B^2=2.71 pilot 50/99/max 3/22/47
+     warning: run0/20261311: replicate 5 has not met after 10000 iterations, and the run waits for it: a first Ctrl-C starts no new replicate but lets this one fini
+     warning: run0/20261311: 1 of 100 pairs reached max_iter = 10710 without meeting and are excluded, which biases the estimates; run a new sampler with a larger m
+upper2-gamma1.5   mala  box  I1         2.7s cpu=   2.5s runs=15 errors=0 refusals=0
+     tune 20261301: k=9 m=90 step=1.7066 B^2=8.81 pilot 50/99/max 3/10/11
+     tune 20261302: k=7 m=70 step=1.9136 B^2=8.59 pilot 50/99/max 3/8/9
+     tune 20261303: k=7 m=70 step=1.6552 B^2=8.44 pilot 50/99/max 3/8/9
+upper2-gamma1.5   mala  cap  I1 c=2    2.8s cpu=   2.5s runs=15 errors=0 refusals=0
+     tune 20261301: k=5 m=50 step=1.0674 B^2=3.45 cap: step 1.707->1.067 lambda_max 1.76 pilot 50/99/max 2/6/6
+     tune 20261302: k=12 m=120 step=1.2121 B^2=3.45 cap: step 1.914->1.212 lambda_max 1.36 pilot 50/99/max 2/13/13
+     tune 20261303: k=11 m=110 step=1.0576 B^2=3.45 cap: step 1.655->1.058 lambda_max 1.79 pilot 50/99/max 2/12/14
+     warning: run0/20261313: replicate 9 holds 73% of the variance of the variance of x0: heavy tails or rare excursions make the error bars unreliable; check the i
+     warning: run2/20261311: replicate 8 holds 63% of the variance of the variance of x0: heavy tails or rare excursions make the error bars unreliable; check the i
+upper2-gamma1.5   rwmh  base I1         1.2s cpu=   1.2s runs=15 errors=0 refusals=0
+     tune 20261301: k=19 m=190 pilot 50/99/max 4/20/20
+     tune 20261302: k=14 m=140 pilot 50/99/max 4/15/17
+     tune 20261303: k=20 m=200 pilot 50/99/max 4/21/32
+     warning: run0/20261314: replicate 55 holds 53% of the variance of the variance of x0: heavy tails or rare excursions make the error bars unreliable; check the 
+     warning: run2/20261311: replicate 21 holds 53% of the variance of the variance of x0: heavy tails or rare excursions make the error bars unreliable; check the 
+upper2-gamma1.5   rwmh  box  I1         1.7s cpu=   1.6s runs=15 errors=0 refusals=0
+     tune 20261301: k=13 m=130 pilot 50/99/max 3/14/16
+     tune 20261302: k=10 m=100 pilot 50/99/max 3/11/15
+     tune 20261303: k=11 m=110 pilot 50/99/max 3/12/14
+     warning: run0/20261312: replicate 87 holds 51% of the variance of the variance of x0: heavy tails or rare excursions make the error bars unreliable; check the 
+     warning: run1/20261312: replicate 15 holds 62% of the variance of the variance of x0: heavy tails or rare excursions make the error bars unreliable; check the 
+product8          hmc   box  I1        77.2s cpu=  75.4s runs=15 errors=0 refusals=0
+     tune 20261301: k=106 m=1060 step=0.6981 B^2=0.47,1.70,1.25,1.60,1.85,0.86,0.37,1.62 pilot 50/99/max 35/107/128
+     tune 20261302: k=108 m=1080 step=0.6074 B^2=0.36,1.64,1.06,1.87,1.08,1.32,0.35,1.20 pilot 50/99/max 45/109/120
+     tune 20261303: k=211 m=2110 step=0.3225 B^2=0.10,0.42,0.31,2.11,0.38,0.19,0.09,0.29 pilot 50/99/max 52/212/263
+     warning: run0/20261311: replicate 64 holds 69% of the variance of the variance of x3: heavy tails or rare excursions make the error bars unreliable; check the 
+     warning: run0/20261312: replicate 93 holds 53% of the variance of the variance of x3: heavy tails or rare excursions make the error bars unreliable; check the 
+product8          hmc   cap  I1 c=2   57.5s cpu=  54.7s runs=15 errors=0 refusals=0
+     tune 20261301: k=106 m=1060 step=0.6981 B^2=0.47,1.70,1.25,1.60,1.85,0.86,0.37,1.62 cap: step 0.698->0.698 lambda_max 3.49 n_steps 2 pilot 50/99/max 35/107/128
+     tune 20261302: k=107 m=1070 step=0.6069 B^2=0.36,1.64,1.06,1.87,1.08,1.32,0.35,1.20 cap: step 0.607->0.607 lambda_max 5.43 n_steps 2 pilot 50/99/max 45/108/120
+     tune 20261303: k=103 m=1030 step=0.3057 B^2=0.09,0.38,0.28,1.90,0.34,0.17,0.08,0.26 cap: step 0.323->0.306 lambda_max 21.4 n_steps 4 pilot 50/99/max 45/104/117
+     warning: run0/20261311: replicate 64 holds 69% of the variance of the variance of x3: heavy tails or rare excursions make the error bars unreliable; check the 
+     warning: run0/20261312: replicate 93 holds 53% of the variance of the variance of x3: heavy tails or rare excursions make the error bars unreliable; check the 
+product8          mala  base I1       184.1s cpu= 177.6s runs=15 errors=0 refusals=1
+     tune 20261301: k=2315 m=23150 step=0.4747 B^2=0.23,0.86,0.58,0.43,0.33,0.04,0.08,0.16 pilot 50/99/max 38/inf/inf
+     tune 20261302: k=624 m=6240 step=0.4112 B^2=0.20,0.71,0.26,0.25,0.46,0.03,0.08,0.12 pilot 50/99/max 67/625/inf
+     tune 20261303: k=372 m=3720 step=0.4358 B^2=0.19,0.91,0.28,0.23,0.43,0.03,0.07,0.13 pilot 50/99/max 59/373/531
+     refusal: more than 1.0% of the pilot pairs never met within their cap, so k cannot be chosen: try a wider initial distribution or a better-tuned kernel, or giv
+     warning: tune0: pilot pair 45 has not met after 10000 iterations; the meeting times may be heavy-tailed, so look at the kernel and the initial distribution
+     warning: run0/20261312: 1 of 100 pairs reached max_iter = 33150 without meeting and are excluded, which biases the estimates; run a new sampler with a larger m
+product8          mala  box  I1        15.5s cpu=  15.3s runs=15 errors=0 refusals=0
+     tune 20261301: k=34 m=340 step=1.0089 B^2=0.99,3.55,2.61,3.34,3.86,1.79,0.78,3.38 pilot 50/99/max 5/35/49
+     tune 20261302: k=33 m=330 step=0.8751 B^2=0.76,3.41,2.20,3.89,2.25,2.73,0.73,2.49 pilot 50/99/max 5/34/159
+     tune 20261303: k=83 m=830 step=0.6183 B^2=0.37,1.54,1.15,7.77,1.40,0.69,0.31,1.08 pilot 50/99/max 12/84/89
+     warning: run0/20261311: replicate 57 holds 95% of the variance of the variance of x3: heavy tails or rare excursions make the error bars unreliable; check the 
+     warning: run0/20261312: replicate 87 holds 80% of the variance of the variance of x3: heavy tails or rare excursions make the error bars unreliable; check the 
+product8          mala  cap  I1 c=2   20.5s cpu=  20.3s runs=15 errors=0 refusals=0
+     tune 20261301: k=42 m=420 step=0.7573 B^2=0.56,2.00,1.47,1.88,2.17,1.01,0.44,1.90 cap: step 1.009->0.757 lambda_max 3.49 pilot 50/99/max 6/43/49
+     tune 20261302: k=76 m=760 step=0.6069 B^2=0.36,1.64,1.06,1.87,1.08,1.32,0.35,1.20 cap: step 0.875->0.607 lambda_max 5.43 pilot 50/99/max 8/77/144
+     tune 20261303: k=121 m=1210 step=0.3057 B^2=0.09,0.38,0.28,1.90,0.34,0.17,0.08,0.26 cap: step 0.618->0.306 lambda_max 21.4 pilot 50/99/max 21/122/149
+     warning: run0/20261312: replicate 73 holds 63% of the variance of the variance of x4: heavy tails or rare excursions make the error bars unreliable; check the 
+     warning: run0/20261313: replicate 74 holds 71% of the variance of the variance of x3: heavy tails or rare excursions make the error bars unreliable; check the 
+product8          rwmh  base I1        45.4s cpu=  44.1s runs=15 errors=0 refusals=0
+     tune 20261301: k=536 m=5360 pilot 50/99/max 78/537/558
+     tune 20261302: k=1256 m=12560 pilot 50/99/max 100/1257/1475
+     tune 20261303: k=698 m=6980 pilot 50/99/max 80/699/2997
+     warning: run0/20261311: replicate 94 holds 71% of the variance of the variance of x3: heavy tails or rare excursions make the error bars unreliable; check the 
+     warning: run0/20261313: replicate 2 holds 81% of the variance of the variance of x3: heavy tails or rare excursions make the error bars unreliable; check the i
+product8          rwmh  box  I1        21.1s cpu=  20.4s runs=15 errors=0 refusals=0
+     tune 20261301: k=144 m=1440 pilot 50/99/max 24/145/177
+     tune 20261302: k=195 m=1950 pilot 50/99/max 34/196/209
+     tune 20261303: k=148 m=1480 pilot 50/99/max 28/149/180
+     warning: run0/20261311: replicate 82 holds 90% of the variance of the variance of x3: heavy tails or rare excursions make the error bars unreliable; check the 
+     warning: run0/20261312: replicate 52 holds 64% of the variance of the variance of x3: heavy tails or rare excursions make the error bars unreliable; check the 
+exp1              mala  base I2        14.0s cpu=  12.7s runs=15 errors=0 refusals=0
+     tune 20261301: k=139 m=1390 step=1.0687 B^2=1.08 pilot 50/99/max 5/140/218
+     tune 20261302: k=329 m=3290 step=1.1329 B^2=1.11 pilot 50/99/max 5/330/535
+     tune 20261303: k=456 m=4560 step=1.0126 B^2=1.05 pilot 50/99/max 5/457/482
+     warning: run0/20261313: replicate 30 holds 67% of the variance of the variance of x0: heavy tails or rare excursions make the error bars unreliable; check the 
+     warning: run0/20261314: replicate 96 holds 96% of the variance of the variance of x0: heavy tails or rare excursions make the error bars unreliable; check the 
+exp1              mala  cap  I2 c=2   13.3s cpu=  11.7s runs=15 errors=0 refusals=0
+     tune 20261301: k=36 m=360 step=1.0761 B^2=4.01 cap: step 1.694->1.076 lambda_max 1.73 pilot 50/99/max 3/37/48
+     tune 20261302: k=104 m=1040 step=1.1435 B^2=4.00 cap: step 1.784->1.143 lambda_max 1.53 pilot 50/99/max 3/105/153
+     tune 20261303: k=106 m=1060 step=1.0766 B^2=4.00 cap: step 1.716->1.077 lambda_max 1.73 pilot 50/99/max 3/107/135
+     warning: run0/20261313: replicate 1 holds 69% of the variance of the variance of x0: heavy tails or rare excursions make the error bars unreliable; check the i
+     warning: run0/20261314: replicate 96 holds 99% of the variance of the variance of x0: heavy tails or rare excursions make the error bars unreliable; check the 
+gamma1.5          mala  base I2       600.0s cpu= 448.0s runs=10 TIMED OUT errors=0 refusals=3
+     tune 20261301: k=5153 m=51530 step=1.4227 B^2=2.97 pilot 50/99/max 7/inf/inf
+     tune 20261302: k=3889 m=38890 step=1.4917 B^2=2.74 pilot 50/99/max 5/inf/inf
+     tune 20261303: k=8263 m=82630 step=1.3299 B^2=2.54 pilot 50/99/max 5/inf/inf
+     refusal: more than 1.0% of the pilot pairs never met within their cap, so k cannot be chosen: try a wider initial distribution or a better-tuned kernel, or giv
+     warning: tune0: pilot pair 0 has not met after 10000 iterations; the meeting times may be heavy-tailed, so look at the kernel and the initial distribution
+     warning: run0/20261311: 17 of 100 pairs reached max_iter = 61530 without meeting and are excluded, which biases the estimates; run a new sampler with a larger 
+gamma1.5          mala  cap  I2 c=2   11.6s cpu=  11.2s runs=15 errors=0 refusals=0
+     tune 20261301: k=41 m=410 step=1.0979 B^2=3.45 cap: step 1.771->1.098 lambda_max 1.66 pilot 50/99/max 3/42/71
+     tune 20261302: k=113 m=1130 step=1.1684 B^2=3.45 cap: step 1.846->1.168 lambda_max 1.47 pilot 50/99/max 3/114/168
+     tune 20261303: k=132 m=1320 step=1.1089 B^2=3.45 cap: step 1.735->1.109 lambda_max 1.63 pilot 50/99/max 3/133/149
+     warning: run0/20261313: replicate 1 holds 72% of the variance of the variance of x0: heavy tails or rare excursions make the error bars unreliable; check the i
+     warning: run0/20261314: replicate 96 holds 98% of the variance of the variance of x0: heavy tails or rare excursions make the error bars unreliable; check the 
+beta0.5,0.5       mala  base I2       600.1s cpu= 444.6s runs=10 TIMED OUT errors=0 refusals=3
+     tune 20261301: k=323 m=3230 step=0.7495 B^2=0.07 pilot 50/99/max 5/inf/inf
+     tune 20261302: k=9268 m=92680 step=0.6744 B^2=0.06 pilot 50/99/max 5/inf/inf
+     tune 20261303: k=9266 m=92660 step=0.8468 B^2=0.09 pilot 50/99/max 6/inf/inf
+     refusal: more than 1.0% of the pilot pairs never met within their cap, so k cannot be chosen: try a wider initial distribution or a better-tuned kernel, or giv
+     warning: tune0: pilot pair 0 has not met after 10000 iterations; the meeting times may be heavy-tailed, so look at the kernel and the initial distribution
+     warning: run0/20261311: 7 of 100 pairs reached max_iter = 13230 without meeting and are excluded, which biases the estimates; run a new sampler with a larger m
+beta0.5,0.5       mala  cap  I2 c=2    2.9s cpu=   2.8s runs=15 errors=0 refusals=0
+     tune 20261301: k=5 m=50 step=0.8833 B^2=8.02 cap: step 1.625->0.883 lambda_max 2.56 pilot 50/99/max 2/6/18
+     tune 20261302: k=4 m=40 step=0.9808 B^2=8.01 cap: step 1.776->0.981 lambda_max 2.08 pilot 50/99/max 2/5/9
+     tune 20261303: k=7 m=70 step=0.9330 B^2=8.00 cap: step 1.714->0.933 lambda_max 2.3 pilot 50/99/max 2/8/12
+beta2,5           mala  base I2       600.0s cpu= 442.4s runs= 6 TIMED OUT errors=0 refusals=2
+     tune 20261301: k=8901 m=89010 step=1.8403 B^2=0.08 pilot 50/99/max 7/inf/inf
+     tune 20261302: k=5330 m=53300 step=1.9446 B^2=0.08 pilot 50/99/max 4/inf/inf
+     refusal: more than 1.0% of the pilot pairs never met within their cap, so k cannot be chosen: try a wider initial distribution or a better-tuned kernel, or giv
+     warning: tune0: pilot pair 0 has not met after 10000 iterations; the meeting times may be heavy-tailed, so look at the kernel and the initial distribution
+     warning: run0/20261311: 23 of 100 pairs reached max_iter = 99010 without meeting and are excluded, which biases the estimates; run a new sampler with a larger 
+beta2,5           mala  cap  I2 c=2    3.7s cpu=   2.4s runs=15 errors=0 refusals=0
+     tune 20261301: k=5 m=50 step=1.1083 B^2=1.15 cap: step 1.693->1.108 lambda_max 1.63 pilot 50/99/max 2/6/6
+     tune 20261302: k=5 m=50 step=1.1383 B^2=1.14 cap: step 1.734->1.138 lambda_max 1.54 pilot 50/99/max 2/6/8
+     tune 20261303: k=4 m=40 step=1.1893 B^2=1.14 cap: step 1.834->1.189 lambda_max 1.41 pilot 50/99/max 2/5/5
+truncnorm[1,inf)  mala  base I2         3.8s cpu=   2.5s runs=15 errors=0 refusals=0
+     tune 20261301: k=16 m=160 step=1.4236 B^2=0.41 pilot 50/99/max 4/17/20
+     tune 20261302: k=23 m=230 step=1.4882 B^2=0.41 pilot 50/99/max 5/24/29
+     tune 20261303: k=22 m=220 step=1.4412 B^2=0.39 pilot 50/99/max 5/23/24
+     warning: tune0: the initial distribution is about 45 times wider than the target, by the standard deviations of its draws against those of the tuning chains: k
+     warning: tune2: the initial distribution is about 125 times wider than the target, by the standard deviations of its draws against those of the tuning chains: 
+truncnorm[1,inf)  mala  cap  I2 c=2    5.0s cpu=   3.3s runs=15 errors=0 refusals=0
+     tune 20261301: k=4 m=40 step=0.8789 B^2=1.64 cap: step 1.591->0.879 lambda_max 2.59 pilot 50/99/max 2/5/6
+     tune 20261302: k=8 m=80 step=0.8626 B^2=1.64 cap: step 1.558->0.863 lambda_max 2.69 pilot 50/99/max 2/9/15
+     tune 20261303: k=9 m=90 step=0.9392 B^2=1.64 cap: step 1.668->0.939 lambda_max 2.27 pilot 50/99/max 2/10/10
+     warning: tune2: the initial distribution is about 40 times wider than the target, by the standard deviations of its draws against those of the tuning chains: k
+product3          mala  base I2       600.0s cpu= 543.3s runs= 7 TIMED OUT errors=0 refusals=2
+     tune 20261301: k=7479 m=74790 step=0.6479 B^2=0.44,1.55,0.51 pilot 50/99/max 36/inf/inf
+     tune 20261302: k=7775 m=77750 step=0.5452 B^2=0.26,1.24,0.40 pilot 50/99/max 56/inf/inf
+     refusal: more than 1.0% of the pilot pairs never met within their cap, so k cannot be chosen: try a wider initial distribution or a better-tuned kernel, or giv
+     warning: tune0: pilot pair 13 has not met after 10000 iterations; the meeting times may be heavy-tailed, so look at the kernel and the initial distribution
+     warning: run0/20261311: 31 of 100 pairs reached max_iter = 84790 without meeting and are excluded, which biases the estimates; run a new sampler with a larger 
+product3          mala  cap  I2 c=2  528.2s cpu= 475.1s runs=15 errors=0 refusals=0
+     tune 20261301: k=5726 m=57260 step=0.6816 B^2=0.46,1.90,0.34 cap: step 1.197->0.682 lambda_max 4.31 pilot 50/99/max 10/5727/5836
+     tune 20261302: k=818 m=8180 step=0.5931 B^2=0.36,1.90,0.31 cap: step 1.078->0.593 lambda_max 5.69 pilot 50/99/max 12/819/5832
+     tune 20261303: k=912 m=9120 step=0.6326 B^2=0.40,1.90,0.33 cap: step 1.101->0.633 lambda_max 5 pilot 50/99/max 9/913/1147
+     warning: run0/20261315: replicate 37 holds 99% of the variance of the variance of x1: heavy tails or rare excursions make the error bars unreliable; check the 
+     warning: run1/20261311: replicate 60 holds 98% of the variance of the variance of x1: heavy tails or rare excursions make the error bars unreliable; check the 
+hier2             mala  base I2       600.0s cpu= 588.4s runs=12 TIMED OUT errors=0 refusals=3
+     tune 20261301: k=4121 m=41210 step=0.9057 B^2=0.26,0.67 pilot 50/99/max inf/inf/inf
+     tune 20261302: k=3074 m=30740 step=0.7678 B^2=0.24,0.49 pilot 50/99/max 59/inf/inf
+     tune 20261303: k=8659 m=86590 step=0.7839 B^2=0.23,0.58 pilot 50/99/max 1992/inf/inf
+     refusal: more than 1.0% of the pilot pairs never met within their cap, so k cannot be chosen: try a wider initial distribution or a better-tuned kernel, or giv
+     warning: tune0: pilot pair 0 has not met after 10000 iterations; the meeting times may be heavy-tailed, so look at the kernel and the initial distribution
+     warning: run0/20261311: 52 of 100 pairs reached max_iter = 51210 without meeting and are excluded, which biases the estimates; run a new sampler with a larger 
+hier2             mala  cap  I2 c=2  600.1s cpu= 589.5s runs= 3 TIMED OUT errors=0 refusals=1
+     tune 20261301: k=8861 m=88610 step=0.0022 B^2=0.00,0.00 cap: step 0.640->0.002 lambda_max 4.13e+05 pilot 50/99/max inf/inf/inf
+     refusal: more than 1.0% of the pilot pairs never met within their cap, so k cannot be chosen: try a wider initial distribution or a better-tuned kernel, or giv
+     warning: tune0: pilot pair 0 has not met after 10000 iterations; the meeting times may be heavy-tailed, so look at the kernel and the initial distribution
+     warning: run0/20261311: 92 of 100 pairs reached max_iter = 98610 without meeting and are excluded, which biases the estimates; run a new sampler with a larger 
+upper2-gamma1.5   mala  base I2       426.7s cpu= 379.2s runs=15 errors=0 refusals=3
+     tune 20261301: k=1241 m=12410 step=1.3036 B^2=2.55 pilot 50/99/max 6/inf/inf
+     tune 20261302: k=3909 m=39090 step=1.3147 B^2=2.88 pilot 50/99/max 5/inf/inf
+     tune 20261303: k=3687 m=36870 step=1.3498 B^2=2.49 pilot 50/99/max 6/inf/inf
+     refusal: more than 1.0% of the pilot pairs never met within their cap, so k cannot be chosen: try a wider initial distribution or a better-tuned kernel, or giv
+     warning: tune0: pilot pair 0 has not met after 10000 iterations; the meeting times may be heavy-tailed, so look at the kernel and the initial distribution
+     warning: run0/20261311: 17 of 100 pairs reached max_iter = 22410 without meeting and are excluded, which biases the estimates; run a new sampler with a larger 
+upper2-gamma1.5   mala  cap  I2 c=2   14.2s cpu=  13.9s runs=15 errors=0 refusals=0
+     tune 20261301: k=41 m=410 step=1.0979 B^2=3.45 cap: step 1.770->1.098 lambda_max 1.66 pilot 50/99/max 3/42/71
+     tune 20261302: k=113 m=1130 step=1.1684 B^2=3.45 cap: step 1.831->1.168 lambda_max 1.47 pilot 50/99/max 3/114/168
+     tune 20261303: k=132 m=1320 step=1.1089 B^2=3.45 cap: step 1.731->1.109 lambda_max 1.63 pilot 50/99/max 3/133/149
+     warning: run0/20261313: replicate 1 holds 72% of the variance of the variance of x0: heavy tails or rare excursions make the error bars unreliable; check the i
+     warning: run0/20261314: replicate 96 holds 98% of the variance of the variance of x0: heavy tails or rare excursions make the error bars unreliable; check the 
+product8          mala  base I2       600.0s cpu= 585.9s runs= 6 TIMED OUT errors=0 refusals=2
+     tune 20261301: k=8179 m=81790 step=0.4642 B^2=0.13,0.31,0.55,0.67,0.23,0.03,0.10,0.05 pilot 50/99/max 1538/inf/inf
+     tune 20261302: k=7693 m=76930 step=0.4297 B^2=0.14,0.70,0.29,0.14,0.43,0.06,0.07,0.12 pilot 50/99/max 1155/inf/inf
+     refusal: more than 1.0% of the pilot pairs never met within their cap, so k cannot be chosen: try a wider initial distribution or a better-tuned kernel, or giv
+     warning: tune0: the tuning chains disagree (R-hat up to 1.85): the target may have several modes, or the chains may not have converged; several modes make meet
+     warning: tune0: pilot pair 1 has not met after 10000 iterations; the meeting times may be heavy-tailed, so look at the kernel and the initial distribution
+product8          mala  cap  I2 c=2  501.0s cpu= 485.5s runs=15 errors=0 refusals=1
+     tune 20261301: k=1012 m=10120 step=0.6202 B^2=0.38,1.37,1.18,1.89,1.30,0.58,0.25,1.50 cap: step 0.930->0.620 lambda_max 5.2 pilot 50/99/max 29/1013/inf
+     tune 20261302: k=5270 m=52700 step=0.7536 B^2=0.54,2.00,1.37,1.34,1.49,1.63,0.44,1.39 cap: step 1.026->0.754 lambda_max 3.52 pilot 50/99/max 19/inf/inf
+     tune 20261303: k=555 m=5550 step=0.5822 B^2=0.32,1.32,1.19,1.90,0.88,0.86,0.23,0.84 cap: step 0.875->0.582 lambda_max 5.9 pilot 50/99/max 28/556/1997
+     refusal: more than 1.0% of the pilot pairs never met within their cap, so k cannot be chosen: try a wider initial distribution or a better-tuned kernel, or giv
+     warning: tune0: pilot pair 34 has not met after 10000 iterations; the meeting times may be heavy-tailed, so look at the kernel and the initial distribution
+     warning: run0/20261311: replicate 23 holds 97% of the variance of the variance of x3: heavy tails or rare excursions make the error bars unreliable; check the 
+CPU seconds of e3_main.py summed over configurations: I1 part 4070, I2 part 5042
+
+====================================================================================================
+Raw table: N, unmet, meeting-time quantiles 50/90/99/max, cost per replicate c, setup S;
+per estimand pooled mean (SE, z), * if |z| > 3.5
+exp1              hmc   box  I1      N= 1500 unmet=  0 tau=93/118/137/158 c=     1400 S=    30035
+      E x=1.0006(0.0018,+0.32) E x^2=2.0045(0.0084,+0.54) P x>3=0.0500(0.0004,+0.72)
+exp1              hmc   cap  I1 c=2 N= 1500 unmet=  0 tau=91/114/133/147 c=     1340 S=    29947
+      E x=1.0024(0.0019,+1.22) E x^2=2.0107(0.0095,+1.13) P x>3=0.0500(0.0004,+0.45)
+exp1              mala  base I1      N= 1500 unmet=  0 tau=35/40/55/87 c=      464 S=    16037
+      E x=0.9986(0.0053,-0.26) E x^2=1.9809(0.0279,-0.68) P x>3=0.0485(0.0010,-1.28)
+exp1              mala  box  I1      N= 1500 unmet=  0 tau=9/11/15/22 c=      145 S=    17184
+      E x=1.0020(0.0044,+0.45) E x^2=2.0222(0.0200,+1.11) P x>3=0.0503(0.0009,+0.60)
+exp1              mala  cap  I1 c=1 N= 1500 unmet=  0 tau=15/21/30/48 c=      273 S=    17616
+      E x=0.9955(0.0074,-0.61) E x^2=1.9562(0.0430,-1.02) P x>3=0.0488(0.0012,-0.80)
+exp1              mala  cap  I1 c=2 N= 1500 unmet=  0 tau=8/10/14/22 c=      131 S=    17285
+      E x=1.0060(0.0062,+0.97) E x^2=2.0313(0.0347,+0.90) P x>3=0.0498(0.0012,-0.01)
+exp1              mala  cap  I1 c=3 N= 1500 unmet=  0 tau=8/9/12/17 c=      124 S=    17269
+      E x=1.0038(0.0049,+0.78) E x^2=2.0028(0.0237,+0.12) P x>3=0.0499(0.0010,+0.08)
+exp1              rwmh  base I1      N= 1500 unmet=  0 tau=27/36/50/75 c=      240 S=     9005
+      E x=1.0031(0.0059,+0.52) E x^2=2.0190(0.0254,+0.75) P x>3=0.0501(0.0010,+0.28)
+exp1              rwmh  box  I1      N= 1500 unmet=  0 tau=14/18/28/33 c=      113 S=     8700
+      E x=1.0011(0.0059,+0.19) E x^2=1.9897(0.0292,-0.35) P x>3=0.0505(0.0012,+0.56)
+gamma1.5          hmc   base I1      N= 1500 unmet=  0 tau=174/222/273/469 c=     7131 S=    93727
+      E x=1.4979(0.0026,-0.83) E x^2=3.7415(0.0150,-0.57) P x>4=0.0456(0.0004,-1.08)
+gamma1.5          hmc   box  I1      N= 1500 unmet=  0 tau=96/121/140/153 c=     1428 S=    29935
+      E x=1.4986(0.0023,-0.60) E x^2=3.7383(0.0136,-0.85) P x>4=0.0458(0.0004,-0.51)
+gamma1.5          hmc   cap  I1 c=2 N= 1500 unmet=  0 tau=88/111/132/140 c=     1286 S=    29627
+      E x=1.5011(0.0026,+0.44) E x^2=3.7550(0.0157,+0.32) P x>4=0.0460(0.0004,+0.02)
+gamma1.5          mala  base I1      N= 1496 unmet=  4 tau=29/54/86/inf c=      695 S=    16392
+      E x=1.3446(0.1719,-0.90) E x^2=3.3277(0.4671,-0.90) P x>4=0.0404(0.0060,-0.93)
+gamma1.5          mala  box  I1      N= 1500 unmet=  0 tau=10/12/17/24 c=      158 S=    17200
+      E x=1.5019(0.0051,+0.38) E x^2=3.7719(0.0296,+0.74) P x>4=0.0468(0.0008,+0.98)
+gamma1.5          mala  cap  I1 c=2 N= 1500 unmet=  0 tau=12/14/18/28 c=      191 S=    17327
+      E x=1.5039(0.0069,+0.56) E x^2=3.7511(0.0438,+0.02) P x>4=0.0459(0.0010,-0.14)
+gamma1.5          rwmh  base I1      N= 1500 unmet=  0 tau=20/27/35/52 c=      176 S=     8855
+      E x=1.5104(0.0079,+1.32) E x^2=3.8135(0.0500,+1.27) P x>4=0.0469(0.0011,+0.80)
+gamma1.5          rwmh  box  I1      N= 1500 unmet=  0 tau=14/18/25/31 c=      116 S=     8701
+      E x=1.5039(0.0073,+0.54) E x^2=3.7821(0.0442,+0.73) P x>4=0.0474(0.0012,+1.17)
+beta0.5,0.5       hmc   box  I1      N= 1500 unmet=  0 tau=111/140/169/195 c=     1687 S=    32490
+      E x=0.5005(0.0006,+0.88) E x^2=0.3753(0.0006,+0.45) P x>0.95=0.1436(0.0005,+0.02)
+beta0.5,0.5       hmc   cap  I1 c=2 N= 1500 unmet=  0 tau=96/120/141/170 c=     2796 S=    42582
+      E x=0.4998(0.0004,-0.63) E x^2=0.3749(0.0004,-0.23) P x>0.95=0.1437(0.0005,+0.23)
+beta0.5,0.5       mala  base I1      N= 1500 unmet=  0 tau=148/269/389/896 c=     2531 S=    21245
+      E x=0.4925(0.0051,-1.49) E x^2=0.3484(0.0041,-6.47*) P x>0.95=0.0815(0.0027,-23.03*)
+beta0.5,0.5       mala  box  I1      N= 1500 unmet=  0 tau=10/13/17/27 c=      172 S=    17232
+      E x=0.4974(0.0014,-1.84) E x^2=0.3727(0.0015,-1.56) P x>0.95=0.1453(0.0015,+1.16)
+beta0.5,0.5       mala  cap  I1 c=2 N= 1500 unmet=  0 tau=6/8/12/17 c=      105 S=    17208
+      E x=0.5026(0.0025,+1.03) E x^2=0.3775(0.0026,+0.99) P x>0.95=0.1446(0.0024,+0.41)
+beta0.5,0.5       rwmh  base I1      N= 1500 unmet=  0 tau=18/24/43/141 c=      143 S=     8655
+      E x=0.4999(0.0033,-0.04) E x^2=0.3712(0.0033,-1.14) P x>0.95=0.1332(0.0037,-2.82)
+beta0.5,0.5       rwmh  box  I1      N= 1500 unmet=  0 tau=14/19/26/34 c=      119 S=     8662
+      E x=0.5005(0.0019,+0.28) E x^2=0.3752(0.0020,+0.09) P x>0.95=0.1435(0.0019,-0.02)
+beta2,5           hmc   base I1      N= 1500 unmet=  0 tau=116/149/184/245 c=     2078 S=    37444
+      E x=0.2856(0.0003,-0.56) E x^2=0.1070(0.0002,-0.91) P x>0.6=0.0408(0.0003,-0.64)
+beta2,5           hmc   box  I1      N= 1500 unmet=  0 tau=84/107/119/130 c=     1225 S=    29082
+      E x=0.2857(0.0003,-0.18) E x^2=0.1071(0.0002,-0.39) P x>0.6=0.0405(0.0003,-1.47)
+beta2,5           hmc   cap  I1 c=2 N= 1500 unmet=  0 tau=82/104/117/125 c=     1216 S=    28819
+      E x=0.2860(0.0003,+1.12) E x^2=0.1073(0.0002,+0.83) P x>0.6=0.0409(0.0003,-0.30)
+beta2,5           mala  base I1      N= 1477 unmet= 23 tau=56/454/inf/inf c=     3787 S=    81609
+      E x=0.2872(0.1020,+0.01) E x^2=0.0960(0.1195,-0.09) P x>0.6=0.0188(0.1593,-0.14)
+beta2,5           mala  box  I1      N= 1500 unmet=  0 tau=10/13/17/26 c=      158 S=    17238
+      E x=0.2867(0.0007,+1.51) E x^2=0.1080(0.0005,+1.68) P x>0.6=0.0414(0.0010,+0.42)
+beta2,5           mala  cap  I1 c=2 N= 1500 unmet=  0 tau=5/7/10/12 c=       84 S=    17165
+      E x=0.2861(0.0010,+0.35) E x^2=0.1074(0.0007,+0.45) P x>0.6=0.0405(0.0010,-0.46)
+beta2,5           rwmh  base I1      N= 1500 unmet=  0 tau=13/18/24/30 c=      113 S=     8679
+      E x=0.2862(0.0009,+0.52) E x^2=0.1074(0.0006,+0.39) P x>0.6=0.0416(0.0010,+0.65)
+beta2,5           rwmh  box  I1      N= 1500 unmet=  0 tau=13/17/23/32 c=      109 S=     8671
+      E x=0.2865(0.0009,+0.85) E x^2=0.1077(0.0006,+0.95) P x>0.6=0.0413(0.0010,+0.38)
+truncnorm[1,inf)  hmc   box  I1      N= 1500 unmet=  0 tau=105/132/152/168 c=     1584 S=    31849
+      E x=1.5244(0.0007,-1.11) E x^2=2.5222(0.0025,-1.16) P x>2=0.1429(0.0005,-0.91)
+truncnorm[1,inf)  hmc   cap  I1 c=2 N= 1500 unmet=  0 tau=95/119/137/152 c=     2794 S=    43505
+      E x=1.5253(0.0005,+0.28) E x^2=2.5256(0.0018,+0.26) P x>2=0.1431(0.0004,-0.62)
+truncnorm[1,inf)  mala  base I1      N= 1500 unmet=  0 tau=14/18/24/29 c=      190 S=    15779
+      E x=1.5250(0.0024,-0.07) E x^2=2.5231(0.0086,-0.24) P x>2=0.1430(0.0016,-0.22)
+truncnorm[1,inf)  mala  box  I1      N= 1499 unmet=  1 tau=37/48/75/inf c=      740 S=    18395
+      E x=1.7587(0.4151,+0.56) E x^2=5.8262(9.1878,+0.36) P x>2=0.1602(0.0194,+0.87)
+truncnorm[1,inf)  mala  cap  I1 c=1 N= 1500 unmet=  0 tau=11/20/31/57 c=      234 S=    17557
+      E x=1.5232(0.0035,-0.55) E x^2=2.5181(0.0116,-0.61) P x>2=0.1418(0.0018,-0.88)
+truncnorm[1,inf)  mala  cap  I1 c=2 N= 1500 unmet=  0 tau=7/8/12/27 c=      112 S=    17226
+      E x=1.5253(0.0029,+0.06) E x^2=2.5262(0.0097,+0.11) P x>2=0.1433(0.0018,-0.03)
+truncnorm[1,inf)  mala  cap  I1 c=3 N= 1500 unmet=  0 tau=8/10/14/25 c=      145 S=    17277
+      E x=1.5255(0.0020,+0.19) E x^2=2.5247(0.0070,-0.06) P x>2=0.1433(0.0014,-0.05)
+truncnorm[1,inf)  rwmh  base I1      N= 1500 unmet=  0 tau=39/48/66/94 c=      315 S=     9249
+      E x=1.5253(0.0022,+0.09) E x^2=2.5280(0.0109,+0.27) P x>2=0.1433(0.0014,-0.04)
+truncnorm[1,inf)  rwmh  box  I1      N= 1500 unmet=  0 tau=18/23/30/39 c=      146 S=     8774
+      E x=1.5247(0.0021,-0.20) E x^2=2.5215(0.0078,-0.46) P x>2=0.1417(0.0016,-1.09)
+product3          hmc   base I1      N= 1500 unmet=  0 tau=703/930/1210/1465 c=   163584 S=  1109254
+      E x0=0.0009(0.0008,+1.20) E x0^2=0.9992(0.0009,-0.89) P x0>2=0.0227(0.0001,-0.47) E x1=1.6434(0.0052,-1.04) E x1^2=7.1487(0.1781,-1.35) P x1>5=0.0536(0.0003,-0.43)
+      E x2=0.9991(0.0009,-1.00) E x2^2=2.2842(0.0020,-0.76) P x2>3=0.0355(0.0001,-0.02)
+product3          hmc   box  I1      N= 1500 unmet=  0 tau=132/167/210/259 c=     3877 S=    58179
+      E x0=0.0018(0.0014,+1.23) E x0^2=0.9982(0.0018,-0.99) P x0>2=0.0228(0.0002,+0.35) E x1=1.6444(0.0076,-0.57) E x1^2=7.0835(0.1912,-1.60) P x1>5=0.0538(0.0005,+0.14)
+      E x2=0.9997(0.0015,-0.22) E x2^2=2.2830(0.0036,-0.75) P x2>3=0.0355(0.0002,+0.09)
+product3          hmc   cap  I1 c=2 N= 1500 unmet=  0 tau=114/145/174/197 c=     3324 S=    53972
+      E x0=0.0025(0.0017,+1.50) E x0^2=1.0012(0.0021,+0.58) P x0>2=0.0232(0.0002,+2.26) E x1=1.6276(0.0069,-3.08) E x1^2=6.6615(0.1233,-5.90*) P x1>5=0.0528(0.0006,-1.54)
+      E x2=0.9990(0.0018,-0.57) E x2^2=2.2786(0.0042,-1.68) P x2>3=0.0352(0.0003,-1.12)
+product3          mala  base I1      N= 1479 unmet= 21 tau=408/494/inf/inf c=     6910 S=   125017
+      E x0=0.0124(0.0185,+0.67) E x0^2=1.0193(0.0134,+1.44) P x0>2=0.0238(0.0006,+1.63) E x1=1.7081(0.0388,+1.53) E x1^2=7.3172(0.3506,-0.20) P x1>5=0.0553(0.0015,+0.99)
+      E x2=0.9668(0.0277,-1.20) E x2^2=2.1999(0.0909,-0.94) P x2>3=0.0279(0.0090,-0.84)
+product3          mala  box  I1      N= 1500 unmet=  0 tau=17/22/38/84 c=      288 S=    17743
+      E x0=0.0019(0.0050,+0.38) E x0^2=1.0044(0.0056,+0.79) P x0>2=0.0233(0.0006,+0.89) E x1=1.6906(0.0574,+0.73) E x1^2=9.3200(2.4013,+0.80) P x1>5=0.0549(0.0023,+0.47)
+      E x2=1.0046(0.0055,+0.83) E x2^2=2.3045(0.0124,+1.51) P x2>3=0.0360(0.0007,+0.75)
+product3          mala  cap  I1 c=2 N= 1500 unmet=  0 tau=37/48/82/409 c=      637 S=    19771
+      E x0=0.0012(0.0054,+0.22) E x0^2=1.0050(0.0054,+0.92) P x0>2=0.0233(0.0005,+1.10) E x1=1.7581(0.1015,+1.08) E x1^2=10.3881(2.7047,+1.11) P x1>5=0.0582(0.0049,+0.90)
+      E x2=0.9982(0.0057,-0.32) E x2^2=2.2866(0.0129,+0.07) P x2>3=0.0358(0.0007,+0.43)
+product3          rwmh  base I1      N= 1500 unmet=  0 tau=68/93/137/300 c=      584 S=    10556
+      E x0=-0.0057(0.0049,-1.15) E x0^2=1.0003(0.0063,+0.05) P x0>2=0.0222(0.0006,-0.89) E x1=1.6384(0.0205,-0.51) E x1^2=7.0036(0.4205,-0.92) P x1>5=0.0531(0.0015,-0.45)
+      E x2=0.9992(0.0057,-0.14) E x2^2=2.2843(0.0130,-0.11) P x2>3=0.0350(0.0007,-0.65)
+product3          rwmh  box  I1      N= 1500 unmet=  0 tau=42/59/86/127 c=      351 S=     9838
+      E x0=0.0036(0.0054,+0.66) E x0^2=1.0064(0.0066,+0.97) P x0>2=0.0232(0.0006,+0.73) E x1=1.6239(0.0185,-1.34) E x1^2=6.5986(0.4268,-1.85) P x1>5=0.0517(0.0014,-1.47)
+      E x2=0.9820(0.0059,-3.03) E x2^2=2.2617(0.0138,-1.74) P x2>3=0.0355(0.0008,+0.03)
+hier2             hmc   base I1      N=  400 unmet=  0 tau=3734/4837/8746/11614 c=   833996 S=  3816260
+      E tau=0.7962(0.0021,-0.77) E tau^2=0.9975(0.0029,-0.87) P tau>2=0.0453(0.0002,-0.86) E x=-0.0010(0.0011,-0.92) E x^2=0.9985(0.0039,-0.39) P x>2=0.0307(0.0001,-1.34)
+hier2             hmc   box  I1      N= 1467 unmet= 33 tau=438/1418/inf/inf c=    52155 S=   297599
+      E tau=0.8548(0.0297,+1.92) E tau^2=1.0770(0.0409,+1.88) P tau>2=0.0491(0.0019,+1.88) E x=-0.0187(0.0400,-0.47) E x^2=1.0047(0.0631,+0.07) P x>2=0.0189(0.0136,-0.88)
+hier2             hmc   cap  I1 c=2 N= 1500 unmet=  0 tau=386/486/612/721 c=   115808 S=   793161
+      E tau=0.8045(0.0009,+7.52*) E tau^2=1.0079(0.0017,+4.75*) P tau>2=0.0459(0.0002,+2.04) E x=-0.0012(0.0014,-0.90) E x^2=1.0049(0.0044,+1.13) P x>2=0.0310(0.0002,+0.44)
+hier2             mala  base I1      N= 1257 unmet=243 tau=2297/inf/inf/inf c=    84452 S=   637134
+      E tau=0.8452(0.0049,+9.64*) E tau^2=1.0617(0.0094,+6.54*) P tau>2=0.0482(0.0005,+5.11*) E x=0.0250(0.0250,+1.00) E x^2=1.0319(0.0559,+0.57) P x>2=0.0377(0.0048,+1.41)
+hier2             mala  box  I1      N=  877 unmet=123 tau=4957/inf/inf/inf c=    74397 S=   476805
+      E tau=0.8185(0.0142,+1.46) E tau^2=1.0250(0.0209,+1.20) P tau>2=0.0465(0.0011,+0.87) E x=0.0079(0.0132,+0.60) E x^2=0.9767(0.0398,-0.58) P x>2=0.0316(0.0007,+0.96)
+hier2             mala  cap  I1 c=2 N= 1099 unmet=  1 tau=3718/7011/10496/inf c=    73396 S=   336029
+      E tau=0.7971(0.0049,-0.17) E tau^2=0.9932(0.0101,-0.68) P tau>2=0.0447(0.0010,-0.81) E x=0.0056(0.0090,+0.63) E x^2=0.9908(0.0334,-0.28) P x>2=0.0308(0.0014,-0.09)
+hier2             rwmh  base I1      N= 1500 unmet=  0 tau=101/132/237/726 c=      927 S=    10337
+      E tau=0.7976(0.0047,-0.07) E tau^2=0.9937(0.0077,-0.82) P tau>2=0.0441(0.0007,-2.13) E x=-0.0039(0.0032,-1.20) E x^2=0.9854(0.0116,-1.26) P x>2=0.0302(0.0005,-1.34)
+hier2             rwmh  box  I1      N= 1500 unmet=  0 tau=58/85/123/231 c=      544 S=     9755
+      E tau=0.7974(0.0034,-0.14) E tau^2=0.9979(0.0069,-0.30) P tau>2=0.0451(0.0008,-0.48) E x=-0.0049(0.0048,-1.02) E x^2=0.9802(0.0160,-1.24) P x>2=0.0294(0.0007,-2.10)
+upper2-gamma1.5   hmc   base I1      N= 1500 unmet=  0 tau=200/250/306/359 c=    10344 S=   109172
+      E x=0.4966(0.0022,-1.53) E x^2=1.7474(0.0055,-0.47) P x<-2=0.0463(0.0003,+0.83)
+upper2-gamma1.5   hmc   box  I1      N= 1500 unmet=  0 tau=94/118/136/151 c=     1387 S=    29928
+      E x=0.5006(0.0023,+0.24) E x^2=1.7441(0.0062,-0.95) P x<-2=0.0457(0.0004,-0.85)
+upper2-gamma1.5   hmc   cap  I1 c=2 N= 1500 unmet=  0 tau=87/110/125/144 c=     1285 S=    29560
+      E x=0.5016(0.0025,+0.63) E x^2=1.7477(0.0075,-0.30) P x<-2=0.0457(0.0004,-0.75)
+upper2-gamma1.5   mala  base I1      N= 1496 unmet=  4 tau=23/74/87/inf c=      718 S=    16431
+      E x=0.9916(0.3879,+1.27) E x^2=2.4742(0.5627,+1.29) P x<-2=0.0318(0.0117,-1.21)
+upper2-gamma1.5   mala  box  I1      N= 1500 unmet=  0 tau=10/12/17/24 c=      158 S=    17203
+      E x=0.5002(0.0051,+0.04) E x^2=1.7651(0.0135,+1.12) P x<-2=0.0467(0.0008,+0.83)
+upper2-gamma1.5   mala  cap  I1 c=2 N= 1500 unmet=  0 tau=12/14/18/28 c=      191 S=    17326
+      E x=0.4961(0.0069,-0.56) E x^2=1.7355(0.0201,-0.72) P x<-2=0.0459(0.0010,-0.14)
+upper2-gamma1.5   rwmh  base I1      N= 1500 unmet=  0 tau=21/27/36/46 c=      180 S=     8828
+      E x=0.4991(0.0074,-0.12) E x^2=1.7401(0.0184,-0.54) P x<-2=0.0450(0.0011,-0.97)
+upper2-gamma1.5   rwmh  box  I1      N= 1500 unmet=  0 tau=14/18/25/31 c=      116 S=     8701
+      E x=0.4961(0.0073,-0.54) E x^2=1.7663(0.0205,+0.80) P x<-2=0.0474(0.0012,+1.17)
+product8          hmc   box  I1      N= 1500 unmet=  0 tau=158/280/353/483 c=     8460 S=    84569
+      E x0=-0.0015(0.0013,-1.15) E x0^2=1.0003(0.0016,+0.22) P x0>2=0.0227(0.0002,-0.16) E x1=0.9997(0.0024,-0.12) E x1^2=5.0032(0.0077,+0.42) P x1>4=0.0669(0.0003,+0.36)
+      E x2=2.0041(0.0021,+1.94) E x2^2=6.0252(0.0150,+1.68) P x2>5=0.0409(0.0003,+1.66) E x3=1.6264(0.0102,-2.19) E x3^2=6.6444(0.3364,-2.21) P x3>5=0.0530(0.0006,-1.36)
+      E x4=0.5005(0.0023,+0.20) E x4^2=2.7465(0.0070,-0.49) P x4>2.5=0.0374(0.0002,-0.38) E x5=-1.5250(0.0005,+0.33) E x5^2=2.5246(0.0016,-0.34) P x5<-2=0.1433(0.0003,-0.34)
+      E x6=0.1430(0.0008,+0.21) E x6^2=0.4276(0.0007,-1.37) P x6>1.4=0.0408(0.0002,-0.96) E x7=3.4977(0.0011,-2.15) E x7^2=12.9860(0.0075,-1.87) P x7>4.7=0.1002(0.0004,+0.43)
+product8          hmc   cap  I1 c=2 N= 1500 unmet=  0 tau=145/181/231/483 c=     5657 S=    79251
+      E x0=-0.0008(0.0014,-0.61) E x0^2=1.0005(0.0017,+0.30) P x0>2=0.0229(0.0002,+0.64) E x1=1.0012(0.0026,+0.44) E x1^2=5.0030(0.0087,+0.35) P x1>4=0.0668(0.0003,+0.10)
+      E x2=2.0058(0.0023,+2.50) E x2^2=6.0410(0.0168,+2.44) P x2>5=0.0411(0.0003,+2.08) E x3=1.6266(0.0105,-2.11) E x3^2=6.6396(0.3443,-2.18) P x3>5=0.0528(0.0006,-1.58)
+      E x4=0.5014(0.0025,+0.55) E x4^2=2.7453(0.0079,-0.60) P x4>2.5=0.0376(0.0002,+0.76) E x5=-1.5250(0.0005,+0.34) E x5^2=2.5247(0.0018,-0.22) P x5<-2=0.1432(0.0004,-0.51)
+      E x6=0.1431(0.0009,+0.27) E x6^2=0.4277(0.0008,-1.21) P x6>1.4=0.0408(0.0002,-0.51) E x7=3.4974(0.0012,-2.09) E x7^2=12.9836(0.0086,-1.90) P x7>4.7=0.0997(0.0004,-0.75)
+product8          mala  base I1      N= 1486 unmet= 14 tau=683/2389/8150/inf c=    19210 S=    88933
+      E x0=0.0083(0.0144,+0.57) E x0^2=0.9965(0.0085,-0.42) P x0>2=0.0230(0.0003,+0.58) E x1=0.9944(0.0395,-0.14) E x1^2=5.0271(0.0749,+0.36) P x1>4=0.0669(0.0014,+0.10)
+      E x2=1.9837(0.0221,-0.74) E x2^2=5.9863(0.0768,-0.18) P x2>5=0.0409(0.0009,+0.48) E x3=1.5703(0.0529,-1.48) E x3^2=5.9343(0.5851,-2.49) P x3>5=0.0528(0.0013,-0.72)
+      E x4=0.4787(0.0430,-0.49) E x4^2=2.6776(0.0964,-0.75) P x4>2.5=0.0207(0.0147,-1.14) E x5=-1.5116(0.0114,+1.18) E x5^2=2.4391(0.0704,-1.22) P x5<-2=0.1286(0.0125,-1.19)
+      E x6=0.1223(0.0347,-0.59) E x6^2=0.3733(0.0708,-0.78) P x6>1.4=0.0355(0.0181,-0.30) E x7=3.5031(0.0061,+0.51) E x7^2=13.0263(0.0335,+0.79) P x7>4.7=0.1000(0.0021,-0.01)
+product8          mala  box  I1      N= 1500 unmet=  0 tau=43/105/150/234 c=     1022 S=    20298
+      E x0=0.0002(0.0040,+0.05) E x0^2=1.0018(0.0041,+0.44) P x0>2=0.0232(0.0004,+1.14) E x1=0.9884(0.0076,-1.53) E x1^2=4.9753(0.0224,-1.10) P x1>4=0.0665(0.0007,-0.47)
+      E x2=2.0057(0.0062,+0.93) E x2^2=6.0161(0.0440,+0.36) P x2>5=0.0401(0.0008,-0.38) E x3=1.6676(0.0401,+0.47) E x3^2=8.3496(1.3785,+0.70) P x3>5=0.0534(0.0022,-0.18)
+      E x4=0.5059(0.0070,+0.83) E x4^2=2.7029(0.0325,-1.45) P x4>2.5=0.0377(0.0004,+0.55) E x5=-1.5253(0.0014,-0.11) E x5^2=2.5261(0.0047,+0.20) P x5<-2=0.1441(0.0009,+0.79)
+      E x6=0.1450(0.0023,+0.93) E x6^2=0.4290(0.0018,+0.24) P x6>1.4=0.0413(0.0005,+0.69) E x7=3.4976(0.0032,-0.75) E x7^2=12.9805(0.0223,-0.88) P x7>4.7=0.0985(0.0010,-1.56)
+product8          mala  cap  I1 c=2 N= 1500 unmet=  0 tau=84/164/246/409 c=     1633 S=    24550
+      E x0=-0.0001(0.0042,-0.02) E x0^2=1.0091(0.0042,+2.15) P x0>2=0.0235(0.0004,+1.96) E x1=1.0060(0.0083,+0.73) E x1^2=5.0008(0.0239,+0.03) P x1>4=0.0671(0.0007,+0.46)
+      E x2=2.0070(0.0068,+1.02) E x2^2=6.0337(0.0481,+0.70) P x2>5=0.0402(0.0008,-0.22) E x3=1.6396(0.0194,-0.47) E x3^2=7.0059(0.4397,-0.87) P x3>5=0.0538(0.0014,+0.04)
+      E x4=0.5044(0.0070,+0.63) E x4^2=2.7447(0.0211,-0.25) P x4>2.5=0.0378(0.0004,+0.86) E x5=-1.5237(0.0015,+0.94) E x5^2=2.5203(0.0053,-0.92) P x5<-2=0.1426(0.0009,-0.87)
+      E x6=0.1417(0.0025,-0.44) E x6^2=0.4273(0.0019,-0.67) P x6>1.4=0.0408(0.0005,-0.26) E x7=3.4974(0.0036,-0.72) E x7^2=12.9824(0.0252,-0.70) P x7>4.7=0.0993(0.0010,-0.73)
+product8          rwmh  base I1      N= 1500 unmet=  0 tau=784/1385/1705/4288 c=     8407 S=    34386
+      E x0=-0.0031(0.0022,-1.39) E x0^2=1.0037(0.0026,+1.38) P x0>2=0.0228(0.0002,+0.05) E x1=1.0029(0.0047,+0.61) E x1^2=4.9899(0.0140,-0.72) P x1>4=0.0665(0.0005,-0.56)
+      E x2=1.9925(0.0038,-1.97) E x2^2=5.9491(0.0268,-1.90) P x2>5=0.0396(0.0005,-1.65) E x3=1.6129(0.0282,-1.27) E x3^2=6.2573(0.8936,-1.27) P x3>5=0.0523(0.0014,-1.00)
+      E x4=0.4963(0.0047,-0.78) E x4^2=2.7599(0.0135,+0.73) P x4>2.5=0.0372(0.0003,-0.97) E x5=-1.5240(0.0011,+0.96) E x5^2=2.5213(0.0043,-0.90) P x5<-2=0.1429(0.0008,-0.68)
+      E x6=0.1423(0.0015,-0.39) E x6^2=0.4288(0.0015,+0.18) P x6>1.4=0.0409(0.0004,-0.09) E x7=3.5024(0.0021,+1.11) E x7^2=13.0177(0.0148,+1.19) P x7>4.7=0.1006(0.0005,+1.09)
+product8          rwmh  box  I1      N= 1500 unmet=  0 tau=201/269/380/509 c=     1665 S=    16259
+      E x0=-0.0036(0.0040,-0.89) E x0^2=1.0002(0.0043,+0.05) P x0>2=0.0226(0.0004,-0.31) E x1=1.0145(0.0081,+1.79) E x1^2=5.0246(0.0240,+1.02) P x1>4=0.0677(0.0008,+1.15)
+      E x2=2.0117(0.0063,+1.86) E x2^2=6.0833(0.0445,+1.87) P x2>5=0.0414(0.0008,+1.30) E x3=1.6673(0.0190,+0.98) E x3^2=7.7304(0.4503,+0.76) P x3>5=0.0546(0.0013,+0.63)
+      E x4=0.5054(0.0065,+0.83) E x4^2=2.7446(0.0169,-0.32) P x4>2.5=0.0377(0.0005,+0.50) E x5=-1.5255(0.0016,-0.21) E x5^2=2.5252(0.0055,+0.02) P x5<-2=0.1433(0.0010,-0.06)
+      E x6=0.1441(0.0025,+0.50) E x6^2=0.4296(0.0020,+0.52) P x6>1.4=0.0413(0.0005,+0.56) E x7=3.4941(0.0035,-1.67) E x7^2=12.9597(0.0249,-1.62) P x7>4.7=0.0991(0.0010,-0.90)
+exp1              mala  base I2      N= 1500 unmet=  0 tau=332/463/600/1701 c=     4971 S=    22554
+      E x=0.9367(0.1127,-0.56) E x^2=-27.0277(33.7154,-0.86) P x>3=0.0495(0.0008,-0.35)
+exp1              mala  cap  I2 c=2 N= 1500 unmet=  0 tau=105/109/150/488 c=     1650 S=    19129
+      E x=0.9333(0.1161,-0.57) E x^2=-32.0315(36.8633,-0.92) P x>3=0.0495(0.0008,-0.37)
+gamma1.5          mala  base I2      N=  868 unmet=132 tau=5154/inf/inf/inf c=   107531 S=   415026
+      E x=1.4755(0.0176,-1.39) E x^2=3.6845(0.0454,-1.44) P x>4=0.0452(0.0006,-1.48)
+gamma1.5          mala  cap  I2 c=2 N= 1500 unmet=  0 tau=114/134/177/566 c=     1918 S=    19472
+      E x=1.4344(0.1245,-0.53) E x^2=-32.2697(41.2003,-0.87) P x>4=0.0456(0.0009,-0.46)
+beta0.5,0.5       mala  base I2      N=  922 unmet= 78 tau=9269/9942/inf/inf c=    90297 S=   237197
+      E x=0.4988(0.0098,-0.13) E x^2=0.3491(0.0074,-3.50) P x>0.95=0.0688(0.0043,-17.53*)
+beta0.5,0.5       mala  cap  I2 c=2 N= 1500 unmet=  0 tau=6/9/13/19 c=      112 S=    17258
+      E x=0.5028(0.0025,+1.12) E x^2=0.3779(0.0025,+1.15) P x>0.95=0.1450(0.0024,+0.60)
+beta2,5           mala  base I2      N=  460 unmet=140 tau=8903/inf/inf/inf c=   220942 S=   726152
+      E x=0.2814(0.0041,-1.06) E x^2=0.1011(0.0047,-1.29) P x>0.6=0.0326(0.0061,-1.37)
+beta2,5           mala  cap  I2 c=2 N= 1500 unmet=  0 tau=6/7/10/15 c=       98 S=    17227
+      E x=0.2861(0.0009,+0.39) E x^2=0.1073(0.0006,+0.30) P x>0.6=0.0403(0.0009,-0.73)
+truncnorm[1,inf)  mala  base I2      N= 1500 unmet=  0 tau=24/31/41/58 c=      338 S=    16704
+      E x=1.5255(0.0018,+0.19) E x^2=2.5254(0.0066,+0.05) P x>2=0.1435(0.0012,+0.05)
+truncnorm[1,inf)  mala  cap  I2 c=2 N= 1500 unmet=  0 tau=9/12/18/34 c=      146 S=    17357
+      E x=1.5272(0.0029,+0.71) E x^2=2.5315(0.0097,+0.65) P x>2=0.1440(0.0016,+0.36)
+product3          mala  base I2      N=  516 unmet=184 tau=7777/inf/inf/inf c=   232187 S=   888939
+      E x0=0.0063(0.0077,+0.82) E x0^2=0.9947(0.0096,-0.55) P x0>2=0.0225(0.0003,-1.06) E x1=1.5111(0.1451,-0.95) E x1^2=-42.2070(50.6213,-0.98) P x1>5=0.0532(0.0008,-0.71)
+      E x2=1.0284(0.0225,+1.26) E x2^2=2.3754(0.0748,+1.20) P x2>3=0.0366(0.0026,+0.43)
+product3          mala  cap  I2 c=2 N= 1499 unmet=  1 tau=920/5736/6010/inf c=    49995 S=    60675
+      E x0=-0.0002(0.0008,-0.21) E x0^2=1.0003(0.0008,+0.38) P x0>2=0.0227(0.0001,-0.18) E x1=0.1086(4.6330,-0.33) E x1^2=-1158.9037(2132.7334,-0.55) P x1>5=0.0550(0.0123,+0.10)
+      E x2=0.9999(0.0009,-0.10) E x2^2=2.2855(0.0020,-0.13) P x2>3=0.0355(0.0001,+0.02)
+hier2             mala  base I2      N=  592 unmet=608 tau=inf/inf/inf/inf c=   288361 S=  1908763
+      E tau=0.8473(0.0099,+4.98*) E tau^2=1.0659(0.0169,+3.91*) P tau>2=0.0485(0.0009,+3.53*) E x=-0.0125(0.0170,-0.74) E x^2=1.0443(0.0229,+1.94) P x>2=0.0323(0.0008,+1.81)
+hier2             mala  cap  I2 c=2 N=   38 unmet=262 tau=inf/inf/inf/inf c=  2867145 S=  3976724
+      E tau=1.3016(0.3434,+1.47) E tau^2=2.2103(1.8298,+0.66) P tau>2=0.0785(0.0919,+0.36) E x=-0.3026(0.4654,-0.65) E x^2=2.5755(1.0778,+1.46) P x>2=0.0581(0.0369,+0.74)
+upper2-gamma1.5   mala  base I2      N= 1326 unmet=174 tau=3693/inf/inf/inf c=    69542 S=   415941
+      E x=0.5032(0.0226,+0.14) E x^2=1.7569(0.0328,+0.21) P x<-2=0.0460(0.0007,-0.04)
+upper2-gamma1.5   mala  cap  I2 c=2 N= 1500 unmet=  0 tau=114/134/177/566 c=     1918 S=    19470
+      E x=0.5656(0.1245,+0.53) E x^2=-34.0075(40.7231,-0.88) P x<-2=0.0456(0.0009,-0.46)
+product8          mala  base I2      N=  368 unmet=232 tau=9888/inf/inf/inf c=   308554 S=  1453472
+      E x0=0.0455(0.0463,+0.98) E x0^2=0.9171(0.0774,-1.07) P x0>2=0.0226(0.0010,-0.15) E x1=1.0210(0.0554,+0.38) E x1^2=4.8320(0.0988,-1.70) P x1>4=0.0674(0.0026,+0.23)
+      E x2=1.7200(0.3222,-0.87) E x2^2=-5.0021(10.9019,-1.01) P x2>5=0.0407(0.0183,+0.01) E x3=3.0456(1.3295,+1.05) E x3^2=370.6408(298.9140,+1.22) P x3>5=0.0639(0.0095,+1.07)
+      E x4=0.4882(0.0686,-0.17) E x4^2=3.2489(1.2467,+0.40) P x4>2.5=0.0336(0.0166,-0.23) E x5=1.6221(3.0883,+1.02) E x5^2=-994.3677(994.9291,-1.00) P x5<-2=0.1142(0.0162,-1.81)
+      E x6=0.1557(0.0532,+0.24) E x6^2=0.4311(0.1214,+0.02) P x6>1.4=0.0364(0.0234,-0.19) E x7=3.5505(0.0293,+1.73) E x7^2=13.3661(0.2066,+1.77) P x7>4.7=0.1118(0.0096,+1.23)
+product8          mala  cap  I2 c=2 N= 1493 unmet=  7 tau=1030/5307/7037/inf c=    46248 S=   121421
+      E x0=-0.0006(0.0010,-0.63) E x0^2=1.0018(0.0010,+1.75) P x0>2=0.0228(0.0001,+0.72) E x1=0.9999(0.0022,-0.04) E x1^2=5.0018(0.0147,+0.12) P x1>4=0.0665(0.0002,-1.59)
+      E x2=2.0789(0.0522,+1.51) E x2^2=29.6504(17.8651,+1.32) P x2>5=0.0408(0.0003,+1.19) E x3=1.6950(1.4617,+0.03) E x3^2=46.1735(258.6975,+0.15) P x3>5=0.0524(0.0096,-0.14)
+      E x4=0.5018(0.0018,+1.02) E x4^2=2.7408(0.0050,-1.85) P x4>2.5=0.0375(0.0001,+0.29) E x5=-1.5328(0.0085,-0.90) E x5^2=3.4184(0.8959,+1.00) P x5<-2=0.1431(0.0002,-1.61)
+      E x6=0.1431(0.0007,+0.32) E x6^2=0.4285(0.0005,-0.22) P x6>1.4=0.0409(0.0001,-0.45) E x7=3.5007(0.0008,+0.86) E x7^2=13.0065(0.0058,+1.13) P x7>4.7=0.1005(0.0003,+1.86)
+
+====================================================================================================
+D1: |z| over estimands, I1, by kernel and arm
+   cap mala : 51 estimands in all-met configurations, |z| > 3.5: []; |z| > 2: 1 (expected 2.3); mean z^2 0.57; worst product8/E x0^2 z=+2.15; configurations with unmet pairs: ['hier2(unmet 1 of 1100, worst P tau>2 z=-0.81)']
+   cap hmc  : 57 estimands in all-met configurations, |z| > 3.5: ['product3/E x1^2 z=-5.90', 'hier2/E tau z=+7.52', 'hier2/E tau^2 z=+4.75']; |z| > 2: 12 (expected 2.6); mean z^2 3.39; worst hier2/E tau z=+7.52; configurations with unmet pairs: []
+   box rwmh : 57 estimands in all-met configurations, |z| > 3.5: []; |z| > 2: 2 (expected 2.6); mean z^2 1.09; worst product3/E x2 z=-3.03; configurations with unmet pairs: []
+   box hmc  : 51 estimands in all-met configurations, |z| > 3.5: []; |z| > 2: 3 (expected 2.3); mean z^2 1.01; worst product8/E x3^2 z=-2.21; configurations with unmet pairs: ['hier2(unmet 33 of 1500, worst E tau z=+1.92)']
+   box mala : 48 estimands in all-met configurations, |z| > 3.5: []; |z| > 2: 0 (expected 2.2); mean z^2 0.84; worst beta0.5,0.5/E x z=-1.84; configurations with unmet pairs: ['truncnorm[1,inf)(unmet 1 of 1500, worst P x>2 z=+0.87)', 'hier2(unmet 123 of 1000, worst E tau z=+1.46)']
+D1 verdict: FAILS ['cap/hmc/product3/E x1^2 z=-5.90', 'cap/hmc/hier2/E tau z=+7.52', 'cap/hmc/hier2/E tau^2 z=+4.75']
+
+====================================================================================================
+D2: cap MALA / base MALA, I1, geometric mean of inefficiency ratios per target
+D2 verdict: considered ['exp1(0.486, unmet base 0 cap 0)', 'gamma1.5(0.00234, unmet base 4 cap 0)', 'beta2,5(1.59e-06, unmet base 23 cap 0)', 'truncnorm[1,inf)(0.889, unmet base 0 cap 0)', 'product3(0.037, unmet base 21 cap 0)', 'upper2-gamma1.5(0.000446, unmet base 4 cap 0)', 'product8(0.00525, unmet base 14 cap 0)']; not counted ['beta0.5,0.5(base biased, gm=0.0229, base unmet 0, cap unmet 0)', 'hier2(base biased, gm=0.377, base unmet 243, cap unmet 1)']; > 2: []; > 10: [] -> passes
+
+====================================================================================================
+D3: cap MALA under I2
+   exp1              cap unmet 0 of 1500 (runs 15); base unmet 0 of 1500
+   gamma1.5          cap unmet 0 of 1500 (runs 15); base unmet 132 of 1000
+   beta0.5,0.5       cap unmet 0 of 1500 (runs 15); base unmet 78 of 1000
+   beta2,5           cap unmet 0 of 1500 (runs 15); base unmet 140 of 600
+   truncnorm[1,inf)  cap unmet 0 of 1500 (runs 15); base unmet 0 of 1500
+   product3          cap unmet 1 of 1500 (runs 15); base unmet 184 of 700
+   hier2             cap unmet 262 of 300 (runs 3); base unmet 608 of 1200
+   upper2-gamma1.5   cap unmet 0 of 1500 (runs 15); base unmet 174 of 1500
+   product8          cap unmet 7 of 1500 (runs 15); base unmet 232 of 600
+   unmet over all targets: 270 of 12300 -> OVER 1 per 1,000
+   D2 rule under I2: considered ['exp1(0.363, unmet base 0 cap 0)', 'gamma1.5(14.1, unmet base 132 cap 0)', 'beta2,5(4.77e-05, unmet base 140 cap 0)', 'truncnorm[1,inf)(1.06, unmet base 0 cap 0)', 'product3(0.154, unmet base 184 cap 1)', 'upper2-gamma1.5(12.9, unmet base 174 cap 0)', 'product8(0.000674, unmet base 232 cap 7)']; not counted ['beta0.5,0.5(base biased, gm=0.000339, base unmet 78, cap unmet 0)', 'hier2(base biased, gm=1.87e+03, base unmet 608, cap unmet 262)']; > 2: ['gamma1.5', 'upper2-gamma1.5']; > 10: ['gamma1.5', 'upper2-gamma1.5'] -> FAILS
+D3 verdict: FAILS
+
+====================================================================================================
+D4: cap HMC / box HMC, I1
+   exp1              gm=1.12 unmet cap 0 box 0 runs cap 15 box 15; cap steps ['1.225->1.103', '1.282->1.140', '1.223->1.134']
+   gamma1.5          gm=1.15 unmet cap 0 box 0 runs cap 15 box 15; cap steps ['1.189->1.067', '1.364->1.212', '1.163->1.058']
+   beta0.5,0.5       gm=0.918 unmet cap 0 box 0 runs cap 15 box 15; cap steps ['1.104->0.895', '1.209->0.956', '1.115->0.934']
+   beta2,5           gm=0.989 unmet cap 0 box 0 runs cap 15 box 15; cap steps ['1.203->1.112', '1.257->1.139', '1.290->1.206']
+   truncnorm[1,inf)  gm=0.952 unmet cap 0 box 0 runs cap 15 box 15; cap steps ['1.116->0.896', '1.101->0.880', '1.154->0.948']
+   product3          gm=0.937 unmet cap 0 box 0 runs cap 15 box 15; cap steps ['0.671->0.598', '0.691->0.597', '0.578->0.512']
+   hier2             gm=0.0036 unmet cap 0 box 33 runs cap 15 box 15; cap steps ['0.325->0.056', '0.318->0.059', '0.343->0.042']
+   upper2-gamma1.5   gm=1.2 unmet cap 0 box 0 runs cap 15 box 15; cap steps ['1.189->1.067', '1.364->1.212', '1.163->1.058']
+   product8          gm=0.82 unmet cap 0 box 0 runs cap 15 box 15; cap steps ['0.698->0.698', '0.607->0.607', '0.323->0.306']
+D4 verdict: FAILS (gm > 2 on []; unmet removed by the cap on ['hier2'])
+
+====================================================================================================
+D5 (report only): cap MALA / box MALA, I1
+   exp1              gm=2.01 unmet cap 0 box 0
+   gamma1.5          gm=2.19 unmet cap 0 box 0
+   beta0.5,0.5       gm=1.96 unmet cap 0 box 0
+   beta2,5           gm=1.08 unmet cap 0 box 0
+   truncnorm[1,inf)  gm=1.44e-05 unmet cap 0 box 1
+   product3          gm=2.83 unmet cap 0 box 0
+   hier2             gm=0.668 unmet cap 1 box 123
+   upper2-gamma1.5   gm=2.2 unmet cap 0 box 0
+   product8          gm=1.37 unmet cap 0 box 0
+D5 (report only): the constant c, MALA, I1: gm against c = 2, against base, against box; unmet
+   exp1              c=1: vs c=2 2.48 vs base 1.21 vs box 4.99 unmet 0; max |z| 1.02
+   exp1              c=2: vs c=2 1 vs base 0.486 vs box 2.01 unmet 0; max |z| 0.97
+   exp1              c=3: vs c=2 0.561 vs base 0.273 vs box 1.13 unmet 0; max |z| 0.78
+   truncnorm[1,inf)  c=1: vs c=2 2.37 vs base 2.1 vs box 3.41e-05 unmet 0; max |z| 0.88
+   truncnorm[1,inf)  c=2: vs c=2 1 vs base 0.889 vs box 1.44e-05 unmet 0; max |z| 0.11
+   truncnorm[1,inf)  c=3: vs c=2 0.67 vs base 0.595 vs box 9.65e-06 unmet 0; max |z| 0.19

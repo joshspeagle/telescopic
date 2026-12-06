@@ -1,0 +1,19 @@
+exp1               mala  cap  I2 c=2.0    13.3 s cpu    11.7 s, 15 runs, 0 errors
+exp1               mala  base I2 c=None    14.0 s cpu    12.7 s, 15 runs, 0 errors
+gamma1.5           mala  cap  I2 c=2.0    11.6 s cpu    11.2 s, 15 runs, 0 errors
+beta0.5,0.5        mala  cap  I2 c=2.0     2.9 s cpu     2.8 s, 15 runs, 0 errors
+gamma1.5           mala  base I2 c=None   600.0 s cpu   448.0 s, 10 runs, 0 errors, timed out
+beta2,5            mala  cap  I2 c=2.0     3.7 s cpu     2.4 s, 15 runs, 0 errors
+truncnorm[1,inf)   mala  base I2 c=None     3.8 s cpu     2.5 s, 15 runs, 0 errors
+truncnorm[1,inf)   mala  cap  I2 c=2.0     5.0 s cpu     3.3 s, 15 runs, 0 errors
+beta0.5,0.5        mala  base I2 c=None   600.1 s cpu   444.6 s, 10 runs, 0 errors, timed out
+beta2,5            mala  base I2 c=None   600.0 s cpu   442.4 s, 6 runs, 0 errors, timed out
+upper2-gamma1.5    mala  base I2 c=None   426.7 s cpu   379.2 s, 15 runs, 0 errors
+upper2-gamma1.5    mala  cap  I2 c=2.0    14.2 s cpu    13.9 s, 15 runs, 0 errors
+product3           mala  cap  I2 c=2.0   528.2 s cpu   475.1 s, 15 runs, 0 errors
+product3           mala  base I2 c=None   600.0 s cpu   543.3 s, 7 runs, 0 errors, timed out
+hier2              mala  base I2 c=None   600.0 s cpu   588.4 s, 12 runs, 0 errors, timed out
+hier2              mala  cap  I2 c=2.0   600.1 s cpu   589.5 s, 3 runs, 0 errors, timed out
+product8           mala  base I2 c=None   600.0 s cpu   585.9 s, 6 runs, 0 errors, timed out
+product8           mala  cap  I2 c=2.0   501.0 s cpu   485.5 s, 15 runs, 0 errors
+CPU seconds: workers, summed over configurations 5042; parent 0
