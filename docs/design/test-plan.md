@@ -142,7 +142,7 @@ Kernel-specific tests:
 - **Precision:** `x_to_u` is exact far from a single bound, and a two-bound coordinate near its upper bound keeps that bound's precision.
 - **Edges:** a point whose $x$ rounds onto either end of every kind of coordinate has a log-Jacobian of `-inf`; `x_to_u` raises outside the open box at each end; invalid, empty and overflowing bounds raise, naming the argument; a `Pullback` of a mixture with a Gibbs component raises.
 - **Coupling:** `check_coupling` passes for RandomWalk, MALA and HMC through the box.
-- **Sampler:** `lower` and `upper` wrap the kernel, broadcast a scalar, leave a kernel already wrapped in the same box unchanged, and raise for a wrong shape, a non-number, `lower >= upper`, a mixture with a Gibbs component, a kernel holding another Pullback, an initial draw below or above the bounds and an `Empirical` point outside them.
+- **Sampler:** `lower` and `upper` wrap the kernel, broadcast a scalar, leave a kernel already wrapped in the same box unchanged, and raise for a wrong shape, a non-number, `lower >= upper`, a mixture with a Gibbs component, a kernel holding another Pullback, an initial draw below or above the bounds and an `Empirical` point on or outside them.
 - **Unbiased (slow):** RandomWalk, MALA and HMC with declared bounds estimate the means and second moments of a product of Gamma(1.5), $2 - $Gamma(2) and Beta(2, 5) under the tolerance rule.
 
 ### 2.5 `tests/test_estimators.py` (R-EST-4–8)

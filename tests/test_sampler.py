@@ -1476,6 +1476,7 @@ def test_bounds_run_the_kernel_on_the_unbounded_scale_of_a_box():
         ({"upper": "1"}, TypeError, "upper must be a real number"),
         ({"lower": 50.0}, ValueError, "outside the bounds .*: the initial distribution must"),
         ({"upper": -50.0}, ValueError, "outside the bounds .*: the initial distribution must"),
+        ({"init": Empirical([[0.0, 1.0]]), "lower": 0.0}, ValueError, r"x = \[0.0, 1.0\] lies"),
         (
             {"init": Empirical([[1.0, 1.0], [1.0, -1.0]]), "lower": 0.0},
             ValueError,

@@ -1044,6 +1044,10 @@ def test_box_warp_keeps_precision_far_from_and_close_to_a_bound():
     # keeps that bound's precision, the upper one's included.
     np.testing.assert_array_equal(BoxWarp(lower=[0.0]).x_to_u([[1000.0]]), [[1000.0]])
     np.testing.assert_array_equal(BoxWarp(upper=[0.0]).x_to_u([[-1000.0]]), [[1000.0]])
+    # A start one ulp inside any bound has a finite log-density in u.
+    box = BoxWarp(lower=[1.0, 0.0, -np.inf], upper=[np.inf, 1e-3, 5.0])
+    for x in ([np.nextafter(1.0, 2), 1e-4, 0], [2, np.nextafter(1e-3, 0), np.nextafter(5.0, 0)]):
+        assert np.isfinite(box.log_det_jacobian(box.x_to_u([x]))[0])
     warp = BoxWarp(lower=[-1.0], upper=[0.0])
     x = warp.u_to_x([[40.0]])
     assert -1e-17 < x[0, 0] < 0

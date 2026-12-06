@@ -164,11 +164,14 @@ class CoupledSampler:
     Attributes
     ----------
     kernel : Kernel
-        The kernel, replaced by its tuned copy when tuned.
+        The kernel, replaced by its tuned copy when tuned; with ``lower`` or ``upper``,
+        a :class:`~telescopic.warps.Pullback` through a
+        :class:`~telescopic.warps.BoxWarp`.
     gradient_check : telescopic.diagnostics.GradientCheck or None
         What the gradient check compared; ``None`` when it did not run.
     tuning : TuningReport or None
-        The report of the tuning pilot; ``None`` before tuning or with nothing to tune.
+        The report of the tuning pilot, on the unbounded scale with ``lower`` or
+        ``upper``; ``None`` before tuning or with nothing to tune.
     pilot : ndarray or None
         The meeting times of every lag-1 pilot pair run so far; ``None`` before the first.
     seed : numpy.random.SeedSequence
