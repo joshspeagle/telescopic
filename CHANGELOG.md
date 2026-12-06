@@ -38,6 +38,12 @@ All notable changes to this project are documented here. The format follows
 - `rvs` methods on `MultivariateT` and `MixtureStudentT`, so that a proposal can also
   serve as the initial distribution (#219).
 
+### Changed
+
+- Results are saved in schema 3, which adds `n_outside_support` to the counts; files of
+  schema 2 load with a count of 0, and telescopic 0.1.0 refuses files of schema 3 with
+  a message to upgrade.
+
 ### Fixed
 
 - `telescopic.warps.detect_polynomial_shear` no longer returns a warp with huge

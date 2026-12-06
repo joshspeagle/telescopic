@@ -105,7 +105,15 @@ def assert_same_outputs(a, b):
     # The replicates' outputs, without the evaluations, the wall time and the abandoned
     # replicates, which depend on how a run was split.
     for name, value in vars(a).items():
-        if name not in ("seed", "seconds", "abandoned", "n_log_prob", "n_grad", "n_grad_zeroed"):
+        if name not in (
+            "seed",
+            "seconds",
+            "abandoned",
+            "n_log_prob",
+            "n_grad",
+            "n_grad_zeroed",
+            "n_outside_support",
+        ):
             np.testing.assert_array_equal(value, getattr(b, name), err_msg=name)
 
 
