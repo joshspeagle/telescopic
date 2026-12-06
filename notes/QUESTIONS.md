@@ -66,3 +66,18 @@ Each item has the default that work proceeds on until Josh answers.
   guide "Check and set a step size" and a note on the error raised when `k` cannot be
   chosen name the case.
   Default, as ruled: no change until the test of issue #91 decides.
+- [ ] **The map for one-bound coordinates (issue #224).** The ruling of 2026-12-06
+  (DECISIONS #299) maps a coordinate with one bound by a log. In the experiment of
+  issue #224 that map made MALA 1,376 to 6,364 times less efficient than the package as
+  it is on Exp(1), Gamma(1.5) and a normal truncated to [1, inf), and HMC 81 and 682
+  times on the truncated normal and a two-level hierarchy, because u = log(x - lower)
+  gives a light right tail in x a doubly exponential tail in u
+  (`notes/experiments/i224_bounds/e1_analyze.out`). The map x = lower + softplus(u),
+  an arm added after the first pilot, kept the gains of RandomWalk and gained at least 5
+  times for MALA and HMC on Exp(1), Gamma(1.5) and the product target, but MALA on the
+  truncated normal was still 3,071 times worse, with 3 of 1,000 pairs unmet. The
+  scaled logit for two bounds passed throughout, and the control variates on the
+  unbounded scale removed the boundary bias with their coverage kept.
+  Default: no bounds option enters the API until a confirmatory run of the softplus map
+  (a third tuning seed, an upper-only coordinate, the control variates with MALA and HMC,
+  and the truncated normal with MALA examined) is posted on issue #224 and Josh has seen it.
