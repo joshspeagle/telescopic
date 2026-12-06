@@ -66,7 +66,7 @@ Each item has the default that work proceeds on until Josh answers.
   guide "Check and set a step size" and a note on the error raised when `k` cannot be
   chosen name the case.
   Default, as ruled: no change until the test of issue #91 decides.
-- [ ] **The map for one-bound coordinates (issue #224).** The ruling of 2026-12-06
+- [x] **The map for one-bound coordinates (issue #224).** Answered 2026-12-06: the recommended default, DECISIONS #308. The ruling of 2026-12-06
   (DECISIONS #299) maps a coordinate with one bound by a log. In the experiment of
   issue #224 that map made MALA 1,376 to 6,364 times less efficient than the package as
   it is on Exp(1), Gamma(1.5) and a normal truncated to [1, inf), and HMC 81 and 682
