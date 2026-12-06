@@ -138,10 +138,11 @@ Kernel-specific tests:
 
 ### 2.4b `tests/test_warps.py`, `tests/test_sampler.py` (R-KER-BOX)
 
-- **Map:** `BoxWarp` with every kind of coordinate round-trips $u \to x \to u$ from points up to 15 standard deviations out, and its log-Jacobian and pulled-back gradient match finite differences.
-- **Edges:** a point whose $x$ rounds onto a bound has a log-Jacobian of `-inf`; `x_to_u` raises outside the open box; invalid bounds raise, naming the argument.
+- **Map:** `BoxWarp` with every kind of coordinate round-trips $u \to x \to u$ from points up to 15 standard deviations out; its log-Jacobian matches the closed form there and finite differences nearer in, and its pulled-back gradient matches finite differences.
+- **Precision:** `x_to_u` is exact far from a single bound, and a two-bound coordinate near its upper bound keeps that bound's precision.
+- **Edges:** a point whose $x$ rounds onto either end of every kind of coordinate has a log-Jacobian of `-inf`; `x_to_u` raises outside the open box at each end; invalid, empty and overflowing bounds raise, naming the argument; a `Pullback` of a mixture with a Gibbs component raises.
 - **Coupling:** `check_coupling` passes for RandomWalk, MALA and HMC through the box.
-- **Sampler:** `lower` and `upper` wrap the kernel, broadcast a scalar, and raise for a wrong shape, a non-number, `lower >= upper`, a Gibbs kernel and an initial draw outside the bounds.
+- **Sampler:** `lower` and `upper` wrap the kernel, broadcast a scalar, leave a kernel already wrapped in the same box unchanged, and raise for a wrong shape, a non-number, `lower >= upper`, a mixture with a Gibbs component, a kernel holding another Pullback, an initial draw below or above the bounds and an `Empirical` point outside them.
 - **Unbiased (slow):** RandomWalk, MALA and HMC with declared bounds estimate the means and second moments of a product of Gamma(1.5), $2 - $Gamma(2) and Beta(2, 5) under the tolerance rule.
 
 ### 2.5 `tests/test_estimators.py` (R-EST-4–8)

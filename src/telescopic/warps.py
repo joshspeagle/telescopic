@@ -10,11 +10,13 @@ from typing import Any
 
 import numpy as np
 import numpy.typing as npt
+from scipy.special import expit, log_expit
 
 from telescopic._random import Draws
 from telescopic._types import FloatArray, Seed, instance, integer, real, real_array, vector
 from telescopic.initial import as_initial, draw
 from telescopic.kernels.base import Kernel, State, evaluate
+from telescopic.kernels.mixture import Mixture
 from telescopic.target import Target
 from telescopic.tuning import PilotRun, TuningReport
 
@@ -128,25 +130,26 @@ class Warp(ABC):
 
 
 class BoxWarp(Warp):
-    r"""The warp from :math:`\mathbb R^d` onto a box :math:`\ell < x < b`, coordinate by coordinate.
+    r"""The warp from :math:`\mathbb R^d` onto a box :math:`\ell < x < \upsilon`, coordinate by coordinate.
 
     A coordinate without bounds is left as it is, one with a lower bound :math:`\ell_j`
-    or an upper bound :math:`b_j` alone is mapped by a softplus, and one with both by a
-    scaled logistic function:
+    or an upper bound :math:`\upsilon_j` alone is mapped by a softplus, and one with both
+    by a scaled logistic function:
 
     .. math::
 
-        x_j = \ell_j + \operatorname{softplus}(u_j), \qquad
-        x_j = b_j - \operatorname{softplus}(u_j), \qquad
-        x_j = \ell_j + (b_j - \ell_j)\,\sigma(u_j),
+        x_j = \ell_j + \log(1 + e^{u_j}), \qquad
+        x_j = \upsilon_j - \log(1 + e^{u_j}), \qquad
+        x_j = \ell_j + \frac{\upsilon_j - \ell_j}{1 + e^{-u_j}}.
 
-    with :math:`\operatorname{softplus}(u) = \log(1 + e^u)` and
-    :math:`\sigma(u) = 1 / (1 + e^{-u})`. The log-Jacobian is the sum over bounded
-    coordinates of :math:`\log\sigma(u_j)` for one bound and
-    :math:`\log(b_j - \ell_j) + \log\sigma(u_j) + \log\sigma(-u_j)` for two. Far from
-    a bound, softplus is close to the identity, so the tail of :math:`x` there is the
-    tail of :math:`u`. A point whose :math:`x` rounds onto a bound has a log-Jacobian of
-    ``-inf``, so a kernel rejects it.
+    The log-Jacobian is the sum over bounded coordinates of
+    :math:`-\log(1 + e^{-u_j})` for one bound and
+    :math:`\log(\upsilon_j - \ell_j) - \log(1 + e^{-u_j}) - \log(1 + e^{u_j})` for two.
+    Far from a bound, the softplus is close to the identity, so the tail of :math:`x`
+    there is the tail of :math:`u`. With two bounds, :math:`x` is computed from the
+    nearer one. A point whose :math:`x` rounds onto a bound has a log-Jacobian of
+    ``-inf``, so a kernel rejects it: the target's mass within rounding of a bound, which
+    float64 cannot tell from the bound, is not sampled.
 
     Parameters
     ----------
@@ -157,9 +160,16 @@ class BoxWarp(Warp):
 
     Raises
     ------
+    TypeError
+        If a bound is not real numbers.
     ValueError
-        If neither bound is given, if they differ in shape or hold NaN, or if some
-        ``lower[j] >= upper[j]``. :meth:`x_to_u` raises for a point outside the box.
+        If neither bound is given; if they are empty, differ in shape or hold NaN; if
+        some ``lower[j] >= upper[j]``, or ``upper[j] - lower[j]`` overflows.
+        :meth:`x_to_u` raises for a point outside the box.
+
+    Notes
+    -----
+    Cost: proportional to the number of bounded coordinates; the others are copied.
 
     Examples
     --------
@@ -186,14 +196,22 @@ class BoxWarp(Warp):
         if not np.all(lo < hi):
             j = int(np.argmin(lo < hi))
             raise ValueError(f"lower must be below upper, not {lo[j]} and {hi[j]} at {j}")
-        self.lower, self.upper = lo, hi
         has_lower, has_upper = lo > -np.inf, hi < np.inf
-        self._lower_only = has_lower & ~has_upper
-        self._upper_only = has_upper & ~has_lower
-        self._both = has_lower & has_upper
-        self._one = self._lower_only | self._upper_only
-        self._bounded = has_lower | has_upper
-        self._width = np.where(self._both, hi - lo, 1.0)
+        both = has_lower & has_upper
+        with np.errstate(over="ignore", invalid="ignore"):
+            width = hi - lo
+        if not np.all(np.isfinite(width[both])):
+            j = int(np.flatnonzero(both & ~np.isfinite(width))[0])
+            raise ValueError(f"upper - lower overflows at {j}: {hi[j]} - {lo[j]}")
+        self.lower, self.upper = lo, hi
+        # One-bound coordinates: x = edge + sign softplus(u). Two-bound: lo + w sigma(u).
+        self._one = np.flatnonzero(has_lower ^ has_upper)
+        self._edge = np.where(has_lower, lo, hi)[self._one]
+        self._sign = np.where(has_lower, 1.0, -1.0)[self._one]
+        self._both = np.flatnonzero(both)
+        self._width = width[self._both]
+        self._log_width = float(np.log(self._width).sum())
+        self._bounded = np.concatenate([self._one, self._both])
 
     @property
     def ndim(self) -> int:
@@ -202,12 +220,17 @@ class BoxWarp(Warp):
     def u_to_x(self, u: npt.ArrayLike) -> FloatArray:
         u_arr = _points("u", u, self.ndim)
         x = u_arr.copy()
-        softplus = np.logaddexp(0.0, u_arr)
-        x[:, self._lower_only] = self.lower[self._lower_only] + softplus[:, self._lower_only]
-        x[:, self._upper_only] = self.upper[self._upper_only] - softplus[:, self._upper_only]
-        sigma = np.exp(-np.logaddexp(0.0, -u_arr[:, self._both]))
-        x[:, self._both] = self.lower[self._both] + self._width[self._both] * sigma
+        x[:, self._bounded] = self._bounded_x(u_arr)
         return x
+
+    def _bounded_x(self, u: FloatArray) -> FloatArray:
+        # x of the bounded coordinates, in the order of self._bounded. With two bounds, x
+        # comes from the nearer bound, so that it keeps that bound's precision.
+        one = self._edge + self._sign * np.logaddexp(0.0, u[:, self._one])
+        v = u[:, self._both]
+        lo, hi = self.lower[self._both], self.upper[self._both]
+        both = np.where(v <= 0, lo + self._width * expit(v), hi - self._width * expit(-v))
+        return np.hstack([one, both])
 
     def x_to_u(self, x: npt.ArrayLike) -> FloatArray:
         x_arr = _points("x", x, self.ndim)
@@ -215,52 +238,43 @@ class BoxWarp(Warp):
         if not inside.all():
             row = int(np.argmin(inside))
             raise ValueError(
-                f"x = {x_arr[row].tolist()} lies outside the box lower < x < upper of the "
-                "BoxWarp: the initial distribution must draw inside it, and the "
-                "log-density must be -inf outside it"
+                f"x = {x_arr[row].tolist()} lies outside the bounds lower < x < upper"
             )
         u = x_arr.copy()
-        below, above = x_arr - self.lower, self.upper - x_arr
         # The inverse of softplus, log(e^y - 1) = y + log(1 - e^-y), stable for every y > 0.
-        y = np.where(self._lower_only, below, above)[:, self._one]
+        y = self._sign * (x_arr[:, self._one] - self._edge)
         u[:, self._one] = y + np.log(-np.expm1(-y))
-        u[:, self._both] = np.log(below[:, self._both]) - np.log(above[:, self._both])
+        x_both = x_arr[:, self._both]
+        u[:, self._both] = np.log(x_both - self.lower[self._both]) - np.log(
+            self.upper[self._both] - x_both
+        )
         return u
 
     def log_det_jacobian(self, u: npt.ArrayLike) -> FloatArray:
         u_arr = _points("u", u, self.ndim)
-        bounded = u_arr[:, self._bounded]
-        log_det = -np.logaddexp(0.0, -bounded)
-        log_det[:, self._both[self._bounded]] -= np.logaddexp(0.0, bounded)[
-            :, self._both[self._bounded]
-        ]
-        total: FloatArray = np.log(self._width[self._both]).sum() + log_det.sum(axis=1)
-        # A point whose x rounds onto a bound is outside the open box: rejected.
-        x = self.u_to_x(u_arr)[:, self._bounded]
-        on_bound = np.any(
-            (x == self.lower[self._bounded]) | (x == self.upper[self._bounded]), axis=1
+        v = u_arr[:, self._both]
+        total: FloatArray = (
+            self._log_width
+            + log_expit(u_arr[:, self._one]).sum(axis=1)
+            + (log_expit(v) + log_expit(-v)).sum(axis=1)
         )
-        total[on_bound] = -np.inf
+        # A point whose x rounds onto a bound is outside the open box: rejected.
+        x = self._bounded_x(u_arr)
+        lo, hi = self.lower[self._bounded], self.upper[self._bounded]
+        total[np.any((x <= lo) | (x >= hi), axis=1)] = -np.inf
         return total
 
     def grad_x_to_grad_u(self, x: npt.ArrayLike, grad_x: npt.ArrayLike) -> FloatArray:
-        x_arr = _points("x", x, self.ndim)
-        g_arr = _points("grad_x", grad_x, self.ndim)
-        if len(x_arr) != len(g_arr):
-            raise ValueError(
-                f"x and grad_x must have the same number of rows, not {len(x_arr)} and {len(g_arr)}"
-            )
-        below, above = x_arr - self.lower, self.upper - x_arr
+        x_arr, g_arr = _points_and_gradients(x, grad_x, self.ndim)
         g_u = g_arr.copy()
-        # One bound: dx/du = +-sigma(u) = +-(1 - e^-y) and d log|J| / du = sigma(-u) = e^-y,
-        # with y = softplus(u) the distance to the bound.
-        y = np.where(self._lower_only, below, above)[:, self._one]
-        sign = np.where(self._lower_only, 1.0, -1.0)[self._one]
-        g_u[:, self._one] = sign * g_arr[:, self._one] * -np.expm1(-y) + np.exp(-y)
+        # One bound: dx/du = sign sigma(u) = sign (1 - e^-y) and d log|J| / du = e^-y, with
+        # y = softplus(u) the distance to the bound.
+        y = self._sign * (x_arr[:, self._one] - self._edge)
+        g_u[:, self._one] = self._sign * g_arr[:, self._one] * -np.expm1(-y) + np.exp(-y)
         # Two bounds: dx/du = (x - lower)(upper - x) / w and d log|J| / du = 1 - 2 sigma(u).
-        width = self._width[self._both]
-        lo, hi = below[:, self._both], above[:, self._both]
-        g_u[:, self._both] = g_arr[:, self._both] * lo * hi / width + (hi - lo) / width
+        below = x_arr[:, self._both] - self.lower[self._both]
+        above = self.upper[self._both] - x_arr[:, self._both]
+        g_u[:, self._both] = (g_arr[:, self._both] * below * above + above - below) / self._width
         return g_u
 
     def __repr__(self) -> str:
@@ -361,12 +375,7 @@ class ExponentialScaleWarp(Warp):
         return log_det
 
     def grad_x_to_grad_u(self, x: npt.ArrayLike, grad_x: npt.ArrayLike) -> FloatArray:
-        x_arr = _points("x", x, self._ndim)
-        g_arr = _points("grad_x", grad_x, self._ndim)
-        if len(x_arr) != len(g_arr):
-            raise ValueError(
-                f"x and grad_x must have the same number of rows, not {len(x_arr)} and {len(g_arr)}"
-            )
+        x_arr, g_arr = _points_and_gradients(x, grad_x, self._ndim)
         # x_c == u_c, so the exponential scale factor is available directly from x.
         x_drv = x_arr[:, self.driver] - self.shifts[self.driver]
         with np.errstate(over="ignore", invalid="ignore"):
@@ -525,12 +534,7 @@ class PolynomialShearWarp(Warp):
         return np.zeros(len(u_arr), dtype=np.float64)
 
     def grad_x_to_grad_u(self, x: npt.ArrayLike, grad_x: npt.ArrayLike) -> FloatArray:
-        x_arr = _points("x", x, self._ndim)
-        g_arr = _points("grad_x", grad_x, self._ndim)
-        if len(x_arr) != len(g_arr):
-            raise ValueError(
-                f"x and grad_x must have the same number of rows, not {len(x_arr)} and {len(g_arr)}"
-            )
+        x_arr, g_arr = _points_and_gradients(x, grad_x, self._ndim)
         u_arr = self.x_to_u(x_arr)
         g_u: FloatArray = g_arr.copy()
         with np.errstate(over="ignore", invalid="ignore"):
@@ -908,10 +912,10 @@ class Pullback(Kernel):
     def __init__(self, kernel: Kernel, warp: Warp) -> None:
         instance("kernel", kernel, Kernel)
         instance("warp", warp, Warp)
-        if not kernel.needs_log_prob:
+        if not _pulls_back(kernel):
             raise ValueError(
-                "Pullback requires a kernel that evaluates log_prob; Gibbs kernels cannot be "
-                "pulled back through a coordinate warp"
+                "Pullback requires a kernel all of whose components evaluate log_prob; Gibbs "
+                "kernels cannot be pulled back through a coordinate warp"
             )
         if kernel.ndim is not None and kernel.ndim != warp.ndim:
             raise ValueError(
@@ -1211,6 +1215,28 @@ def _bounds(name: str, values: npt.ArrayLike | None) -> FloatArray | None:
     if np.any(np.isnan(array)):
         raise ValueError(f"{name} must not hold NaN, not {array.tolist()}")
     return array
+
+
+def _pulls_back(kernel: Kernel) -> bool:
+    # Whether every component of kernel evaluates the log-density: a Gibbs component, even
+    # in a mixture, would draw u from the conditionals of x.
+    if isinstance(kernel, Mixture):
+        return all(map(_pulls_back, kernel.kernels))
+    if isinstance(kernel, Pullback):
+        return _pulls_back(kernel.kernel)
+    return kernel.needs_log_prob
+
+
+def _points_and_gradients(
+    x: npt.ArrayLike, grad_x: npt.ArrayLike, ndim: int
+) -> tuple[FloatArray, FloatArray]:
+    # Points and their gradients, of shape (n, ndim) each with one n.
+    x_arr, g_arr = _points("x", x, ndim), _points("grad_x", grad_x, ndim)
+    if len(x_arr) != len(g_arr):
+        raise ValueError(
+            f"x and grad_x must have the same number of rows, not {len(x_arr)} and {len(g_arr)}"
+        )
+    return x_arr, g_arr
 
 
 def _points(name: str, values: npt.ArrayLike, ndim: int) -> FloatArray:

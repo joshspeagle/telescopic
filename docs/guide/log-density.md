@@ -190,31 +190,6 @@ restricted = telescopic.Target(log_prob_restricted, args=(y,))
 restricted.log_prob(np.array([[0.0, 1.0], [0.0, -1.0]]))
 ```
 
-## Bounded parameters
-
-A kernel that proposes outside the support wastes those proposals, and near a bound
-MALA and HMC follow a gradient that does not see it. The arguments `lower` and `upper`
-of {func}`telescopic.sample` and {class}`telescopic.CoupledSampler` declare the bounds,
-a float for every coordinate or one value per coordinate, with `-np.inf` or `np.inf`
-where there is none. The kernel then runs on an unbounded scale $u$, with
-$x = \ell + \log(1 + e^u)$ for a lower bound $\ell$, $x = b - \log(1 + e^u)$ for an
-upper bound $b$ and $x = \ell + (b - \ell)/(1 + e^{-u})$ for both, and the log-density
-of $u$ includes the Jacobian of the map, so the estimates are of the target itself. The
-log-density must still return `-inf` outside the bounds, and the initial distribution
-must draw inside them.
-
-```{code-cell} python
-result = telescopic.sample(
-    log_prob_restricted, lambda g: [g.normal(0.0, 1.0), g.lognormal(0.5, 0.5)],
-    n_replicates=100, args=(y,), lower=[-np.inf, 0.0], rng=3,
-)
-result.mean()
-```
-
-A support that is not a box, such as a simplex or the region where a matrix is positive
-definite, needs a warp of its own: a subclass of {class}`telescopic.warps.Warp` run
-through {class}`telescopic.warps.Pullback` ([Choose a kernel](kernels.md#warps)).
-
 For the gradient:
 
 - Where the log-density is `-inf`, the gradient is not evaluated, so it may fail there.
@@ -370,8 +345,45 @@ Xeon processor at 2.10 GHz with 4 logical cores.
 
 ## Constrained parameters
 
-A parameter with a bound, such as a scale $\sigma > 0$, can be sampled through an
-unconstrained transform, such as $s = \log\sigma$. The log-density of $s$ adds the
+A kernel that proposes outside the support wastes those proposals, and near a bound MALA
+and HMC follow a gradient that does not see it. Declaring the bounds, or writing the
+log-density on an unconstrained scale, avoids both.
+
+### Declared bounds
+
+The arguments `lower` and `upper` of {func}`telescopic.sample` and
+{class}`telescopic.CoupledSampler` declare a box $\ell < x < \upsilon$: one float for
+every coordinate or one value per coordinate, with `-np.inf` or `np.inf` where there is
+none. The kernel then runs on an unbounded scale $u$, with
+$x = \ell + \log(1 + e^u)$ for a lower bound alone, $x = \upsilon - \log(1 + e^u)$ for
+an upper bound alone and $x = \ell + (\upsilon - \ell)/(1 + e^{-u})$ for both, and the
+log-density of $u$ includes the Jacobian of the map, so the estimates are of the target
+itself. Step sizes, covariances and tuning act on $u$. The bounds must contain the
+support: bounds narrower than it truncate the target to the box. A draw of the initial
+distribution on or outside them raises `ValueError`. We sample the model of
+[Special values](#special-values), whose scale is positive:
+
+```{code-cell} python
+result = telescopic.sample(
+    log_prob_restricted, lambda g: [g.normal(0.0, 1.0), g.lognormal(0.5, 0.5)],
+    n_replicates=100, args=(y,), lower=[-np.inf, 0.0], rng=3,
+)
+result.mean()
+```
+
+The chains store $x$ in float64, so a point within a rounding error of a bound other
+than 0 lands on the bound, where the log-density of $u$ is $-\infty$ and proposals are
+rejected. A target with mass that close to such a bound, such as a Beta(0.1, 0.1),
+whose density piles up at 0 and 1, loses that mass and is better written on an
+unconstrained scale, as below. A support that is not a box, such as a simplex or the
+region where a matrix is positive definite, needs a warp of its own: a subclass of
+{class}`telescopic.warps.Warp` run through {class}`telescopic.warps.Pullback`
+([Choose a kernel](kernels.md#warps)).
+
+### An unconstrained scale
+
+A parameter with a bound, such as a scale $\sigma > 0$, can also be sampled through a
+transform of your own, such as $s = \log\sigma$. The log-density of $s$ adds the
 logarithm of the Jacobian $d\sigma/ds = \sigma$, which is $s$. The chains then never
 reach a boundary, and every point of the initial distribution lies inside the support.
 We sample the model above with flat priors on the location and the scale:

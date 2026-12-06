@@ -50,7 +50,10 @@ With the defaults, before the replicates run:
    of 0.234; the four share one running mean and covariance, which starts from the
    variances of 100 draws of the initial distribution. The second halves of the chains
    give the mean and covariance that tune the kernel
-   ([Kernels and couplings](kernels.md)). Beyond 20 dimensions the chains refactor the
+   ([Kernels and couplings](kernels.md)). With declared `lower` and `upper` bounds,
+   the pilot's states are mapped to the unbounded scale of
+   [Declared bounds](log-density.md#declared-bounds), and the kernel is tuned on that
+   scale. Beyond 20 dimensions the chains refactor the
    covariance and keep their states only every $\lceil d/20\rceil$ steps, which bounds
    the pilot's time and memory. Chains that disagree raise a warning that the target may
    have several modes or the chains may not have converged

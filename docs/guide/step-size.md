@@ -33,7 +33,10 @@ $(1 + j)\epsilon$ with $j$ = `jitter`: from an eigenvalue of $4/((1 + j)\epsilon
 about $1.78/\epsilon^2$ at the default $j = 0.5$, some trajectories are unstable. A
 chain that starts in such a region can reject every proposal. On the logistic
 regression below, whose predictors nearly separate the outcomes, the automatic MALA
-leaves pilot pairs unmet. The symptom is pilot pairs still
+leaves pilot pairs unmet. With declared bounds, the step is tuned on the unbounded
+scale of [Declared bounds](log-density.md#declared-bounds), and on a normal truncated
+at a bound inside its bulk the automatic MALA step lies past this limit on most of that
+scale. The symptom is pilot pairs still
 unmet at the cap, so that `sample` raises `ValueError` once the pilot has run, or very
 long {term}`meeting times <meeting time>`. The remedy is an explicit `step_size`, checked as in
 [Checking a step size](#checking-a-step-size).

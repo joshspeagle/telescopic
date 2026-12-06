@@ -27,7 +27,7 @@ from telescopic._types import (
     parameter_names,
     real_array,
 )
-from telescopic.initial import as_initial, draw
+from telescopic.initial import Empirical, as_initial, draw
 from telescopic.kernels import HMC, MALA, Independence, Kernel, RandomWalk
 from telescopic.results import Result
 from telescopic.target import Target
@@ -110,12 +110,14 @@ class CoupledSampler:
         reflection-maximal coupling), ``"mala"`` and ``"hmc"`` (which need ``grad`` or
         ``log_prob_and_grad``) and ``"independence"``.
     lower, upper : float or array_like of shape (d,), optional
-        Bounds of the support, where the log-density is finite: ``-inf`` or ``inf`` for
-        a coordinate without one. Given either, every kernel runs on the unbounded
-        scale of a :class:`~telescopic.warps.BoxWarp`, as
-        ``Pullback(kernel, BoxWarp(lower, upper))``, so its proposals never leave the
-        support; the estimates are of the target itself. The initial distribution must
-        draw inside the bounds. A Gibbs kernel takes no bounds.
+        Bounds that contain the support, ``-inf`` or ``inf`` for a coordinate without
+        one; bounds narrower than the support truncate the target to them. Given
+        either, the kernel runs on the unbounded scale of a
+        :class:`~telescopic.warps.BoxWarp`, as ``Pullback(kernel, BoxWarp(lower,
+        upper))``, so its proposals never leave the bounds; the estimates are of the
+        target itself. A kernel already wrapped in that Pullback, as a result's is, is
+        kept; one holding another Pullback, or a Gibbs component, raises. The initial
+        distribution must draw inside the bounds.
     names : sequence of str, optional
         Parameter names for summaries.
     pool : None, int, executor or pool
@@ -221,9 +223,9 @@ class CoupledSampler:
         # the names are checked now rather than after tuning.
         point = draw(self.initial, replicate_generator(self.seed, MAIN, 0))
         self.ndim = len(point)
-        if lower is not None or upper is not None:
-            self.kernel = _bounded(self.kernel, lower, upper, point)
         self.kernel.check_ndim(self.ndim)
+        if lower is not None or upper is not None:
+            self.kernel = _bounded(self.kernel, lower, upper, self.initial, point)
         # The dimension comes from a draw, so a length error blames the initial distribution.
         draws = "the initial distribution draws points"
         self.names = None if names is None else parameter_names(names, self.ndim, draws)
@@ -1316,15 +1318,15 @@ def _directory(checkpoint: Any) -> Path | None:
 
 
 def _bounded(
-    kernel: Kernel, lower: npt.ArrayLike | None, upper: npt.ArrayLike | None, point: FloatArray
-) -> Pullback:
+    kernel: Kernel,
+    lower: npt.ArrayLike | None,
+    upper: npt.ArrayLike | None,
+    initial: Any,
+    point: FloatArray,
+) -> Kernel:
     # The kernel on the unbounded scale of the box lower < x < upper; a scalar bound holds
-    # in every coordinate. point, a draw of the initial distribution, must lie inside.
-    if not kernel.needs_log_prob:
-        raise ValueError(
-            "lower and upper need a kernel that evaluates the log-density: a Gibbs kernel "
-            "keeps its draws inside the bounds through its conditionals"
-        )
+    # in every coordinate. point, a draw of the initial distribution, and every point of
+    # an empirical one, must lie inside.
     ndim = len(point)
     bounds = []
     for name, values in (("lower", lower), ("upper", upper)):
@@ -1332,16 +1334,22 @@ def _bounded(
             values = real_array(name, values, f"a real number or real numbers of shape ({ndim},)")
             if values.ndim == 0:
                 values = np.full(ndim, values)
-            elif values.shape != (ndim,):
-                raise ValueError(
-                    f"{name} must have shape ({ndim},), the dimension of the initial "
-                    f"distribution's draws, not {values.shape}"
-                )
         bounds.append(values)
     warp = BoxWarp(*bounds)
-    if not np.all((point > warp.lower) & (point < warp.upper)):
+    if warp.ndim != ndim:
         raise ValueError(
-            f"the initial distribution draws x = {point.tolist()}, outside the bounds "
-            "lower < x < upper: it must draw inside them"
+            f"lower and upper must have shape ({ndim},), the dimension of the initial "
+            f"distribution's draws, not ({warp.ndim},)"
+        )
+    try:
+        warp.x_to_u(initial.points if isinstance(initial, Empirical) else point[None, :])
+    except ValueError as error:
+        raise ValueError(f"{error}: the initial distribution must draw inside them") from None
+    if isinstance(kernel, Pullback) and repr(kernel.warp) == repr(warp):
+        return kernel  # already run through these bounds, as a result's kernel is
+    if "Pullback(" in repr(kernel):
+        raise ValueError(
+            "lower and upper run the kernel through a BoxWarp, but the kernel already holds "
+            "a Pullback: compose the warps in one Pullback and omit lower and upper"
         )
     return Pullback(kernel, warp)

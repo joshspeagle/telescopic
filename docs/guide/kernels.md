@@ -433,10 +433,11 @@ $x$ bit for bit; a warp that fits badly makes pairs meet later.
   Jacobian determinant is 1. The banana $x_1 \mid x_0 \sim \mathcal N(x_0^2, \sigma^2)$
   becomes a Gaussian.
 - {class}`telescopic.warps.BoxWarp` maps $\mathbb R^d$ onto a box: a coordinate with a
-  lower bound $\ell$ by $x = \ell + \log(1 + e^u)$, one with an upper bound $b$ by
-  $x = b - \log(1 + e^u)$, and one with both by $x = \ell + (b - \ell)/(1 + e^{-u})$.
-  The `lower` and `upper` arguments of {func}`telescopic.sample` wrap the kernel in it
-  ([Bounded parameters](log-density.md#bounded-parameters)).
+  lower bound $\ell$ by $x = \ell + \log(1 + e^u)$, one with an upper bound $\upsilon$
+  by $x = \upsilon - \log(1 + e^u)$, and one with both by
+  $x = \ell + (\upsilon - \ell)/(1 + e^{-u})$. The `lower` and `upper` arguments of
+  {func}`telescopic.sample` wrap the kernel in it
+  ([Declared bounds](log-density.md#declared-bounds)).
 - {func}`telescopic.warps.detect_exponential_warp` and
   {func}`telescopic.warps.detect_polynomial_shear` look for these shapes from gradient
   probes, $3d$ per candidate driver and every coordinate a candidate up to $d = 16$, and
