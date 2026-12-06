@@ -31,7 +31,10 @@ the initial distribution $\pi_0$, with its own random stream. `init` can be:
   {class}`telescopic.initial.Normal` (a mean, and a covariance matrix or the variances
   of a diagonal one), {class}`telescopic.initial.Uniform` (the box `[low, high)`),
   {class}`telescopic.initial.Empirical` (the uniform distribution over a set of points),
-  or a frozen SciPy distribution such as `scipy.stats.multivariate_normal(mean, cov)`;
+  a frozen SciPy distribution such as `scipy.stats.multivariate_normal(mean, cov)`,
+  or a proposal of the independence sampler, such as a
+  {class}`telescopic.kernels.MixtureStudentT` with a component at each mode
+  ([Independence](kernels.md#independence));
 - a callable `init(rng)` that returns one point, drawn with the `numpy.random.Generator`
   it receives, so that the run stays reproducible from its `rng`;
 - an array of points of shape `(n, d)`, used as `Empirical`, such as the last state of

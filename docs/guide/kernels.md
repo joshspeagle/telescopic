@@ -120,6 +120,14 @@ Metropolis-Hastings ratio, which includes the proposal densities.
 - `tune` sets `cov` to the covariance of the pilot chains, then `step_size` by dual
   averaging toward the acceptance rate of 0.574 that Roberts & Rosenthal (1998) found
   optimal, on four chains started from the pilot's last states.
+- {func}`telescopic.tuning.scan_step_size` is an alternative to dual averaging when the
+  covariance is given, for instance by {func}`telescopic.tuning.laplace_covariance`:
+  `MALA(scan_step_size(MALA(cov=cov).with_step_size, target, init, cov, rng=0), cov=cov)`.
+  It runs a few short coupled runs at each step size of a grid and scores how soon the
+  pairs meet, how much closer their chains come, and how near their acceptance rate is
+  to its target. Its weights are a heuristic, not a published method, and it sees only
+  a few steps of each chain, so its step can be far from dual averaging's where meeting
+  times have heavy tails; check the run's diagnostics.
 
 ## HMC
 
@@ -212,6 +220,17 @@ mass, such as a draw clipped onto the edge of an open support.
   run, from information independent of its random numbers: the estimates are then
   unbiased whatever the proposal, and how well it fits only changes how fast pairs
   meet. A mode missing from the list gets only the tails of the other components.
+- {func}`telescopic.tuning.find_modes` finds the modes to give `from_modes`: L-BFGS-B
+  from several draws of the initial distribution, with each optimum kept as a mode
+  when its negative Hessian is positive definite and it lies within half a standard
+  deviation of the maximum by a local quadratic. It returns the modes in decreasing
+  order of Laplace mass with their covariances,
+  `modes, covs = find_modes(target, init, rng=0)`, ready for
+  `MixtureStudentT.from_modes(target, modes, covs=covs)`. A mode that no start reaches
+  is missed without a warning, so the starts should cover the region where modes may
+  be. {func}`telescopic.tuning.laplace_covariance` gives the covariance at one mode.
+  `MultivariateT` and `MixtureStudentT` have `rvs`, so the same mixture can also serve
+  as the initial distribution.
 - `tune` sets a Student-$t$ with 5 degrees of freedom, located at the pilot's mean, with
   the pilot's covariance as scale matrix. The report's `max_weight_ratio` is the largest
   weight $\pi/q$ among the pilot's states, relative to their median; a large value
