@@ -1334,7 +1334,7 @@ HOLDS = (
         "counts",
         (
             "`n_replicates`, `n_kept`, `n_censored`",
-            "`n_log_prob`, `n_grad`, `n_grad_zeroed`",
+            "`n_log_prob`, `n_grad`, `n_grad_zeroed`, `n_outside_support`",
             "`wall_time`, `interrupted`, `abandoned`",
         ),
         (),
