@@ -36,6 +36,20 @@ Tests (fixed before the run):
   E4 (sanity). |bias z| <= 3.5 for the cross-fitted estimate in every cell.
 
 Run: PYTHONPATH=src:notes/experiments/i213_coverage python notes/experiments/i213_coverage/e5_threshold.py > notes/experiments/i213_coverage/e5_threshold.out
+
+Departures from the design: the run ran out of memory at gauss20, after gamma, gauss5 and
+gauss10; gauss20 and gammas10 were rerun (`... e5_threshold.py gauss20 gammas10` with
+E5_GROUPS=300, at 8def97b) with 300 groups per cell (Monte Carlo SE 0.013) and pools
+built from runs of 16,000 replicates, seeded SeedSequence([seed, chunk]), so that a
+group can hold replicates of two runs, each unbiased and independent.
+
+Result (e5_threshold.out). E0 holds: J and Jx differ by at most 0.006 where both ran.
+E1 holds in 11 of the 12 cells inside the hypothesis and fails in one by overcovering:
+gauss5, x0^2, R = 80, 0.978. So the hypothesis is refuted as stated. In every cell of e4
+and e5, J covers at least min(0.94, plain - 0.01): it never undercovered, whereas A
+covers 0.910 on gauss20 at R = 320 and 0.930 on gammas10 at R = 160. J's width over
+plain's in the cells of E1: 0.09 to 1.00, against the oracle's 0.08 to 1.00. E4 holds
+(|bias z| <= 2.25).
 """
 
 import os

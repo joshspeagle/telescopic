@@ -1,0 +1,31 @@
+gamma: 64000 replicates in 7 s; q = 2
+  h0 R= 16 G=1000 outside: plain 0.932  oracle 0.951/0.21  A 0.914/0.23  J 0.947/0.28 pass  Jx 0.947  bias z -1.43
+  h1 R= 16 G=1000 outside: plain 0.949  oracle 0.955/0.10  A 0.920/0.11  J 0.958/0.13 pass  Jx 0.959  bias z -1.40
+  h0 R= 64 G=1000 inside : plain 0.932  oracle 0.951/0.21  A 0.940/0.22  J 0.956/0.23 pass  Jx 0.956  bias z -0.83
+  h1 R= 64 G=1000 inside : plain 0.950  oracle 0.960/0.10  A 0.936/0.10  J 0.947/0.11 pass  Jx 0.947  bias z -0.46
+  (59 s)
+gauss5: 80000 replicates in 9 s; q = 10
+  h0 R= 48 G=1000 outside: plain 0.946  oracle 0.962/0.34  A 0.954/0.40  J 0.984/0.48 FAIL  Jx 0.984  bias z +0.67
+  h1 R= 48 G=1000 outside: plain 0.951  oracle 0.953/1.00  A 0.953/1.01  J 0.953/1.01 pass  Jx 0.959  bias z +2.25
+  h0 R= 80 G=1000 inside : plain 0.942  oracle 0.958/0.34  A 0.954/0.37  J 0.978/0.41 FAIL  Jx 0.978  bias z -0.32
+  h1 R= 80 G=1000 inside : plain 0.959  oracle 0.962/1.00  A 0.960/1.01  J 0.963/1.01 pass  Jx 0.964  bias z +1.90
+  (91 s)
+gauss10: 160000 replicates in 28 s; q = 20
+  h0 R= 96 G=1000 outside: plain 0.953  oracle 0.962/0.35  A 0.954/0.42  J 0.983/0.50 FAIL  bias z +1.97
+  h1 R= 96 G=1000 outside: plain 0.944  oracle 0.945/1.00  A 0.945/1.00  J 0.945/1.00 pass  bias z -1.09
+  h0 R=160 G=1000 inside : plain 0.953  oracle 0.958/0.35  A 0.950/0.39  J 0.967/0.43 pass  bias z +1.16
+  h1 R=160 G=1000 inside : plain 0.948  oracle 0.951/1.00  A 0.948/1.00  J 0.948/1.00 pass  bias z -0.48
+  (30 s)
+(gauss20 and gammas10: the first run ran out of memory at gauss20; rerun at 8def97b with E5_GROUPS=300 and pools built in chunks of 16,000 replicates)
+gauss20: 96000 replicates in 110 s; q = 40
+  h0 R=192 G=300 outside: plain 0.953  oracle 0.943/0.35  A 0.940/0.41  J 0.970/0.49 pass  bias z +0.46
+  h1 R=192 G=300 outside: plain 0.940  oracle 0.950/1.00  A 0.940/1.00  J 0.940/1.00 pass  bias z +0.48
+  h0 R=320 G=300 inside : plain 0.957  oracle 0.933/0.35  A 0.910/0.39  J 0.950/0.43 pass  bias z -0.78
+  h1 R=320 G=300 inside : plain 0.933  oracle 0.933/1.00  A 0.933/1.00  J 0.933/1.00 pass  bias z -0.09
+  (152 s)
+gammas10: 48000 replicates in 360 s; q = 20
+  h0 R= 96 G=300 outside: plain 0.947  oracle 0.963/0.18  A 0.937/0.22  J 0.970/0.26 pass  bias z -0.16
+  h1 R= 96 G=300 outside: plain 0.957  oracle 0.960/0.07  A 0.943/0.09  J 0.967/0.11 pass  bias z +0.04
+  h0 R=160 G=300 inside : plain 0.950  oracle 0.940/0.18  A 0.930/0.20  J 0.947/0.22 pass  bias z -0.72
+  h1 R=160 G=300 inside : plain 0.970  oracle 0.967/0.08  A 0.940/0.08  J 0.967/0.09 pass  bias z -0.28
+  (361 s)
