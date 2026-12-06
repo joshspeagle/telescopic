@@ -18,6 +18,8 @@ All notable changes to this project are documented here. The format follows
 - The Concepts page "Fitting the kernel to the target's shape", on why warps and
   proposals fitted to the target shorten the meeting times without biasing the
   estimates, and the guarantee for kernels chosen before the run in the theory page.
+- `Target.n_outside_support` and `Result.n_outside_support`, the log-densities that were
+  `-inf`.
 - `telescopic.kernels.TamedMALA(step_size=None, *, cov=None, alpha=0.5)`, MALA whose
   whitened drift is tamed coordinate by coordinate to at most $1/\alpha$, with the same
   coupling, tuning and cost. It is for targets with very large gradients; on smooth

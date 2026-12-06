@@ -587,7 +587,7 @@ Fields:
 - `kernel` (the frozen kernel; `save` stores its description, and `load` restores the description, not the object) and `initial` (the initial distribution; `save` stores its description, and `load` restores the description);
 - `seed` (root entropy and spawn key);
 - `meeting_times` (censored as `inf`) and `costs` (kernel applications) for every replicate, censored ones included;
-- `n_log_prob`, `n_grad`, `n_grad_zeroed` (gradients taken as 0, §4.1) and `wall_time` for the run;
+- `n_log_prob`, `n_grad`, `n_grad_zeroed` (gradients taken as 0, §4.1), `n_outside_support` (log-densities that were `-inf`) and `wall_time` for the run;
 - `measure` (a `SignedMeasure`);
 - `tuning` and `pilot` (reports);
 - `interrupted`: whether a requested replicate has not run (§6.5);
@@ -620,6 +620,7 @@ The constructor checks that `atoms` and `weights` have an integer or float dtype
 Its `per_replicate(h)` returns the `(R, ...)` values $\hat\pi_r(h)$.
 
 **`Estimate`** is frozen. It holds `value`, `standard_error`, `interval` (the confidence interval, an array of shape `(2, ...)`, lower ends first, DECISIONS #100), `level` and `replicates` (the per-replicate values), and prints as value ± standard error.
+
 
 ### 7.3 Summary (R-OUT-3)
 

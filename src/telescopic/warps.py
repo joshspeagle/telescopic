@@ -981,6 +981,7 @@ class _PullbackTarget(Target):
         self.n_log_prob = target.n_log_prob
         self.n_grad = target.n_grad
         self.n_grad_zeroed = target.n_grad_zeroed
+        self.n_outside_support = target.n_outside_support
         self._warned_precision = False
 
     def log_prob(self, x: FloatArray) -> FloatArray:
@@ -996,6 +997,7 @@ class _PullbackTarget(Target):
         elif finite.any():
             lp_x[finite] = self._base.log_prob(x_pts[finite])
         self.n_log_prob = self._base.n_log_prob
+        self.n_outside_support = self._base.n_outside_support
         with np.errstate(over="ignore", invalid="ignore"):
             lp_u: FloatArray = np.where(lp_x > -np.inf, lp_x + log_det, -np.inf)
         if self._cache is not None:
@@ -1023,6 +1025,7 @@ class _PullbackTarget(Target):
         self.n_log_prob = self._base.n_log_prob
         self.n_grad = self._base.n_grad
         self.n_grad_zeroed = self._base.n_grad_zeroed
+        self.n_outside_support = self._base.n_outside_support
         inside = lp_x > -np.inf
         with np.errstate(over="ignore", invalid="ignore"):
             lp_u: FloatArray = np.where(inside, lp_x + log_det, -np.inf)

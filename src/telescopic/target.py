@@ -56,7 +56,7 @@ class Target:
     axes of length 1, as SciPy's ``logpdf`` of one point, is reshaped. The counters
     ``n_log_prob`` and ``n_grad`` count evaluations point by point, and
     ``n_grad_zeroed`` the gradients taken as 0 because they were not finite where the
-    log-density is. A point that ``log_prob_and_grad`` evaluates counts in ``n_log_prob``,
+    log-density is, and ``n_outside_support`` the log-densities that were ``-inf``. A point that ``log_prob_and_grad`` evaluates counts in ``n_log_prob``,
     and in ``n_grad`` where its value is finite, as with ``grad``.
     """
 
@@ -99,6 +99,7 @@ class Target:
         self.n_log_prob = 0
         self.n_grad = 0
         self.n_grad_zeroed = 0
+        self.n_outside_support = 0
         self._warned_precision = False
 
     @property
@@ -241,9 +242,11 @@ class Target:
     def _log_densities(self, name: str, argument: str, values: Any, x: FloatArray) -> FloatArray:
         # The log-densities that a function returned, checked and counted; argument names
         # it in the error of a NaN or +inf value.
-        values = self._checked(name, values, x, ())
+        checked = self._checked(name, values, x, ())
         self.n_log_prob += len(x)
-        return log_densities(argument, values, x)
+        densities = log_densities(argument, checked, x)
+        self.n_outside_support += int(np.count_nonzero(densities == -np.inf))
+        return densities
 
     def _checked(
         self, name: str, values: Any, x: FloatArray, event: tuple[int, ...]

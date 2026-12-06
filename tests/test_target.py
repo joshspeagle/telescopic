@@ -414,3 +414,12 @@ def test_outputs_of_log_prob_and_grad_are_copied_and_warn_once_when_narrow():
     target.log_prob_and_grad(np.zeros((2, 1)))
     np.testing.assert_array_equal(values, [-0.5, -2.0])
     np.testing.assert_array_equal(gradients, [[-1.0], [-2.0]])
+
+
+def test_target_counts_log_densities_outside_the_support():
+    def log_prob(x):
+        return np.where(x[:, 0] > 0, -x[:, 0], -np.inf)
+
+    target = Target(log_prob, vectorize=True)
+    target.log_prob(np.array([[1.0], [-1.0], [0.0], [2.0]]))
+    assert target.n_outside_support == 2

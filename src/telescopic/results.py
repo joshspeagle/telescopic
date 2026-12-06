@@ -156,6 +156,9 @@ class Result:
     n_grad_zeroed : int
         Gradients of the replicates taken as 0 because they were not finite where the
         log-density is.
+    n_outside_support : int
+        Log-densities of the replicates that were ``-inf``: proposals outside the
+        support, or starts there.
     wall_time : float
         Seconds spent running the replicates, without tuning and the pilot.
     interrupted : bool
@@ -210,6 +213,7 @@ class Result:
         self._replicates = replicates
         self.n_log_prob, self.n_grad = replicates.n_log_prob, replicates.n_grad
         self.n_grad_zeroed = replicates.n_grad_zeroed
+        self.n_outside_support = replicates.n_outside_support
         self.wall_time = replicates.seconds
         self.tuning, self.pilot = tuning, pilot
         # The k of the pilot's rule when the run's settings were fixed, None without a

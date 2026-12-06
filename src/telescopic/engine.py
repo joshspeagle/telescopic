@@ -53,7 +53,7 @@ BLOCK = 2**17
 ROW_PRODUCTS = 24
 
 # The target's counters, which a run's replicates hold under the same names.
-COUNTS = ("n_log_prob", "n_grad", "n_grad_zeroed")
+COUNTS = ("n_log_prob", "n_grad", "n_grad_zeroed", "n_outside_support")
 
 
 # Spec section 3.2 and R-EST-5.
@@ -134,6 +134,8 @@ class Replicates:
         Evaluations of the log-density and its gradient.
     n_grad_zeroed : int
         Gradients taken as 0 because they were not finite where the log-density is.
+    n_outside_support : int
+        Log-densities that were ``-inf``.
     seconds : float
         Wall time of the run.
     paths : dict of int to (ndarray, ndarray)
@@ -160,6 +162,7 @@ class Replicates:
     n_log_prob: int = 0
     n_grad: int = 0
     n_grad_zeroed: int = 0
+    n_outside_support: int = 0
     seconds: float = 0.0
     paths: dict[int, tuple[FloatArray, FloatArray]] = field(default_factory=dict)
 
