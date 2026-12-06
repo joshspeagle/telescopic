@@ -10,6 +10,8 @@ If you use telescopic, please cite the software, whose citation is in the reposi
   chains, and Hoffman & Gelman (2014) for the dual averaging of step sizes;
 - the reflection-maximal coupling of the random walk: Jacob, O'Leary & Atchadé (2020)
   and O'Leary (2021);
+- the tamed drift of `TamedMALA`: Roberts & Tweedie (1996) and Brosse, Durmus, Moulines
+  & Sabanis (2019);
 - coupled HMC: Heng & Jacob (2019);
 - the coupled independence sampler: O'Leary, Wang & Jacob (2021), with mixture
   proposals from modes as in Oh & Berger (1993) and Ardia, Hoogerheide & van Dijk (2009);
@@ -28,6 +30,8 @@ The list below collects the works cited in this documentation and in the docstri
   package AdMit. J. Stat. Softw. 29(3), 1–32.
 - Atchadé, Y. F. & Jacob, P. E. (2024). Unbiased Markov chain Monte Carlo: what, why,
   and how. arXiv:2406.06851.
+- Brosse, N., Durmus, A., Moulines, É. & Sabanis, S. (2019). The tamed unadjusted
+  Langevin algorithm. Stoch. Process. Appl. 129(10), 3638–3663.
 - Byrd, R. H., Lu, P., Nocedal, J. & Zhu, C. (1995). A limited memory algorithm for
   bound constrained optimization. SIAM J. Sci. Comput. 16(5), 1190–1208.
 - Beskos, A., Pillai, N., Roberts, G., Sanz-Serna, J.-M. & Stuart, A. (2013). Optimal
@@ -80,4 +84,6 @@ The list below collects the works cited in this documentation and in the docstri
   of random walk Metropolis algorithms. Ann. Appl. Probab. 7(1), 110–120.
 - Roberts, G. O. & Rosenthal, J. S. (1998). Optimal scaling of discrete approximations
   to Langevin diffusions. J. R. Stat. Soc. B 60(1), 255–268.
+- Roberts, G. O. & Tweedie, R. L. (1996). Exponential convergence of Langevin
+  distributions and their discrete approximations. Bernoulli 2(4), 341–363.
 - Thorisson, H. (2000). Coupling, Stationarity, and Regeneration. Springer.

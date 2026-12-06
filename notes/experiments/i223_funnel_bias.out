@@ -1,0 +1,84 @@
+{'commit': '2594fcc', 'machine': 'Intel(R) Xeon(R) Processor @ 2.30GHz, 4 CPUs, Linux 6.18.44-fc-v1252', 'available CPUs': 4, 'blas': [{'internal_api': 'openblas', 'version': '0.3.34.237.2', 'num_threads': 1}, {'internal_api': 'openblas', 'version': '0.3.31.dev', 'num_threads': 1}], 'python': '3.13.18', 'numpy': '2.5.5', 'scipy': '1.18.1', 'telescopic': '0.1.0'}
+workers 3, one BLAS thread each; tuning seed 20261101
+alpha=0.5: TamedMALA(step_size=0.3243199449879868, cov=<10x10>, alpha=0.5), step 0.3243, diag(cov) [2.32, 8.55, 11.17, 12.47, 12.21, 10.36, 10.11, 8.62, 11.43, 10.01] (target 9, then 90.0), k 4369, m 43690, lag 4369
+alpha=0.05: TamedMALA(step_size=0.3524975570940027, cov=<10x10>, alpha=0.05), step 0.3525, diag(cov) [2.32, 8.55, 11.17, 12.47, 12.21, 10.36, 10.11, 8.62, 11.43, 10.01] (target 9, then 90.0), k 1495, m 14950, lag 1495
+
+## A1. target and reference
+estimand log_variance_mean: reference 0.0 +- 0.0, function at e_1 = 1.0
+log_prob - exact log density over 1e6 exact draws: spread 3.55e-14 (a constant, the normalizing constant 10.2880); exact draws: E[v] = +0.0024 +- 0.0030, Var v = 8.991 (exact 9)
+
+## A2. acceptance probability against an independent MH ratio
+alpha=0.5: 2000 points with v in [-8, 6], 2000 finite ratios, max |acceptance - reference| = 1.05e-14, mean acceptance 0.346
+alpha=0.05: 2000 points with v in [-8, 6], 2000 finite ratios, max |acceptance - reference| = 1.23e-14, mean acceptance 0.355
+
+## A3. stationarity: 100000 chains from exact draws
+alpha=0.5 step    0: E[v] = -0.0138 +- 0.0095 (z -1.46), P(v<-2) = 0.2531 +- 0.0014 (z +0.43)
+alpha=0.5 step    1: E[v] = -0.0130 +- 0.0095 (z -1.37), P(v<-2) = 0.2531 +- 0.0014 (z +0.45)
+alpha=0.5 step   10: E[v] = -0.0125 +- 0.0095 (z -1.32), P(v<-2) = 0.2531 +- 0.0014 (z +0.43)
+alpha=0.5 step  100: E[v] = -0.0143 +- 0.0094 (z -1.51), P(v<-2) = 0.2534 +- 0.0014 (z +0.68)
+alpha=0.5 step  500: E[v] = -0.0113 +- 0.0095 (z -1.20), P(v<-2) = 0.2537 +- 0.0014 (z +0.91)
+alpha=0.5 mean acceptance probability at stationarity 0.387
+alpha=0.05 step    0: E[v] = -0.0138 +- 0.0095 (z -1.46), P(v<-2) = 0.2531 +- 0.0014 (z +0.43)
+alpha=0.05 step    1: E[v] = -0.0129 +- 0.0095 (z -1.36), P(v<-2) = 0.2531 +- 0.0014 (z +0.43)
+alpha=0.05 step   10: E[v] = -0.0120 +- 0.0095 (z -1.26), P(v<-2) = 0.2531 +- 0.0014 (z +0.44)
+alpha=0.05 step  100: E[v] = -0.0149 +- 0.0094 (z -1.58), P(v<-2) = 0.2530 +- 0.0014 (z +0.41)
+alpha=0.05 step  500: E[v] = -0.0091 +- 0.0095 (z -0.96), P(v<-2) = 0.2532 +- 0.0014 (z +0.51)
+alpha=0.05 mean acceptance probability at stationarity 0.405
+
+## A4. coupling: marginals and faithfulness
+alpha=0.5 check_coupling mouth: stay p 1.000 1.000, moves p 0.359 0.007, met 0.422, stale 0, near misses 0, passed True
+alpha=0.5 check_coupling neck: stay p 1.000 1.000, moves p 1.000 1.000, met 0.000, stale 0, near misses 0, passed False
+alpha=0.5 check_coupling across: stay p 0.096 0.896, moves p 1.000 0.265, met 0.014, stale 0, near misses 0, passed True
+alpha=0.5 equal states stay equal after a coupled step: 20000/20000
+alpha=0.5 after 300 steps, X from mouth: E[v] coupled +0.9434, alone +0.9498, z -0.39, KS p on v 0.805 (pairs met: 0.004; chains alone that moved: 1.000)
+alpha=0.5 after 300 steps, Y from neck: E[v] coupled -2.4807, alone -2.4810, z +0.17, KS p on v 1.000 (pairs met: 0.004; chains alone that moved: 0.039)
+alpha=0.05 check_coupling mouth: stay p 0.379 0.442, moves p 0.279 0.047, met 0.483, stale 0, near misses 0, passed True
+alpha=0.05 check_coupling neck: stay p 1.000 1.000, moves p 1.000 1.000, met 0.000, stale 0, near misses 0, passed False
+alpha=0.05 check_coupling across: stay p 1.000 0.965, moves p 0.100 0.966, met 0.012, stale 0, near misses 0, passed True
+alpha=0.05 equal states stay equal after a coupled step: 20000/20000
+alpha=0.05 after 300 steps, X from mouth: E[v] coupled +1.0742, alone +1.0635, z +0.66, KS p on v 0.566 (pairs met: 0.000; chains alone that moved: 1.000)
+alpha=0.05 after 300 steps, Y from neck: E[v] coupled -2.4985, alone -2.4994, z +1.53, KS p on v 1.000 (pairs met: 0.000; chains alone that moved: 0.001)
+
+## B1. single chains from the matched start (4000 chains)
+alpha=0.5 t =      0: E[v_t] = +0.062 +- 0.048, P(v_t<-2) = 0.2477 +- 0.0068 (target 0.2525)
+alpha=0.5 t =    100: E[v_t] = +3.215 +- 0.025, P(v_t<-2) = 0.0003 +- 0.0002 (target 0.2525)
+alpha=0.5 t =   1000: E[v_t] = +1.558 +- 0.035, P(v_t<-2) = 0.0175 +- 0.0021 (target 0.2525)
+alpha=0.5 t =   4369: E[v_t] = +1.044 +- 0.035, P(v_t<-2) = 0.0570 +- 0.0037 (target 0.2525)
+alpha=0.5 t =  24029: E[v_t] = +0.805 +- 0.036, P(v_t<-2) = 0.0912 +- 0.0046 (target 0.2525)
+alpha=0.5 t =  43690: E[v_t] = +0.862 +- 0.037, P(v_t<-2) = 0.1085 +- 0.0049 (target 0.2525)
+alpha=0.5 E[average of v_t over t = k..m] = +0.903 +- 0.014 (4000 chains)
+alpha=0.05 t =      0: E[v_t] = +0.062 +- 0.048, P(v_t<-2) = 0.2477 +- 0.0068 (target 0.2525)
+alpha=0.05 t =    100: E[v_t] = +3.101 +- 0.026, P(v_t<-2) = 0.0000 +- 0.0000 (target 0.2525)
+alpha=0.05 t =   1000: E[v_t] = +1.554 +- 0.033, P(v_t<-2) = 0.0020 +- 0.0007 (target 0.2525)
+alpha=0.05 t =   1495: E[v_t] = +1.446 +- 0.033, P(v_t<-2) = 0.0025 +- 0.0008 (target 0.2525)
+alpha=0.05 t =   8222: E[v_t] = +1.202 +- 0.033, P(v_t<-2) = 0.0103 +- 0.0016 (target 0.2525)
+alpha=0.05 t =  14950: E[v_t] = +1.142 +- 0.034, P(v_t<-2) = 0.0192 +- 0.0022 (target 0.2525)
+alpha=0.05 E[average of v_t over t = k..m] = +1.262 +- 0.015 (4000 chains)
+
+## B1, longer runs from the matched start
+alpha=0.5 t =  10000: E[v_t] = +0.959 +- 0.072, P(v_t<-2) = 0.069 +- 0.008, min v_t -3.70 (1000 chains)
+alpha=0.5 t =  50000: E[v_t] = +0.941 +- 0.075, P(v_t<-2) = 0.096 +- 0.009, min v_t -3.75 (1000 chains)
+alpha=0.5 t = 100000: E[v_t] = +0.834 +- 0.077, P(v_t<-2) = 0.128 +- 0.011, min v_t -3.84 (1000 chains)
+alpha=0.5 t = 200000: E[v_t] = +0.688 +- 0.076, P(v_t<-2) = 0.137 +- 0.011, min v_t -3.99 (1000 chains)
+
+## C1. the keep=2 shortcut (alpha=0.05)
+10 replicates: max |keep=2 replicate mean of v - sum of weight x v over each replicate's signed measure, full run, same seed| = 4.30e-13; weights sum to 1 per replicate: True
+
+## B2. independent repeats of R = 200, same kernel, k, m, lag
+alpha=0.5: 40 repeats; z per repeat: median +6.02, min -0.71, max +15.27, 0.72 of them above +2, 0.00 below -2
+alpha=0.5: estimate per repeat: median +0.821, min -6.179, max +3.970
+alpha=0.5: pooled 8000 replicates: mean +0.5779 +- 0.2388 (z +2.42); 5 lowest [-1712.25, -306.34, -284.57, -244.64, -210.08], 5 highest [44.28, 205.83, 237.78, 297.33, 379.17]; the lowest holds 0.80 of the pooled sum of squares; skewness -64.3
+alpha=0.5: meeting time <= k + lag = 8738 (no bias correction): 7613 replicates, mean +0.9275 +- 0.0094; > k + lag: 387 replicates, mean -6.300 +- 4.925; meeting time quantiles 50/90/99/max [4713.0, 6668.0, 20055.0] 1828595
+alpha=0.05: 100 repeats; z per repeat: median +6.17, min -0.47, max +23.54, 0.75 of them above +2, 0.00 below -2
+alpha=0.05: estimate per repeat: median +1.204, min -0.907, max +6.503
+alpha=0.05: pooled 20000 replicates: mean +1.2195 +- 0.0990 (z +12.31); 5 lowest [-479.71, -377.31, -361.16, -290.12, -174.03], 5 highest [203.28, 601.44, 779.48, 857.8, 1054.42]; the lowest holds 0.06 of the pooled sum of squares; skewness +40.6
+alpha=0.05: meeting time <= k + lag = 2990 (no bias correction): 18061 replicates, mean +1.2325 +- 0.0062; > k + lag: 1939 replicates, mean +1.099 +- 1.020; meeting time quantiles 50/90/99/max [1716.0, 2943.0, 10687.0] 472000
+
+wall time 1305 s
+
+## A4 addendum: check_coupling mouth, alpha=0.5, seeds 7 to 11
+seed 7: stay p 0.535 0.456, moves p 0.598 1.000, met 0.420, passed True
+seed 8: stay p 0.433 0.619, moves p 1.000 0.419, met 0.424, passed True
+seed 9: stay p 1.000 0.232, moves p 1.000 1.000, met 0.422, passed True
+seed 10: stay p 0.452 0.784, moves p 1.000 0.269, met 0.424, passed True
+seed 11: stay p 0.470 0.377, moves p 1.000 0.656, met 0.421, passed True
