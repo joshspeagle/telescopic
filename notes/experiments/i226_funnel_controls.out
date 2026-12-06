@@ -165,6 +165,7 @@ unreliable; truncating the neck at v = -1 removes the bias at the tested power b
 leaves heavy tails. Because no control failed, the localization steps (comparison with
 MALA on the failing target, marginals against uncoupled chains, faithfulness after
 meeting) were not needed beyond what i223_funnel_bias.out already reports for the funnel.
-One change to the pipeline was made: the truncated funnel's matched normal put 22% of
-the starts at zero density and the sampler then refused to choose k, so its start is that
+One change to the pipeline was made: the truncated funnel's matched normal put 8.1% of
+the starts at zero density (v has mean 1.795 and sd 1.995 under it, and
+Phi((-1 - 1.795) / 1.995) = 0.081) and the sampler then refused to choose k, so its start is that
 normal conditioned on v > -1.

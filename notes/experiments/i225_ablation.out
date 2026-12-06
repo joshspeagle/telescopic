@@ -372,17 +372,17 @@ warped_shear repeats), so mean ratios on banana:2 compare tails of misdetection.
 
 TamedMALA (A1 plain MALA, A2 bounded drift; 5 cases). Hurts on the warped cases:
 replacing it lowers inefficiency on banana:20 (r 0.12/0.10, median-v r 0.26), funnel:10
-(0.30/0.25, median-v 0.35-0.37) and banana:2 (0.40/0.36, median-v 0.66-0.84), with
-coverage 0.945-0.96. Helps on normal_means:10, where both branches hit funnel-neck
+(0.30/0.25, median-v 0.35-0.37) and banana:2 (A1 0.40/0.36, A2 0.155/0.141, median-v
+0.66-0.86), with coverage 0.940-0.96. Helps on normal_means:10, where both branches hit funnel-neck
 gradients: MALA r 8.7 and 31 (median-v 2.3 and 3.8), bounded drift r 14.9 and 13.5
 (median-v 1.16 and 0.99); log_tau_mean coverage 0.89 (A1) and 0.885 (A2) against the
 baseline's 0.86 (all flagged). Mixed on supernova:4: mean r 1.99/0.61 (A1), 1.69/0.95
 (A2), but median-v r 3.1-4.1, so the typical repeat is worse without taming. A1 and A2
-are identical on funnel:10 (the whitened drift never passed 5 eps there).
+produce identical results on funnel:10.
 
 scan_step_size (A3 dual averaging; 11 cases). Neutral in the typical repeat (median-v
-r 0.68-1.36, median 0.98) and costs 5,600 to 7,600 more setup evaluations (rotated_gaussian:100
-setup 1.87e4 against 1.31e4; banana:2 1.04e4 against 2.82e3). Mean ratios spread from 0.06
+r 0.68-1.36, median 0.98) and dual averaging costs 5,600 to 7,600 more setup evaluations than the scan
+(rotated_gaussian:100 setup 1.87e4 against 1.31e4; banana:2 1.04e4 against 2.82e3). Mean ratios spread from 0.06
 (supernova:4 w) to 3.16 (logistic:6 last_signal_mean); these follow single heavy
 repeats on either side, not a consistent effect. No new flags.
 
@@ -398,7 +398,8 @@ median-v r 1.21. Fixed weights fitted on independent pilot states (A4b) sit betw
 median mean-r 0.77, median-v r 0.93, worst mean r 4.9 (logistic:6 last_signal_mean) and
 2.4-2.7 on mixture:10, but it keeps most of the funnel gain (r 0.57-0.86 against the
 cross-fit) and is better than the cross-fit in mean variance on supernova:4 (r 0.22,
-0.15) and banana:2 (0.56, 0.26). Neither CV variant changed any coverage flag; with the
+0.15) and banana:2 (0.56, 0.26). The cross-fit removes one coverage flag (four_mode:10 lower_left_probability is
+flagged at 0.900 without control variates); the fixed weights change none; with the
 logistic reference's own se added to the interval, all CV arms cover 0.99-1.00 there.
 
 Warp (A5; 4 cases). Essential on banana:20 and funnel:10: without it, inefficiency rises
@@ -428,7 +429,8 @@ precision where it works (rotated_gaussian:100 r 7.6; funnel:10 r 5.8e4 with cov
 0.095 and 0.38, BIAS) and, as all arms, misses mixture:10's narrow mode. Its mean ratios
 below 1 (e.g. supernova:4 1.8e-4, normal_means:10 2e-3) compare against the planner's
 heavy repeats; its median-v ratio has median 4.5 over 18 estimands (1.03e4 on funnel:10). MALA() failed to choose k on
-banana:2, banana:20, funnel:10, four_mode:10 and normal_means:10 (pilot pairs unmet). The
+banana:2, banana:20, funnel:10, four_mode:10 and normal_means:10 (each raised "more than 1.0% of the pilot pairs never met within
+their cap, so k cannot be chosen", recorded in the run's raw errors). The
 planner's baseline itself is flagged on mixture:10 (bias z -135, coverage 0.015: the
 narrow mode is not found in 197/200 repeats), four_mode:10 upper_right_probability
 (coverage 0.81) and normal_means:10 log_tau_mean (coverage 0.86).

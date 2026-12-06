@@ -153,7 +153,7 @@ TR_ESTIMANDS = (
 class TruncatedStart:
     """The normal with the target's mean and covariance, conditioned on v > LOWER.
 
-    The unconditioned normal puts 22% of the starts where the density is zero, and the
+    The unconditioned normal puts 8.1% of the starts where the density is zero, and the
     sampler's pilot then refuses to choose k; this is the one change to the pipeline.
     """
 

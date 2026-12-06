@@ -2076,17 +2076,21 @@ only (2d features), kept only when their exact leave-one-out error beats the mea
 the log scale and a bounded one on the logit scale, through pushforward_stein_field. Do
 not use the 25-feature default field with fit_control_weights as the default. On the
 nine cells whose control variates remove a moderate share of the variance (the
-indicators, the banana, the coupled Gamma and logistic-regression cells), this arm
+indicators, the banana, and the coupled logistic-regression cells including its
+sigmoid estimand, whose oracle variance ratio 0.0049 is in fact near-exact; the coupled
+Gamma(4) log x cell is not among the nine), this arm
 covers like the plain estimator: mean coverage 0.870, 0.937 and 0.947 at R = 32, 128
 and 512 against 0.879, 0.940 and 0.948 for plain, and its worst cells are the Student-t
 tail indicator, where the plain interval itself covers 0.633, 0.901 and 0.941. Its
 median variance reduction at equal cost is 1.35, 2.65 and 2.81 there (the oracle for
-the same features: 2.85 to 2.92). The package's default call on the same cells covers
-0.845, 0.915 and 0.937 on average with worst cells 0.434, 0.744 and 0.874, and its
-median variance reduction is 0.09 and 1.96 at R = 32 and 128: below 1, that is, worse
-than no control variates, in most cells at R = 32. On the coupled logistic regression
+the same features: 2.85 to 2.92). The package's fitter with its 25-feature field on the
+transformed scale covers 0.845, 0.915 and 0.937 on average on the same cells, with
+worst cells 0.434, 0.744 and 0.874, and its median variance reduction is 0.09 and 1.96
+at R = 32 and 128 (0.09 is an 11-fold increase of the variance). On the natural scale
+it covers 0.836, 0.900 and 0.932 with the same worst cells, and its median reduction is
+0.30 and 1.73. Below 1 means worse than no control variates. On the coupled logistic regression
 (d = 8), predictive probability, least squares on the 16 constant and linear fields
-reduces the variance 52.6, 164.9 and 187.0 times at equal cost (oracle 206 to 214)
+reduces the variance 52.6, 164.9 and 187.0 times at equal cost (oracle for these fields 199 to 206)
 with coverage 0.942, 0.950 and 0.945, where the package's call gives 1.35, 1.88 and
 2.27 with the full field and 1.71, 3.02 and 3.38 with the same 16 fields.
 
@@ -2100,8 +2104,9 @@ when the control variates leave a sizeable residual (oracle variance ratio about
 or more) and R >= 128. When the fit is nearly exact (oracle variance ratio below about
 0.02: log x, sqrt x, E|x| of the t, log x of the Beta) every data-fitted procedure
 undercovers at R <= 512 on single draws: the recommended arm covers 0.834, 0.892 and
-0.920 on average over these six cells while reducing the variance 124, 197 and 222
-times; a pilot of 8R independent draws (P8-ols) covers 0.930, 0.935 and 0.934 at a
+0.920 on average over six cells while reducing the variance 124, 197 and 222 times (the
+six include the coupled Gamma(4) log x cell; over the five single-draw cells alone it
+covers 0.813, 0.882 and 0.917); a pilot of 8R independent draws (P8-ols) covers 0.930, 0.935 and 0.934 at a
 variance reduction of 23 to 27, counting its cost; only the oracle weights cover
 (0.948, 0.944, 0.935).
 
@@ -2118,15 +2123,16 @@ and least squares on an 8R pilot: 0.139 real against 0.956 surrogate); (b) for p
 arms, whose weights are independent of the replicates, coverage falls with the share
 of the conditional variance due to the weights' error on real data and not on the
 surrogate (P1-ols, same cell: 0.975, 0.918 and 0.707 for share below 0.1, 0.1 to 0.5
-and above 0.5, against 0.955 and 0.954 on the surrogate); (c) the variance ratio
-var / mean(s^2/R) of those pilot arms is 0.96 to 1.06, so the standard error is right
-on average and the loss comes from the shape of the t statistic; (d) misses are
+and above 0.5, against 0.955 and 0.954 on the surrogate); (c) in the cell of (b) the
+variance ratio var / mean(s^2/R) of those pilot arms is 0.96 to 1.06, so the standard
+error is right on average there (across all diagnostic cells it ranges from 0.61 to
+2.34) and the loss comes from the shape of the t statistic; (d) misses are
 one-sided where the adjusted replicates are skewed (package default, log x, R = 128:
 0.226 above, 0.000 below, mean |sample skewness| 3.99) and the mean sample excess
 kurtosis of the adjusted replicates grows with R (11.9, 34.0, 91.8), as it does for a
 distribution whose kurtosis is far larger than R can show; (e) the same target, field
 and estimand with coupled-chain replicates covers. The population check of the
-oracle-adjusted values (excess kurtosis 100 to 2e5 in the near-exact cells) reads the
+oracle-adjusted values (excess kurtosis about 20 to 2e5 in the near-exact cells) reads the
 same way.
 2. Dependence of the cross-fitted weights on the replicates. It costs coverage only
 together with heavy tails. Against a pilot of the same training size (3R/4, arm P34),
@@ -2139,8 +2145,8 @@ of the loss (package default, log x: 0.821, 0.853, 0.853) but not nominal covera
 same two linear features, the package fitter and least squares cover alike (0.766
 against 0.765, 0.824 against 0.825, 0.835 against 0.835); on the 25-feature field its
 selection and shrinkage help (pilot of 3R/4, 1{x > 6}: 0.897 against 0.460 for least
-squares). The selection costs variance reduction instead: it keeps at most six
-features, which loses almost all of the reduction on the d = 8 posterior (above).
+squares). The selection costs variance reduction instead: it keeps a mean of at most
+six nonzero weights per fit, which loses almost all of the reduction on the d = 8 posterior (above).
 4. The restriction to fields with finite fourth moments does not help. On Gamma(4)'s
 natural scale no template qualifies, and the qualifying subspace (fields vanishing at 0)
 still has features with excess kurtosis 2318; it covers worse than the full field
@@ -2153,10 +2159,11 @@ natural scale against 0.832, 0.922, 0.929 on the log scale, Gamma(1.5) 0.563, 0.
 0.890, 0.935.
 5. Bounded support with a nonzero density at the boundary breaks the Stein identity:
 on Exp(1) the package's call has bias z = 6.0 at R = 128 and coverage 0.149, and the
-oracle weights a bias of 336 standard errors.
+oracle weights give an absolute bias of 336 on an estimand of 0.135 (z about 2e6 at
+R = 128 for the full field).
 
 The in-sample least-squares estimator (INS-ols) with its classical standard error and
-R - q - 1 degrees of freedom covers worse than the cross-fit (variance ratio up to 2.7
+R - q - 1 degrees of freedom covers worse than the cross-fit (variance ratio up to 7
 at R = 32) and is not recommended. A pilot of n = R or 8R covers better than the
 cross-fit but pays for its draws; it would be worth it only if the pilot were free.
 
@@ -2170,7 +2177,8 @@ that enlarges the feature set with R, or with the training size, may be worth
 designing. (3) Whether the planning warm-up draws, which cost nothing extra, can serve
 as the independent pilot. (4) The leave-one-out guard is a small addition: it raises
 the worst variance reduction at R = 32 from 0.21 to 0.33 and lowers the median from
-1.79 to 1.35 on the moderate cells, and changes nothing at R >= 128. (5) The coupled
+1.79 to 1.35 on the moderate cells, and changes little at R >= 128 (the minimum at R = 128
+moves from 0.87 to 0.93). (5) The coupled
 Gamma(4) pool's mean of h differs from the exact value by z = 2.16 and 1.87 (log x,
 1{x > 6}); this does not affect the coverage measured here, whose truth is the pool's
 mean, but is worth a check of the pool's settings.

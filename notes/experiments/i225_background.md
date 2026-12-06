@@ -15,8 +15,10 @@ Three kinds of statement are kept apart, and each is labeled where it matters:
   documentation repeats it.
 - **Derived here:** an argument made in these notes. It has not been reviewed.
 - **Measured:** a number from an experiment, with the script that printed it. The short
-  checks run for these notes are in the scratch directory of the session (listed at the
-  end) and are quoted verbatim.
+  checks run for these notes are in `notes/experiments/i225_theory/` (listed at the end)
+  and are quoted verbatim. The outputs of the earlier experiments cited as i222, i223 and
+  i224 are in `notes/experiments/` on `main` (i222) or on the branches of #211 (657483f,
+  i223) and #213 (1c886af, i224) until those pull requests merge.
 
 ## 0. What "correct" means here
 
@@ -175,8 +177,8 @@ and no bias appears.
 3. **Detect.** Any atom, tuning draw or proposal with `log_prob = -inf` shows that the
    support is not $\mathbb R^d$. A statistical check also works: on independent draws
    (tuning or pilot), each column of $\mathcal A\phi$ should have mean 0 within its
-   standard error; here the constant column is $-1$ at every draw and the others sit 9 to
-   69 standard errors from 0 (`stein_boundary.out`). A detection should switch the
+   standard error; here the constant column is $-1$ at every draw and the others sit at least 9
+   standard errors from 0 (median 69) (`stein_boundary.out`). A detection should switch the
    control variates off (or to fix 1 or 2) rather than drop columns chosen on the
    replicates, which would make the field depend on the replicates.
 
@@ -361,7 +363,7 @@ of i224 are exact to rounding on the Gaussian and Gamma first moments.
 
 Pilot weights guarantee i.i.d. replicates, not light tails: i224's `H pilotRidge`
 (ridge with penalties down to $10^{-10}s_{\max}^2$ on 25 standardized columns)
-undercovered at 0.63 on Gamma(4) with $\mathrm{Var}(A)/\mathrm{Var}(H) = 3.6\times10^7$,
+undercovered at 0.63 on Gamma(4) at $R = 32$, with $\mathrm{Var}(A)/\mathrm{Var}(H) = 4.9\times10^7$,
 because the near-interpolating fit leaves residuals of size about $10^{-6}$ that are
 dominated by the heavy-tailed columns of 1.5. The interval is then asymptotically valid
 but inaccurate at $R \le 128$, for the reason of 1.6.

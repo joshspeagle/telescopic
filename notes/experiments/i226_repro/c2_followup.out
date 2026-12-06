@@ -6,5 +6,4 @@ pilot n=  8192 R=  32 M=1000: coverage=0.885 (MCSE 0.010)
 pilot n=  8192 R= 128 M=1000: coverage=0.861 (MCSE 0.011)
 pilot n=  8192 R= 512 M=1000: coverage=0.883 (MCSE 0.010)
 pilot n= 65536 R=  32 M=300: coverage=0.873 (MCSE 0.019)
-
-[exited with code 144]
+(The run was stopped after R = 32 at n = 65536 to keep within its time budget; the R = 128 and 512 rows for that pilot were not run.)

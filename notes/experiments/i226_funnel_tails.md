@@ -1,6 +1,9 @@
 # TamedMALA on Neal's funnel: is the coupled estimator unbiased with finite variance?
 
-Derivation for the funnel question of issue #223. The scripts run from the repository root
+Derivation for the funnel question of issue #223. `tune.py` writes `tuned.npz`, which the
+other scripts read, and `accept_is.py` writes `loga_is.npz` for `floor.py` and `missing.py`;
+neither file is tracked. The cited `i223_funnel_bias.py` and its output are on the branch of
+#211 at 657483f until it merges. The scripts run from the repository root
 with `PYTHONPATH=src:.` at commit 657483f, the head of #211, and their outputs are in
 `notes/experiments/i226_funnel_tails/`: `tune.py` (reproduces the tuned kernels), `checks.py` with `n2.out` and
 `n3.out`, `accept_is.py` with `accept_is.out` and `accept_is_check.out`, `missing.py` with
@@ -201,13 +204,15 @@ below $v = -3$ (target mass 0.159), with $E[v_t] = +1.05 \pm 0.07$.
 $\operatorname{ess\,sup}_x P(x, \{x\}) = 1$ is not geometrically ergodic. The acceptance
 probability $a(v) = E_{x \sim \pi(\cdot\mid v)}[a(x)]$, estimated by importance sampling with
 the target's conditional for $x'$ (`accept_is.py`; plain Monte Carlo agrees where it can see
-anything, $v \ge -2$; two seeds with 4000 points agree within 0.1 to 0.25 decades,
-`accept_is_check.out`), is:
+anything, $v \ge -2$), from `accept_is.out`, is below. A check with two other seeds of 4000
+points (`accept_is_check.out`) agrees with itself within 0.01 to 0.25 decades but differs from
+these values by up to 1.8 decades ($\alpha = 0.05$, $v = -8$), so the deep-neck values are
+order-of-magnitude estimates:
 
 | $v$ | $-2$ | $-3$ | $-4$ | $-5$ | $-6$ | $-8$ | $-10$ | $-16$ |
 |---|---|---|---|---|---|---|---|---|
-| $\log_{10} a(v)$, $\alpha = 0.5$ | $-2.3$ | $-4.0$ | $-6.2$ | $-8.4$ | $-10.6$ | $-14.9$ | $-19.1$ | $-30.9$ |
-| $\log_{10} a(v)$, $\alpha = 0.05$ | $-3.9$ | $-8.0$ | $-13.3$ | $-19.8$ | $-27.9$ | $-50.3$ | $-97$ | $-182$ |
+| $\log_{10} a(v)$, $\alpha = 0.5$ | $-2.3$ | $-4.0$ | $-6.2$ | $-8.5$ | $-10.5$ | $-14.9$ | $-19.1$ | $-30.9$ |
+| $\log_{10} a(v)$, $\alpha = 0.05$ | $-3.9$ | $-8.1$ | $-13.6$ | $-20.0$ | $-27.9$ | $-52.1$ | $-97.0$ | $-182.5$ |
 
 So $a(v) \to 0$ and the rejection probability has essential supremum 1. The heuristic reason:
 an accepted proposal must put all $d$ coordinates of $x'$ within about $e^{v'/2}$ of 0, a set
@@ -375,11 +380,12 @@ for any $h$ with uniformly bounded $2+\eta$ moments. JOA20's own assumption 2 fa
 - **Uniform moments** $\sup_t E\lvert h(X_t)\rvert^{2+\eta}$ for $h = v$ and $h = x_1^2$:
   plausible, not proved.
 - **Accuracy of $a(v)$** at $\alpha = 0.05$ in the deep neck: the importance-sampling weights
-  are dominated by few points (the median of $a(x)$ is up to 50 decades below the mean at
-  $v = -16$), so the values below $v = -8$ are order-of-magnitude estimates. Nothing above
+  are dominated by few points (the median of $a(x)$ is 46 decades below the mean at
+  $v = -16$ and up to 60 decades below it, at $v = -10$), so the values below $v = -8$ are order-of-magnitude estimates. Nothing above
   depends on them except the size of the astronomical variance.
 - **The flux proxy** $p(v^*)$ uses the stationary occupation of the neck, which overstates a
-  transient chain's (it exceeds 1 for $v^* \ge -2$ and is not shown there). The predicted
+  transient chain's (it exceeds 1 for $v^* \ge -2$ at $\alpha = 0.5$ and for $v^* \ge -1$ at
+  $\alpha = 0.05$, and is not shown there). The predicted
   centers are therefore approximate.
 - **The asymptotic constant $K$** of $a(v) \approx K e^{\gamma v}$ as a function of
   $\epsilon$, $\alpha$ and $\Sigma$ is not derived; at $\alpha = 0.5$ the fit gives
