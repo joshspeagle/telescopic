@@ -28,6 +28,8 @@ The list below collects the works cited in this documentation and in the docstri
   package AdMit. J. Stat. Softw. 29(3), 1–32.
 - Atchadé, Y. F. & Jacob, P. E. (2024). Unbiased Markov chain Monte Carlo: what, why,
   and how. arXiv:2406.06851.
+- Byrd, R. H., Lu, P., Nocedal, J. & Zhu, C. (1995). A limited memory algorithm for
+  bound constrained optimization. SIAM J. Sci. Comput. 16(5), 1190–1208.
 - Beskos, A., Pillai, N., Roberts, G., Sanz-Serna, J.-M. & Stuart, A. (2013). Optimal
   tuning of the hybrid Monte Carlo algorithm. Bernoulli 19(5A), 1501–1534.
 - Biswas, N., Bhattacharya, A., Jacob, P. E. & Johndrow, J. E. (2022). Coupling-based
