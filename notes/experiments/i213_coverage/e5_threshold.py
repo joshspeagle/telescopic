@@ -39,6 +39,7 @@ Run: PYTHONPATH=src:notes/experiments/i213_coverage python notes/experiments/i21
 """
 
 import os
+import sys
 import time
 from concurrent.futures import ProcessPoolExecutor
 
@@ -204,7 +205,9 @@ SIZES = {
 
 
 def main():
-    for name, sizes in SIZES.items():
+    names = sys.argv[1:] or list(SIZES)
+    for name in names:
+        sizes = SIZES[name]
         t0 = time.time()
         z, values, truth = make_pool(name, e4_interval.GROUPS * max(sizes))
         truth = np.array(truth)
