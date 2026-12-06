@@ -1,0 +1,11 @@
+
+## N3. single chains at x ~ pi(.|v0): steps until v exceeds v0 + 1 (cap 20000)
+alpha=0.5 v0=-2: exit-time quantiles 10/50/90% [94.0, 805.0, 5903.500000000007], censored at 20000: 0.019, moved at least once: 1.000
+alpha=0.5 v0=-3: exit-time quantiles 10/50/90% [4647.0, 20000.0, 20000.0], censored at 20000: 0.702, moved at least once: 0.447
+alpha=0.5 v0=-4: exit-time quantiles 10/50/90% [20000.0, 20000.0, 20000.0], censored at 20000: 0.997, moved at least once: 0.013
+alpha=0.5 v0=-5: exit-time quantiles 10/50/90% [20000.0, 20000.0, 20000.0], censored at 20000: 1.000, moved at least once: 0.000
+alpha=0.05 v0=-2: exit-time quantiles 10/50/90% [960.8, 7789.0, 20000.0], censored at 20000: 0.234, moved at least once: 0.789
+alpha=0.05 v0=-3: exit-time quantiles 10/50/90% [20000.0, 20000.0, 20000.0], censored at 20000: 1.000, moved at least once: 0.000
+alpha=0.05 v0=-4: exit-time quantiles 10/50/90% [20000.0, 20000.0, 20000.0], censored at 20000: 1.000, moved at least once: 0.000
+alpha=0.05 v0=-5: exit-time quantiles 10/50/90% [20000.0, 20000.0, 20000.0], censored at 20000: 1.000, moved at least once: 0.000
+wall 358 s

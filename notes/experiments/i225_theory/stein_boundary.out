@@ -1,0 +1,6 @@
+q = 25; max |E_pi[A phi_j] - (-phi_j(0))| over columns = 2.52e-14
+E_pi[A phi_j] for the first 6 columns (score, linear, erf q50, erf q90, tanh q50, tanh q90): [-1.      1.      0.6827  0.9775  0.7616  0.9794]
+pilot OLS beta on (constant, linear) fields = [ 0. -1.]; CV estimate 2.0000 +- 0.0000; plain 1.0029; predicted bias -beta . E[Z] = 1.0000
+fix 1 (x phi): max |E_pi[A phi~_j]| = 1.97e-14
+fix 2 (log coordinates): max |E_pi_u[A psi_j]| = 2.03e-13
+fix 3 (detect): column 0 (constant field) has Z = -1 at every draw (sd 0); other columns, |mean / SE|: median 69, min 9.0
