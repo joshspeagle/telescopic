@@ -44,6 +44,20 @@ passes D1 in every cell with R >= R_min is reported, and below R_min the package
 return the plain estimate.
 
 Run: PYTHONPATH=src:notes/experiments/i213_coverage python notes/experiments/i213_coverage/e4_interval.py > notes/experiments/i213_coverage/e4_interval.out
+
+Result (e4_interval.out; each cell "coverage/median width over plain's"). No candidate
+passes D1. A fails 21 of 36 cells and B 17, all by undercovering, down to 0.906 (gamma,
+x^2, R = 12); A still covers 0.922 there at R = 64. J fails 10 cells and JB 12, all by
+overcovering, at R <= 32 where q is large against R: gauss5 at R = 20 covers 0.999
+with an interval 1.95 times plain's. At R = 64 J passes every cell, at widths 0.23 to
+1.04 of plain's (oracle 0.21 to 1.00). By the decision rule, R_min = 64 for J (gauss5,
+R = 32, fails) and A, B never pass; so J for R >= 64, the plain estimate below. D3
+passes (|bias z| <= 2.34). D4: with h = x on beta the estimate is exact up to rounding;
+A's interval, of rounding width, covers 0.25 at R = 64, J's 0.88 to 1.00. The tests
+cover q <= 10 only: R_min for larger q is not established by this run. The coverage of
+A on gamma at R = 64 was 0.942 on a separate pool of 256,000 replicates (diagnosis on
+#213), against 0.922 here: on this heavy-tailed target the coverage varies between
+pools by more than its binomial error.
 """
 
 import os
