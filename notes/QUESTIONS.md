@@ -94,3 +94,20 @@ Each item has the default that work proceeds on until Josh answers.
   is developed as its own experiment e3, with fresh seeds, HMC and a wider initial
   distribution, before it enters tuning; the bounds option is implemented on a pull
   request that is not merged until Josh has seen e2 and e3 and reviewed its API.
+- [ ] **A narrower step cap for MALA on declared bounds (issue #224).** Experiment e3
+  (`notes/experiments/i224_bounds/e3_analyze.out`, tests D1 to D5 fixed before it ran)
+  refuted the cap of e2 as specified, for every gradient kernel and from initial draws
+  (DECISIONS #310). For MALA under e2's initial distribution it held on fresh seeds:
+  max |z| 2.15, and no target less efficient than the package without bounds. Capped
+  HMC on the two-level hierarchy met every pair but gave E tau with z = +7.52: its
+  chains had not reached the small-tau region in 20,000 steps (`e3_d1_diag.out`), so
+  the replicates missed the rare corrections that carry it. From a start twice as wide,
+  one draw of extreme curvature shrank MALA's step about 300 times on that target, and
+  262 of 300 pairs did not meet. Without the cap, MALA on a normal truncated at a bound
+  inside its bulk stays about 7e4 times less efficient than with it (1 / 1.4e-5), and the guide says
+  so. The smallest next experiment caps MALA only, takes the curvature from the tuning
+  chains' draws rather than initial draws, uses c = 3, and reruns the hierarchy and the
+  product target with HMC at 10 times k and m; about 3 CPU-hours.
+  Recommended default: no cap now. #239 (declared bounds) is reviewed and merged with
+  the limit documented, and the narrower cap is taken up in the ablation of #235 rather
+  than as a separate experiment before it.
