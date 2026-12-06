@@ -97,20 +97,26 @@ def make_pool(name, n):
         def init(g):
             return np.exp(g.normal(size=d))
 
-    result = sample(
-        log_prob,
-        init,
-        grad=grad,
-        kernel=kernel,
-        n_replicates=n,
-        vectorize=True,
-        rng=seeds[name],
-        progress=False,
-        pool=4,
-    )
+    # In chunks of 16,000 replicates, keeping only z and h: a whole run of gauss20 does
+    # not fit in memory.
     target = Target(log_prob, grad, vectorize=True)
-    warp = result.kernel.warp if isinstance(result.kernel, Pullback) else None
-    return _stein_terms(result, target, warp), result.measure.per_replicate(h), truth
+    zs, values = [], []
+    for chunk in range(-(-n // 16_000)):
+        result = sample(
+            log_prob,
+            init,
+            grad=grad,
+            kernel=kernel,
+            n_replicates=min(16_000, n - 16_000 * chunk),
+            vectorize=True,
+            rng=np.random.SeedSequence([seeds[name], chunk]),
+            progress=False,
+        )
+        warp = result.kernel.warp if isinstance(result.kernel, Pullback) else None
+        zs.append(_stein_terms(result, target, warp))
+        values.append(result.measure.per_replicate(h))
+        del result
+    return np.vstack(zs), np.vstack(values), truth
 
 
 def jackknife(z, y, folds):
