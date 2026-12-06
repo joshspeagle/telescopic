@@ -24,6 +24,14 @@ All notable changes to this project are documented here. The format follows
   per-replicate Stein operator evaluation on signed measures (`stein_basis`),
   coordinate-targeted LOOCV ridge regression with empirical-Bayes shrinkage
   (`fit_control_weights`), and strict K-fold cross-fitting (`apply_control_variates`).
+- `telescopic.tuning.find_modes`, which finds the modes of a target by L-BFGS-B from
+  several starts and ranks them by Laplace mass, and
+  `telescopic.tuning.laplace_covariance`, the Laplace covariance at a mode, which
+  `MixtureStudentT.from_modes` now uses (#219, by biprateep).
+- `telescopic.tuning.scan_step_size`, which chooses a kernel's step size from a grid by
+  short coupled runs, an alternative to dual averaging (#219, by biprateep).
+- `rvs` methods on `MultivariateT` and `MixtureStudentT`, so that a proposal can also
+  serve as the initial distribution (#219).
 
 ### Fixed
 

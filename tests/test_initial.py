@@ -4,7 +4,7 @@ from scipy import stats
 
 from references import P_MIN
 from telescopic.initial import Empirical, Normal, Uniform, as_initial, draw
-from telescopic.kernels import MultivariateT
+from telescopic.kernels import MALA
 
 
 @pytest.mark.parametrize(
@@ -77,9 +77,9 @@ def test_a_single_point_is_refused_with_guidance():
 
 
 def test_an_object_without_rvs_is_not_an_initial_distribution():
-    # A proposal samples from buffered draws, not from a generator.
+    # A kernel is neither a callable of a generator nor an object with rvs.
     with pytest.raises(TypeError, match="rvs"):
-        as_initial(MultivariateT(np.zeros(2), np.eye(2)))
+        as_initial(MALA(0.1))
 
 
 @pytest.mark.parametrize(
