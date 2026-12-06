@@ -50,7 +50,7 @@ def control_variate_estimate(
     Where the run evaluated a log-density of ``-inf`` (``result.n_outside_support``),
     the support may end where the density does not vanish, and the control variates
     could be biased: it warns with an :class:`~telescopic.warnings.InputWarning` and
-    returns the plain estimate, as :meth:`Result.estimate`.
+    returns the plain estimate, as :meth:`~telescopic.Result.estimate`.
 
     Parameters
     ----------
@@ -69,7 +69,7 @@ def control_variate_estimate(
     -------
     Estimate
         ``replicates`` holds the adjusted :math:`H_r^{\mathrm{cv}}`; the interval is
-        Student's t on them, as for :meth:`Result.estimate`.
+        Student's t on them, as for :meth:`~telescopic.Result.estimate`.
 
     Notes
     -----
