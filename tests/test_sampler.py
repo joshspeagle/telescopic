@@ -38,6 +38,7 @@ from telescopic.initial import Empirical, Normal
 from telescopic.kernels import HMC, MALA, Gibbs, Mixture, RandomWalk
 from telescopic.sampler import _SlowPairs
 from telescopic.warnings import ConvergenceWarning, InputWarning
+from telescopic.warps import Pullback
 
 INIT = Normal([2.0, -1.0], [4.0, 4.0])
 KERNEL = RandomWalk(np.eye(2))
@@ -1453,3 +1454,30 @@ def test_parts_of_another_version_warn_when_loaded(tmp_path, monkeypatch):
     with pytest.warns(InputWarning, match="1 of the parts of checkpoint .* another version"):
         loaded = Result.load(tmp_path)
     assert loaded._versions_apart == 1
+
+
+def test_bounds_run_the_kernel_on_the_unbounded_scale_of_a_box():
+    sampler = CoupledSampler(gaussian_log_prob, INIT, lower=-10.0, upper=[np.inf, 9], rng=0)
+    assert isinstance(sampler.kernel, Pullback)
+    assert isinstance(sampler.kernel.kernel, RandomWalk)
+    np.testing.assert_array_equal(sampler.kernel.warp.lower, [-10.0, -10.0])
+    np.testing.assert_array_equal(sampler.kernel.warp.upper, [np.inf, 9.0])
+
+
+@pytest.mark.parametrize(
+    ("arguments", "error", "match"),
+    [
+        ({"lower": [0.0, 0.0, 0.0]}, ValueError, r"lower must have shape \(2,\)"),
+        ({"upper": "1"}, TypeError, "upper must be a real number"),
+        ({"lower": 50.0}, ValueError, "the initial distribution draws x = .* outside the bounds"),
+        ({"lower": 1.0, "upper": 1.0}, ValueError, "lower must be below upper"),
+        (
+            {"log_prob": None, "kernel": Gibbs(conditional, [[0], [1]]), "lower": 0.0},
+            ValueError,
+            "lower and upper need a kernel that evaluates the log-density",
+        ),
+    ],
+)
+def test_bounds_are_checked_when_the_sampler_is_built(arguments, error, match):
+    with pytest.raises(error, match=match):
+        CoupledSampler(**({"log_prob": gaussian_log_prob, "init": INIT, "rng": 0} | arguments))

@@ -190,6 +190,31 @@ restricted = telescopic.Target(log_prob_restricted, args=(y,))
 restricted.log_prob(np.array([[0.0, 1.0], [0.0, -1.0]]))
 ```
 
+## Bounded parameters
+
+A kernel that proposes outside the support wastes those proposals, and near a bound
+MALA and HMC follow a gradient that does not see it. The arguments `lower` and `upper`
+of {func}`telescopic.sample` and {class}`telescopic.CoupledSampler` declare the bounds,
+a float for every coordinate or one value per coordinate, with `-np.inf` or `np.inf`
+where there is none. The kernel then runs on an unbounded scale $u$, with
+$x = \ell + \log(1 + e^u)$ for a lower bound $\ell$, $x = b - \log(1 + e^u)$ for an
+upper bound $b$ and $x = \ell + (b - \ell)/(1 + e^{-u})$ for both, and the log-density
+of $u$ includes the Jacobian of the map, so the estimates are of the target itself. The
+log-density must still return `-inf` outside the bounds, and the initial distribution
+must draw inside them.
+
+```{code-cell} python
+result = telescopic.sample(
+    log_prob_restricted, lambda g: [g.normal(0.0, 1.0), g.lognormal(0.5, 0.5)],
+    n_replicates=100, args=(y,), lower=[-np.inf, 0.0], rng=3,
+)
+result.mean()
+```
+
+A support that is not a box, such as a simplex or the region where a matrix is positive
+definite, needs a warp of its own: a subclass of {class}`telescopic.warps.Warp` run
+through {class}`telescopic.warps.Pullback` ([Choose a kernel](kernels.md#warps)).
+
 For the gradient:
 
 - Where the log-density is `-inf`, the gradient is not evaluated, so it may fail there.

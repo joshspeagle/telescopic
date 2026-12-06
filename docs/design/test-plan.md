@@ -136,6 +136,14 @@ Kernel-specific tests:
 - `laplace_covariance`: exact for a Gaussian at any scale, the exact curvature of a Student-$t$ mode, and `ValueError` for a flat, an indefinite or a zeroed Hessian.
 - `find_modes`: the mode and covariance of a Gaussian; ranking by Laplace mass, not height; a narrow mode beside a wide one, whichever is found first; separation in units of width; convergence whatever the units or the constant of $\log\pi$; the warnings for optima that are not modes and for modes beyond `max_modes`; and starts drawn from the tuning stream of chain 0.
 
+### 2.4b `tests/test_warps.py`, `tests/test_sampler.py` (R-KER-BOX)
+
+- **Map:** `BoxWarp` with every kind of coordinate round-trips $u \to x \to u$ from points up to 15 standard deviations out, and its log-Jacobian and pulled-back gradient match finite differences.
+- **Edges:** a point whose $x$ rounds onto a bound has a log-Jacobian of `-inf`; `x_to_u` raises outside the open box; invalid bounds raise, naming the argument.
+- **Coupling:** `check_coupling` passes for RandomWalk, MALA and HMC through the box.
+- **Sampler:** `lower` and `upper` wrap the kernel, broadcast a scalar, and raise for a wrong shape, a non-number, `lower >= upper`, a Gibbs kernel and an initial draw outside the bounds.
+- **Unbiased (slow):** RandomWalk, MALA and HMC with declared bounds estimate the means and second moments of a product of Gamma(1.5), $2 - $Gamma(2) and Beta(2, 5) under the tolerance rule.
+
 ### 2.5 `tests/test_estimators.py` (R-EST-4–8)
 
 **Algebraic identities (Hypothesis).** Paths are synthetic: random arrays $X_{0..T}$ and $Y_{0..T-L}$ with a forced meeting time $\tau$, and random $0 \le k \le m$, $L \ge 1$, `thin` $\ge 1$. On them:
@@ -308,7 +316,7 @@ Kernel-specific tests:
 | R-EST-8 (derived estimators) | 2.5; 2.7 |
 | R-THEORY-1 | docs review; 2.12 coverage and failure-mode runs |
 | R-CPL-1–3 | 2.2 |
-| R-KER-* | 2.4 (with batch invariance and draw counts); 2.12 |
+| R-KER-* | 2.4 (with batch invariance and draw counts); 2.4b (R-KER-BOX); 2.12 |
 | R-INPUT-1–3 | 2.3 |
 | R-EXEC-1–2 (streams, invariance) | 2.1; 2.6; 2.10 |
 | R-EXEC-3–4 (engine, censoring) | 2.6 |

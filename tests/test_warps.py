@@ -6,6 +6,7 @@ import pytest
 from references import P_MIN, assert_z_scores, dense, gaussian_log_prob
 from telescopic import Result, Target, engine, examples, initial, sample
 from telescopic.kernels import (
+    HMC,
     MALA,
     Gibbs,
     Independence,
@@ -17,6 +18,7 @@ from telescopic.kernels import (
 )
 from telescopic.testing import check_coupling, fixed_draws, random_draws
 from telescopic.warps import (
+    BoxWarp,
     ExponentialScaleWarp,
     PolynomialShearWarp,
     Pullback,
@@ -979,3 +981,117 @@ def test_pullback_gives_unbiased_expectations_on_detected_banana():
         return np.concatenate([mean_z, sq_z])
 
     assert_z_scores(z_scores, n=256, seed=72)
+
+
+# The box warp of declared bounds.
+
+
+def box_log_prob(x):
+    # Gamma(1.5) above 0, 2 - Gamma(2) below 2, and Beta(2, 5) on (0, 1).
+    with np.errstate(divide="ignore", invalid="ignore"):
+        lp = (
+            0.5 * np.log(x[:, 0])
+            - x[:, 0]
+            + np.log(2.0 - x[:, 1])
+            - (2.0 - x[:, 1])
+            + np.log(x[:, 2])
+            + 4.0 * np.log1p(-x[:, 2])
+        )
+    inside = (x[:, 0] > 0) & (x[:, 1] < 2) & (x[:, 2] > 0) & (x[:, 2] < 1)
+    return np.where(inside, lp, -np.inf)
+
+
+def box_grad(x):
+    return np.column_stack(
+        [0.5 / x[:, 0] - 1.0, -1.0 / (2.0 - x[:, 1]) + 1.0, 1.0 / x[:, 2] - 4.0 / (1.0 - x[:, 2])]
+    )
+
+
+BOX = {"lower": [0.0, -np.inf, 0.0], "upper": [np.inf, 2.0, 1.0]}
+BOX_MEAN = np.array([1.5, 0.0, 2.0 / 7.0])
+BOX_SQUARE = np.array([3.75, 2.0, 3.0 / 28.0])
+
+
+def test_box_warp_is_invertible_and_matches_finite_differences():
+    warp = BoxWarp(lower=[0.0, -np.inf, 0.0, -np.inf], upper=[np.inf, 1.0, 2.0, np.inf])
+    u = 5.0 * np.random.default_rng(80).standard_normal((20, 4))
+    x = warp.u_to_x(u)
+    np.testing.assert_allclose(warp.x_to_u(x), u, rtol=1e-9, atol=1e-9)
+    eps = 1e-6
+
+    def pulled_back(points):
+        return -0.5 * np.sum(warp.u_to_x(points) ** 2, axis=1) + warp.log_det_jacobian(points)
+
+    for row in u[:5, None]:
+        log_det = np.log(abs(np.linalg.det(_fd_jacobian(warp, row))))
+        np.testing.assert_allclose(warp.log_det_jacobian(row)[0], log_det, rtol=1e-6)
+        steps = eps * np.eye(4)
+        fd = (pulled_back(row + steps) - pulled_back(row - steps)) / (2 * eps)
+        grad = warp.grad_x_to_grad_u(warp.u_to_x(row), -warp.u_to_x(row))[0]
+        np.testing.assert_allclose(grad, fd, rtol=1e-6, atol=1e-6)
+
+
+def test_box_warp_rejects_points_on_or_outside_its_bounds():
+    warp = BoxWarp(lower=[1.0, 0.0], upper=[np.inf, 2.0])
+    # Far below the lower bound, and far above the upper, x rounds onto the bound.
+    u = np.array([[-800.0, 0.0], [0.0, 800.0], [800.0, -3.0]])
+    assert warp.log_det_jacobian(u).tolist()[:2] == [-np.inf, -np.inf]
+    assert np.isfinite(warp.log_det_jacobian(u)[2])
+    assert np.all(np.isfinite(warp.u_to_x(u)))
+    for x in ([1.0, 1.0], [0.5, 1.0], [2.0, 2.0]):
+        with pytest.raises(ValueError, match="outside the box"):
+            warp.x_to_u(np.array([x]))
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "match"),
+    [
+        ({}, "needs lower, upper or both"),
+        ({"lower": [0.0, 0.0], "upper": [1.0]}, "one shape"),
+        ({"lower": [np.nan]}, "lower must not hold NaN"),
+        ({"lower": [0.0, 1.0], "upper": [1.0, 1.0]}, "lower must be below upper, not 1.0 and 1.0"),
+        ({"upper": [[1.0]]}, "upper must have shape"),
+    ],
+)
+def test_box_warp_rejects_invalid_bounds(kwargs, match):
+    with pytest.raises(ValueError, match=match):
+        BoxWarp(**kwargs)
+
+
+@pytest.mark.parametrize(
+    "inner",
+    [
+        RandomWalk(0.8 * np.eye(3)),
+        MALA(0.7, cov=np.eye(3)),
+        HMC(0.3, 4, cov=np.eye(3), meeting_weight=0.3, meeting_scale=0.5),
+    ],
+)
+def test_box_pullback_passes_check_coupling(inner):
+    target = Target(box_log_prob, box_grad, vectorize=True)
+    kernel = Pullback(inner, BoxWarp(**BOX))
+    report = check_coupling(kernel, target, [0.5, 1.0, 0.3], [0.6, 0.9, 0.32], n=10_000, rng=81)
+    assert report.passed(alpha=P_MIN), report
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("kernel", ["rwmh", "mala", "hmc"])
+def test_sampling_within_bounds_is_unbiased(kernel):
+    def z_scores(n, rng):
+        result = sample(
+            box_log_prob,
+            lambda g: np.array([g.gamma(3.0), 2.0 - g.gamma(1.0), g.beta(5.0, 2.0)]),
+            n,
+            grad=box_grad,
+            vectorize=True,
+            kernel=kernel,
+            rng=rng,
+            **BOX,
+        )
+        assert result.n_censored == 0
+        estimates = [result.mean(), result.estimate(lambda x: x**2)]
+        truths = [BOX_MEAN, BOX_SQUARE]
+        return np.concatenate(
+            [(e.value - t) / e.standard_error for e, t in zip(estimates, truths, strict=True)]
+        )
+
+    assert_z_scores(z_scores, n=200, seed=82)

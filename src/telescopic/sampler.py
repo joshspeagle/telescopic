@@ -11,19 +11,29 @@ from pathlib import Path
 from typing import Any, cast
 
 import numpy as np
+import numpy.typing as npt
 
 from telescopic import _io, diagnostics, engine
 from telescopic._gradient_check import check_gradient
 from telescopic._parallel import Interrupt, check_pool, check_workers, execute, opened
 from telescopic._progress import Progress, tuning
 from telescopic._random import MAIN, PILOT, namespace_seed, replicate_generator, root_seed
-from telescopic._types import FloatArray, IntArray, Seed, flag, integer, parameter_names
+from telescopic._types import (
+    FloatArray,
+    IntArray,
+    Seed,
+    flag,
+    integer,
+    parameter_names,
+    real_array,
+)
 from telescopic.initial import as_initial, draw
 from telescopic.kernels import HMC, MALA, Independence, Kernel, RandomWalk
 from telescopic.results import Result
 from telescopic.target import Target
 from telescopic.tuning import TuningReport, choose_k
 from telescopic.warnings import ConvergenceWarning, InputWarning, warn
+from telescopic.warps import BoxWarp, Pullback
 
 __all__ = ["CoupledSampler", "sample"]
 
@@ -99,6 +109,13 @@ class CoupledSampler:
         A kernel, or one of ``"auto"`` and ``"rwmh"`` (random-walk Metropolis with the
         reflection-maximal coupling), ``"mala"`` and ``"hmc"`` (which need ``grad`` or
         ``log_prob_and_grad``) and ``"independence"``.
+    lower, upper : float or array_like of shape (d,), optional
+        Bounds of the support, where the log-density is finite: ``-inf`` or ``inf`` for
+        a coordinate without one. Given either, every kernel runs on the unbounded
+        scale of a :class:`~telescopic.warps.BoxWarp`, as
+        ``Pullback(kernel, BoxWarp(lower, upper))``, so its proposals never leave the
+        support; the estimates are of the target itself. The initial distribution must
+        draw inside the bounds. A Gibbs kernel takes no bounds.
     names : sequence of str, optional
         Parameter names for summaries.
     pool : None, int, executor or pool
@@ -169,6 +186,8 @@ class CoupledSampler:
         log_prob_and_grad: Callable[..., Any] | None = None,
         vectorize: bool = False,
         kernel: Kernel | str = "auto",
+        lower: npt.ArrayLike | None = None,
+        upper: npt.ArrayLike | None = None,
         names: Sequence[str] | None = None,
         pool: Any = None,
         n_workers: int | None = None,
@@ -200,7 +219,10 @@ class CoupledSampler:
         self._rng_given = rng is not None  # resume refuses an rng that disagrees
         # One draw from a throwaway generator gives the dimension, so that the kernel's and
         # the names are checked now rather than after tuning.
-        self.ndim = len(draw(self.initial, replicate_generator(self.seed, MAIN, 0)))
+        point = draw(self.initial, replicate_generator(self.seed, MAIN, 0))
+        self.ndim = len(point)
+        if lower is not None or upper is not None:
+            self.kernel = _bounded(self.kernel, lower, upper, point)
         self.kernel.check_ndim(self.ndim)
         # The dimension comes from a draw, so a length error blames the initial distribution.
         draws = "the initial distribution draws points"
@@ -963,6 +985,8 @@ def sample(
     log_prob_and_grad: Callable[..., Any] | None = None,
     vectorize: bool = False,
     kernel: Kernel | str = "auto",
+    lower: npt.ArrayLike | None = None,
+    upper: npt.ArrayLike | None = None,
     k: int | str = "auto",
     m: int | str = "auto",
     lag: int | str = "auto",
@@ -1017,6 +1041,10 @@ def sample(
         A kernel, or one of ``"auto"`` and ``"rwmh"`` (random-walk Metropolis with the
         reflection-maximal coupling), ``"mala"`` and ``"hmc"`` (which need ``grad`` or
         ``log_prob_and_grad``) and ``"independence"``.
+    lower, upper : float or array_like of shape (d,), optional
+        Bounds of the support, ``-inf`` or ``inf`` for none; given either, the kernel
+        runs on the unbounded scale of a :class:`~telescopic.warps.BoxWarp`. See
+        :class:`CoupledSampler`.
     k, m, lag : int or "auto"
         ``"auto"`` chooses ``k`` from the pilot's meeting times, then ``lag = max(1, k)``
         and ``m = 10 k``. A value given explicitly is kept.
@@ -1092,6 +1120,8 @@ def sample(
         log_prob_and_grad=log_prob_and_grad,
         vectorize=vectorize,
         kernel=kernel,
+        lower=lower,
+        upper=upper,
         names=names,
         pool=pool,
         n_workers=n_workers,
@@ -1283,3 +1313,35 @@ def _directory(checkpoint: Any) -> Path | None:
     if path.exists() and not path.is_dir():
         raise ValueError(f"checkpoint must be a directory, but {path} is a file")
     return path
+
+
+def _bounded(
+    kernel: Kernel, lower: npt.ArrayLike | None, upper: npt.ArrayLike | None, point: FloatArray
+) -> Pullback:
+    # The kernel on the unbounded scale of the box lower < x < upper; a scalar bound holds
+    # in every coordinate. point, a draw of the initial distribution, must lie inside.
+    if not kernel.needs_log_prob:
+        raise ValueError(
+            "lower and upper need a kernel that evaluates the log-density: a Gibbs kernel "
+            "keeps its draws inside the bounds through its conditionals"
+        )
+    ndim = len(point)
+    bounds = []
+    for name, values in (("lower", lower), ("upper", upper)):
+        if values is not None:
+            values = real_array(name, values, f"a real number or real numbers of shape ({ndim},)")
+            if values.ndim == 0:
+                values = np.full(ndim, values)
+            elif values.shape != (ndim,):
+                raise ValueError(
+                    f"{name} must have shape ({ndim},), the dimension of the initial "
+                    f"distribution's draws, not {values.shape}"
+                )
+        bounds.append(values)
+    warp = BoxWarp(*bounds)
+    if not np.all((point > warp.lower) & (point < warp.upper)):
+        raise ValueError(
+            f"the initial distribution draws x = {point.tolist()}, outside the bounds "
+            "lower < x < upper: it must draw inside them"
+        )
+    return Pullback(kernel, warp)

@@ -19,6 +19,7 @@ from telescopic.target import Target
 from telescopic.tuning import PilotRun, TuningReport
 
 __all__ = [
+    "BoxWarp",
     "ExponentialScaleWarp",
     "PolynomialShearWarp",
     "Pullback",
@@ -124,6 +125,146 @@ class Warp(ABC):
         ndarray, shape (n, d)
             Pulled-back gradients :math:`J_T(u)^\top \nabla_x \log \pi(x) + \nabla_u \log \lvert \det J_T(u) \rvert`.
         """
+
+
+class BoxWarp(Warp):
+    r"""The warp from :math:`\mathbb R^d` onto a box :math:`\ell < x < b`, coordinate by coordinate.
+
+    A coordinate without bounds is left as it is, one with a lower bound :math:`\ell_j`
+    or an upper bound :math:`b_j` alone is mapped by a softplus, and one with both by a
+    scaled logistic function:
+
+    .. math::
+
+        x_j = \ell_j + \operatorname{softplus}(u_j), \qquad
+        x_j = b_j - \operatorname{softplus}(u_j), \qquad
+        x_j = \ell_j + (b_j - \ell_j)\,\sigma(u_j),
+
+    with :math:`\operatorname{softplus}(u) = \log(1 + e^u)` and
+    :math:`\sigma(u) = 1 / (1 + e^{-u})`. The log-Jacobian is the sum over bounded
+    coordinates of :math:`\log\sigma(u_j)` for one bound and
+    :math:`\log(b_j - \ell_j) + \log\sigma(u_j) + \log\sigma(-u_j)` for two. Far from
+    a bound, softplus is close to the identity, so the tail of :math:`x` there is the
+    tail of :math:`u`. A point whose :math:`x` rounds onto a bound has a log-Jacobian of
+    ``-inf``, so a kernel rejects it.
+
+    Parameters
+    ----------
+    lower : array_like, shape (d,), optional
+        Lower bounds, ``-inf`` for none. ``None`` means none in every coordinate.
+    upper : array_like, shape (d,), optional
+        Upper bounds, ``inf`` for none. ``None`` means none in every coordinate.
+
+    Raises
+    ------
+    ValueError
+        If neither bound is given, if they differ in shape or hold NaN, or if some
+        ``lower[j] >= upper[j]``. :meth:`x_to_u` raises for a point outside the box.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from telescopic.warps import BoxWarp
+    >>> warp = BoxWarp(lower=[0.0, -np.inf, 0.0], upper=[np.inf, 1.0, 2.0])
+    >>> u = np.array([[-3.0, 0.5, 4.0]])
+    >>> bool(np.allclose(warp.x_to_u(warp.u_to_x(u)), u))
+    True
+    """
+
+    def __init__(
+        self, lower: npt.ArrayLike | None = None, upper: npt.ArrayLike | None = None
+    ) -> None:
+        lo, hi = _bounds("lower", lower), _bounds("upper", upper)
+        if lo is None:
+            if hi is None:
+                raise ValueError("BoxWarp needs lower, upper or both")
+            lo = np.full(hi.shape, -np.inf)
+        if hi is None:
+            hi = np.full(lo.shape, np.inf)
+        if lo.shape != hi.shape:
+            raise ValueError(f"lower and upper must have one shape, not {lo.shape} and {hi.shape}")
+        if not np.all(lo < hi):
+            j = int(np.argmin(lo < hi))
+            raise ValueError(f"lower must be below upper, not {lo[j]} and {hi[j]} at {j}")
+        self.lower, self.upper = lo, hi
+        has_lower, has_upper = lo > -np.inf, hi < np.inf
+        self._lower_only = has_lower & ~has_upper
+        self._upper_only = has_upper & ~has_lower
+        self._both = has_lower & has_upper
+        self._one = self._lower_only | self._upper_only
+        self._bounded = has_lower | has_upper
+        self._width = np.where(self._both, hi - lo, 1.0)
+
+    @property
+    def ndim(self) -> int:
+        return len(self.lower)
+
+    def u_to_x(self, u: npt.ArrayLike) -> FloatArray:
+        u_arr = _points("u", u, self.ndim)
+        x = u_arr.copy()
+        softplus = np.logaddexp(0.0, u_arr)
+        x[:, self._lower_only] = self.lower[self._lower_only] + softplus[:, self._lower_only]
+        x[:, self._upper_only] = self.upper[self._upper_only] - softplus[:, self._upper_only]
+        sigma = np.exp(-np.logaddexp(0.0, -u_arr[:, self._both]))
+        x[:, self._both] = self.lower[self._both] + self._width[self._both] * sigma
+        return x
+
+    def x_to_u(self, x: npt.ArrayLike) -> FloatArray:
+        x_arr = _points("x", x, self.ndim)
+        inside = np.all((x_arr > self.lower) & (x_arr < self.upper), axis=1)
+        if not inside.all():
+            row = int(np.argmin(inside))
+            raise ValueError(
+                f"x = {x_arr[row].tolist()} lies outside the box lower < x < upper of the "
+                "BoxWarp: the initial distribution must draw inside it, and the "
+                "log-density must be -inf outside it"
+            )
+        u = x_arr.copy()
+        below, above = x_arr - self.lower, self.upper - x_arr
+        # The inverse of softplus, log(e^y - 1) = y + log(1 - e^-y), stable for every y > 0.
+        y = np.where(self._lower_only, below, above)[:, self._one]
+        u[:, self._one] = y + np.log(-np.expm1(-y))
+        u[:, self._both] = np.log(below[:, self._both]) - np.log(above[:, self._both])
+        return u
+
+    def log_det_jacobian(self, u: npt.ArrayLike) -> FloatArray:
+        u_arr = _points("u", u, self.ndim)
+        bounded = u_arr[:, self._bounded]
+        log_det = -np.logaddexp(0.0, -bounded)
+        log_det[:, self._both[self._bounded]] -= np.logaddexp(0.0, bounded)[
+            :, self._both[self._bounded]
+        ]
+        total: FloatArray = np.log(self._width[self._both]).sum() + log_det.sum(axis=1)
+        # A point whose x rounds onto a bound is outside the open box: rejected.
+        x = self.u_to_x(u_arr)[:, self._bounded]
+        on_bound = np.any(
+            (x == self.lower[self._bounded]) | (x == self.upper[self._bounded]), axis=1
+        )
+        total[on_bound] = -np.inf
+        return total
+
+    def grad_x_to_grad_u(self, x: npt.ArrayLike, grad_x: npt.ArrayLike) -> FloatArray:
+        x_arr = _points("x", x, self.ndim)
+        g_arr = _points("grad_x", grad_x, self.ndim)
+        if len(x_arr) != len(g_arr):
+            raise ValueError(
+                f"x and grad_x must have the same number of rows, not {len(x_arr)} and {len(g_arr)}"
+            )
+        below, above = x_arr - self.lower, self.upper - x_arr
+        g_u = g_arr.copy()
+        # One bound: dx/du = +-sigma(u) = +-(1 - e^-y) and d log|J| / du = sigma(-u) = e^-y,
+        # with y = softplus(u) the distance to the bound.
+        y = np.where(self._lower_only, below, above)[:, self._one]
+        sign = np.where(self._lower_only, 1.0, -1.0)[self._one]
+        g_u[:, self._one] = sign * g_arr[:, self._one] * -np.expm1(-y) + np.exp(-y)
+        # Two bounds: dx/du = (x - lower)(upper - x) / w and d log|J| / du = 1 - 2 sigma(u).
+        width = self._width[self._both]
+        lo, hi = below[:, self._both], above[:, self._both]
+        g_u[:, self._both] = g_arr[:, self._both] * lo * hi / width + (hi - lo) / width
+        return g_u
+
+    def __repr__(self) -> str:
+        return f"BoxWarp(lower={self.lower.tolist()}, upper={self.upper.tolist()})"
 
 
 class ExponentialScaleWarp(Warp):
@@ -1058,6 +1199,18 @@ def _copy_rows(dst: State, src: State, mask: npt.NDArray[np.bool_]) -> None:
     dst.log_prob[mask] = src.log_prob[mask]
     if dst.grad is not None and src.grad is not None:
         dst.grad[mask] = src.grad[mask]
+
+
+def _bounds(name: str, values: npt.ArrayLike | None) -> FloatArray | None:
+    # A vector of bounds of shape (d,), d >= 1, where infinities mean none; None as given.
+    if values is None:
+        return None
+    array = real_array(name, values, "real numbers of shape (d,)", ndmin=1)
+    if array.ndim != 1 or len(array) == 0:
+        raise ValueError(f"{name} must have shape (d,) with d >= 1, not {array.shape}")
+    if np.any(np.isnan(array)):
+        raise ValueError(f"{name} must not hold NaN, not {array.tolist()}")
+    return array
 
 
 def _points(name: str, values: npt.ArrayLike, ndim: int) -> FloatArray:
