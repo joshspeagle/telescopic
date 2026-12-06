@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import warnings
 from collections.abc import Callable
 
 import numpy as np
@@ -11,6 +10,7 @@ import numpy.typing as npt
 from telescopic._types import FloatArray, instance, real
 from telescopic.results import Estimate, Result, _estimate
 from telescopic.target import Target
+from telescopic.warnings import InputWarning, warn
 from telescopic.warps import Pullback, Warp
 
 __all__ = ["control_variate_estimate"]
@@ -47,10 +47,10 @@ def control_variate_estimate(
     their exact leave-one-out error is below that of the mean alone, and 0 otherwise,
     each column of :math:`h` on its own.
 
-    Where the run evaluated a log-density of ``-inf`` (``result.n_outside_support``)
-    without a ``Pullback``, the support may end where the density does not vanish, and
-    the control variates could be biased: it warns and returns the plain estimate, as
-    :meth:`Result.estimate`.
+    Where the run evaluated a log-density of ``-inf`` (``result.n_outside_support``),
+    the support may end where the density does not vanish, and the control variates
+    could be biased: it warns with an :class:`~telescopic.warnings.InputWarning` and
+    returns the plain estimate, as :meth:`Result.estimate`.
 
     Parameters
     ----------
@@ -60,7 +60,8 @@ def control_variate_estimate(
         Maps points of shape ``(n, d)``, a read-only array, to values of shape ``(n,)``
         or ``(n, p)``.
     target : Target
-        The run's target, with its gradient.
+        The run's target, with its gradient. Its counters grow by the evaluations at
+        the distinct atoms.
     level : float
         Confidence level of the interval, in (0, 1).
 
@@ -99,13 +100,13 @@ def control_variate_estimate(
             "variates need the result of the run itself"
         )
     plain = result.estimate(h, level)
-    if result.n_outside_support and not isinstance(kernel, Pullback):
-        warnings.warn(
+    if result.n_outside_support:
+        warn(
             f"the run evaluated a log-density of -inf {result.n_outside_support} times, so "
             "its support may end where the density does not vanish, which biases Stein "
-            "control variates; returning the plain estimate. Run through a Pullback that "
-            "maps onto the support to use them",
-            stacklevel=2,
+            "control variates; returning the plain estimate. Run through a Pullback whose "
+            "warp maps onto the support to use them",
+            InputWarning,
         )
         return plain
     z = _stein_terms(result, target, kernel.warp if isinstance(kernel, Pullback) else None)
@@ -119,16 +120,22 @@ def _stein_terms(result: Result, target: Target, warp: Warp | None) -> FloatArra
     atoms, inverse = np.unique(result.measure.atoms, axis=0, return_inverse=True)
     zeroed = target.n_grad_zeroed
     log_prob, grad = target.log_prob_and_grad(atoms)
-    if target.n_grad_zeroed > zeroed or not np.all(log_prob > -np.inf):
+    if not np.all(log_prob > -np.inf):
+        row = int(np.argmin(log_prob))
         raise ValueError(
-            "target's log-density is -inf, or its gradient not finite, at an atom where "
-            "the run's density was positive: is it the run's target?"
+            f"target's log-density is -inf at the atom {atoms[row].tolist()}, where the "
+            "run's density was positive: is it the run's target?"
         )
     u = atoms
     if warp is not None:
         u = warp.x_to_u(atoms)
         grad = warp.grad_x_to_grad_u(atoms, grad)
     features = np.hstack([grad, u * grad + 1.0])
+    if target.n_grad_zeroed > zeroed or not np.all(np.isfinite(features)):
+        raise ValueError(
+            "the gradient, on the kernel's scale, is not finite at an atom: the control "
+            "variates need it finite at every atom"
+        )
     return result.measure.per_replicate(lambda _: features[inverse.ravel()])
 
 

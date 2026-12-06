@@ -191,7 +191,7 @@ Kernel-specific tests:
 - **Exact where it can be:** on $\mathcal N(1, I)$, $h = x$ lies in the span of the constant fields, so every adjusted replicate equals 1; under a `Pullback` with $x = e^u$ on Gamma(1.5), $h = x$ lies in the span on the $u$ scale, so every adjusted replicate equals 1.5.
 - **Cross-fit:** changing the values of one fold leaves its corrections unchanged.
 - **Guard:** the weights equal the least-squares fit exactly where a brute-force leave-one-out error beats the mean's, and 0 elsewhere.
-- **Backstop:** a run without a `Pullback` that evaluated `-inf` warns and returns the plain estimate; `Target.n_outside_support` counts `-inf` values.
+- **Backstop:** a run that evaluated `-inf` warns with an `InputWarning` and returns the plain estimate; `Target.n_outside_support` counts `-inf` values.
 - **Errors:** a target that is not the run's, and a loaded result whose kernel was a `Pullback`, raise.
 - **Unbiased (slow):** 200 runs of $R = 16$ on Gamma(1.5) through $x = e^u$ estimate $\mathbb E x^2 = 3.75$ with $|z| < 3.5$.
 

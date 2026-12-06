@@ -9,6 +9,7 @@ from telescopic.control_variates import (
     control_variate_estimate,
 )
 from telescopic.kernels import MALA, RandomWalk
+from telescopic.warnings import InputWarning
 from telescopic.warps import Pullback, Warp
 
 
@@ -106,7 +107,7 @@ def test_control_variates_fall_back_to_the_plain_estimate_outside_the_support():
     )
     assert result.n_outside_support > 0
     target = Target(gamma_log_prob, gamma_grad, vectorize=True)
-    with pytest.warns(UserWarning, match="-inf"):
+    with pytest.warns(InputWarning, match="-inf"):
         estimate = control_variate_estimate(result, lambda x: x**2, target)
     np.testing.assert_array_equal(estimate.replicates, result.estimate(lambda x: x**2).replicates)
 
