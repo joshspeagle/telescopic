@@ -18,6 +18,11 @@ All notable changes to this project are documented here. The format follows
 - The Concepts page "Fitting the kernel to the target's shape", on why warps and
   proposals fitted to the target shorten the meeting times without biasing the
   estimates, and the guarantee for kernels chosen before the run in the theory page.
+- `telescopic.control_variates.control_variate_estimate(result, h, target)`, an estimate
+  of $\pi(h)$ with Stein control variates on the constant and linear fields of each
+  coordinate, fitted by least squares on three of four folds of the replicates and
+  applied to the fourth, so that it stays unbiased; on the scale of a `Pullback`'s warp
+  when the kernel is one (#213, by biprateep).
 - `Target.n_outside_support` and `Result.n_outside_support`, the log-densities that were
   `-inf`.
 - `telescopic.kernels.TamedMALA(step_size=None, *, cov=None, alpha=0.5)`, MALA whose

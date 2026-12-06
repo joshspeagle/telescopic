@@ -1,6 +1,7 @@
 # Runs from the repository root at 4d72848, the head of #220, with PYTHONPATH=src:.
 import numpy as np
 from scipy import stats
+
 from telescopic.control_variates import fit_control_weights, make_stein_field
 
 field = make_stein_field([4.0], [[4.0]])

@@ -13,6 +13,7 @@ independent draws, in standard errors.
 
 import numpy as np
 from scipy import integrate
+
 from telescopic.control_variates import make_stein_field
 
 rng = np.random.default_rng(2253)

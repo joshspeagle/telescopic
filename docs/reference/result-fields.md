@@ -34,7 +34,7 @@ censored pair as meeting at `max_iter` + 1.
 | `measure` | the replicates' {term}`signed measures <signed measure>` |
 | `index`, `meeting_times`, `costs` | for every replicate, censored ones included: its index, its {term}`meeting time` (`inf` if censored) and its kernel applications |
 | `n_log_prob`, `n_grad`, `wall_time` | the evaluations of the log-density and of its gradient, and the seconds, of the replicates, without tuning, the {term}`meeting-time pilot` and the gradient check, which runs when the sampler is built |
-| `n_outside_support` | the log-densities of the replicates that were `-inf`, at proposals outside the support |
+| `n_outside_support` | the log-densities of the replicates that were `-inf`, at proposals outside the support; where it is positive, the control variates of `telescopic.control_variates` fall back to the plain estimate unless the kernel ran through a `Pullback` |
 | `kernel`, `initial` | the frozen kernel and the initial distribution |
 | `tuning`, `pilot` | the report of the tuning chains, and the meeting times of the lag-1 pilot pairs that chose `k`; `None` when not run |
 | `seed` | the root `numpy.random.SeedSequence`, which reproduces the run |

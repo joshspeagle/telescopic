@@ -15,6 +15,7 @@ gradient (3/x - 1)).
 
 import numpy as np
 from scipy import stats
+
 from telescopic.control_variates import apply_control_variates, make_stein_field
 
 rng = np.random.default_rng(2252)

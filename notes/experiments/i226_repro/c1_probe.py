@@ -2,10 +2,10 @@
 import time
 
 import numpy as np
-from telescopic.control_variates import stein_basis
 from telescopic.planning import plan_sampler
 
 from telescopic import Target
+from telescopic.control_variates import stein_basis
 
 
 def lp(x):

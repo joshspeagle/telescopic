@@ -72,12 +72,12 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from telescopic.control_variates import apply_control_variates, fit_control_weights, stein_basis
 
 from benchmarks import registered, research
 from telescopic import CoupledSampler, Target, engine, planning
 from telescopic._linalg import matvec
 from telescopic._random import TUNING, Streams, replicate_generator, root_seed
+from telescopic.control_variates import apply_control_variates, fit_control_weights, stein_basis
 from telescopic.initial import StudentT, as_initial, draw
 from telescopic.kernels import MALA, TamedMALA
 from telescopic.kernels.base import State

@@ -49,7 +49,8 @@ N(0, I) prior), whose reference moments come from self-normalized importance sam
 with a multivariate t_5 proposal at the Laplace approximation (2 x 10^7 draws; its
 standard errors are printed and added in quadrature to the SE of the bias).
 
-Run: PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \
+Run, at 1c886af, the head of #213 before its rework, which removed the functions it calls:
+PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \
      python notes/experiments/i224_control_variates.py > notes/experiments/i224_control_variates.out
 """
 

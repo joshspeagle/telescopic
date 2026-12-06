@@ -1,10 +1,10 @@
 # Runs from the repository root at 4d72848, the head of #220, with PYTHONPATH=src:.
 # Claim 1: Exp(1) target, E[x]=1. Repeat (plan, run) and record plain and CV estimates.
 import numpy as np
-from telescopic.control_variates import apply_control_variates, make_stein_field, stein_basis
 from telescopic.planning import plan_sampler
 
 from telescopic import Target
+from telescopic.control_variates import apply_control_variates, make_stein_field, stein_basis
 
 
 def lp(x):

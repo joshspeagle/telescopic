@@ -10,9 +10,9 @@ and a 3-d shear with two edges.
 """
 
 import numpy as np
-from telescopic.control_variates import make_stein_field
 from telescopic.planning import pushforward_warp_stein_field
 
+from telescopic.control_variates import make_stein_field
 from telescopic.warps import ExponentialScaleWarp, PolynomialShearWarp
 
 rng = np.random.default_rng(2254)

@@ -186,6 +186,15 @@ Kernel-specific tests:
 - **Output shapes:** an `h` whose output is not `(n,)` or `(n, p)` raises.
 - **Interrupted results** say in `summary()` that their estimates are consistent, not exactly unbiased.
 
+### 2.7a `tests/test_control_variates.py` (R-OUT-CV)
+
+- **Exact where it can be:** on $\mathcal N(1, I)$, $h = x$ lies in the span of the constant fields, so every adjusted replicate equals 1; under a `Pullback` with $x = e^u$ on Gamma(1.5), $h = x$ lies in the span on the $u$ scale, so every adjusted replicate equals 1.5.
+- **Cross-fit:** changing the values of one fold leaves its corrections unchanged.
+- **Guard:** the weights equal the least-squares fit exactly where a brute-force leave-one-out error beats the mean's, and 0 elsewhere.
+- **Backstop:** a run without a `Pullback` that evaluated `-inf` warns and returns the plain estimate; `Target.n_outside_support` counts `-inf` values.
+- **Errors:** a target that is not the run's, and a loaded result whose kernel was a `Pullback`, raise.
+- **Unbiased (slow):** 200 runs of $R = 16$ on Gamma(1.5) through $x = e^u$ estimate $\mathbb E x^2 = 3.75$ with $|z| < 3.5$.
+
 ### 2.8 `tests/test_diagnostics.py` (R-DIAG-1, R-DIAG-2)
 
 - **TV bound:**

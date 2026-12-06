@@ -4,12 +4,12 @@ import sys
 import time
 
 import numpy as np
+
 from telescopic.control_variates import (
     apply_control_variates,
     fit_control_weights,
     make_stein_field,
 )
-
 from telescopic.results import _estimate
 
 field = make_stein_field([4.0], [[4.0]])  # default basis, true mean and variance

@@ -51,7 +51,8 @@ median over repeats of sd(adjusted)/sd(plain) on the same replicates, the mean s
 skewness and excess kurtosis of the adjusted replicates and the mean number of nonzero
 weights. Every repeat's seed is SeedSequence(SEED, spawn_key=(case, R, repeat)).
 
-Run: PYTHONPATH=src python notes/experiments/i226_control_variates.py > out
+Run, at 1c886af, the head of #213 before its rework, which removed the functions it calls:
+PYTHONPATH=src python notes/experiments/i226_control_variates.py > out
 """
 
 from __future__ import annotations
@@ -73,6 +74,9 @@ from dataclasses import dataclass, field
 import numpy as np
 import scipy
 from scipy import integrate, special, stats
+
+import telescopic
+from telescopic import Target, engine, sample
 from telescopic.control_variates import (
     _BASIS_TEMPLATES,
     apply_control_variates,
@@ -81,9 +85,6 @@ from telescopic.control_variates import (
     pushforward_stein_field,
     stein_basis,
 )
-
-import telescopic
-from telescopic import Target, engine, sample
 from telescopic.results import Result
 
 SEED = 226

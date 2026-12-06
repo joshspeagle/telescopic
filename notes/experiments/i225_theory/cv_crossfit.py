@@ -19,6 +19,7 @@ import sys
 
 import numpy as np
 from scipy import stats
+
 from telescopic.control_variates import (
     apply_control_variates,
     fit_control_weights,

@@ -587,7 +587,7 @@ Fields:
 - `kernel` (the frozen kernel; `save` stores its description, and `load` restores the description, not the object) and `initial` (the initial distribution; `save` stores its description, and `load` restores the description);
 - `seed` (root entropy and spawn key);
 - `meeting_times` (censored as `inf`) and `costs` (kernel applications) for every replicate, censored ones included;
-- `n_log_prob`, `n_grad`, `n_grad_zeroed` (gradients taken as 0, §4.1), `n_outside_support` (log-densities that were `-inf`) and `wall_time` for the run;
+- `n_log_prob`, `n_grad`, `n_grad_zeroed` (gradients taken as 0, §4.1), `n_outside_support` (log-densities that were `-inf`, DECISIONS #306) and `wall_time` for the run;
 - `measure` (a `SignedMeasure`);
 - `tuning` and `pilot` (reports);
 - `interrupted`: whether a requested replicate has not run (§6.5);
@@ -621,6 +621,7 @@ Its `per_replicate(h)` returns the `(R, ...)` values $\hat\pi_r(h)$.
 
 **`Estimate`** is frozen. It holds `value`, `standard_error`, `interval` (the confidence interval, an array of shape `(2, ...)`, lower ends first, DECISIONS #100), `level` and `replicates` (the per-replicate values), and prints as value ± standard error.
 
+**Control variates (R-OUT-CV).** `telescopic.control_variates.control_variate_estimate(result, h, target, level=0.95)` returns an `Estimate` of $\pi(h)$ whose replicates are $H_r - Z_r\hat\beta^{(-k)}$. $Z_r$ holds $\hat\pi_r$ of the Stein terms of the constant and linear field of each coordinate, $\partial_j\log\tilde\pi(u)$ and $u_j\,\partial_j\log\tilde\pi(u) + 1$, on the scale $u$ of the kernel: $u = T^{-1}(x)$ and $\tilde\pi$ the pulled-back density for a `Pullback`, $u = x$ otherwise. The replicates fall into 4 folds by their position modulo 4; the weights of fold $k$ are the least-squares coefficients of $H$ on $(1, Z)$ over the other folds, kept only where their exact leave-one-out error is below the mean's and 0 otherwise, for each column of $h$. Where `result.n_outside_support` is positive and the kernel is not a `Pullback`, it warns and returns `result.estimate(h, level)`. A loaded result whose kernel was a `Pullback` raises `ValueError`, and so does a target whose log-density is `-inf` or whose gradient is not finite at an atom (DECISIONS #300, #306).
 
 ### 7.3 Summary (R-OUT-3)
 

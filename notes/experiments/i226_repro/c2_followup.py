@@ -3,8 +3,8 @@
 # independent pilot, then apply to R fresh i.i.d. Gamma(4,1) draws. Also report residual tail shape.
 import numpy as np
 from scipy import stats
-from telescopic.control_variates import fit_control_weights, make_stein_field
 
+from telescopic.control_variates import fit_control_weights, make_stein_field
 from telescopic.results import _estimate
 
 field = make_stein_field([4.0], [[4.0]])
