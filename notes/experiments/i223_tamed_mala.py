@@ -1,6 +1,10 @@
 """Compare tamed-drift MALA with the shipped MALA on the benchmark suite (issue #223).
 
-Run from the repository root:
+Run from the repository root, at commit 2594fcc, where the outputs were made: there
+``TamedMALA`` was a standalone kernel whose ``_drift(state, factor, blas)`` the H5 arm
+overrides. At later commits that hook is gone, and the H5 arm runs ``TamedMALA(alpha=1)``.
+
+Run:
 
     OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 \
         PYTHONPATH=src:. python notes/experiments/i223_tamed_mala.py [--replicates R]

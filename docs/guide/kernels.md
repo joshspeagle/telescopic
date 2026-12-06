@@ -34,9 +34,9 @@ the draws differ, the offset of the second from its mean mirrors that of the fir
 
 - **The random walk**, the default, needs only the log-density and has no step size to
   tune.
-- **MALA and HMC** need the gradient, as `grad` or `log_prob_and_grad`. A step evaluates
-  the log-density and the gradient once (MALA) or `n_steps` times (HMC). Their automatic
-  step sizes can fail to couple
+- **MALA, TamedMALA and HMC** need the gradient, as `grad` or `log_prob_and_grad`. A step
+  evaluates the log-density and the gradient once (MALA, TamedMALA) or `n_steps` times
+  (HMC). Their automatic step sizes can fail to couple
   ([When the automatic step fails](step-size.md#when-the-automatic-step-fails)). A wrong gradient
   leaves them exact but slow, so a sampler built with one compares the gradient with
   differences of the log-density first
