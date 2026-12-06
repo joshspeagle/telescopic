@@ -478,6 +478,7 @@ $\log\tilde\pi(u) = \log\pi(T(u)) + \log\lvert\det J_T(u)\rvert$, with score $J_
 - **States** stay in $x$. Each step maps them to $u$, runs the wrapped kernel there, and maps the chains that moved back with the target values evaluated at their new points, kept from the step's own evaluations, so a step evaluates the target as often as the wrapped kernel on $\tilde\pi$ would. A rejected chain keeps its $x$ bit for bit. A chain that moves onto the $u$ of a chain that stayed takes that chain's $x$, so chains that meet in $u$ meet in $x$ although $T(T^{-1}(x))$ can differ from $x$ by rounding; two chains that both stayed keep their own $x$.
 - **Tuning:** `tune` tunes the wrapped kernel on $\tilde\pi$, from the initial distribution and pilot mapped to $u$; its report is in $u$.
 - **Warps:** `ExponentialScaleWarp(driver, gamma, shifts=None)`, $x_j = s_j + e^{\gamma_j (u_c - s_c)} (u_j - s_j)$ for $j \ne c$ and $x_c = u_c$, the non-centered form of a funnel; `PolynomialShearWarp(coeffs, shifts=None, ndim=None)`, $x_j = s_j + u_j + \sum_{i} (a_{ji} u_i^2 + b_{ji} u_i)$ over the parents $i$ of $j$ in an acyclic graph, of unit Jacobian.
+- **Bounds (R-KER-BOX):** `BoxWarp(lower=None, upper=None)`, per coordinate, is the identity without bounds, $x = \ell + \operatorname{softplus}(u)$ or $x = b - \operatorname{softplus}(u)$ with one bound, and $x = \ell + (b - \ell)\,\sigma(u)$ with two, computed from the nearer bound so that $x$ keeps that bound's precision (DECISIONS #299, #308). A point whose $x$ rounds onto a bound has a log-Jacobian of $-\infty$, so a kernel rejects it; mass within a rounding error of a bound other than 0 is therefore lost, a limit the documentation states. `x_to_u` raises `ValueError` for a point outside the open box. `sample` and `CoupledSampler` take `lower` and `upper`, a float or a vector of length $d$ with $\mp\infty$ for none: given either, the kernel becomes `Pullback(kernel, BoxWarp(lower, upper))`, unless it already is that Pullback, as a result's kernel is. A kernel that holds any other Pullback, a `Pullback` of a kernel any of whose components is a Gibbs kernel, and a draw of the initial distribution outside the bounds when the sampler is built (every point of an `Empirical` one) raise `ValueError` (DECISIONS #309).
 - **Detectors** (new heuristics): `detect_exponential_warp(target, points)` and `detect_polynomial_shear(target, mode, hessian, cov)` choose a warp from gradient probes. They must be called before the run, with points, modes and matrices whose random numbers are independent of the run's; the unbiasedness then holds whatever they return. Their constants are those of DECISIONS #293.
 
 ## 6. Execution
@@ -681,8 +682,8 @@ The documentation explains each, with the failure cases of JOA20 §5.1, and says
 
    ```python
    telescopic.sample(log_prob, init, n_replicates=100, *, args=(), kwargs=None, grad=None,
-                     log_prob_and_grad=None, vectorize=False, kernel="auto", k="auto",
-                     m="auto", lag="auto", thin=None, max_iter=None, keep=None, start=None,
+                     log_prob_and_grad=None, vectorize=False, kernel="auto", lower=None,
+                     upper=None, k="auto", m="auto", lag="auto", thin=None, max_iter=None, keep=None, start=None,
                      checkpoint=None, names=None, pool=None, n_workers=None, progress=False,
                      check_grad=True, rng=None) -> Result
    ```
@@ -693,7 +694,8 @@ The documentation explains each, with the failure cases of JOA20 §5.1, and says
    ```python
    sampler = telescopic.CoupledSampler(log_prob, init, *, args=(), kwargs=None, grad=None,
                                        log_prob_and_grad=None, vectorize=False,
-                                       kernel="auto", names=None, pool=None,
+                                       kernel="auto", lower=None, upper=None,
+                                       names=None, pool=None,
                                        n_workers=None, progress=False, check_grad=True,
                                        rng=None)
    sampler.tune()                                  # pilot runs; freezes sampler.kernel

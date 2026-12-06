@@ -110,6 +110,8 @@ variance and the cost, and decides whether the chains find every mode.
   an {class}`~telescopic.warnings.InputWarning`, as soon as it starts in this process and
   when the run ends on a pool, and its chains stay there until they accept a proposal of
   finite density. A start many proposal scales outside the support may never get one,
-  and without `max_iter` the run then waits forever.
+  and without `max_iter` the run then waits forever. With declared `lower` and `upper`
+  bounds, a start on or outside them raises `ValueError` instead
+  ([Declared bounds](log-density.md#declared-bounds)).
 - **The last state of an ensemble** keeps the estimates unbiased when the chain
   converges from it, but covers only the modes that the ensemble found.
