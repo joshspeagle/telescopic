@@ -11,7 +11,7 @@ import numpy as np
 import numpy.typing as npt
 from scipy.special import logsumexp
 
-from telescopic._linalg import matvec
+from telescopic._linalg import covariance, inverse_lower, matvec
 from telescopic._progress import tuning_steps
 from telescopic._random import (
     NORMAL,
@@ -37,7 +37,7 @@ from telescopic.target import Target
 from telescopic.warnings import ConvergenceWarning, warn
 
 if TYPE_CHECKING:
-    from telescopic.kernels.base import Kernel
+    from telescopic.kernels.base import Kernel, State
 
 __all__ = [
     "PilotRun",
@@ -47,6 +47,7 @@ __all__ = [
     "dual_averaging",
     "find_modes",
     "laplace_covariance",
+    "scan_step_size",
 ]
 
 TARGET_ACCEPTANCE = 0.234
@@ -738,6 +739,179 @@ def laplace_covariance(target: Target, mode: npt.ArrayLike) -> FloatArray:
         raise ValueError("laplace_covariance needs a target with a gradient")
     cov: FloatArray = np.linalg.inv(_negative_hessian(target, vector("mode", mode)))
     return cov
+
+
+def scan_step_size(
+    kernel_at: Callable[[float], Kernel],
+    target: Target,
+    initial: Any,
+    cov: npt.ArrayLike,
+    rng: Seed = None,
+    *,
+    candidates: npt.ArrayLike | None = None,
+    n_pairs: int = 8,
+    n_steps: int = 8,
+    target_acceptance: float = 0.574,
+) -> float:
+    r"""Choose a step size by short coupled runs over a grid of candidates.
+
+    Draws ``n_pairs`` pairs of starts from ``initial``, then runs each candidate kernel
+    ``kernel_at(eps)`` for ``n_steps`` coupled steps from them, with the same random
+    numbers for every candidate. A candidate whose chains leave the finite numbers, or
+    whose acceptance rate :math:`a` is below 0.08, is out. The others score
+
+    .. math::
+
+        S = \sum_{i\ \mathrm{met}} 50\Bigl(1 - \frac{s_i}{2T}\Bigr)
+          + \sum_{i\ \mathrm{unmet}} 18\,\mathrm{clip}\Bigl(\log\frac{\max(r_{i,0},
+          10^{-4})}{r_{i,T}}, -4, 4\Bigr)
+          + 25\, e^{-12 (a - a^*)^2} - 80 \max(0, 0.2 - a),
+
+    with :math:`T` = ``n_steps``, :math:`s_i` the step at which pair :math:`i` met,
+    counted from 0, :math:`r_{i,t}` the distance between its chains after step
+    :math:`t` in the metric of ``cov``, and :math:`a^*` = ``target_acceptance``. The
+    weights are the heuristic of the pull request that contributed the function, and no
+    published source (DECISIONS #297). The candidate of highest score is returned; when
+    every candidate is out, the finite one of highest acceptance rate, the smaller on a
+    tie, or the smallest candidate when none stays finite.
+
+    Parameters
+    ----------
+    kernel_at : callable
+        Maps a step size, a positive float, to a :class:`~telescopic.kernels.Kernel`.
+    target : Target
+        The target, checked against the first candidate's kernel.
+    initial
+        The distribution of the starts: anything :func:`telescopic.initial.as_initial`
+        accepts.
+    cov : array_like, shape (d, d)
+        Positive-definite covariance whose metric measures the distance between chains.
+    rng : None, int, numpy.random.SeedSequence or numpy.random.Generator
+        Seed of the starts and the coupled steps, in the tuning namespace: the starts of
+        X and Y from tuning chains 0 and 1, pair :math:`i`'s steps from chain
+        :math:`2 + i`.
+    candidates : array_like, shape (n,), optional
+        Positive finite step sizes. Defaults to a geometric grid of nine around
+        :math:`1.4\,d^{-1/6}`, from 0.2 to 2.05 times it.
+    n_pairs : int
+        Number of coupled pairs, at least 1.
+    n_steps : int
+        Number of coupled steps per pair and candidate, at least 1.
+    target_acceptance : float
+        The acceptance rate :math:`a^*` scored best, in ``(0, 1)``. The default suits
+        MALA (Roberts & Rosenthal 1998); 0.234 suits random-walk Metropolis.
+
+    Returns
+    -------
+    float
+        The chosen step size, one of the candidates.
+
+    Notes
+    -----
+    Costs ``n_pairs * n_steps`` coupled steps per candidate, plus the evaluations at the
+    starts. In ``notes/experiments/i222_scan_step_size.out`` it chose step sizes within
+    6% of dual averaging's on Gaussian and logistic targets, and on one benchmark target
+    a step that cost 800 times more evaluations per unit of precision.
+
+    Examples
+    --------
+    >>> from telescopic import Target, examples, kernels
+    >>> from telescopic.tuning import scan_step_size
+    >>> example = examples.gaussian(2)
+    >>> target = Target(example.log_prob, grad=example.grad, vectorize=True)
+    >>> step = scan_step_size(
+    ...     lambda eps: kernels.MALA(eps, cov=example.cov),
+    ...     target, example.initial, example.cov, rng=0,
+    ... )
+    >>> 0.0 < step < 5.0
+    True
+    """
+    if not callable(kernel_at):
+        raise TypeError(f"kernel_at must be callable, not {type(kernel_at).__name__}")
+    instance("target", target, Target)
+    cov, chol = covariance("cov", cov)
+    d = len(cov)
+    whiten = inverse_lower(chol)
+    n_pairs = integer("n_pairs", n_pairs, minimum=1)
+    n_steps = integer("n_steps", n_steps, minimum=1)
+    target_acceptance = real("target_acceptance", target_acceptance, 0.0, 1.0)
+    if candidates is None:
+        grid = 1.4 * d ** (-1 / 6) * np.array([0.2, 0.35, 0.5, 0.7, 0.9, 1.15, 1.4, 1.7, 2.05])
+    else:
+        grid = real_array("candidates", candidates, "positive finite numbers of shape (n,)")
+        if grid.ndim != 1 or len(grid) == 0 or not np.all(np.isfinite(grid) & (grid > 0)):
+            raise ValueError(
+                "candidates must be a non-empty one-dimensional sequence of positive finite "
+                "numbers"
+            )
+
+    from telescopic.kernels.base import Kernel, evaluate, meets
+
+    root = root_seed(rng)
+    dist = as_initial(initial)
+    gen_x = replicate_generator(root, TUNING, 0)
+    gen_y = replicate_generator(root, TUNING, 1)
+    starts_x = np.asarray([draw(dist, gen_x, d) for _ in range(n_pairs)])
+    starts_y = np.asarray([draw(dist, gen_y, d) for _ in range(n_pairs)])
+    initial_distance = np.linalg.norm((starts_x - starts_y) @ whiten.T, axis=1)
+    initial_distance = np.maximum(initial_distance, 1e-4)
+    base: tuple[State, State] | None = None
+
+    best: tuple[float, float | None] = (-np.inf, None)
+    fallback = ((-1.0, -np.inf), float(np.min(grid)))
+    for eps in map(float, grid):
+        kernel = kernel_at(eps)
+        instance("kernel_at(step_size)", kernel, Kernel)
+        kernel.check_target(target)
+        kernel.check_ndim(d)
+        # The starts are evaluated once, again only if a later kernel needs gradients.
+        if base is None or (kernel.needs_grad and base[0].grad is None):
+            base = (
+                evaluate(target, starts_x, kernel.needs_grad),
+                evaluate(target, starts_y, kernel.needs_grad),
+            )
+        state_x, state_y = base[0].take(slice(None)), base[1].take(slice(None))
+        state_x.extra = kernel.init_extra(state_x)
+        state_y.extra = kernel.init_extra(state_y)
+        streams = Streams(n_pairs)
+        for pair in range(n_pairs):
+            streams.assign(pair, replicate_generator(root, TUNING, 2 + pair))
+        draws = streams.view(np.arange(n_pairs))
+
+        accepted = 0
+        met_at = np.full(n_pairs, n_steps)
+        finite = True
+        for step in range(n_steps):
+            before_x, before_y = state_x.x, state_y.x
+            state_x, state_y = kernel.coupled_step(target, state_x, state_y, draws)
+            if not (np.isfinite(state_x.x).all() and np.isfinite(state_y.x).all()):
+                finite = False
+                break
+            accepted += int(np.any(state_x.x != before_x, axis=1).sum())
+            accepted += int(np.any(state_y.x != before_y, axis=1).sum())
+            met = meets(kernel.markov_fields, state_x, state_y, slice(None))
+            met_at[met & (met_at == n_steps)] = step
+        if not finite:
+            continue
+        acceptance = accepted / (2 * n_pairs * n_steps)
+        with np.errstate(over="ignore", invalid="ignore"):
+            distance = np.linalg.norm((state_x.x - state_y.x) @ whiten.T, axis=1)
+        if not np.isfinite(distance).all():
+            continue
+        fallback = max(fallback, ((acceptance, -eps), eps))
+        if acceptance < 0.08:
+            continue
+        unmet = met_at == n_steps
+        contraction = -np.log(np.maximum(distance[unmet] / initial_distance[unmet], 1e-3))
+        score = (
+            50.0 * np.sum(1.0 - met_at[~unmet] / (2.0 * n_steps))
+            + 18.0 * np.sum(np.clip(contraction, -4.0, 4.0))
+            + 25.0 * np.exp(-12.0 * (acceptance - target_acceptance) ** 2)
+            - 80.0 * max(0.0, 0.2 - acceptance)
+        )
+        if score > best[0]:
+            best = (score, eps)
+    return fallback[1] if best[1] is None else best[1]
 
 
 def _negative_hessian(target: Target, mode: FloatArray) -> FloatArray:
