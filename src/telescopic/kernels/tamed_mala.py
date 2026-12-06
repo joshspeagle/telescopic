@@ -114,10 +114,13 @@ class _TamedLangevinProposal(LangevinProposal):
     def _drift(self, state: State, blas: bool) -> FloatArray:
         # h~_i = h_i / (1 + alpha |h_i|), whose limit where the denominator overflows is
         # sign(h_i) / alpha; a NaN stays NaN and fails the step.
+        # In place: the temporaries of the plain expression cost more than the product
+        # that gives h, for hundreds of rows.
         drift = super()._drift(state, blas)
+        denominator = np.abs(drift)
         with np.errstate(over="ignore", invalid="ignore"):
-            denominator = 1.0 + self.alpha * np.abs(drift)
-            tamed: FloatArray = np.where(
-                np.isinf(denominator), np.copysign(1.0 / self.alpha, drift), drift / denominator
-            )
+            denominator *= self.alpha
+            denominator += 1.0
+            tamed: FloatArray = drift / denominator
+        np.copysign(1.0 / self.alpha, drift, out=tamed, where=np.isinf(denominator))
         return tamed
