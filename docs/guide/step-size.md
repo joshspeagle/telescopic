@@ -36,7 +36,9 @@ regression below, whose predictors nearly separate the outcomes, the automatic M
 leaves pilot pairs unmet. The symptom is pilot pairs still
 unmet at the cap, so that `sample` raises `ValueError` once the pilot has run, or very
 long {term}`meeting times <meeting time>`. The remedy is an explicit `step_size`, checked as in
-[Checking a step size](#checking-a-step-size). On the banana, Heng & Jacob (2019, §5.2)
+[Checking a step size](#checking-a-step-size).
+{func}`telescopic.tuning.scan_step_size` proposes one from a grid by short coupled runs, a
+heuristic whose choice needs the same check. On the banana, Heng & Jacob (2019, §5.2)
 report a mean meeting time of 158 with a fixed step of 1/500 and 500 leapfrog steps,
 `HMC(1/500, 500, cov=np.eye(2), jitter=0)`.
 

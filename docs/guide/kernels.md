@@ -120,14 +120,14 @@ Metropolis-Hastings ratio, which includes the proposal densities.
 - `tune` sets `cov` to the covariance of the pilot chains, then `step_size` by dual
   averaging toward the acceptance rate of 0.574 that Roberts & Rosenthal (1998) found
   optimal, on four chains started from the pilot's last states.
-- {func}`telescopic.tuning.scan_step_size` is an alternative to dual averaging, with a
-  covariance given, for instance from {func}`telescopic.tuning.laplace_covariance`:
-  `MALA(scan_step_size(lambda eps: MALA(eps, cov=cov), target, init, cov, rng=0), cov=cov)`.
+- {func}`telescopic.tuning.scan_step_size` is an alternative to dual averaging when the
+  covariance is given, for instance by {func}`telescopic.tuning.laplace_covariance`:
+  `MALA(scan_step_size(MALA(cov=cov).with_step_size, target, init, cov, rng=0), cov=cov)`.
   It runs a few short coupled runs at each step size of a grid and scores how soon the
   pairs meet, how much closer their chains come, and how near their acceptance rate is
-  to its target. Its weights are a heuristic, not a published method. On the benchmark
-  targets it chose step sizes close to dual averaging's, and on one target a step that
-  cost 800 times more evaluations per unit of precision, so check the run's diagnostics.
+  to its target. Its weights are a heuristic, not a published method, and it sees only
+  a few steps of each chain, so its step can be far from dual averaging's where meeting
+  times have heavy tails; check the run's diagnostics.
 
 ## HMC
 

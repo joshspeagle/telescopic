@@ -129,12 +129,11 @@ Kernel-specific tests:
 - **Mixture:** the component frequencies match the weights, which are normalized when they do not sum to 1. Component choice does not depend on the states (structural test with `fixed_draws`).
 - **Draw counts (R-KER-5):** each kernel consumes the random numbers it documents, checked with `fixed_draws` arrays of exactly that size.
 
-### 2.4a `tests/test_mixture_proposal.py`, `tests/test_modes.py`, `tests/test_scan_step_size.py` (R-KER-IMH, §5.6)
+### 2.4a `tests/test_mixture_proposal.py`, `tests/test_modes.py` (R-KER-IMH, §5.6)
 
 - `MixtureStudentT`: marginals and faithfulness of its coupled step (`check_coupling`), its normalized `log_density` against SciPy, and `rvs` against the exact weights, means and covariances, with tolerances from the Monte Carlo error.
 - `laplace_covariance`: exact for a Gaussian at any scale, the exact curvature of a Student-$t$ mode, and `ValueError` for a flat, an indefinite or a zeroed Hessian.
 - `find_modes`: the mode and covariance of a Gaussian; ranking by Laplace mass, not height; a narrow mode beside a wide one, whichever is found first; separation in units of width; convergence whatever the units or the constant of $\log\pi$; the warnings for optima that are not modes and for modes beyond `max_modes`; and starts drawn from the tuning stream of chain 0.
-- `scan_step_size`: a moderate step over extreme ones, a point of its default grid reproducibly, a kernel without gradients, a diverging candidate ruled out, the fallbacks to the candidate of highest acceptance and to the smallest, and its argument and kernel checks.
 
 ### 2.5 `tests/test_estimators.py` (R-EST-4–8)
 
@@ -207,9 +206,10 @@ Kernel-specific tests:
 
   `check(strict=True)` raises instead. None fires on a clean Gaussian run in a configuration whose computed false-alarm probability is below $10^{-3}$.
 
-### 2.9 `tests/test_tuning.py`, `tests/test_sampler.py` (R-TUNE-*, R-API-*)
+### 2.9 `tests/test_tuning.py`, `tests/test_scan_step_size.py`, `tests/test_sampler.py` (R-TUNE-*, R-API-*)
 
 **Tuning**
+- **`scan_step_size`:** each term of its score, by a scripted kernel that ignores its random numbers (an earlier meeting, a meeting at the last step, a meeting against a contraction, contraction in the metric of `cov`, the cut at acceptance 0.08 on both sides, the acceptance target); the same starts and random numbers for every candidate, and a choice independent of the candidates' order; a moderate step over extreme ones with MALA and with random-walk Metropolis; gradients evaluated for a kernel after one without; a diverging candidate ruled out; the three fallbacks, with their warning; `ValueError` for starts all of log-density $-\infty$ and for a start whose gradient is not finite; its argument and kernel checks.
 - **Adaptive Metropolis:**
   - on a correlated Gaussian ($d = 5$, condition number 100), whitening by the pilot covariance brings the condition number below 4 (over 20 seeds at most 1.54; the shape, not the norm, sets the efficiency of RWMH), and the chains' $\hat R$ is below 1.1;
   - on $\mathcal N(0, I_{10})$ from $\mathcal N(3, I)$, $\hat R < 1.15$ and the smallest eigenvalue of the pilot covariance exceeds 0.4 (over 20 seeds at most 1.09 and at least 0.58; chains adapting alone at rate $t^{-0.6}$ gave 2 to 3 and 0.25);

@@ -1,4 +1,4 @@
-"""Tuning on pilot runs: adaptive Metropolis chains, and the choice of k."""
+"""Tuning: pilot runs, step sizes, modes, and the choice of k."""
 
 from __future__ import annotations
 
@@ -37,7 +37,7 @@ from telescopic.target import Target
 from telescopic.warnings import ConvergenceWarning, warn
 
 if TYPE_CHECKING:
-    from telescopic.kernels.base import Kernel, State
+    from telescopic.kernels.base import Kernel
 
 __all__ = [
     "PilotRun",
@@ -758,32 +758,34 @@ def scan_step_size(
     Draws ``n_pairs`` pairs of starts from ``initial``, then runs each candidate kernel
     ``kernel_at(eps)`` for ``n_steps`` coupled steps from them, with the same random
     numbers for every candidate. A candidate whose chains leave the finite numbers, or
-    whose acceptance rate :math:`a` is below 0.08, is out. The others score
+    whose acceptance rate :math:`\bar\alpha` is below 0.08, is out. The others score
 
     .. math::
 
-        S = \sum_{i\ \mathrm{met}} 50\Bigl(1 - \frac{s_i}{2T}\Bigr)
-          + \sum_{i\ \mathrm{unmet}} 18\,\mathrm{clip}\Bigl(\log\frac{\max(r_{i,0},
-          10^{-4})}{r_{i,T}}, -4, 4\Bigr)
-          + 25\, e^{-12 (a - a^*)^2} - 80 \max(0, 0.2 - a),
+        \sum_{i\ \mathrm{met}} 50\Bigl(1 - \frac{\tau_i - 1}{2 n_\mathrm{steps}}\Bigr)
+          + \sum_{i\ \mathrm{unmet}} 18\,\mathrm{clip}\Bigl(\log\frac{\max(\delta_{i,0},
+          10^{-4})}{\delta_{i,n_\mathrm{steps}}}, -4, 4\Bigr)
+          + 25\, e^{-12 (\bar\alpha - \alpha^*)^2} - 80 \max(0, 0.2 - \bar\alpha),
 
-    with :math:`T` = ``n_steps``, :math:`s_i` the step at which pair :math:`i` met,
-    counted from 0, :math:`r_{i,t}` the distance between its chains after step
-    :math:`t` in the metric of ``cov``, and :math:`a^*` = ``target_acceptance``. The
-    weights are the heuristic of the pull request that contributed the function, and no
-    published source (DECISIONS #297). The candidate of highest score is returned; when
-    every candidate is out, the finite one of highest acceptance rate, the smaller on a
-    tie, or the smallest candidate when none stays finite.
+    with :math:`\tau_i` the number of steps after which pair :math:`i` met,
+    :math:`\delta_{i,t}` the distance between its chains after :math:`t` steps in the
+    metric of ``cov``, and :math:`\alpha^*` = ``target_acceptance``. The weights are a
+    heuristic, not a published method. The candidate of highest score is returned;
+    when every candidate is out, the finite one of highest acceptance rate, or the
+    smallest candidate when none stays finite, with a warning. Ties go to the smaller
+    step size.
 
     Parameters
     ----------
     kernel_at : callable
-        Maps a step size, a positive float, to a :class:`~telescopic.kernels.Kernel`.
+        Maps a step size, a positive float, to a :class:`~telescopic.kernels.Kernel`,
+        such as ``MALA(cov=cov).with_step_size``.
     target : Target
-        The target, checked against the first candidate's kernel.
+        The target, checked against each candidate's kernel.
     initial
         The distribution of the starts: anything :func:`telescopic.initial.as_initial`
-        accepts.
+        accepts. Pairs that start at one point meet at once, and then only the
+        acceptance rate ranks the candidates.
     cov : array_like, shape (d, d)
         Positive-definite covariance whose metric measures the distance between chains.
     rng : None, int, numpy.random.SeedSequence or numpy.random.Generator
@@ -791,14 +793,14 @@ def scan_step_size(
         X and Y from tuning chains 0 and 1, pair :math:`i`'s steps from chain
         :math:`2 + i`.
     candidates : array_like, shape (n,), optional
-        Positive finite step sizes. Defaults to a geometric grid of nine around
-        :math:`1.4\,d^{-1/6}`, from 0.2 to 2.05 times it.
+        Positive finite step sizes. Defaults to nine points from 0.2 to 2.05 times
+        :math:`1.4\,d^{-1/6}`: 0.2, 0.35, 0.5, 0.7, 0.9, 1.15, 1.4, 1.7 and 2.05 times it.
     n_pairs : int
         Number of coupled pairs, at least 1.
     n_steps : int
         Number of coupled steps per pair and candidate, at least 1.
     target_acceptance : float
-        The acceptance rate :math:`a^*` scored best, in ``(0, 1)``. The default suits
+        The acceptance rate :math:`\alpha^*` scored best, in ``(0, 1)``. The default suits
         MALA (Roberts & Rosenthal 1998); 0.234 suits random-walk Metropolis.
 
     Returns
@@ -806,12 +808,23 @@ def scan_step_size(
     float
         The chosen step size, one of the candidates.
 
+    Raises
+    ------
+    ValueError
+        If every start has log-density ``-inf``, or a start has a gradient that is not
+        finite where its log-density is.
+
+    Warns
+    -----
+    ConvergenceWarning
+        When every candidate is out and the fallback is returned.
+
     Notes
     -----
-    Costs ``n_pairs * n_steps`` coupled steps per candidate, plus the evaluations at the
-    starts. In ``notes/experiments/i222_scan_step_size.out`` it chose step sizes within
-    6% of dual averaging's on Gaussian and logistic targets, and on one benchmark target
-    a step that cost 800 times more evaluations per unit of precision.
+    Costs ``n_pairs * n_steps`` coupled steps and ``2 * n_pairs`` evaluations at the
+    starts per candidate. Unlike dual averaging, it sees only ``n_steps`` steps of each
+    chain, so its choice can be far from dual averaging's on targets whose meeting times
+    have heavy tails; check the run's diagnostics.
 
     Examples
     --------
@@ -819,9 +832,9 @@ def scan_step_size(
     >>> from telescopic.tuning import scan_step_size
     >>> example = examples.gaussian(2)
     >>> target = Target(example.log_prob, grad=example.grad, vectorize=True)
+    >>> mala = kernels.MALA(cov=example.cov)
     >>> step = scan_step_size(
-    ...     lambda eps: kernels.MALA(eps, cov=example.cov),
-    ...     target, example.initial, example.cov, rng=0,
+    ...     mala.with_step_size, target, example.initial, example.cov, rng=0
     ... )
     >>> 0.0 < step < 5.0
     True
@@ -838,14 +851,11 @@ def scan_step_size(
     if candidates is None:
         grid = 1.4 * d ** (-1 / 6) * np.array([0.2, 0.35, 0.5, 0.7, 0.9, 1.15, 1.4, 1.7, 2.05])
     else:
-        grid = real_array("candidates", candidates, "positive finite numbers of shape (n,)")
-        if grid.ndim != 1 or len(grid) == 0 or not np.all(np.isfinite(grid) & (grid > 0)):
-            raise ValueError(
-                "candidates must be a non-empty one-dimensional sequence of positive finite "
-                "numbers"
-            )
+        grid = vector("candidates", candidates)
+        if not np.all(grid > 0):
+            raise ValueError(f"candidates must be positive, not {grid.tolist()}")
 
-    from telescopic.kernels.base import Kernel, evaluate, meets
+    from telescopic.kernels.base import Kernel, meets
 
     root = root_seed(rng)
     dist = as_initial(initial)
@@ -853,26 +863,19 @@ def scan_step_size(
     gen_y = replicate_generator(root, TUNING, 1)
     starts_x = np.asarray([draw(dist, gen_x, d) for _ in range(n_pairs)])
     starts_y = np.asarray([draw(dist, gen_y, d) for _ in range(n_pairs)])
-    initial_distance = np.linalg.norm((starts_x - starts_y) @ whiten.T, axis=1)
+    starts = np.concatenate([starts_x, starts_y])
+    initial_distance = np.linalg.norm(matvec(whiten, starts_x - starts_y, blas=True), axis=1)
     initial_distance = np.maximum(initial_distance, 1e-4)
-    base: tuple[State, State] | None = None
 
-    best: tuple[float, float | None] = (-np.inf, None)
+    best: tuple[float, float, float | None] = (-np.inf, -np.inf, None)
     fallback = ((-1.0, -np.inf), float(np.min(grid)))
     for eps in map(float, grid):
         kernel = kernel_at(eps)
         instance("kernel_at(step_size)", kernel, Kernel)
-        kernel.check_target(target)
-        kernel.check_ndim(d)
-        # The starts are evaluated once, again only if a later kernel needs gradients.
-        if base is None or (kernel.needs_grad and base[0].grad is None):
-            base = (
-                evaluate(target, starts_x, kernel.needs_grad),
-                evaluate(target, starts_y, kernel.needs_grad),
-            )
-        state_x, state_y = base[0].take(slice(None)), base[1].take(slice(None))
-        state_x.extra = kernel.init_extra(state_x)
-        state_y.extra = kernel.init_extra(state_y)
+        states = kernel.init_state(target, starts)
+        if not np.isfinite(states.log_prob).any():
+            raise ValueError("every start drawn from initial has log-density -inf")
+        state_x, state_y = states.take(slice(n_pairs)), states.take(slice(n_pairs, None))
         streams = Streams(n_pairs)
         for pair in range(n_pairs):
             streams.assign(pair, replicate_generator(root, TUNING, 2 + pair))
@@ -880,24 +883,19 @@ def scan_step_size(
 
         accepted = 0
         met_at = np.full(n_pairs, n_steps)
-        finite = True
         for step in range(n_steps):
             before_x, before_y = state_x.x, state_y.x
             state_x, state_y = kernel.coupled_step(target, state_x, state_y, draws)
             if not (np.isfinite(state_x.x).all() and np.isfinite(state_y.x).all()):
-                finite = False
                 break
             accepted += int(np.any(state_x.x != before_x, axis=1).sum())
             accepted += int(np.any(state_y.x != before_y, axis=1).sum())
             met = meets(kernel.markov_fields, state_x, state_y, slice(None))
             met_at[met & (met_at == n_steps)] = step
-        if not finite:
-            continue
-        acceptance = accepted / (2 * n_pairs * n_steps)
-        with np.errstate(over="ignore", invalid="ignore"):
-            distance = np.linalg.norm((state_x.x - state_y.x) @ whiten.T, axis=1)
+        distance = np.linalg.norm(matvec(whiten, state_x.x - state_y.x, blas=True), axis=1)
         if not np.isfinite(distance).all():
             continue
+        acceptance = accepted / (2 * n_pairs * n_steps)
         fallback = max(fallback, ((acceptance, -eps), eps))
         if acceptance < 0.08:
             continue
@@ -909,9 +907,16 @@ def scan_step_size(
             + 25.0 * np.exp(-12.0 * (acceptance - target_acceptance) ** 2)
             - 80.0 * max(0.0, 0.2 - acceptance)
         )
-        if score > best[0]:
-            best = (score, eps)
-    return fallback[1] if best[1] is None else best[1]
+        best = max(best, (float(score), -eps, eps))
+    if best[2] is not None:
+        return best[2]
+    warn(
+        f"scan_step_size: every candidate diverged or accepted less than 8% of its "
+        f"proposals; returning {fallback[1]:g}, the finite candidate that accepted most, "
+        "or the smallest; try smaller candidates",
+        ConvergenceWarning,
+    )
+    return fallback[1]
 
 
 def _negative_hessian(target: Target, mode: FloatArray) -> FloatArray:
