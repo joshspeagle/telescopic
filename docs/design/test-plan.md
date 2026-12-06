@@ -136,6 +136,15 @@ Kernel-specific tests:
 - `laplace_covariance`: exact for a Gaussian at any scale, the exact curvature of a Student-$t$ mode, and `ValueError` for a flat, an indefinite or a zeroed Hessian.
 - `find_modes`: the mode and covariance of a Gaussian; ranking by Laplace mass, not height; a narrow mode beside a wide one, whichever is found first; separation in units of width; convergence whatever the units or the constant of $\log\pi$; the warnings for optima that are not modes and for modes beyond `max_modes`; and starts drawn from the tuning stream of chain 0.
 
+### 2.4b `tests/test_warps.py`, `tests/test_sampler.py` (R-KER-BOX)
+
+- **Map:** `BoxWarp` with every kind of coordinate round-trips $u \to x \to u$ from points up to 15 standard deviations out; its log-Jacobian matches the closed form there and finite differences nearer in, and its pulled-back gradient matches finite differences.
+- **Precision:** `x_to_u` is exact far from a single bound, and a two-bound coordinate near its upper bound keeps that bound's precision.
+- **Edges:** a point whose $x$ rounds onto either end of every kind of coordinate has a log-Jacobian of `-inf`; `x_to_u` raises outside the open box at each end; invalid, empty and overflowing bounds raise, naming the argument; a `Pullback` of a mixture with a Gibbs component raises.
+- **Coupling:** `check_coupling` passes for RandomWalk, MALA and HMC through the box.
+- **Sampler:** `lower` and `upper` wrap the kernel, broadcast a scalar, leave a kernel already wrapped in the same box unchanged, and raise for a wrong shape, a non-number, `lower >= upper`, a mixture with a Gibbs component, a kernel holding another Pullback, an initial draw below or above the bounds and an `Empirical` point on or outside them.
+- **Unbiased (slow):** RandomWalk, MALA and HMC with declared bounds estimate the means and second moments of a product of Gamma(1.5), $2 - $Gamma(2) and Beta(2, 5) under the tolerance rule.
+
 ### 2.5 `tests/test_estimators.py` (R-EST-4–8)
 
 **Algebraic identities (Hypothesis).** Paths are synthetic: random arrays $X_{0..T}$ and $Y_{0..T-L}$ with a forced meeting time $\tau$, and random $0 \le k \le m$, $L \ge 1$, `thin` $\ge 1$. On them:
@@ -317,7 +326,7 @@ Kernel-specific tests:
 | R-EST-8 (derived estimators) | 2.5; 2.7 |
 | R-THEORY-1 | docs review; 2.12 coverage and failure-mode runs |
 | R-CPL-1–3 | 2.2 |
-| R-KER-* | 2.4 (with batch invariance and draw counts); 2.12 |
+| R-KER-* | 2.4 (with batch invariance and draw counts); 2.4b (R-KER-BOX); 2.12 |
 | R-INPUT-1–3 | 2.3 |
 | R-EXEC-1–2 (streams, invariance) | 2.1; 2.6; 2.10 |
 | R-EXEC-3–4 (engine, censoring) | 2.6 |

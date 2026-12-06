@@ -38,6 +38,7 @@ from telescopic.initial import Empirical, Normal
 from telescopic.kernels import HMC, MALA, Gibbs, Mixture, RandomWalk
 from telescopic.sampler import _SlowPairs
 from telescopic.warnings import ConvergenceWarning, InputWarning
+from telescopic.warps import BoxWarp, Pullback
 
 INIT = Normal([2.0, -1.0], [4.0, 4.0])
 KERNEL = RandomWalk(np.eye(2))
@@ -1453,3 +1454,49 @@ def test_parts_of_another_version_warn_when_loaded(tmp_path, monkeypatch):
     with pytest.warns(InputWarning, match="1 of the parts of checkpoint .* another version"):
         loaded = Result.load(tmp_path)
     assert loaded._versions_apart == 1
+
+
+def test_bounds_run_the_kernel_on_the_unbounded_scale_of_a_box():
+    sampler = CoupledSampler(gaussian_log_prob, INIT, lower=-10.0, upper=[np.inf, 9], rng=0)
+    assert isinstance(sampler.kernel, Pullback)
+    assert isinstance(sampler.kernel.kernel, RandomWalk)
+    np.testing.assert_array_equal(sampler.kernel.warp.lower, [-10.0, -10.0])
+    np.testing.assert_array_equal(sampler.kernel.warp.upper, [np.inf, 9.0])
+    # A kernel already run through the same bounds, as a result's is, is not wrapped twice.
+    again = CoupledSampler(
+        gaussian_log_prob, INIT, kernel=sampler.kernel, lower=-10.0, upper=[np.inf, 9], rng=0
+    )
+    assert again.kernel is sampler.kernel
+
+
+@pytest.mark.parametrize(
+    ("arguments", "error", "match"),
+    [
+        ({"lower": [0.0, 0.0, 0.0]}, ValueError, r"lower and upper must have shape \(2,\)"),
+        ({"upper": "1"}, TypeError, "upper must be a real number"),
+        ({"lower": 50.0}, ValueError, "outside the bounds .*: the initial distribution must"),
+        ({"upper": -50.0}, ValueError, "outside the bounds .*: the initial distribution must"),
+        ({"init": Empirical([[0.0, 1.0]]), "lower": 0.0}, ValueError, r"x = \[0.0, 1.0\] lies"),
+        (
+            {"init": Empirical([[1.0, 1.0], [1.0, -1.0]]), "lower": 0.0},
+            ValueError,
+            r"x = \[1.0, -1.0\] lies outside the bounds",
+        ),
+        ({"lower": 1.0, "upper": 1.0}, ValueError, "lower must be below upper"),
+        (
+            {"kernel": Mixture([RandomWalk(np.eye(2)), Gibbs(conditional, [[0], [1]])], [1, 1])}
+            | {"lower": -50.0},
+            ValueError,
+            "all of whose components evaluate log_prob",
+        ),
+        (
+            {"kernel": Pullback(RandomWalk(np.eye(2)), BoxWarp(upper=[50.0, 50.0]))}
+            | {"lower": -50.0},
+            ValueError,
+            "already holds a Pullback",
+        ),
+    ],
+)
+def test_bounds_are_checked_when_the_sampler_is_built(arguments, error, match):
+    with pytest.raises(error, match=match):
+        CoupledSampler(**({"log_prob": gaussian_log_prob, "init": INIT, "rng": 0} | arguments))

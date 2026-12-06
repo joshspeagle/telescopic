@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `lower` and `upper` on `sample` and `CoupledSampler`, which declare the bounds of the
+  support: the kernel then runs on an unbounded scale through
+  `telescopic.warps.BoxWarp`, a softplus for one bound and a scaled logistic function
+  for two, so that its proposals stay inside them (#238).
 - `telescopic.kernels.MixtureStudentT`, a mixture of Student-$t$ (or Gaussian)
   proposals for `Independence`, and `MixtureStudentT.from_modes`, which builds one from
   known modes with Laplace weights and Hessians from the gradient.
