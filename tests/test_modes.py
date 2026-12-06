@@ -205,6 +205,22 @@ def test_find_modes_converges_whatever_the_units_or_the_constant_of_log_pi(scale
     np.testing.assert_allclose(covs, [scale**2 * np.eye(2)], rtol=1e-4)
 
 
+def test_find_modes_iterates_enough_for_an_ill_conditioned_gaussian_in_100_dimensions():
+    # A condition number of 1e4 in d = 100: L-BFGS-B stops short at 100 iterations.
+    d = 100
+    basis, _ = np.linalg.qr(np.random.default_rng(91).standard_normal((d, d)))
+    cov = (basis * np.geomspace(1.0, 1e-4, d)) @ basis.T
+    precision = np.linalg.inv(cov)
+    target = Target(
+        lambda x: -0.5 * np.einsum("ni,ij,nj->n", x, precision, x),
+        grad=lambda x: -x @ precision,
+        vectorize=True,
+    )
+    modes, covs = find_modes(target, Normal(np.ones(d), np.eye(d)), rng=0)
+    assert modes[0] @ precision @ modes[0] <= 0.5**2
+    np.testing.assert_allclose(covs[0], cov, atol=1e-8)
+
+
 def test_find_modes_draws_its_starts_from_the_tuning_stream_of_chain_0():
     seen = []
 

@@ -484,7 +484,7 @@ def find_modes(
     *,
     n_starts: int | None = None,
     max_modes: int = 6,
-    max_iter: int = 100,
+    max_iter: int | None = None,
 ) -> tuple[FloatArray, FloatArray]:
     r"""Find the modes of a target by L-BFGS-B from several starts, ranked by mass.
 
@@ -526,8 +526,10 @@ def find_modes(
         Number of starting points, at least 1. Defaults to ``min(16, max(8, 2 * d))``.
     max_modes : int
         Maximum number of modes to return, at least 1.
-    max_iter : int
-        Maximum L-BFGS-B iterations per start, at least 1.
+    max_iter : int, optional
+        Maximum L-BFGS-B iterations per start, at least 1. Defaults to
+        ``max(100, 2 * d)``: L-BFGS-B, like conjugate gradients, can need about
+        :math:`d` iterations to converge on a quadratic.
 
     Returns
     -------
@@ -574,12 +576,14 @@ def find_modes(
     if n_starts is not None:
         n_starts = integer("n_starts", n_starts, "an integer or None", minimum=1)
     max_modes = integer("max_modes", max_modes, minimum=1)
-    max_iter = integer("max_iter", max_iter, minimum=1)
+    if max_iter is not None:
+        max_iter = integer("max_iter", max_iter, "an integer or None", minimum=1)
     gen = replicate_generator(root_seed(rng), TUNING, 0)
     dist = as_initial(initial)
     first = draw(dist, gen)
     d = len(first)
     n_starts = min(16, max(8, 2 * d)) if n_starts is None else n_starts
+    max_iter = max(100, 2 * d) if max_iter is None else max_iter
     starts = np.asarray([first, *(draw(dist, gen, d) for _ in range(n_starts - 1))])
     start_log_probs = target.log_prob(starts)
     if not np.isfinite(start_log_probs).any():
