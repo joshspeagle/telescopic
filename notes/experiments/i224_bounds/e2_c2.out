@@ -1,0 +1,138 @@
+R = 128 per block; blocks per run 40; runs 5; tuning seed 20261103; evaluation seeds (20261211, 20261212, 20261213, 20261214, 20261215); numpy 2.5.5
+columns: arm, pooled mean, its MCSE, z, coverage (MCSE), misses low/high, var(plain)/var(arm), the same at equal cost
+
+exp1 / rwmh: k, m, lag = (15, 150, 15), refusal: None, setup evaluations 8733, blocks 200, censored pairs 0, timed out False (18 s), meeting-time quantiles (50, 90, 99, 100%) [17.0, 22.0, 29.0, 60.0], mean run cost per block 19546, unique atoms per block 7086
+  E x      plain     0.99825   0.00137    -1.27  0.930 (0.018) 0.010/0.060     1.00     1.00
+  E x      cv-x      0.50000   exact control variate (block sd < 1e-12); error -0.5
+  E x      cv-u      0.99992   0.00042    -0.18  0.940 (0.017) 0.020/0.040    10.62     7.79
+  E x^2    plain     2.00420   0.01365     0.31  0.915 (0.020) 0.020/0.065     1.00     1.00
+  E x^2    cv-x      1.00995   0.00865  -114.51  0.005 (0.005) 0.000/0.995     2.49     1.83
+  E x^2    cv-u      2.00778   0.01039     0.75  0.935 (0.017) 0.010/0.055     1.72     1.27
+  P x>3    plain     0.04935   0.00027    -1.62  0.915 (0.020) 0.020/0.065     1.00     1.00
+  P x>3    cv-x      0.02493   0.00011  -227.27  0.005 (0.005) 0.000/0.995     6.05     4.44
+  P x>3    cv-u      0.04946   0.00017    -1.95  0.925 (0.019) 0.035/0.040     2.59     1.90
+
+gamma1.5 / rwmh: k, m, lag = (11, 110, 11), refusal: None, setup evaluations 8700, blocks 200, censored pairs 0, timed out False (15 s), meeting-time quantiles (50, 90, 99, 100%) [13.0, 18.0, 24.0, 60.0], mean run cost per block 14428, unique atoms per block 5418
+  E x      plain     1.49913   0.00223    -0.39  0.940 (0.017) 0.020/0.040     1.00     1.00
+  E x      cv-x      1.50000   exact control variate (block sd < 1e-12); error +0
+  E x      cv-u      1.49984   0.00053    -0.30  0.920 (0.019) 0.035/0.045    17.65    12.83
+  E x^2    plain     3.75710   0.03027     0.23  0.935 (0.017) 0.010/0.055     1.00     1.00
+  E x^2    cv-x      3.71811   0.03779    -0.84  0.920 (0.019) 0.035/0.045     0.64     0.47
+  E x^2    cv-u      3.75394   0.01984     0.20  0.920 (0.019) 0.020/0.060     2.33     1.69
+  P x>4    plain     0.04589   0.00030    -0.39  0.930 (0.018) 0.030/0.040     1.00     1.00
+  P x>4    cv-x      0.04572   0.00037    -0.79  0.905 (0.021) 0.060/0.035     0.68     0.49
+  P x>4    cv-u      0.04590   0.00022    -0.49  0.925 (0.019) 0.045/0.030     1.90     1.38
+
+beta2,5 / rwmh: k, m, lag = (13, 130, 13), refusal: None, setup evaluations 8704, blocks 200, censored pairs 0, timed out False (17 s), meeting-time quantiles (50, 90, 99, 100%) [15.0, 19.0, 25.0, 50.0], mean run cost per block 16996, unique atoms per block 6533
+  E x      plain     0.28536   0.00018    -1.94  0.960 (0.014) 0.010/0.030     1.00     1.00
+  E x      cv-x      0.28554   0.00011    -1.51  0.900 (0.021) 0.040/0.060     2.57     1.86
+  E x      cv-u      0.28571   exact control variate (block sd < 1e-12); error -5.55e-17
+  E x^2    plain     0.10697   0.00012    -1.47  0.975 (0.011) 0.010/0.015     1.00     1.00
+  E x^2    cv-x      0.10708   0.00004    -1.72  0.920 (0.019) 0.065/0.015     9.82     7.09
+  E x^2    cv-u      0.10714   0.00001    -0.03  0.925 (0.019) 0.065/0.010   122.82    88.72
+  P x>0.6  plain     0.04084   0.00022    -0.56  0.950 (0.015) 0.015/0.035     1.00     1.00
+  P x>0.6  cv-x      0.04094   0.00017    -0.11  0.950 (0.015) 0.030/0.020     1.55     1.12
+  P x>0.6  cv-u      0.04087   0.00015    -0.63  0.945 (0.016) 0.030/0.025     2.17     1.57
+
+upper2-gamma1.5 / rwmh: k, m, lag = (11, 110, 11), refusal: None, setup evaluations 8700, blocks 200, censored pairs 0, timed out False (17 s), meeting-time quantiles (50, 90, 99, 100%) [13.0, 18.0, 24.0, 60.0], mean run cost per block 14428, unique atoms per block 5418
+  E x      plain     0.50087   0.00223     0.39  0.940 (0.017) 0.040/0.020     1.00     1.00
+  E x      cv-x      0.50000   exact control variate (block sd < 1e-12); error +1.11e-16
+  E x      cv-u      0.50016   0.00053     0.30  0.920 (0.019) 0.045/0.035    17.65    12.83
+  E x^2    plain     1.76056   0.02367     0.45  0.920 (0.019) 0.010/0.070     1.00     1.00
+  E x^2    cv-x      1.74202   0.01613    -0.49  0.915 (0.020) 0.035/0.050     2.15     1.56
+  E x^2    cv-u      1.75634   0.01762     0.36  0.915 (0.020) 0.020/0.065     1.80     1.31
+  P x<-2   plain     0.04589   0.00030    -0.39  0.930 (0.018) 0.030/0.040     1.00     1.00
+  P x<-2   cv-x      0.04572   0.00037    -0.79  0.905 (0.021) 0.060/0.035     0.68     0.49
+  P x<-2   cv-u      0.04590   0.00022    -0.49  0.925 (0.019) 0.045/0.030     1.90     1.38
+
+exp1 / mala: k, m, lag = (8, 80, 8), refusal: None, setup evaluations 17252, blocks 200, censored pairs 0, timed out False (15 s), meeting-time quantiles (50, 90, 99, 100%) [10.0, 12.0, 16.0, 30.0], mean run cost per block 21102, unique atoms per block 5429
+  E x      plain     1.00124   0.00095     1.30  0.940 (0.017) 0.020/0.040     1.00     1.00
+  E x      cv-x      0.50000   exact control variate (block sd < 1e-12); error -0.5
+  E x      cv-u      0.99966   0.00029    -1.18  0.925 (0.019) 0.020/0.055    10.91     8.68
+  E x^2    plain     2.00296   0.00456     0.65  0.945 (0.016) 0.010/0.045     1.00     1.00
+  E x^2    cv-x      0.99879   0.00129  -774.21  0.000 (0.000) 0.000/1.000    12.45     9.90
+  E x^2    cv-u      1.99568   0.00300    -1.44  0.915 (0.020) 0.025/0.060     2.32     1.84
+  P x>3    plain     0.04980   0.00020     0.08  0.950 (0.015) 0.020/0.030     1.00     1.00
+  P x>3    cv-x      0.02481   0.00008  -324.33  0.000 (0.000) 0.000/1.000     6.85     5.45
+  P x>3    cv-u      0.04960   0.00017    -1.12  0.935 (0.017) 0.025/0.040     1.42     1.13
+
+gamma1.5 / mala: k, m, lag = (9, 90, 9), refusal: None, setup evaluations 17342, blocks 200, censored pairs 0, timed out False (18 s), meeting-time quantiles (50, 90, 99, 100%) [11.0, 14.0, 18.0, 26.0], mean run cost per block 23670, unique atoms per block 6049
+  E x      plain     1.49811   0.00113    -1.68  0.960 (0.014) 0.000/0.040     1.00     1.00
+  E x      cv-x      1.50000   exact control variate (block sd < 1e-12); error +0
+  E x      cv-u      1.49960   0.00025    -1.58  0.955 (0.015) 0.015/0.030    20.39    16.24
+  E x^2    plain     3.73910   0.00662    -1.65  0.965 (0.013) 0.005/0.030     1.00     1.00
+  E x^2    cv-x      3.74937   0.00482    -0.13  0.930 (0.018) 0.035/0.035     1.89     1.50
+  E x^2    cv-u      3.74430   0.00322    -1.77  0.945 (0.016) 0.015/0.040     4.22     3.36
+  P x>4    plain     0.04594   0.00019    -0.38  0.950 (0.015) 0.020/0.030     1.00     1.00
+  P x>4    cv-x      0.04610   0.00020     0.43  0.955 (0.015) 0.025/0.020     0.85     0.68
+  P x>4    cv-u      0.04599   0.00014    -0.17  0.945 (0.016) 0.030/0.025     1.84     1.47
+
+beta2,5 / mala: k, m, lag = (8, 80, 8), refusal: None, setup evaluations 17272, blocks 200, censored pairs 0, timed out False (16 s), meeting-time quantiles (50, 90, 99, 100%) [10.0, 13.0, 17.0, 26.0], mean run cost per block 21149, unique atoms per block 5409
+  E x      plain     0.28582   0.00016     0.65  0.950 (0.015) 0.025/0.025     1.00     1.00
+  E x      cv-x      0.28587   0.00011     1.50  0.900 (0.021) 0.050/0.050     2.35     1.87
+  E x      cv-u      0.28571   exact control variate (block sd < 1e-12); error -5.55e-17
+  E x^2    plain     0.10714   0.00011    -0.01  0.950 (0.015) 0.020/0.030     1.00     1.00
+  E x^2    cv-x      0.10718   0.00003     1.15  0.905 (0.021) 0.080/0.015    11.27     8.97
+  E x^2    cv-u      0.10713   0.00001    -1.42  0.935 (0.017) 0.025/0.040   171.79   136.81
+  P x>0.6  plain     0.04064   0.00023    -1.40  0.950 (0.015) 0.015/0.035     1.00     1.00
+  P x>0.6  cv-x      0.04067   0.00018    -1.56  0.930 (0.018) 0.025/0.045     1.58     1.26
+  P x>0.6  cv-u      0.04079   0.00016    -1.03  0.940 (0.017) 0.015/0.045     1.97     1.56
+
+upper2-gamma1.5 / mala: k, m, lag = (9, 90, 9), refusal: None, setup evaluations 17336, blocks 200, censored pairs 0, timed out False (17 s), meeting-time quantiles (50, 90, 99, 100%) [11.0, 14.0, 17.0, 26.0], mean run cost per block 23670, unique atoms per block 6049
+  E x      plain     0.50198   0.00113     1.75  0.960 (0.014) 0.040/0.000     1.00     1.00
+  E x      cv-x      0.50000   exact control variate (block sd < 1e-12); error +0
+  E x      cv-u      0.50045   0.00025     1.80  0.955 (0.015) 0.030/0.015    20.73    16.51
+  E x^2    plain     1.74609   0.00315    -1.24  0.940 (0.017) 0.020/0.040     1.00     1.00
+  E x^2    cv-x      1.74871   0.00455    -0.28  0.925 (0.019) 0.040/0.035     0.48     0.38
+  E x^2    cv-u      1.74543   0.00230    -1.99  0.945 (0.016) 0.010/0.045     1.88     1.49
+  P x<-2   plain     0.04592   0.00019    -0.49  0.945 (0.016) 0.020/0.035     1.00     1.00
+  P x<-2   cv-x      0.04609   0.00020     0.38  0.955 (0.015) 0.025/0.020     0.89     0.71
+  P x<-2   cv-u      0.04598   0.00014    -0.24  0.950 (0.015) 0.025/0.025     1.84     1.47
+
+exp1 / hmc: k, m, lag = (70, 700, 70), refusal: None, setup evaluations 30602, blocks 200, censored pairs 0, timed out False (138 s), meeting-time quantiles (50, 90, 99, 100%) [96.0, 121.0, 139.0, 168.0], mean run cost per block 186967, unique atoms per block 65886
+  E x      plain     0.99983   0.00041    -0.40  0.950 (0.015) 0.020/0.030     1.00     1.00
+  E x      cv-x      0.50000   exact control variate (block sd < 1e-12); error -0.5
+  E x      cv-u      0.99997   0.00011    -0.25  0.955 (0.015) 0.020/0.025    14.65    10.83
+  E x^2    plain     1.99942   0.00202    -0.29  0.945 (0.016) 0.025/0.030     1.00     1.00
+  E x^2    cv-x      1.00020   0.00045 -2197.81  0.000 (0.000) 0.000/1.000    19.76    14.61
+  E x^2    cv-u      1.99978   0.00108    -0.20  0.935 (0.017) 0.025/0.040     3.50     2.59
+  P x>3    plain     0.04982   0.00008     0.41  0.950 (0.015) 0.020/0.030     1.00     1.00
+  P x>3    cv-x      0.02493   0.00003  -983.14  0.000 (0.000) 0.000/1.000    11.04     8.17
+  P x>3    cv-u      0.04983   0.00005     0.88  0.950 (0.015) 0.030/0.020     2.59     1.91
+
+gamma1.5 / hmc: k, m, lag = (69, 690, 69), refusal: None, setup evaluations 30392, blocks 200, censored pairs 0, timed out False (136 s), meeting-time quantiles (50, 90, 99, 100%) [96.0, 121.0, 138.0, 157.0], mean run cost per block 184490, unique atoms per block 64363
+  E x      plain     1.49961   0.00053    -0.74  0.940 (0.017) 0.025/0.035     1.00     1.00
+  E x      cv-x      1.50000   exact control variate (block sd < 1e-12); error +0
+  E x      cv-u      1.49997   0.00012    -0.25  0.930 (0.018) 0.035/0.035    21.19    15.71
+  E x^2    plain     3.74817   0.00327    -0.56  0.930 (0.018) 0.020/0.050     1.00     1.00
+  E x^2    cv-x      3.75073   0.00153     0.48  0.905 (0.021) 0.060/0.035     4.57     3.39
+  E x^2    cv-u      3.75032   0.00149     0.22  0.925 (0.019) 0.030/0.045     4.80     3.56
+  P x>4    plain     0.04601   0.00009    -0.07  0.920 (0.019) 0.040/0.040     1.00     1.00
+  P x>4    cv-x      0.04609   0.00006     1.17  0.910 (0.020) 0.060/0.030     2.00     1.48
+  P x>4    cv-u      0.04606   0.00006     0.74  0.890 (0.022) 0.060/0.050     2.29     1.70
+
+beta2,5 / hmc: k, m, lag = (57, 570, 57), refusal: None, setup evaluations 28658, blocks 200, censored pairs 0, timed out False (115 s), meeting-time quantiles (50, 90, 99, 100%) [82.0, 105.0, 119.0, 138.0], mean run cost per block 153322, unique atoms per block 53758
+  E x      plain     0.28570   0.00006    -0.31  0.970 (0.012) 0.005/0.025     1.00     1.00
+  E x      cv-x      0.28570   0.00003    -0.50  0.960 (0.014) 0.015/0.025     4.07     3.01
+  E x      cv-u      0.28571   exact control variate (block sd < 1e-12); error -5.55e-17
+  E x^2    plain     0.10713   0.00004    -0.22  0.960 (0.014) 0.020/0.020     1.00     1.00
+  E x^2    cv-x      0.10715   0.00001     0.32  0.955 (0.015) 0.015/0.030    16.96    12.56
+  E x^2    cv-u      0.10714   0.00000    -0.24  0.975 (0.011) 0.005/0.020   167.00   123.65
+  P x>0.6  plain     0.04092   0.00007    -0.56  0.970 (0.012) 0.020/0.010     1.00     1.00
+  P x>0.6  cv-x      0.04093   0.00005    -0.58  0.980 (0.010) 0.015/0.005     2.04     1.51
+  P x>0.6  cv-u      0.04092   0.00004    -0.80  0.975 (0.011) 0.005/0.020     2.43     1.80
+
+upper2-gamma1.5 / hmc: k, m, lag = (67, 670, 67), refusal: None, setup evaluations 30266, blocks 200, censored pairs 0, timed out False (121 s), meeting-time quantiles (50, 90, 99, 100%) [93.0, 118.0, 135.0, 156.0], mean run cost per block 179305, unique atoms per block 62502
+  E x      plain     0.50034   0.00056     0.61  0.950 (0.015) 0.030/0.020     1.00     1.00
+  E x      cv-x      0.50000   exact control variate (block sd < 1e-12); error +0
+  E x      cv-u      0.50005   0.00012     0.46  0.935 (0.017) 0.035/0.030    22.42    16.63
+  E x^2    plain     1.74932   0.00160    -0.43  0.905 (0.021) 0.030/0.065     1.00     1.00
+  E x^2    cv-x      1.74958   0.00167    -0.25  0.910 (0.020) 0.050/0.040     0.92     0.68
+  E x^2    cv-u      1.74982   0.00108    -0.16  0.940 (0.017) 0.015/0.045     2.17     1.61
+  P x<-2   plain     0.04599   0.00009    -0.25  0.935 (0.017) 0.035/0.030     1.00     1.00
+  P x<-2   cv-x      0.04604   0.00006     0.46  0.935 (0.017) 0.045/0.020     2.16     1.60
+  P x<-2   cv-u      0.04603   0.00006     0.29  0.910 (0.020) 0.045/0.045     2.40     1.78
+
+C2: 33 tested cells (exact control variates excluded); failures: none
+C2 verdict: passes
+CPU seconds of the jobs (process time of each job, summed): 620
