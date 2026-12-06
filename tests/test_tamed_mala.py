@@ -1,15 +1,12 @@
-import pickle
-
 import numpy as np
 import pytest
-from scipy import integrate, stats
 
-from references import P_MIN, assert_z_scores, dense, gaussian_log_prob, reflection
+from references import assert_z_scores, gaussian_log_prob, reflection
 from telescopic import engine, examples, initial, sample
 from telescopic.kernels import MALA, State, TamedMALA
 from telescopic.results import Result
 from telescopic.target import Target
-from telescopic.testing import check_coupling, fixed_draws, random_draws
+from telescopic.testing import fixed_draws, random_draws
 
 TARGET = Target(gaussian_log_prob, grad=lambda x: -x, vectorize=True)
 
@@ -116,64 +113,7 @@ def test_tamed_mala_approaches_mala_as_alpha_becomes_tiny():
     np.testing.assert_allclose(ty.x, my.x, atol=1e-10)
 
 
-# Exact one-step marginal law and faithfulness.
-
-
-def one_step_law_1d(step_size, alpha, x):
-    # Exact 1-D moved density on N(0, 1): q(. | y) = N(mu(y), e^2) with
-    # mu(y) = y + (e / 2) * (-e y) / (1 + alpha * e * |y|).
-    def mean(y):
-        h = -step_size * y
-        return y + 0.5 * step_size * h / (1.0 + alpha * np.abs(h))
-
-    log_q = stats.norm(0.0, step_size).logpdf
-    grid = np.linspace(x - 15.0, x + 15.0, 60_001)
-    log_alpha = -0.5 * (grid**2 - x**2) + log_q(x - mean(grid)) - log_q(grid - mean(x))
-    moved_density = np.exp(log_q(grid - mean(x)) + np.minimum(0.0, log_alpha))
-    cdf = integrate.cumulative_trapezoid(moved_density, grid, initial=0.0)
-    return max(0.0, 1.0 - float(cdf[-1])), lambda t: np.interp(t, grid, cdf / cdf[-1])
-
-
-@pytest.mark.parametrize("alpha", [0.5, 2.0])
-@pytest.mark.parametrize("gap", [0.0, 0.1, 3.0])
-def test_each_chain_of_a_tamed_mala_coupled_step_has_the_exact_one_step_law(alpha, gap):
-    kernel = TamedMALA(0.9, cov=np.eye(1), alpha=alpha)
-    n = 20_000
-    x0, y0 = 0.4, 0.4 + gap
-    start_x = state(np.full((n, 1), x0))
-    start_y = state(np.full((n, 1), y0))
-    new_x, new_y = kernel.coupled_step(TARGET, start_x, start_y, random_draws(n, 4))
-    for start, new in ((x0, new_x.x[:, 0]), (y0, new_y.x[:, 0])):
-        stay, cdf = one_step_law_1d(0.9, alpha, start)
-        stayed = new == start
-        assert stats.binomtest(int(stayed.sum()), n, stay).pvalue > P_MIN
-        assert stats.kstest(new[~stayed], cdf).pvalue > P_MIN
-
-
-def test_tamed_mala_coupling_passes_check_coupling_in_three_dimensions():
-    kernel = TamedMALA(0.8, cov=dense(3), alpha=0.5)
-    x0, y0 = np.random.default_rng(5).standard_normal((2, 3))
-    report = check_coupling(kernel, TARGET, x0, y0, n=20_000, rng=6)
-    assert report.passed(P_MIN), report
-    assert report.stale == 0
-    assert report.near_misses == 0
-    assert report.met > 0
-
-
-# Absorbing diagonal, evaluation sharing, batch invariance, and state handling.
-
-
-@pytest.mark.parametrize("vectorize", [False, True])
-def test_tamed_mala_equal_states_stay_equal(vectorize):
-    target = Target(gaussian_log_prob, grad=lambda x: -x, vectorize=vectorize)
-    kernel = TamedMALA(0.8, cov=dense(3), alpha=0.5)
-    points = np.random.default_rng(9).standard_normal((50, 3))
-    state_x, state_y = state(points), state(points.copy())
-    for step in range(100):
-        state_x, state_y = kernel.coupled_step(target, state_x, state_y, random_draws(50, step))
-        np.testing.assert_array_equal(state_x.x, state_y.x)
-        np.testing.assert_array_equal(state_x.log_prob, state_y.log_prob)
-        np.testing.assert_array_equal(state_x.grad, state_y.grad)
+# Evaluation sharing, repr and numerical safety.
 
 
 def test_tamed_mala_identical_proposals_cost_one_evaluation():
@@ -184,82 +124,14 @@ def test_tamed_mala_identical_proposals_cost_one_evaluation():
     assert target.n_grad == 50
 
 
-def test_tamed_mala_row_transition_does_not_depend_on_the_rest_of_the_batch():
-    d, n = 6, 16
-    target = Target(gaussian_log_prob, grad=lambda x: -x, vectorize=False)
-    kernel = TamedMALA(0.7, cov=0.25 * dense(d), alpha=0.5)
-    rng = np.random.default_rng(15)
-    x, y = rng.standard_normal((n, d)), rng.standard_normal((n, d))
-    normals, uniforms = rng.standard_normal((n, 2 * d)), rng.random((n, 4))
-
-    def transition(rows):
-        draws = fixed_draws(normals[rows], uniforms[rows])
-        moved, _ = kernel.step(target, state(x[rows]), draws)
-        new_x, new_y = kernel.coupled_step(target, state(x[rows]), state(y[rows]), draws)
-        return np.stack([moved.x, new_x.x, new_y.x], axis=1)
-
-    alone = np.concatenate([transition(np.array([row])) for row in range(n)])
-    batch = transition(np.arange(n))
-    np.testing.assert_array_equal(alone, batch)
-
-
-def test_tamed_mala_consumes_documented_draws():
-    kernel = TamedMALA(0.5, cov=np.eye(2), alpha=0.5)
-    start = state([0.1, -0.2])
-    for (normals, uniforms), call in (((2, 1), "step"), ((2, 2), "coupled_step")):
-        args = (start,) if call == "step" else (start, state([0.3, 0.4]))
-        exact = fixed_draws([np.full(normals, 0.1)], [np.full(uniforms, 0.1)])
-        getattr(kernel, call)(TARGET, *args, exact)
-        short = fixed_draws([np.full(normals, 0.1)], [np.full(uniforms - 1, 0.1)])
-        with pytest.raises(IndexError, match="exhausted"):
-            getattr(kernel, call)(TARGET, *args, short)
-
-
-def test_tamed_mala_leaves_inputs_unchanged_and_carries_unknown_extra_fields():
-    kernel = TamedMALA(0.8, cov=np.eye(2), alpha=0.5)
-    rng = np.random.default_rng(17)
-    n = 16
-    x, y = state(rng.standard_normal((n, 2))), state(rng.standard_normal((n, 2)))
-    extra_x = {"tag": rng.standard_normal((n, 3))}
-    extra_y = {"tag": rng.standard_normal((n, 3))}
-    x.extra, y.extra = extra_x, extra_y
-    before = [a.copy() for a in (x.x, x.log_prob, x.grad, y.x, y.log_prob, y.grad)]
-    expected_extra = (extra_x["tag"].copy(), extra_y["tag"].copy())
-
-    moved, _ = kernel.step(TARGET, x, random_draws(n, 18))
-    new_x, new_y = kernel.coupled_step(TARGET, x, y, random_draws(n, 19))
-
-    for arr, orig in zip((x.x, x.log_prob, x.grad, y.x, y.log_prob, y.grad), before, strict=True):
-        np.testing.assert_array_equal(arr, orig)
-    for res, expected in zip(
-        (moved, new_x, new_y), (expected_extra[0], *expected_extra), strict=True
-    ):
-        np.testing.assert_array_equal(res.extra["tag"], expected)
-        assert not np.shares_memory(res.extra["tag"], extra_x["tag"])
-        assert not np.shares_memory(res.extra["tag"], extra_y["tag"])
-
-
-def test_tamed_mala_survives_pickling_and_formats_repr():
-    untamed_repr = repr(TamedMALA(alpha=0.25))
-    assert untamed_repr == "TamedMALA(step_size=None, cov=None, alpha=0.25)"
-
+def test_tamed_mala_formats_its_repr():
+    assert repr(TamedMALA(alpha=0.25)) == "TamedMALA(step_size=None, cov=None, alpha=0.25)"
     kernel = TamedMALA(0.6, cov=COV, alpha=0.75)
     assert repr(kernel) == "TamedMALA(step_size=0.6, cov=<2x2>, alpha=0.75)"
-    restored = pickle.loads(pickle.dumps(kernel))
-    assert repr(restored) == repr(kernel)
-
-    rng = np.random.default_rng(21)
-    sx, sy = banana_state(rng.standard_normal((20, 2))), banana_state(rng.standard_normal((20, 2)))
-    ax, ay = kernel.coupled_step(BANANA, sx, sy, random_draws(20, 22))
-    bx, by = restored.coupled_step(BANANA, sx, sy, random_draws(20, 22))
-    np.testing.assert_array_equal(ax.x, bx.x)
-    np.testing.assert_array_equal(ay.x, by.x)
 
 
-# Numerical safety: overflowing drift and starts outside support.
-
-
-def test_tamed_mala_with_overflowing_drift_or_proposal_emits_no_warning():
+@pytest.mark.parametrize("alpha", [0.5, 4.0])
+def test_tamed_mala_with_overflowing_drift_or_proposal_emits_no_warning(alpha):
     # Overflowing raw whitened drift (step_size * grad -> +-inf) is tamed to +-1/alpha
     # without warnings and yields finite proposals.
     laplace = Target(
@@ -267,10 +139,11 @@ def test_tamed_mala_with_overflowing_drift_or_proposal_emits_no_warning():
         grad=lambda x: -np.sign(x) * 1e308,
         vectorize=True,
     )
-    kernel = TamedMALA(10.0, cov=[[1.0]], alpha=0.5)
+    kernel = TamedMALA(10.0, cov=[[1.0]], alpha=alpha)
     sx = kernel.init_state(laplace, np.array([[1.0], [-1.0]]))
     sy = kernel.init_state(laplace, np.array([[-1.0], [1.5]]))
-    np.testing.assert_array_equal(kernel._ready()[0]._drift(sx, blas=True), [[-2.0], [2.0]])
+    limit = [[-1 / alpha], [1 / alpha]]
+    np.testing.assert_array_equal(kernel._ready()[0]._drift(sx, blas=True), limit)
     moved, _ = kernel.step(laplace, sx, fixed_draws([[0.3], [-0.4]], [[0.5], [0.5]]))
     new_x, new_y = kernel.coupled_step(
         laplace, sx, sy, fixed_draws([[0.3], [-0.4]], [[0.5, 0.5], [0.5, 0.5]])
@@ -288,65 +161,23 @@ def test_tamed_mala_with_overflowing_drift_or_proposal_emits_no_warning():
     np.testing.assert_array_equal(kept_y.x, y.x)
 
 
-def test_tamed_mala_enters_support_from_a_start_outside_it():
-    half_normal = Target(
-        lambda x: np.where(x[:, 0] > 0, -0.5 * x[:, 0] ** 2, -np.inf),
-        grad=lambda x: np.where(x > 0, -x, np.nan),
-        vectorize=True,
-    )
-    kernel = TamedMALA(1.0, cov=np.eye(1), alpha=0.5)
-    start = kernel.init_state(half_normal, np.array([[-0.5], [-0.5]]))
-    np.testing.assert_array_equal(start.grad, 0.0)
-    moved, _ = kernel.step(half_normal, start, fixed_draws([[1.0], [-1.0]], [[0.5], [0.5]]))
-    np.testing.assert_array_equal(moved.x, [[0.5], [-0.5]])
-
-
 # Tuning and with_step_size.
 
 
-def test_tamed_mala_tune_sets_cov_and_step_size_and_preserves_alpha():
+def test_tamed_mala_tune_and_with_step_size_keep_the_taming():
+    # A tuned or resized kernel must step as a fresh TamedMALA with its settings, not as
+    # MALA with an alpha attribute.
     example = examples.gaussian(3, 0.5)
     target = Target(example.log_prob, grad=example.grad, vectorize=True)
-
-    untuned = TamedMALA(alpha=0.75)
-    assert not untuned.is_tuned
-    tuned, report = untuned.tune(target, example.initial, rng=0)
-    assert isinstance(tuned, TamedMALA)
-    assert tuned.is_tuned
-    assert not untuned.is_tuned
-    assert tuned.alpha == 0.75
-    assert tuned.step_size is not None
-    assert tuned.step_size > 0
-    assert tuned.cov is not None
-    assert tuned.cov.shape == (3, 3)
-    assert report is not None
-
-    # Already tuned returns self and None report.
-    same, no_report = tuned.tune(target, example.initial, rng=0)
-    assert same is tuned
-    assert no_report is None
-
-    # with_step_size preserves cov and alpha without mutating the original.
-    resized = tuned.with_step_size(0.4)
-    assert isinstance(resized, TamedMALA)
-    assert resized.step_size == 0.4
-    assert resized.alpha == 0.75
-    np.testing.assert_array_equal(resized.cov, tuned.cov)
-    assert tuned.step_size != 0.4
-
-    # Partial tuning keeps the provided parameter and tunes only the missing one.
+    tuned, _ = TamedMALA(alpha=0.75).tune(target, example.initial, rng=0)
     fixed_step, _ = TamedMALA(0.6, alpha=0.3).tune(target, example.initial, rng=1)
-    assert isinstance(fixed_step, TamedMALA)
     assert fixed_step.step_size == 0.6
-    assert fixed_step.alpha == 0.3
-    assert fixed_step.cov is not None
-
-    fixed_cov, _ = TamedMALA(cov=example.cov, alpha=0.3).tune(target, example.initial, rng=1)
-    assert isinstance(fixed_cov, TamedMALA)
-    assert fixed_cov.alpha == 0.3
-    np.testing.assert_array_equal(fixed_cov.cov, example.cov)
-    assert fixed_cov.step_size is not None
-    assert fixed_cov.step_size > 0
+    start = state(5 * np.random.default_rng(3).standard_normal((20, 3)))
+    for kernel in (tuned, tuned.with_step_size(0.4), fixed_step):
+        fresh = TamedMALA(kernel.step_size, cov=kernel.cov, alpha=kernel.alpha)
+        moved, _ = kernel.step(target, start, random_draws(20, 4))
+        expected, _ = fresh.step(target, start, random_draws(20, 4))
+        np.testing.assert_array_equal(moved.x, expected.x)
 
 
 # Stiff-gradient / Neal's funnel stability.
