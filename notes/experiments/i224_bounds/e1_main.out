@@ -1,0 +1,61 @@
+# pass 1 (e1_main_part1.log)
+product3           mala  log          2.2 s, 10 runs, 0 errors
+product3           mala  softplus     3.3 s, 10 runs, 0 errors
+product3           hmc   log         12.5 s, 10 runs, 0 errors
+product3           hmc   softplus    21.1 s, 10 runs, 0 errors
+product3           hmc   base       191.8 s, 10 runs, 0 errors
+hier2              mala  base       198.0 s, 10 runs, 0 errors
+product3           mala  base       434.5 s, 10 runs, 0 errors
+# pass 2 (e1_main_part2.log)
+exp1               mala  base         1.7 s, 10 runs, 0 errors
+exp1               mala  softplus     1.9 s, 10 runs, 0 errors
+exp1               hmc   log         12.7 s, 10 runs, 0 errors
+exp1               hmc   softplus     9.6 s, 10 runs, 0 errors
+gamma1.5           mala  base        24.5 s, 10 runs, 0 errors
+gamma1.5           mala  log         84.5 s, 10 runs, 0 errors
+gamma1.5           mala  softplus     2.0 s, 10 runs, 0 errors
+gamma1.5           hmc   base        15.2 s, 10 runs, 0 errors
+gamma1.5           hmc   log         14.3 s, 10 runs, 0 errors
+gamma1.5           hmc   softplus    11.9 s, 10 runs, 0 errors
+beta0.5,0.5        mala  base         3.0 s, 10 runs, 0 errors
+beta0.5,0.5        mala  log          2.0 s, 10 runs, 0 errors
+exp1               mala  log        205.3 s, 10 runs, 0 errors
+beta0.5,0.5        hmc   log         12.8 s, 10 runs, 0 errors
+beta2,5            mala  base       160.3 s, 10 runs, 0 errors
+beta2,5            mala  log          1.8 s, 10 runs, 0 errors
+beta2,5            hmc   base         6.8 s, 10 runs, 0 errors
+beta2,5            hmc   log          9.0 s, 10 runs, 0 errors
+truncnorm[1,inf)   mala  base         1.1 s, 10 runs, 0 errors
+# pass 3
+exp1               hmc   base       480.0 s, 0 runs, 0 errors, timed out
+beta0.5,0.5        hmc   base       480.0 s, 0 runs, 0 errors, timed out
+truncnorm[1,inf)   mala  log        480.0 s, 4 runs, 0 errors, timed out
+truncnorm[1,inf)   mala  softplus    27.5 s, 10 runs, 0 errors
+truncnorm[1,inf)   hmc   softplus     9.6 s, 10 runs, 0 errors
+exp1               rwmh  base         0.9 s, 10 runs, 0 errors
+exp1               rwmh  log          1.5 s, 10 runs, 0 errors
+exp1               rwmh  softplus     1.3 s, 10 runs, 0 errors
+gamma1.5           rwmh  base         0.8 s, 10 runs, 0 errors
+gamma1.5           rwmh  log          1.3 s, 10 runs, 0 errors
+gamma1.5           rwmh  softplus     1.3 s, 10 runs, 0 errors
+beta0.5,0.5        rwmh  base         1.0 s, 10 runs, 0 errors
+beta0.5,0.5        rwmh  log          1.1 s, 10 runs, 0 errors
+beta2,5            rwmh  base         1.1 s, 10 runs, 0 errors
+beta2,5            rwmh  log          1.6 s, 10 runs, 0 errors
+truncnorm[1,inf)   rwmh  base         1.3 s, 10 runs, 0 errors
+truncnorm[1,inf)   rwmh  log          1.5 s, 10 runs, 0 errors
+truncnorm[1,inf)   rwmh  softplus     1.3 s, 10 runs, 0 errors
+product3           rwmh  base         3.4 s, 10 runs, 0 errors
+product3           rwmh  log          1.9 s, 10 runs, 0 errors
+product3           rwmh  softplus     4.8 s, 10 runs, 0 errors
+truncnorm[1,inf)   hmc   base       480.0 s, 2 runs, 0 errors, timed out
+truncnorm[1,inf)   hmc   log        480.0 s, 5 runs, 0 errors, timed out
+hier2              mala  log        480.0 s, 3 runs, 0 errors, timed out
+hier2              mala  softplus   480.0 s, 6 runs, 0 errors, timed out
+hier2              hmc   base       480.0 s, 4 runs, 0 errors, timed out
+hier2              rwmh  base         4.9 s, 10 runs, 0 errors
+hier2              rwmh  log          2.5 s, 10 runs, 0 errors
+hier2              rwmh  softplus     3.6 s, 10 runs, 0 errors
+hier2              hmc   log        480.0 s, 3 runs, 0 errors, timed out
+hier2              hmc   softplus   480.0 s, 6 runs, 0 errors, timed out
+done
