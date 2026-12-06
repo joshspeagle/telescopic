@@ -1,0 +1,8 @@
+gamma R =  16, 1000 groups: fires at 4 standard errors 0.0190, at the t limit 5.77 0.0010
+gamma R =  32,  500 groups: fires at 4 standard errors 0.0040, at the t limit 4.60 0.0020
+gamma R =  64,  250 groups: fires at 4 standard errors 0.0000, at the t limit 4.18 0.0000
+gamma R = 256,   62 groups: fires at 4 standard errors 0.0000, at the t limit 3.92 0.0000
+gauss R =  16, 1000 groups: fires at 4 standard errors 0.0380, at the t limit 6.25 0.0010
+gauss R =  32,  500 groups: fires at 4 standard errors 0.0120, at the t limit 4.88 0.0040
+gauss R =  64,  250 groups: fires at 4 standard errors 0.0040, at the t limit 4.40 0.0000
+gauss R = 256,   62 groups: fires at 4 standard errors 0.0000, at the t limit 4.09 0.0000
