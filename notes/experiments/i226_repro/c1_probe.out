@@ -1,0 +1,8 @@
+plan tamed 9 48 1 Mixture 0.16548871994018555
+('skipped Laplace centering (indefinite Hessian at optimizer point (min eig=-0.00e+00)); using typical-set TamedMALA', 'selected typical-set TamedMALA step_size=0.7, alpha=0.5', 'pilot met 16/16 (median=3.0, q85=8.8, q95=14.0); selected k=9, m=48')
+run 0.02328777313232422
+plain 1.0688510682789154 [0.9168879  1.22081424] cv 2.016987130197241 [2.01698698 2.01698728]
+Z column means / se: [-0.84   0.796  0.446  0.817  0.515  0.819  0.173  0.376 -0.65  -0.324
+  0.524  0.992  0.486  0.773 -0.598 -0.062 -0.427 -0.105  0.345  0.752
+  0.725  0.839] [0.    0.064 0.046 0.022 0.051 0.022 0.018 0.01  0.011 0.016 0.053 0.027
+ 0.047 0.02  0.015 0.024 0.02  0.018 0.037 0.021 0.066 0.023]

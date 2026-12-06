@@ -1,0 +1,5 @@
+M=200 independent (plan, run) pairs, R=64, truth E[x]=1; tamed strategy in 200/200
+plain (Result.estimate)                                 mean=0.9734 (MCSE 0.0147)  bias=-0.0266  coverage=0.950 (MCSE 0.015)
+plan.estimate (CV)                                      mean=2.0098 (MCSE 0.0086)  bias=+1.0098  coverage=0.000 (MCSE 0.000)
+apply_control_variates, plan field                      mean=2.0098 (MCSE 0.0086)  bias=+1.0098  coverage=0.000 (MCSE 0.000)
+apply_control_variates, make_stein_field([1],[[1]])     mean=2.0000 (MCSE 0.0000)  bias=+1.0000  coverage=0.000 (MCSE 0.000)
