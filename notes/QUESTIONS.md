@@ -78,6 +78,19 @@ Each item has the default that work proceeds on until Josh answers.
   truncated normal was still 3,071 times worse, with 3 of 1,000 pairs unmet. The
   scaled logit for two bounds passed throughout, and the control variates on the
   unbounded scale removed the boundary bias with their coverage kept.
-  Default: no bounds option enters the API until a confirmatory run of the softplus map
-  (a third tuning seed, an upper-only coordinate, the control variates with MALA and HMC,
-  and the truncated normal with MALA examined) is posted on issue #224 and Josh has seen it.
+  The confirmatory run e2 (`e2_analyze.out`, with tests C1 to C4 fixed before it ran)
+  did not pass as a whole. C1 failed on 1 of 162 comparisons, product3, HMC, E x1^2
+  with z = -4.12, an estimate of a LogNormal(0, 2) moment whose z is skewed left; fresh
+  seeds gave -0.65 (`e2_c1_followup.out`). C2, the control variates with every kernel,
+  passed. C3 passed for RandomWalk and HMC, which were never more than 3.4 times worse
+  than the package as it is, and failed for MALA on the truncated normal, 9.2e4 times
+  worse with 4 of 1,500 pairs unmet. C4 explained it: tuning sets MALA's step on the u
+  scale so that step^2 times the curvature reaches 7, past Langevin's limit of 4, in the
+  right tail, where chains started far out never accept (`e2_c4_diag.out`). A step cap
+  from the Hessian at initial draws, designed after that diagnosis, removed the failure
+  (TN 0.854 times base, 0 unmet, |z| <= 0.30) and passed C3 for MALA on all 8 targets.
+  Recommended default: the softplus map replaces the log map of #299 for one bound, as
+  it does better than the log map on every target and kernel of e1 and e2; the step cap
+  is developed as its own experiment e3, with fresh seeds, HMC and a wider initial
+  distribution, before it enters tuning; the bounds option is implemented on a pull
+  request that is not merged until Josh has seen e2 and e3 and reviewed its API.
