@@ -32,8 +32,5 @@ docs/api/
 .idea/
 .vscode/
 
-# The review hub data, built by notes/review/hub/build.py
-notes/review/hub/review-data.json
-
-# The rows that the experiments' run scripts write
-notes/experiments/_rows/
+# The working record: decisions, questions and experiments, kept out of the tree
+notes/

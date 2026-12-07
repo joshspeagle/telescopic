@@ -13,7 +13,8 @@ hierarchical distributions. Published methods are the starting point, not the bo
 the track innovates in theory, algorithms, implementation and computation.
 
 Known weaknesses of the current package, measured in `notes/QUESTIONS.md`,
-`notes/DECISIONS.md` (the rows on tuning, starts and warnings) and `notes/experiments/`:
+`notes/DECISIONS.md` (the rows on tuning, starts and warnings) and `notes/experiments/`,
+at commit 46da27f (`git show 46da27f:<path>`):
 - Coupled HMC and MALA with automatically tuned steps rarely meet on a banana-shaped
   target, and fail on some log-concave posteriors started wide.
 - Starts far from the target leave replicates averaged before their chain has arrived,
@@ -23,7 +24,7 @@ Known weaknesses of the current package, measured in `notes/QUESTIONS.md`,
 - Everything is NumPy on CPU; there is no autodiff, GPU or compiled backend.
 
 Read first: `reports/Unbiased MCMC with couplings landscape.md` (the census of the field), the files under `research_notes/`, `docs/theory.md`,
-`notes/QUESTIONS.md`, `notes/DECISIONS.md`, and the part of `docs/design/spec.md` that lists
+`notes/QUESTIONS.md` and `notes/DECISIONS.md` at commit 46da27f, the open questions of the phase's tracking issue, and the part of `docs/design/spec.md` that lists
 what was deferred.
 Do not repeat the census; build on it, correct it where it is wrong, and go past it.
 

@@ -1,4 +1,0 @@
-nonzero weights: [ 0  8  9 16 17 19] [  4.0748  -1.2053 -13.481    1.5033   4.1734   3.7821]
-residual mean 4.00046 sd 0.49491 skew 15.66 excess kurtosis 379.7
-residual quantiles 1e-4,.01,.5,.99,1-1e-4: [ 2.7467  3.2561  3.9128  4.7394 18.4312]
-x - [4 - (Z_lin + 4 Z_const)/4]: [0. 0. 0. 0. 0.]
