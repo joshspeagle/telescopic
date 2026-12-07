@@ -1,4 +1,0 @@
-poly=True R=32 q=25: E[s2/R]/Var(est) 0.836; coverage (a) package 0.745  (b) oracle sd 0.956  (c) s2 rescaled 0.764; estimate excess kurtosis 4.7; median s2/R / Var(est) 0.228
-poly=True R=128 q=25: E[s2/R]/Var(est) 0.917; coverage (a) package 0.861  (b) oracle sd 0.937  (c) s2 rescaled 0.871; estimate excess kurtosis 0.7; median s2/R / Var(est) 0.527
-poly=False R=32 q=22: E[s2/R]/Var(est) 0.858; coverage (a) package 0.733  (b) oracle sd 0.945  (c) s2 rescaled 0.747; estimate excess kurtosis 3.1; median s2/R / Var(est) 0.267
-poly=False R=128 q=22: E[s2/R]/Var(est) 0.823; coverage (a) package 0.842  (b) oracle sd 0.935  (c) s2 rescaled 0.858; estimate excess kurtosis 1.3; median s2/R / Var(est) 0.453
