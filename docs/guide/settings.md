@@ -70,6 +70,10 @@ With the defaults, before the replicates run:
    run raises `ValueError`, with a note on the step size when MALA or HMC tuned theirs
    ([When the automatic step fails](step-size.md#when-the-automatic-step-fails)).
 
+With `kernel="plan"`, a {term}`planner` first chooses the kernel and an initial
+distribution that replaces the one given, from draws of the given one; the three steps
+then run with them ([The planner](kernels.md#the-planner)).
+
 A value given explicitly is kept. Given `k`, the {term}`meeting-time pilot` does not run, and an
 automatic `lag` or `m` follows from it: `lag = max(1, k)` and `m = 10k`. The
 {term}`tuning pilot` runs whenever the kernel has parameters to tune.

@@ -670,6 +670,8 @@ class Result:
             "thin": self.thin,
             "max_iter": self.max_iter,
             "kernel": str(self.kernel),
+            "strategy": None if self.tuning is None else self.tuning.strategy,
+            "planner_notes": [] if self.tuning is None else list(self.tuning.notes),
             **self.diagnostics(),
             "interrupted": self.interrupted,
             "abandoned": len(self.abandoned),
@@ -1041,7 +1043,8 @@ class Summary:
 
     ``repr`` gives the table, then the footer as lines of at most 80 characters (a word
     longer than that keeps its line), with the kernel on a line of its own and its
-    floats to 4 significant figures. A notebook shows the summary as an HTML table and
+    floats to 4 significant figures, followed for a kernel that
+    :class:`~telescopic.planning.Planner` chose by its strategy and notes. A notebook shows the summary as an HTML table and
     the footer as a list, one warning per item.
 
     Attributes
@@ -1051,7 +1054,9 @@ class Summary:
         The columns ``mean``, ``standard_error``, ``std``, ``q16``, ``q50`` and ``q84``,
         each with one entry per parameter.
     footer : dict
-        The configuration and diagnostics of the run, and the warnings that apply.
+        The configuration and diagnostics of the run, and the warnings that apply;
+        ``strategy`` and ``planner_notes`` hold the planner's strategy and notes, ``None``
+        and empty for a kernel it did not choose or a loaded result.
     """
 
     names: list[str]
@@ -1144,13 +1149,14 @@ class Summary:
             lines.append(
                 f"mean, standard error and std from all R = {footer['n_replicates']}; {kept}"
             )
-        lines += [
-            f"kernel: {kernel}",
-            (
-                f"meeting times: median {times[0]}, 90% {times[1]}, 99% {times[2]}, max "
-                f"{times[3]}; censored {footer['censored']}"
-            ),
-        ]
+        lines.append(f"kernel: {kernel}")
+        if footer["strategy"] is not None:
+            lines.append(f"planner: the {footer['strategy']} strategy")
+            lines += [f"planner: {note}" for note in footer["planner_notes"]]
+        lines.append(
+            f"meeting times: median {times[0]}, 90% {times[1]}, 99% {times[2]}, max "
+            f"{times[3]}; censored {footer['censored']}"
+        )
         # The tail index needs 500 replicates.
         if not np.isnan(footer["tail_index"]):
             lines.append(f"tail index of the meeting times: {footer['tail_index']:.3g}")

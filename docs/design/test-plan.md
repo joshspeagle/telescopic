@@ -257,6 +257,16 @@ Kernel-specific tests:
 - `telescopic.__all__` exports what the README uses, and `__version__` is defined.
 - The README example runs, extracted by a test.
 
+### 2.9b `tests/test_planning.py` (R-TUNE-5)
+
+- **Strategies:** each on a target built to trigger it, with its kernel and fitted start: `unimodal` on `gaussian(3)` (MALA at the exact covariance, the $t_4$ component, the start at $1.3\Sigma$) and MALA alone at $d = 9$; `multimodal` on `mixture()` from $\mathcal N(10, 1)$ with the mode at $-4$ given (the weights, the proposal over both modes, the Gaussian-mixture start); `warped_shear` on `banana()` and `warped_exponential` on `funnel(4)` (the warp, the warmup start of 640 points); `random_walk` without a gradient, which keeps $\pi_0$; no warp with `detect_warps=False`.
+- **Modes:** from $\mathcal N(10, 1)$ the search misses the mode at $-4$ and the notes say a missed mode can go without a warning; a given mode next to a found one is merged with it.
+- **Fallbacks:** a mode search that finds no mode (the exponential density, whose maximum is on the edge of its support) warns and falls back to `random_walk`; a warp that maps a draw to a non-finite point warns and falls back to the modes; the funnel's neck, found without warps, is dropped with a warning and the plan falls back to `random_walk`; an error in tuning the warped kernel raises; a planned run whose pilot pairs cannot meet raises (#228); the plan's default estimate of the mean of Exp(1) declared positive is within 4 standard errors (#232).
+- **Determinism and resume:** the same seed plans the same kernel and start; a loaded run resumed with `kernel="plan"` plans the same kernel and start and continues bitwise; a planner that chooses another kernel on resume warns, and one that chooses another kind of kernel raises.
+- **Bounds:** the planner plans on the box's unbounded scale without warps, its modes mapped there; given modes outside the bounds raise; the fitted start draws inside them.
+- **API:** `"auto"` stays RWMH from $\pi_0$; the summary prints the strategy and notes; invalid arguments raise naming them; given modes need the gradient and the dimension; a planner in a `Mixture` and `Planner.step` raise.
+- **Slow:** the mean of the first coordinate is unbiased under each gradient strategy by the tolerance rule of section 1; on `benchmarks.targets.mixture(10)` with both modes given, the plan is `multimodal` on 20 planning seeds and at least 33 of the 40 intervals of `first_mean` and `left_probability` cover (the ruling of #227).
+
 ### 2.10 `tests/test_parallel.py` (R-EXEC-5, R-EXEC-6)
 
 - **Pools:** for a point-by-point target, the per-replicate results are identical across `pool=None`, a `ProcessPoolExecutor` with 1 and 2 workers, and a `.map`-only pool.
@@ -335,6 +345,7 @@ Kernel-specific tests:
 | R-EXEC-5–6 (parallel, interrupts) | 2.10 |
 | R-EXEC-7 (memory) | 2.6 atom count; 2.9 (warning on the estimate) |
 | R-TUNE-1–4 | 2.9 |
+| R-TUNE-5 (the planner) | 2.9b |
 | R-OUT-1–3 | 2.7; 2.11 |
 | R-OUT-CV | 2.7a |
 | R-DIAG-1–2 | 2.8; 2.12 |

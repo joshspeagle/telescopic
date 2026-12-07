@@ -108,6 +108,32 @@ def test_find_modes_finds_one_mode_of_a_gaussian_with_its_covariance():
     np.testing.assert_allclose(covs, [cov], rtol=1e-4)
 
 
+def test_find_modes_ignores_scipys_overflow_in_an_inverse_hessian_it_does_not_use(monkeypatch):
+    # L-BFGS-B builds its result's inverse Hessian from 1 / (s'y), which can overflow near
+    # a maximum; under warnings as errors that failed the suite on Windows.
+    import scipy.optimize
+
+    minimize = scipy.optimize.minimize
+
+    def overflows(*args, **kwargs):
+        result = minimize(*args, **kwargs)
+        warnings.warn_explicit(
+            "overflow encountered in divide",
+            RuntimeWarning,
+            "_lbfgsb_py.py",
+            1,
+            module="scipy.optimize._lbfgsb_py",
+        )
+        return result
+
+    monkeypatch.setattr(scipy.optimize, "minimize", overflows)
+    target, mean, _ = _rotated_gaussian()
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        modes, _ = find_modes(target, Normal(np.zeros(5), 25.0 * np.eye(5)), rng=0)
+    np.testing.assert_allclose(modes, [mean], atol=1e-3)
+
+
 def test_find_modes_ranks_modes_by_mass_not_by_height():
     # In d = 10 the wide mode holds 70% of the mass, but its peak is 3.85 nats lower.
     d = 10

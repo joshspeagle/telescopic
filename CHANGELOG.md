@@ -42,6 +42,15 @@ All notable changes to this project are documented here. The format follows
   short coupled runs, an alternative to dual averaging (#219, by biprateep).
 - `rvs` methods on `MultivariateT` and `MixtureStudentT`, so that a proposal can also
   serve as the initial distribution (#219).
+- `telescopic.planning.Planner(modes=None, max_modes=6, detect_warps=True)` and
+  `kernel="plan"` on `sample` and `CoupledSampler`: when the sampler tunes, the planner
+  chooses a strategy (an exponential or shear warp, several modes, one mode, or the
+  random walk without a gradient), returns its kernel and an initial distribution that
+  replaces the given one, and leaves the kernel's tuning, the pilot and the choice of `k`
+  to the pipeline. It warns when it falls back, accepts known modes, and records its
+  strategy and notes in `TuningReport.strategy` and `TuningReport.notes`, which the
+  summary prints. `"auto"` stays the random walk. Rebuilt from the planner of #220 by
+  biprateep (#225).
 
 ### Changed
 
