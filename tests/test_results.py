@@ -297,7 +297,8 @@ def test_summary_repr_html_escapes_the_names():
 def test_summary_of_the_default_runs_fits_in_80_characters(d):
     # The issue's two-dimensional run printed a line of 130 characters, past the 83 that
     # a code output of the documentation holds at 1440 px. At d = 2 and 10 the longest
-    # lines are now 75 and 76 characters (notes/experiments/i85_summary_width.py).
+    # lines are now 75 and 76 characters (notes/experiments/i85_summary_width.py at
+    # 46da27f).
     example = examples.gaussian(d)
     result = sample(example.log_prob, example.initial, vectorize=True, rng=0)
     assert max(len(line) for line in repr(result.summary()).splitlines()) <= 80

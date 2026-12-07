@@ -43,7 +43,7 @@ telescopic/
 ├── tests/                    # see test-plan.md
 ├── benchmarks/               # run.py: timing and efficiency cases, JSON output, run by hand
 ├── docs/                     # Sphinx + MyST-NB (see §5)
-└── notes/                    # plan, log, decisions, questions, experiments, reviews
+└── notes/                    # untracked since #241; at commit 46da27f: plan, log, decisions, questions, experiments, reviews
 ```
 
 ## 2. Internal interfaces

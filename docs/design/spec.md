@@ -4,7 +4,8 @@
 
 **Status:** v0.1 design, revised after the adversarial design review
 (`notes/reviews/design-review.md`), 2026-10-23. Later departures are recorded in
-`notes/DECISIONS.md`.
+`notes/DECISIONS.md` and, after #241, in the pull requests. `notes/` is no longer tracked:
+its paths and the numbers `DECISIONS #n` refer to the repository at commit 46da27f.
 
 **Inputs to this document:**
 - The landscape census: `reports/Unbiased MCMC with couplings landscape.md` and the eight notes behind it in `research_notes/Unbiased MCMC with couplings landscape/`.

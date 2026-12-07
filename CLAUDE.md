@@ -9,8 +9,9 @@ Rhee (2014) and Jacob, O'Leary & Atchadé (2020).
 - Read the tracking issue of the current phase on GitHub, now #162 (the phase after the
   tune-up of #65; this line is updated when a new phase opens its issue): the State table
   in its body is the current position, and its last log comments say what the latest
-  sessions did. Then read the open items of `notes/QUESTIONS.md`. `notes/PLAN.md` and
-  `notes/LOG.md` are the closed record of the first draft (#1).
+  sessions did, and its open questions. `notes/` is no longer tracked (#241): its
+  decisions, questions, experiments and the closed record of the first draft are in
+  the history at commit 46da27f, where `DECISIONS #n` and `notes/` paths resolve.
 - The requirement is `docs/design/spec.md`. Tests follow `docs/design/test-plan.md`, and
   the order of work follows `docs/design/implementation-plan.md`.
 - A change to the package or to the documentation follows `.claude/rules/docs-upkeep.md`.
@@ -25,7 +26,7 @@ Rhee (2014) and Jacob, O'Leary & Atchadé (2020).
 | `docs/` | the Sphinx site in MyST Markdown, with its own theme (`docs/_themes/`, `docs/_ext/`); `docs/start/`, `docs/concepts/`, `docs/tutorials/`, `docs/gallery/` and `docs/guide/` hold the pages of the sections Start, Concepts, Tutorials, Gallery and How-to guides, and `docs/reference/` those of Reference other than the API reference, Citing and the Changelog, executed as notebooks where they have code cells; `docs/_scripts/brand.py` writes the identity, and `docs/_scripts/figures.py` the generated figures in `docs/_static/figures/`; `docs/design/` holds the spec, the plans and the design of the identity, read in the repository and not built |
 | `benchmarks/` | timing and efficiency scripts, run by hand |
 | `scripts/` | `verify.sh`, the gate that runs what CI runs |
-| `notes/` | decisions, questions and experiments; the closed plan, log, review reports and checkpoint of the first draft; `review/`, Josh's review of it; not part of the site |
+| `notes/` | not tracked: a local working folder for experiments and drafts; the record goes to GitHub |
 | `research_notes/`, `reports/` | the landscape census behind the design |
 | `.claude/rules/` | rules scoped to paths, mirrored in `.agents/rules/` for other agent platforms |
 | `.agents/briefs/` | the briefs of each agent role and the formats of their outputs |
@@ -48,17 +49,17 @@ Rhee (2014) and Jacob, O'Leary & Atchadé (2020).
 - The lead is Josh Speagle (`joshspeagle`). Priorities: correctness, then API quality,
   then performance. Never trade the first for the others.
 - The package starts from published methods and goes past them. A new construction is
-  developed as an experiment in `notes/experiments/`, with its evidence, and enters the
-  public API only after Josh has seen that evidence (DECISIONS #1, #69).
+  developed as an experiment, its design, script and result posted on its issue, and
+  enters the public API only after Josh has seen that evidence (DECISIONS #1, #69).
 - A decision is a choice that another competent developer could make differently and
   that affects behavior, the public API, a number, a tolerance, a dependency or the
   process. Record it with its reason and alternatives: in the spec's decision table
-  while the spec is being written, in `notes/DECISIONS.md` afterwards. Never choose
-  silently.
+  while the spec is being written, in the pull request's description afterwards, and
+  a ruling as a comment on the issue ruled on. Never choose silently.
 - A change that departs from the spec edits the spec in the same commit and records the
   departure as a decision.
-- A question only Josh can answer goes to `notes/QUESTIONS.md` with a recommended
-  default, and work continues on the default.
+- A question only Josh can answer goes on the phase's tracking issue with a
+  recommended default, and work continues on the default.
 
 ## Changes
 
@@ -70,8 +71,7 @@ issue and its pull request, whose description holds its checks, decisions and re
    criteria. Branch `<issue>-<slug>` from `main`, and open a draft pull request that
    closes the issue after the first commit.
 2. Implement it with its tests, docstrings and CHANGELOG line, in commits that each make
-   one logical change. Record each decision in the pull request and in
-   `notes/DECISIONS.md`.
+   one logical change. Record each decision in the pull request.
 3. Run the gate until it passes, then the `slow` tests of the changed modules. Fix a
    failing test at its cause: never by loosening a tolerance, skipping the test or
    changing its seed.
@@ -172,8 +172,7 @@ needs no issue.
   is not obvious. Private code has no docstring; a comment explains only a non-obvious
   why, such as a numerical subtlety or the paper equation it implements.
 - Docs state only what the code does now, except `docs/design/`. Each fact has one home.
-  Why a change was made goes in its commit and its pull request, and a decision in
-  `notes/DECISIONS.md`.
+  Why a change was made goes in its commit and its pull request, with its decisions.
 - Tutorials are MyST notebooks executed when the docs build (`CONTRIBUTING.md`,
   Documentation); each runs in under 2 minutes.
 - Colors, fonts, sizes and the mark come from `docs/_scripts/brand.py`, and figures follow
@@ -205,13 +204,14 @@ and the path of a review and of a research direction.
   surveys and checks that a search settles. The strongest tier is for derivations,
   adversarial review of statistical claims and synthesis across findings; name each
   such use in the task's tracking issue (DECISIONS #70).
-- The record is GitHub and `notes/`. On GitHub: a tracking issue for each phase, whose
+- The record is GitHub: a tracking issue for each phase, whose
   body holds the current position, what is next and the rulings by reference (date and
   issue numbers), with a log comment for each session that names the agents run and
   what each returned in a line; its epics and sub-issues; each ruling as a comment on
   the issue ruled on; a review's report as a comment on its epic, or on its issue when
-  it has none; and each change's pull request. In `notes/`: `DECISIONS.md`,
-  `QUESTIONS.md` and `experiments/`. What lives only in a session is lost.
+  it has none; each change's pull request, with its decisions; open questions for Josh
+  on the tracking issue; and each experiment's design, script and result on the issue
+  it serves. What lives only in a session is lost.
 
 ## Writing
 

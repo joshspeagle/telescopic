@@ -25,4 +25,4 @@ about: A construction or method to test, beyond what the package implements
 
 ## Evidence
 
-<!-- Filled in as experiments finish: scripts and outputs in notes/experiments/, the verdict, and the next experiment. A direction that fails is closed with its negative result. -->
+<!-- Filled in as experiments finish: the design, script and output of each experiment, the verdict, and the next experiment. A direction that fails is closed with its negative result. -->

@@ -70,7 +70,7 @@ def test_the_tuning_chains_agree_and_find_the_covariance_in_ten_dimensions():
 def test_the_default_pilot_learns_a_correlated_covariance_in_fifty_dimensions():
     # With 200 d steps the whitened target's condition number stayed at 76 to 106 over 3
     # seeds, and k came out 12 to 19 times too large; the default gives 3.2 to 3.3
-    # (notes/experiments/m9_pilot_length_2.out, m9_pilot_length_3.out).
+    # (notes/experiments/m9_pilot_length_2.out and m9_pilot_length_3.out at 46da27f).
     example = examples.gaussian(50)
     pilot = adaptive_metropolis(Target(example.log_prob, vectorize=True), example.initial, 0)
     assert whitened_condition_number(example.cov, pilot) < 10

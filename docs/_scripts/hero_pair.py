@@ -36,10 +36,7 @@ LAG = 1
 # focus sits at 164/230 of the width the chains cross), so X must run that long.
 SPAN = 230 / 164
 DECIMALS = 4
-NEXT = (
-    "then run docs/_scripts/brand.py to redraw the hero, and update the replicate and the "
-    "meeting time quoted in notes/DECISIONS.md if they changed"
-)
+NEXT = "then run docs/_scripts/brand.py to redraw the hero"
 
 
 def log_prob(x: np.ndarray) -> np.ndarray:
