@@ -154,7 +154,8 @@ result = telescopic.sample(
 ## Special values
 
 - `-inf` means zero density. Every Metropolis test rejects a proposal there, so the
-  log-density should return it outside the support.
+  log-density should return it outside the support. `result.n_outside_support` counts
+  the values that were `-inf`.
 - NaN and `+inf` raise `ValueError` with the point.
 
 SciPy returns NaN for a negative scale, so a model of 20 observations whose scale is not

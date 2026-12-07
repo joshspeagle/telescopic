@@ -134,7 +134,7 @@ census of published methods and software behind the design.
   settings rather than digits that another platform's random numbers would change. It
   must print the same at other seeds: an example that runs the sampler uses fewer than
   100 replicates, below which the replicate-variance warning does not apply, and
-  `notes/experiments/i85_docstring_examples.py` counts, for each example, the seeds at
+  `scripts/docstring_seeds.py` counts, for each example, the seeds at
   which it warns or prints something else. At 1,000 seeds none does, except
   `check_coupling`, whose `passed()` is random and fails at the rate its docstring states.
 

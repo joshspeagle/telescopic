@@ -57,7 +57,7 @@ PILOT_SETTINGS = engine.Settings(0, 0, 1, max_iter=PILOT_MAX_ITER, store=False)
 # stores, from d = 2 on for a random walk's rejection rate at thin = 1. In one or two
 # dimensions the estimates pass it with thin above 1 or a kernel that rarely rejects,
 # since Result.quantile sorts the atoms that are not consecutive repeats
-# (notes/experiments/i73_memory_peak.out, DECISIONS #131, #183).
+# (notes/experiments/i73_memory_peak.out and DECISIONS #131, #183, at 46da27f).
 PEAK_PER_STORED = 3
 # The warnings of spec section 7.4 that a run emits as they happen, not at its end, or as
 # it ends for slow pairs on a pool.

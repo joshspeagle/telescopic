@@ -1,6 +1,6 @@
 # telescopic: test plan (v0.1)
 
-This plan turns the requirements of [`spec.md`](spec.md) into tests. It has three goals:
+This plan turns the requirements of [`spec.md`](spec.md) into tests. Paths under `notes/` refer to the repository at commit 46da27f, the last that tracks it. It has three goals:
 
 1. Every public behaviour is covered by a fast, deterministic test.
 2. Every coupling and every estimator is shown to be correct against exact references, not only by statistical agreement.
@@ -195,6 +195,17 @@ Kernel-specific tests:
 - **Output shapes:** an `h` whose output is not `(n,)` or `(n, p)` raises.
 - **Interrupted results** say in `summary()` that their estimates are consistent, not exactly unbiased.
 
+### 2.7a `tests/test_control_variates.py` (R-OUT-CV)
+
+- **Exact where it can be:** on $\mathcal N(1, I)$, $h = x$ lies in the span of the constant fields, so every adjusted replicate equals 1; under a `Pullback` with $x = e^u$ on Gamma(1.5), $h = x$ lies in the span on the $u$ scale, so every adjusted replicate equals 1.5.
+- **Cross-fit:** each fold's corrections are the guarded fit on the other three folds; a fold whose training Stein terms average far from 0 is left unadjusted.
+- **Jackknife:** the closed form equals refitting each fold without each replicate, on fits the guard keeps; with every fold unfitted it is the sample standard error; with no weights kept it equals the plain error exactly and does not warn; a run whose jackknife error exceeds the plain one, for one of two columns, warns naming 1 of 2.
+- **Guard:** the weights equal the least-squares fit exactly where a brute-force leave-one-out error beats the mean's, and 0 elsewhere or at a leverage of 1.
+- **Fallbacks:** a run that evaluated `-inf` (a plain kernel, or a `Pullback` whose warp does not map onto the support), a `Pullback` below the top of the kernel, and too few replicates for a fold each warn with an `InputWarning` and return the plain estimate; `Target.n_outside_support` counts `-inf` values, and the count survives saving.
+- **Errors:** a target without a gradient, a target that is not the run's, a gradient that is not finite at an atom, and a loaded result whose kernel was a `Pullback` raise; a loaded result of a plain kernel gives the estimate of the run itself.
+- **Unbiased (slow):** 200 runs of $R = 16$ on Gamma(1.5) through $x = e^u$ estimate $\mathbb E x^2 = 3.75$ with $|z| < 3.5$.
+- **Coverage (slow):** 4,000 groups of $R = 12$ replicates of one run on Gamma(1.5) through $x = e^u$, with $h = x^2$, cover 3.75 at least $0.95 - 3.5\sqrt{0.95 \cdot 0.05/4000}$ of the time; Student's t on the adjusted replicates alone covers 0.917 there.
+
 ### 2.8 `tests/test_diagnostics.py` (R-DIAG-1, R-DIAG-2)
 
 - **TV bound:**
@@ -336,6 +347,7 @@ Kernel-specific tests:
 | R-TUNE-1–4 | 2.9 |
 | R-TUNE-5 (the planner) | 2.9b |
 | R-OUT-1–3 | 2.7; 2.11 |
+| R-OUT-CV | 2.7a |
 | R-DIAG-1–2 | 2.8; 2.12 |
 | R-API-1–2 | 2.9 |
 | R-ENG | CI jobs; 2.13 |

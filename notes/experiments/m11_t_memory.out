@@ -1,3 +1,0 @@
-df = 10^5, 64 lanes: peak 512 MB
-df = 10^5, 256 lanes: peak 2050 MB
-exit 0

@@ -1,10 +1,11 @@
-"""A frozen copy of HMC's leapfrog, and the helpers it calls.
+"""Frozen copies of HMC's leapfrog and of its jittered arm, and the helpers they call.
 
 The leapfrog of HMC as it stood before issue #91 jittered its step, copied verbatim but
 for its docstrings, tuning and validation, so that a test can compare the new kernel with
 it bit for bit.
 """
 
+import copy
 import math
 from typing import cast
 
@@ -12,6 +13,7 @@ import numpy as np
 
 from telescopic._linalg import covariance, matvec
 from telescopic.kernels.base import Kernel, State, acceptance
+from telescopic.kernels.hmc import HMC, _Leapfrog
 
 
 def select(accepted, proposal, current):
@@ -99,3 +101,40 @@ class Leapfrog(Kernel):
                 momentum = momentum + kick * product(chol.T, grad)
             log_alpha = log_prob - 0.5 * np.einsum("ij,ij->i", momentum, momentum) - start
         return State(x, log_prob, grad), np.where(going, log_alpha, -np.inf)
+
+
+# The arm J5 of issue #91's pre-registered test, as experiment i137 computed it
+# (notes/experiments/i137_common.py at 46da27f): every trajectory takes the step
+# eps (1 + j (2u - 1)) with one uniform u per pair, computed here on copies of the
+# package's leapfrog whose own jitter is 0.
+class _JitterLeapfrog(_Leapfrog):
+    jitter = 0.5
+
+    def __init__(self, step_size, n_steps, cov):
+        super().__init__(step_size, n_steps, cov, self.jitter)
+
+    def _with_cov(self, cov):
+        kernel = copy.copy(self)
+        _Leapfrog.__init__(kernel, self.step_size, self._n_steps, cov, self.jitter)
+        return kernel
+
+    def _at(self, u, copies):
+        kernel = copy.copy(self)
+        kernel._n_steps, kernel.jitter = self.n_steps, 0.0
+        steps = self.step_size * (1 + self.jitter * (2 * u - 1))
+        kernel.step_size = np.tile(steps, copies)[:, None]
+        return kernel
+
+    def step(self, target, state, draws):
+        return _Leapfrog.step(self._at(draws.uniform(), 1), target, state, draws)
+
+    def coupled_step(self, target, state_x, state_y, draws):
+        return _Leapfrog.coupled_step(
+            self._at(draws.uniform(), 2), target, state_x, state_y, draws
+        )
+
+
+class JitterHMC(HMC):
+    def __init__(self, step_size=None, n_steps=None, *, cov=None, **kwargs):
+        super().__init__(step_size, n_steps, cov=cov, **kwargs)
+        self.kernels[0] = _JitterLeapfrog(step_size, n_steps, cov)

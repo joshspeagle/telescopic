@@ -26,6 +26,7 @@ the same pull request. The documentation states only what the code does now.
 | `engine.py`, `_parallel.py`, `_random.py` | `guide/parallel.md`, `guide/settings.md`, `guide/faster.md` | `tutorials/how-it-works.md`, `tutorials/unbiased-on-average.md`, `gallery/burn-in.md` | `concepts/two-chains.md`, `reference/notation.md`, `reference/faq.md`, `api.md` (Building blocks) |
 | `_progress.py` | `start/install.md`, `guide/parallel.md` | | |
 | `estimators.py`, `measure.py`, `results.py` | `start/what-it-does.md`, `start/is-it-right.md`, `start/coming-from-emcee.md`, `guide/estimates.md`, `guide/plots.md`, `guide/save-load-merge.md`, `guide/meeting-times.md`, `guide/troubleshooting.md` | `tutorials/how-it-works.md`, `tutorials/unbiased-on-average.md`, `gallery/radial-velocity.md`, `gallery/hierarchical-gibbs.md`, `gallery/jax-gradients.md`, `gallery/funnel.md` | `concepts/burn-in-bias.md`, `concepts/telescoping-correction.md`, `concepts/signed-measures.md`, `concepts/error-bars.md`, `concepts/meeting-times.md`, `theory.md`, `reference/result-fields.md`, `reference/warnings.md`, `reference/glossary.md`, `reference/notation.md`, `reference/faq.md`, `api.md` (Results, Building blocks) |
+| `control_variates.py` | | | `api.md` (Building blocks) |
 | `_io.py` (saving and loading) | `guide/save-load-merge.md` | | `api.md` (Results) |
 | `diagnostics.py`, `warnings.py` | `guide/meeting-times.md`, `guide/troubleshooting.md` | `tutorials/failure-modes.md`, `tutorials/choosing-settings.md`, `gallery/radial-velocity.md`, `gallery/hierarchical-gibbs.md`, `gallery/jax-gradients.md`, `gallery/funnel.md`, `gallery/burn-in.md` | `concepts/error-bars.md`, `concepts/meeting-times.md`, `theory.md`, `reference/result-fields.md`, `reference/warnings.md`, `reference/glossary.md`, `reference/notation.md`, `reference/faq.md`, `api.md` (Diagnostics, plots and checks; Warnings) |
 | `plotting.py` | `guide/plots.md`, `guide/meeting-times.md` | `tutorials/how-it-works.md`, `tutorials/choosing-settings.md`, `tutorials/failure-modes.md`, `gallery/radial-velocity.md`, `gallery/hierarchical-gibbs.md`, `gallery/funnel.md` | `concepts/meeting-times.md`, `api.md` (Diagnostics, plots and checks) |
@@ -53,11 +54,12 @@ reference lists its generated pages.
    (`CONTRIBUTING.md`, Documentation). The strict build fails on a reference that
    resolves to nothing.
 3. **The specification.** A change that departs from `docs/design/spec.md` edits it in
-   the same commit and records the decision in `notes/DECISIONS.md`.
+   the same commit and records the decision in the pull request.
 4. **Numbers.** A figure quoted in the documentation comes from a script in
-   `notes/experiments/` or `benchmarks/`, from `docs/_scripts/figures.py`, which draws the
-   generated figures and checks their text, or from a tutorial's own executed cell. Change
-   the figure when its source changes.
+   `benchmarks/`, from `docs/_scripts/figures.py`, which draws the generated figures and
+   checks their text, from a tutorial's own executed cell, or from an experiment whose
+   script and output are posted on its issue (before #241, in `notes/experiments/` at
+   commit 46da27f). Change the figure when its source changes.
 5. **CHANGELOG.** A change that a user can see has a line under *Unreleased*.
 6. **Register.** Pages use the notation of `docs/theory.md`, American English spelling,
    no em dashes and no machine-specific paths. Outside `docs/design/`, they do not cite

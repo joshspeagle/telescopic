@@ -245,8 +245,12 @@ density, gradients taken as 0 because they were not finite where the log-density
 the log-density when a sampler is built, or a check of it that could compare nothing
 ([Checking the gradient](../guide/log-density.md#checking-the-gradient)), a run that, with its
 first estimates, would take more than 1 GB ([Settings](../guide/settings.md#memory-and-thinning)),
-and a resumed result whose kernel, given or tuned again, differs from the result's
-([Continuing a run](../guide/save-load-merge.md#continuing-a-run)).
+a resumed result whose kernel, given or tuned again, differs from the result's
+([Continuing a run](../guide/save-load-merge.md#continuing-a-run)), and control variates
+asked of a run that evaluated a log-density of `-inf`, which return the plain estimate
+instead, or whose interval comes out wider than the plain one, as it can when they do
+not predict the function or the replicates are few for the number of control variates
+({func}`~telescopic.control_variates.control_variate_estimate`).
 Each warning points at the line of your code that called telescopic.
 
 The filters of the `warnings` module select them by class:

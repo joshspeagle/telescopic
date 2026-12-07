@@ -1,6 +1,6 @@
 # telescopic: implementation plan (v0.1)
 
-This document describes how to build what [`spec.md`](spec.md) specifies: the code layout, the internal interfaces, the milestones and the documentation. Tests are described in [`test-plan.md`](test-plan.md); every milestone ships with its tests.
+This document describes how to build what [`spec.md`](spec.md) specifies: the code layout, the internal interfaces, the milestones and the documentation. Tests are described in [`test-plan.md`](test-plan.md); every milestone ships with its tests. Paths under `notes/` refer to the repository at commit 46da27f, the last that tracks it.
 
 ## 1. Repository layout
 
@@ -43,7 +43,7 @@ telescopic/
 ├── tests/                    # see test-plan.md
 ├── benchmarks/               # run.py: timing and efficiency cases, JSON output, run by hand
 ├── docs/                     # Sphinx + MyST-NB (see §5)
-└── notes/                    # plan, log, decisions, questions, experiments, reviews
+└── notes/                    # untracked since #241; at commit 46da27f: plan, log, decisions, questions, experiments, reviews
 ```
 
 ## 2. Internal interfaces
