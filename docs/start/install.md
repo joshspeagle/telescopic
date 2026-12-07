@@ -1,11 +1,13 @@
 # Install
 
 telescopic needs Python 3.11 or newer, NumPy, SciPy and threadpoolctl. Install telescopic
-and its optional dependencies from a clone of the repository:
+and its optional dependencies from PyPI:
 
 ```bash
-pip install ".[all]"
+pip install "telescopic[all]"
 ```
+
+`pip install .` in a clone of the repository installs the version on `main`.
 
 The extras are `plot` (matplotlib, for the plots), `progress` (tqdm, for progress
 bars), `parallel` (cloudpickle, which sends functions defined in a notebook to worker
