@@ -48,6 +48,8 @@ All notable changes to this project are documented here. The format follows
 - Results are saved in schema 3, which adds `n_outside_support` to the counts; files of
   schema 2 load with a count of 0, and telescopic 0.1.0 refuses files of schema 3 with
   a message to upgrade.
+- The README and the install page install telescopic from PyPI, and the README shows
+  the logo, badges and links to the documentation site (#243).
 
 ### Fixed
 
