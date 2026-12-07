@@ -53,11 +53,12 @@ reference lists its generated pages.
    (`CONTRIBUTING.md`, Documentation). The strict build fails on a reference that
    resolves to nothing.
 3. **The specification.** A change that departs from `docs/design/spec.md` edits it in
-   the same commit and records the decision in `notes/DECISIONS.md`.
+   the same commit and records the decision in the pull request.
 4. **Numbers.** A figure quoted in the documentation comes from a script in
-   `notes/experiments/` or `benchmarks/`, from `docs/_scripts/figures.py`, which draws the
-   generated figures and checks their text, or from a tutorial's own executed cell. Change
-   the figure when its source changes.
+   `benchmarks/`, from `docs/_scripts/figures.py`, which draws the generated figures and
+   checks their text, from a tutorial's own executed cell, or from an experiment whose
+   script and output are posted on its issue (before #241, in `notes/experiments/` at
+   commit 46da27f). Change the figure when its source changes.
 5. **CHANGELOG.** A change that a user can see has a line under *Unreleased*.
 6. **Register.** Pages use the notation of `docs/theory.md`, American English spelling,
    no em dashes and no machine-specific paths. Outside `docs/design/`, they do not cite

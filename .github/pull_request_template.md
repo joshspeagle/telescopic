@@ -2,7 +2,7 @@ Closes #
 
 ## Scope
 
-<!-- The modules, pages and decisions (DECISIONS #n) this pull request implements. -->
+<!-- The modules, pages and decisions this pull request implements, recorded below (or DECISIONS #n before #241). -->
 
 ## Checks
 

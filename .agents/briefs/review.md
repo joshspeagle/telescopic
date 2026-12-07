@@ -61,8 +61,8 @@ Your assignment names one lens:
    `input -> expected -> actual -> root cause`. A performance claim needs a measurement
    or an operation count, not an impression.
 3. **Check the record.** The package has been audited before. Before reporting, search
-   `notes/DECISIONS.md`, `notes/QUESTIONS.md`, `notes/reviews/*.md`, the issues and their
-   comments (open and closed, including the review reports posted on epics) and the
+   the record before #241 (defined in `README.md`), the issues and their comments (open
+   and closed, including the review reports posted on epics) and the
    decision table of `docs/design/spec.md` for your candidate. If it was decided or answered, drop it,
    unless you have evidence the answer is wrong; then keep it and say why in
    `prior_record`.

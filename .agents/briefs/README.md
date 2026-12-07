@@ -12,7 +12,7 @@ agent that plans a task, briefs the others and integrates their work.
 
 | Role | Brief | Does | Writes | Model tier |
 |---|---|---|---|---|
-| Lead agent | `CLAUDE.md` | plans, briefs, reads every output, files issues, commits | issues, pull requests, `notes/` | the session's |
+| Lead agent | `CLAUDE.md` | plans, briefs, reads every output, files issues, commits | issues, pull requests | the session's |
 | Reviewer | `review.md` | audits assigned files through one lens | `findings/<id>.json`, `reports/<id>.md` | default; strongest for the statistical audit |
 | Validator | `validate.md` | tries to refute or reproduce each finding from the code alone | `validated/<id>.json` | default; fast for findings that a search settles |
 | Issue drafter | `issues.md` | turns validated findings into issue drafts | `issues/<nn>-<theme>.md` | default |
@@ -72,8 +72,9 @@ starts from the tracking issue, not from a state folder.
    reviewer one group and one lens (the lenses are defined in `review.md`). An issue
    under the task's epic states the scope and the method.
 2. **Review.** Reviewers work blind to earlier audits, probe what they suspect, then
-   check their candidates against `notes/DECISIONS.md`, `notes/QUESTIONS.md`,
-   `notes/reviews/` and the issues, and score each finding.
+   check their candidates against the issues, the pull requests and the record before
+   #241, and score each finding. The record before #241 is `notes/DECISIONS.md`,
+   `QUESTIONS.md` and `reviews/` at commit 46da27f, read with `git show 46da27f:<path>`.
 3. **Validate.** A validator that did not produce a finding re-reads the cited lines,
    traces one dependency further than the claim does, and reproduces bugs and
    measurements with its own script. Its verdict is one of `confirmed`,
@@ -100,5 +101,5 @@ starts from the tracking issue, not from a state folder.
    package's current behavior, over seeds fixed in advance. A derivation is checked
    symbolically or numerically by an agent that did not write it.
 4. **Decide.** A direction that fails is closed with its negative result. One that
-   survives is developed in `notes/experiments/`, and enters the public API only after
+   survives is developed as an experiment posted on its issue, and enters the public API only after
    Josh has seen its evidence (DECISIONS #69).

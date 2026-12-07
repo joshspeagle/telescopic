@@ -8,7 +8,8 @@ or an unmatched budget is worse than no result.
 
 Read first: `.agents/briefs/research.md` (the track's context and rules, which apply to
 you too), then the files your assignment
-names, `notes/QUESTIONS.md`, and the package's own experiments in `notes/experiments/`
+names, the open questions of the phase's tracking issue, and the package's earlier
+experiments in `notes/experiments/` at commit 46da27f
 for the house style: a script with a header that states the question and the result,
 and its captured output beside it.
 

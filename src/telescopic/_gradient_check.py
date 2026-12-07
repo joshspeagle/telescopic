@@ -17,8 +17,9 @@ from telescopic.initial import draw
 from telescopic.target import Target
 from telescopic.warnings import InputWarning, warn
 
-# The noise-limited design (N) of notes/experiments/x123: its registration fixed these
-# constants, and its result and review are the evidence for them (spec section 4.4).
+# The noise-limited design (N) of experiment x123 (notes/experiments/x123 at 46da27f):
+# its registration fixed these constants, and its result and review are the evidence
+# for them (spec section 4.4).
 POINTS = 8  # lines, one per draw x
 ULPS = 64.0  # units in the last place below which rounding is not resolved
 SAFETY = 10.0  # a line disagrees above SAFETY times its estimated error

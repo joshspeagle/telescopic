@@ -1,7 +1,0 @@
-SamplingPlan(strategy='tamed', k=9, m=48, lag=1, kernel=Mixture([TamedMALA(step_size=0.7, cov=<1x1>, alpha=0.5), Independence(proposal=MultivariateT(mean=[1.0169880783333032], df=5))], weights=[0.85, 0.15]))
-notes: ('skipped Laplace centering (indefinite Hessian at optimizer point (min eig=-0.00e+00)); using typical-set TamedMALA', 'selected typical-set TamedMALA step_size=0.7, alpha=0.5', 'pilot met 16/16 (median=3.0, q85=8.8, q95=14.0); selected k=9, m=48')
-seed 1: plain 1.0689 +- 0.0760; control variates 2.0170 +- 0.0000  (exact 1)
-seed 2: plain 0.9086 +- 0.1108; control variates 2.0170 +- 0.0000  (exact 1)
-seed 3: plain 0.9366 +- 0.1011; control variates 2.0170 +- 0.0000  (exact 1)
-seed 4: plain 0.9320 +- 0.1243; control variates 2.0170 +- 0.0000  (exact 1)
-seed 5: plain 1.0229 +- 0.0656; control variates 2.0170 +- 0.0000  (exact 1)

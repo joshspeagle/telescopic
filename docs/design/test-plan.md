@@ -1,6 +1,6 @@
 # telescopic: test plan (v0.1)
 
-This plan turns the requirements of [`spec.md`](spec.md) into tests. It has three goals:
+This plan turns the requirements of [`spec.md`](spec.md) into tests. Paths under `notes/` refer to the repository at commit 46da27f, the last that tracks it. It has three goals:
 
 1. Every public behaviour is covered by a fast, deterministic test.
 2. Every coupling and every estimator is shown to be correct against exact references, not only by statistical agreement.

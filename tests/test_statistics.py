@@ -53,7 +53,7 @@ def point(d):
 class Case(NamedTuple):
     # A run whose estimates of E[x] and E[x^2] are checked against the exact moments. The
     # replicates make a missing bias correction show at |z| of 5 or more in at least one
-    # coordinate (notes/experiments/m9_unbiasedness.py).
+    # coordinate (notes/experiments/m9_unbiasedness.py at 46da27f).
     example: examples.Example
     kernel: Kernel
     initial: Any
@@ -148,8 +148,8 @@ def test_intervals_cover_at_the_reference_rate(per_interval, n, reference, refer
     # Student-t intervals of R replicates from a stationary start, under the recipe for
     # this chain (k = L = 38, m = 380). The reference coverages of x and x^2 come from 10^4
     # intervals of R = 200 and 4 * 10^5 of R = 5 of an implementation written apart from
-    # the package (notes/experiments/m9_coverage_reference.py), where the normal quantile
-    # covered 0.878 at R = 5. Student-t is exact only for normal replicates; the skewed
+    # the package (notes/experiments/m9_coverage_reference.py at 46da27f), where the normal
+    # quantile covered 0.878 at R = 5. Student-t is exact only for normal replicates; the skewed
     # estimates of x^2 fall short of 0.95 at R = 5.
 
     def z_scores(n, rng):
