@@ -10,12 +10,12 @@
 <p align="center"><em>Unbiased Markov chain Monte Carlo with coupled chains and telescoping sums.</em></p>
 
 <p align="center">
-  <a href="https://pypi.org/project/telescopic/"><img src="https://img.shields.io/pypi/v/telescopic?color=062A4F" alt="PyPI version"></a>
-  <a href="https://pypi.org/project/telescopic/"><img src="https://img.shields.io/pypi/pyversions/telescopic?color=062A4F" alt="Python versions"></a>
+  <a href="https://pypi.org/project/telescopic/"><img src="https://img.shields.io/pypi/v/telescopic" alt="PyPI version"></a>
+  <a href="https://pypi.org/project/telescopic/"><img src="https://img.shields.io/pypi/pyversions/telescopic" alt="Python versions"></a>
   <a href="https://github.com/joshspeagle/telescopic/actions/workflows/ci.yml"><img src="https://github.com/joshspeagle/telescopic/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <a href="https://codecov.io/gh/joshspeagle/telescopic"><img src="https://codecov.io/gh/joshspeagle/telescopic/branch/main/graph/badge.svg" alt="Coverage"></a>
-  <a href="https://joshspeagle.com/telescopic/"><img src="https://img.shields.io/badge/docs-joshspeagle.com%2Ftelescopic-062A4F" alt="Documentation"></a>
-  <a href="https://github.com/joshspeagle/telescopic/blob/main/LICENSE"><img src="https://img.shields.io/pypi/l/telescopic?color=062A4F" alt="License: MIT"></a>
+  <a href="https://joshspeagle.com/telescopic/"><img src="https://img.shields.io/badge/docs-joshspeagle.com%2Ftelescopic-blue" alt="Documentation"></a>
+  <a href="https://github.com/joshspeagle/telescopic/blob/main/LICENSE"><img src="https://img.shields.io/pypi/l/telescopic" alt="License: MIT"></a>
 </p>
 
 <p align="center">

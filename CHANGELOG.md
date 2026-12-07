@@ -35,6 +35,11 @@ All notable changes to this project are documented here. The format follows
 - `rvs` methods on `MultivariateT` and `MixtureStudentT`, so that a proposal can also
   serve as the initial distribution (#219).
 
+### Changed
+
+- The README and the install page install telescopic from PyPI, and the README shows
+  the logo, badges and links to the documentation site (#243).
+
 ### Fixed
 
 - `telescopic.warps.detect_polynomial_shear` no longer returns a warp with huge
