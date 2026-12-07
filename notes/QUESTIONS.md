@@ -94,7 +94,9 @@ Each item has the default that work proceeds on until Josh answers.
   is developed as its own experiment e3, with fresh seeds, HMC and a wider initial
   distribution, before it enters tuning; the bounds option is implemented on a pull
   request that is not merged until Josh has seen e2 and e3 and reviewed its API.
-- [ ] **Control variates on heavy-tailed replicates (issue #213).** The jackknife
+- [x] **Control variates on heavy-tailed replicates (issue #213).** Answered 2026-12-07:
+  document the limit and do not warn, unless the package comes to compute a tail
+  measure of the replicates automatically. The jackknife
   interval of `control_variate_estimate` (DECISIONS #311) covers 0.82 to 0.87 at a nominal
   0.95 on Student's t with 5 degrees of freedom, h = x^2, for R from 12 to 256, below the
   plain interval's 0.89 to 0.92 on the same replicates; oracle weights cover 0.87 to 0.92,
