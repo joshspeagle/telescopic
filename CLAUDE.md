@@ -9,7 +9,7 @@ Rhee (2014) and Jacob, O'Leary & Atchadé (2020).
 - Read the tracking issue of the current phase on GitHub, now #162 (the phase after the
   tune-up of #65; this line is updated when a new phase opens its issue): the State table
   in its body is the current position, and its last log comments say what the latest
-  sessions did, and its open questions. `notes/` is no longer tracked (#241): its
+  sessions did. Then read its open questions. `notes/` is no longer tracked (#241): its
   decisions, questions, experiments and the closed record of the first draft are in
   the history at commit 46da27f, where `DECISIONS #n` and `notes/` paths resolve.
 - The requirement is `docs/design/spec.md`. Tests follow `docs/design/test-plan.md`, and
@@ -25,7 +25,7 @@ Rhee (2014) and Jacob, O'Leary & Atchadé (2020).
 | `tests/` | the pytest suite; `slow` marks statistical tests |
 | `docs/` | the Sphinx site in MyST Markdown, with its own theme (`docs/_themes/`, `docs/_ext/`); `docs/start/`, `docs/concepts/`, `docs/tutorials/`, `docs/gallery/` and `docs/guide/` hold the pages of the sections Start, Concepts, Tutorials, Gallery and How-to guides, and `docs/reference/` those of Reference other than the API reference, Citing and the Changelog, executed as notebooks where they have code cells; `docs/_scripts/brand.py` writes the identity, and `docs/_scripts/figures.py` the generated figures in `docs/_static/figures/`; `docs/design/` holds the spec, the plans and the design of the identity, read in the repository and not built |
 | `benchmarks/` | timing and efficiency scripts, run by hand |
-| `scripts/` | `verify.sh`, the gate that runs what CI runs |
+| `scripts/` | `verify.sh`, the gate that runs what CI runs; `docstring_seeds.py`, which reruns the docstring examples at other seeds |
 | `notes/` | not tracked: a local working folder for experiments and drafts; the record goes to GitHub |
 | `research_notes/`, `reports/` | the landscape census behind the design |
 | `.claude/rules/` | rules scoped to paths, mirrored in `.agents/rules/` for other agent platforms |

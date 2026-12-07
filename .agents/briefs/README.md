@@ -72,8 +72,9 @@ starts from the tracking issue, not from a state folder.
    reviewer one group and one lens (the lenses are defined in `review.md`). An issue
    under the task's epic states the scope and the method.
 2. **Review.** Reviewers work blind to earlier audits, probe what they suspect, then
-   check their candidates against the issues, the pull requests and
-   the record before #241 (`notes/DECISIONS.md`, `QUESTIONS.md` and `reviews/` at commit 46da27f, read with `git show 46da27f:<path>`), and score each finding.
+   check their candidates against the issues, the pull requests and the record before
+   #241, and score each finding. The record before #241 is `notes/DECISIONS.md`,
+   `QUESTIONS.md` and `reviews/` at commit 46da27f, read with `git show 46da27f:<path>`.
 3. **Validate.** A validator that did not produce a finding re-reads the cited lines,
    traces one dependency further than the claim does, and reproduces bugs and
    measurements with its own script. Its verdict is one of `confirmed`,

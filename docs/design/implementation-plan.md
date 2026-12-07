@@ -1,6 +1,6 @@
 # telescopic: implementation plan (v0.1)
 
-This document describes how to build what [`spec.md`](spec.md) specifies: the code layout, the internal interfaces, the milestones and the documentation. Tests are described in [`test-plan.md`](test-plan.md); every milestone ships with its tests.
+This document describes how to build what [`spec.md`](spec.md) specifies: the code layout, the internal interfaces, the milestones and the documentation. Tests are described in [`test-plan.md`](test-plan.md); every milestone ships with its tests. Paths under `notes/` refer to the repository at commit 46da27f, the last that tracks it.
 
 ## 1. Repository layout
 

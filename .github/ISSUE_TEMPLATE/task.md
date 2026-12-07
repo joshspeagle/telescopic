@@ -9,7 +9,7 @@ about: One change that fits in one pull request, such as a feature, a refactor o
 
 ## Why
 
-<!-- The specification section, decision (DECISIONS #n), finding or user need behind it. -->
+<!-- The specification section, decision (a pull request or ruling, or DECISIONS #n before #241), finding or user need behind it. -->
 
 ## Scope
 
