@@ -55,9 +55,9 @@ def control_variate_estimate(
     design has a leverage of 1, or whose mean of :math:`z` is far from 0 in some
     column: beyond the Student-t quantile at which, were the Stein terms normal, a run
     would raise this in any fold or column with probability at most :math:`10^{-3}`.
-    The weights are fitted on the replicates they adjust, so the adjusted replicates
-    are not independent, and the interval is Student's t with the jackknife standard
-    error, which counts the error of the weights,
+    Each replicate trains the weights that adjust the other folds, so the adjusted
+    replicates are not independent, and the interval is Student's t with the
+    jackknife standard error, which counts the error of the weights,
 
     .. math:: \mathrm{se}^2 = \frac{R - 1}{R} \sum_{i=1}^R
               \bigl(\hat\theta_{(i)} - \bar\theta_{(\cdot)}\bigr)^2,
@@ -178,8 +178,8 @@ def control_variate_estimate(
         warn(
             f"the control-variate interval is wider than the plain one for {wider} of "
             f"{error.size} values: there the {z.shape[1]} control variates do not reduce "
-            f"the error, or the {len(values)} replicates are too few to fit them, which "
-            "makes the jackknife error conservative",
+            f"the error, or the {len(values)} replicates are too few to fit them, where "
+            "the jackknife overstates the error. Result.estimate may be better there",
             InputWarning,
         )
     if unfitted:

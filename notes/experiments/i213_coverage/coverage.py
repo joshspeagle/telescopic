@@ -55,11 +55,11 @@ for name, (run, h, truth) in cases.items():
             covered = {"plain": 0, "oracle": 0, "cross-fit": 0}
             for g in range(groups):
                 rows = slice(g * R, (g + 1) * R)
-                correction, _ = _cross_fit(z[rows], values[rows, j : j + 1])
+                adjusted = _cross_fit(z[rows], values[rows, j : j + 1])[0]
                 for arm, v in (
                     ("plain", values[rows, j]),
                     ("oracle", oracle[rows]),
-                    ("cross-fit", values[rows, j] - correction[:, 0]),
+                    ("cross-fit", adjusted[:, 0]),
                 ):
                     half = stats.t.ppf(0.975, R - 1) * stats.sem(v)
                     covered[arm] += abs(v.mean() - true) <= half

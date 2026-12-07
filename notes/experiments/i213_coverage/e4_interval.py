@@ -93,7 +93,7 @@ def cross_fit(z, y, folds):
         limit = stats.t.ppf(1 - _FALSE_ALARM / (2 * _FOLDS * z.shape[1]), n - 1)
         if np.any(np.abs(z[train].mean(axis=0)) > limit * error):
             continue
-        weights, _ = _guarded_least_squares(z[train], y[train], z[~train].sum(axis=0))
+        weights = _guarded_least_squares(z[train], y[train])[0]
         correction[~train] = z[~train] @ weights
     return correction
 
@@ -223,7 +223,7 @@ def main():
     # The experiment's cross_fit is the package's on its default folds.
     rng = np.random.default_rng(0)
     z, y = rng.standard_normal((16, 2)), rng.standard_normal((16, 2))
-    assert np.array_equal(cross_fit(z, y, np.arange(16) % _FOLDS), _cross_fit(z, y)[0])
+    assert np.array_equal(y - cross_fit(z, y, np.arange(16) % _FOLDS), _cross_fit(z, y)[0])
     for name in names:
         t0 = time.time()
         z, values, truth = pool(name)

@@ -324,8 +324,8 @@ def test_control_variate_estimates_are_unbiased():
 @pytest.mark.filterwarnings("ignore::telescopic.warnings.InputWarning")
 def test_control_variate_intervals_cover_at_small_r():
     # Gamma(1.5) through x = e^u, h = x^2 (E = 3.75), 4,000 groups of R = 12 consecutive
-    # replicates of one run, where Student's t on the adjusted replicates alone covered
-    # 0.906. The jackknife may overcover; it must not undercover by more than 3.5
+    # replicates of one run, where Student's t on the adjusted replicates alone covers
+    # 0.917. The jackknife may overcover; it must not undercover by more than 3.5
     # binomial standard errors of 0.95 on 4,000 groups, 0.0034.
     result, target = gamma_run(48_000, rng=20261207)
     z = _stein_terms(result, target, result.kernel.warp)

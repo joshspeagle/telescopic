@@ -85,7 +85,8 @@ def report(z, v, sizes=(12, 24, 64, 128, 256), max_groups=4000):
         estimates = np.zeros((groups, 2))
         for g in range(groups):
             rows = slice(g * R, (g + 1) * R)
-            adjusted, error, _ = _cross_fit(z[rows], v[rows])
+            adjusted, pseudo, _ = _cross_fit(z[rows], v[rows])
+            error = stats.sem(pseudo)
             estimates[g] = adjusted.mean(0)
             for k, (m, se) in {
                 "plain": (v[rows].mean(0), stats.sem(v[rows])),
