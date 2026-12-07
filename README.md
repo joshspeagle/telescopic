@@ -1,6 +1,30 @@
-# telescopic
+<p align="center">
+  <a href="https://joshspeagle.com/telescopic/">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/joshspeagle/telescopic/main/docs/_themes/telescopic/static/brand/lockup-dark.svg">
+      <img src="https://raw.githubusercontent.com/joshspeagle/telescopic/main/docs/_themes/telescopic/static/brand/lockup-light.svg" alt="telescopic" width="420">
+    </picture>
+  </a>
+</p>
 
-*Unbiased Markov chain Monte Carlo with coupled chains and telescoping sums.*
+<p align="center"><em>Unbiased Markov chain Monte Carlo with coupled chains and telescoping sums.</em></p>
+
+<p align="center">
+  <a href="https://pypi.org/project/telescopic/"><img src="https://img.shields.io/pypi/v/telescopic" alt="PyPI version"></a>
+  <a href="https://pypi.org/project/telescopic/"><img src="https://img.shields.io/pypi/pyversions/telescopic" alt="Python versions"></a>
+  <a href="https://github.com/joshspeagle/telescopic/actions/workflows/ci.yml"><img src="https://github.com/joshspeagle/telescopic/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+  <a href="https://codecov.io/gh/joshspeagle/telescopic"><img src="https://codecov.io/gh/joshspeagle/telescopic/branch/main/graph/badge.svg" alt="Coverage"></a>
+  <a href="https://joshspeagle.com/telescopic/"><img src="https://img.shields.io/badge/docs-joshspeagle.com%2Ftelescopic-blue" alt="Documentation"></a>
+  <a href="https://github.com/joshspeagle/telescopic/blob/main/LICENSE"><img src="https://img.shields.io/pypi/l/telescopic" alt="License: MIT"></a>
+</p>
+
+<p align="center">
+  <a href="https://joshspeagle.com/telescopic/">Documentation</a> ·
+  <a href="https://joshspeagle.com/telescopic/start/quickstart.html">Quickstart</a> ·
+  <a href="https://joshspeagle.com/telescopic/tutorials/how-it-works.html">Tutorials</a> ·
+  <a href="https://joshspeagle.com/telescopic/api.html">API</a> ·
+  <a href="https://joshspeagle.com/telescopic/citing.html">Citing</a>
+</p>
 
 telescopic runs pairs of coupled Markov chains until they meet, and turns each pair into
 an exactly unbiased estimate of expectations under the target distribution (Glynn & Rhee
@@ -10,14 +34,14 @@ run in parallel without communication. Their meeting times also bound the distan
 the chains from stationarity.
 
 telescopic is written in Python on NumPy and SciPy. It is in development; version 0.1 is
-a first draft. The documentation is at <https://joshspeagle.com/telescopic/>.
+a first draft.
 
 ## Installation
 
-Install telescopic from a clone of the repository:
+Install telescopic from PyPI:
 
 ```bash
-pip install .            # or pip install ".[all]" for every extra
+pip install telescopic            # or pip install "telescopic[all]" for every extra
 ```
 
 It needs Python 3.11 or newer, NumPy 1.26 or newer, SciPy 1.12 or newer and
@@ -59,9 +83,9 @@ result.plot_tv_bound()                       # with the plot extra: distance fro
 length of each run from the meeting times of pilot pairs, runs 100 replicates, and warns
 when the run shows signs that its error bars are unreliable. The chains should start
 wider than the posterior, but not by orders of magnitude
-([Initial distributions](docs/guide/initial-distribution.md#choosing-one)).
-The [Quickstart](docs/start/quickstart.md) explains this example, and the
-[tutorials](docs/tutorials/) work through others.
+([Initial distributions](https://joshspeagle.com/telescopic/guide/initial-distribution.html#choosing-one)).
+The [Quickstart](https://joshspeagle.com/telescopic/start/quickstart.html) explains this example, and the
+[tutorials](https://joshspeagle.com/telescopic/tutorials/how-it-works.html) work through others.
 
 ## What it guarantees
 
@@ -71,12 +95,12 @@ chain's law, the chains stay together once they meet, and the meeting time has e
 moments. With finite variance, the error bars are valid as the number of replicates
 grows. Coupling does not make the chains mix faster, and a run whose initial
 distribution or tuned kernel misses a mode can be confidently wrong. The
-[theory page](docs/theory.md) states the conditions and the limits.
+[theory page](https://joshspeagle.com/telescopic/theory.html) states the conditions and the limits.
 
 ## Citing
 
 If you use telescopic, please cite the software ([`CITATION.cff`](CITATION.cff)) and the
-methods it implements, which [Citing](docs/citing.md) lists.
+methods it implements, which [Citing](https://joshspeagle.com/telescopic/citing.html) lists.
 
 ## License
 
