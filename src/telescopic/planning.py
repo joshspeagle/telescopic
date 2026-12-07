@@ -36,7 +36,7 @@ from telescopic.warps import Pullback, Warp, detect_exponential_warp, detect_pol
 __all__ = ["Planner"]
 
 # The constants below are those of the planner of pull request #220 by biprateep,
-# except where the pull request that closes #225 records a change.
+# except where pull request #247 records a change.
 # A mode the search found is dropped when its Laplace mass is below e^-10 times the
 # largest; a supplied mode is always kept.
 MASS_DROP = 10.0
