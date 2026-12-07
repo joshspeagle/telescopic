@@ -70,9 +70,15 @@ def control_variate_estimate(
     the leverages. The jackknife overstates the variance (Efron & Stein 1981), most
     where :math:`R` is small against :math:`2d`: at a level of 0.95, with :math:`R`
     from 12 to 320 and :math:`2d` from 2 to 40, the interval covered 0.93 to 0.999 on
-    Gaussian and Gamma targets; Student's t on the adjusted replicates alone covered
-    down to 0.90. Where :math:`R` is small against :math:`2d` the interval can be wider
-    than the plain one, which warns.
+    Gaussian, Gamma and Beta targets; Student's t on the adjusted replicates alone
+    covered down to 0.90. Where :math:`R` is small against :math:`2d` the interval can
+    be wider than the plain one, which warns. Like the plain interval, it needs values
+    that are not heavy-tailed, and the adjustment can make them more so: on Student's
+    t with 5 degrees of freedom, :math:`h = x^2`, whose Stein terms are bounded and
+    remove only the light center of its variance, it covered 0.82 to 0.87 for
+    :math:`R` from 12 to 256, the plain interval 0.89 to 0.92. Where :math:`h` lies
+    in the span of the Stein terms, the estimate is exact up to rounding and the
+    interval, of rounding width, may not contain the exact value.
 
     Parameters
     ----------

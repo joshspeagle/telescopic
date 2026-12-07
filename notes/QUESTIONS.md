@@ -94,6 +94,14 @@ Each item has the default that work proceeds on until Josh answers.
   is developed as its own experiment e3, with fresh seeds, HMC and a wider initial
   distribution, before it enters tuning; the bounds option is implemented on a pull
   request that is not merged until Josh has seen e2 and e3 and reviewed its API.
+- [ ] **Control variates on heavy-tailed replicates (issue #213).** The jackknife
+  interval of `control_variate_estimate` (DECISIONS #311) covers 0.82 to 0.87 at a nominal
+  0.95 on Student's t with 5 degrees of freedom, h = x^2, for R from 12 to 256, below the
+  plain interval's 0.89 to 0.92 on the same replicates; oracle weights cover 0.87 to 0.92,
+  so the cause is that bounded Stein terms leave the tail of the adjusted values, not the
+  jackknife (`notes/experiments/i213_coverage/e6_heavy_tail.out`). Default: the docstring
+  states the limit and nothing warns. The alternative is a warning when the adjusted
+  values look heavier-tailed than the plain ones, which needs its own experiment.
 - [ ] **A narrower step cap for MALA on declared bounds (issue #224).** Experiment e3
   (`notes/experiments/i224_bounds/e3_analyze.out`, tests D1 to D5 fixed before it ran)
   refuted the cap of e2 as specified, for every gradient kernel and from initial draws
