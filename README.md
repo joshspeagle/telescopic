@@ -13,7 +13,7 @@
   <a href="https://pypi.org/project/telescopic/"><img src="https://img.shields.io/pypi/v/telescopic" alt="PyPI version"></a>
   <a href="https://pypi.org/project/telescopic/"><img src="https://img.shields.io/pypi/pyversions/telescopic" alt="Python versions"></a>
   <a href="https://github.com/joshspeagle/telescopic/actions/workflows/ci.yml"><img src="https://github.com/joshspeagle/telescopic/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
-  <a href="https://codecov.io/gh/joshspeagle/telescopic"><img src="https://codecov.io/gh/joshspeagle/telescopic/branch/main/graph/badge.svg" alt="Coverage"></a>
+  <a href="https://joshspeagle.com/telescopic/coverage/"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fjoshspeagle.com%2Ftelescopic%2Fcoverage.json" alt="Coverage"></a>
   <a href="https://joshspeagle.com/telescopic/"><img src="https://img.shields.io/badge/docs-joshspeagle.com%2Ftelescopic-blue" alt="Documentation"></a>
   <a href="https://github.com/joshspeagle/telescopic/blob/main/LICENSE"><img src="https://img.shields.io/pypi/l/telescopic" alt="License: MIT"></a>
 </p>
