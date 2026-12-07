@@ -448,27 +448,6 @@ def test_a_planner_cannot_step_or_share_a_mixtures_pilot():
         Planner().step(sampler.target, None, None)
 
 
-class _StableFunnel:
-    # examples.funnel(d) written so that exp(-v) * |rest|^2 neither underflows nor
-    # overflows far in the tail, where the example returns 0 * inf = nan: tuning through
-    # the warp can propose such a point, and the nan would make the planner fall back.
-    def __init__(self, d):
-        example = examples.funnel(d)
-        self.initial, self.mean = example.initial, example.mean
-
-    def log_prob(self, x):
-        v, rest = x[..., 0], x[..., 1:]
-        scaled = rest * np.exp(-v / 2)[..., None]
-        return -(v**2) / 18 - 0.5 * rest.shape[-1] * v - 0.5 * np.sum(scaled**2, axis=-1)
-
-    def grad(self, x):
-        v, rest = x[..., 0], x[..., 1:]
-        half = np.exp(-v / 2)[..., None]
-        scaled = rest * half
-        dv = -v / 9 - 0.5 * rest.shape[-1] + 0.5 * np.sum(scaled**2, axis=-1)
-        return np.concatenate([dv[..., None], -scaled * half], axis=-1)
-
-
 @pytest.mark.slow
 @pytest.mark.parametrize(
     ("name", "make", "init", "kernel"),
@@ -476,7 +455,7 @@ class _StableFunnel:
         ("unimodal", lambda: examples.gaussian(4), None, "plan"),
         ("multimodal", examples.mixture, Normal([10.0], [[1.0]]), Planner([[-4.0], [4.0]])),
         ("warped_shear", examples.banana, None, "plan"),
-        ("warped_exponential", lambda: _StableFunnel(4), None, "plan"),
+        ("warped_exponential", lambda: examples.funnel(4), None, "plan"),
     ],
 )
 def test_planned_estimates_are_unbiased(name, make, init, kernel):
