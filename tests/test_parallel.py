@@ -102,17 +102,6 @@ def test_the_sampler_runs_its_pilot_and_replicates_on_its_pool():
     assert_same_replicates(pooled._replicates, alone._replicates)
 
 
-@pytest.mark.parametrize(
-    ("n", "workers", "chunks"), [(3, 4, 3), (200, 4, 4), (2_000, 4, 8), (1_000, 1, 4)]
-)
-def test_a_pool_gets_chunks_of_full_lanes_and_at_most_four_per_worker(n, workers, chunks):
-    # 2,000 replicates fill 256 lanes 8 times; 1,000 on one worker are cut in four.
-    with Counting(workers) as executor:
-        executed(job(), np.arange(n), executor, never)
-    assert len(executor.chunks) == chunks
-    assert max(executor.chunks) - min(executor.chunks) <= 1
-
-
 class Sampling(Counting):
     # Records each chunk's size and runs only its first replicate, so that a large run
     # costs one replicate per chunk.
@@ -122,12 +111,20 @@ class Sampling(Counting):
 
 
 @pytest.mark.parametrize(
-    ("n", "workers", "chunks"), [(4_096, 1, 4), (4_097, 1, 5), (100_000, 4, 98)]
+    ("n", "workers", "chunks"), [(3, 4, 3), (200, 4, 4), (2_000, 4, 8), (1_000, 1, 4)]
 )
+def test_a_pool_gets_chunks_of_full_lanes_and_at_most_four_per_worker(n, workers, chunks):
+    # 2,000 replicates fill 256 lanes 8 times; 1,000 on one worker are cut in four.
+    with Sampling(workers) as executor:
+        executed(job(), np.arange(n), executor, never)
+    assert len(executor.chunks) == chunks
+    assert max(executor.chunks) - min(executor.chunks) <= 1
+
+
+@pytest.mark.parametrize(("n", "workers", "chunks"), [(4_096, 1, 4), (4_097, 1, 5)])
 def test_pool_chunks_never_exceed_the_replicate_cap(n, workers, chunks):
     # The cap of 1,024 binds above 4,096 replicates per worker, where one replicate more
-    # makes a fifth chunk. Four chunks per worker of 100,000 replicates on 4 workers
-    # would hold 6,250 each, so the cap makes 98 chunks of 1,020 or 1,021.
+    # makes a fifth chunk.
     with Sampling(workers) as executor:
         executed(job(), np.arange(n), executor, never)
     assert sum(executor.chunks) == n

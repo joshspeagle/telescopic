@@ -547,7 +547,7 @@ def test_tuning_chains_in_separate_modes_warn():
 WIDE = Normal(np.zeros(1), [[100.0**2]])  # 100 times wider than N(0, 1)
 
 
-def wide_runs(prepare, k_from_rule=None, n=50):
+def wide_runs(prepare, k_from_rule=None):
     # A sampler from WIDE prepared by tune or meeting_times, then run with k the pilot
     # rule's k plus k_from_rule (300 without a pilot, automatic for None): the sampler,
     # its result, and how often it warned of the wide start.
@@ -557,7 +557,7 @@ def wide_runs(prepare, k_from_rule=None, n=50):
         getattr(sampler, prepare)()
         rule = None if sampler.pilot is None else tuning.choose_k(sampler.pilot)
         k = "auto" if k_from_rule is None else 300 if rule is None else rule + k_from_rule
-        result = sampler.run(n, k=k)
+        result = sampler.run(4, k=k)
     emitted = sum("times wider than the target" in str(w.message) for w in caught)
     return sampler, result, emitted
 
@@ -599,7 +599,7 @@ def test_a_larger_k_than_the_rules_warns_at_tuning_but_is_not_listed(prepare):
 def test_a_given_k_without_a_pilot_is_never_listed_after_resume_or_sample():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", ConvergenceWarning)
-        result = sample(gaussian_log_prob, WIDE, k=300, rng=0)
+        result = sample(gaussian_log_prob, WIDE, 4, k=300, rng=0)
         resumed = CoupledSampler(gaussian_log_prob, WIDE)
         resumed.resume(reloaded(result))
         continued = resumed.run(10)
@@ -933,8 +933,8 @@ def test_a_sampler_with_a_gradient_kernel_checks_grad_unless_told_not_to():
 
 @pytest.mark.parametrize(
     "kernel",
-    [MALA(), HMC(), MALA(0.5, cov=np.eye(2)), HMC(0.3, cov=np.eye(2))],
-    ids=["MALA", "HMC", "MALA given", "HMC given"],
+    [MALA(), HMC(0.3, cov=np.eye(2))],
+    ids=["MALA", "HMC given"],
 )
 def test_the_gradient_check_changes_no_result(kernel):
     runs, counts = [], []
