@@ -161,21 +161,21 @@ def test_cross_fit_fits_each_fold_on_the_others():
     assert unfitted == 0
     for fold in range(4):
         test = np.arange(40) % 4 == fold
-        beta, _ = _guarded_least_squares(z[~test], values[~test], z[test].sum(axis=0))
+        beta = _guarded_least_squares(z[~test], values[~test])[0]
         np.testing.assert_allclose(adjusted[test], values[test] - z[test] @ beta, atol=1e-12)
 
 
 def test_cross_fit_leaves_folds_whose_stein_terms_do_not_average_to_zero():
     # A column of mean 3 standard deviations, 15 standard errors from 0 on 30 rows; with
-    # no fold fitted, the jackknife of the mean is its sample standard error.
+    # no fold fitted, the pseudo-values of the jackknife are the values.
     rng = np.random.default_rng(5)
     z = rng.normal(size=(40, 2))
     z[:, 1] += 3.0
     values = z @ np.ones((2, 1))
-    adjusted, error, unfitted = _cross_fit(z, values)
+    adjusted, pseudo, unfitted = _cross_fit(z, values)
     assert unfitted == 4
     np.testing.assert_array_equal(adjusted, values)
-    np.testing.assert_allclose(error, values.std(axis=0, ddof=1) / np.sqrt(40))
+    np.testing.assert_array_equal(pseudo, values)
 
 
 def test_cross_fit_gives_the_jackknife_of_refitting_without_each_replicate():
@@ -197,9 +197,10 @@ def test_cross_fit_gives_the_jackknife_of_refitting_without_each_replicate():
 
     left_out = np.array([estimate(np.arange(40) != i) for i in range(40)])
     expected = np.sqrt(39 / 40 * np.sum((left_out - left_out.mean(axis=0)) ** 2, axis=0))
-    adjusted, error, unfitted = _cross_fit(z, values)
+    adjusted, pseudo, unfitted = _cross_fit(z, values)
     assert unfitted == 0
     np.testing.assert_allclose(adjusted.mean(axis=0), estimate(np.ones(40, dtype=bool)))
+    error = pseudo.std(axis=0, ddof=1) / np.sqrt(40)
     np.testing.assert_allclose(error, expected, rtol=1e-10)
 
 
@@ -222,16 +223,16 @@ def test_guarded_least_squares_keeps_the_fit_only_where_it_wins_leave_one_out(q)
         wins = brute_force_loo(design, y) < brute_force_loo(design[:, :1], y)
         coefficients, *_ = np.linalg.lstsq(design, y, rcond=None)
         expected = coefficients[1:] if wins else np.zeros(q)
-        got = _guarded_least_squares(z, y[:, None], np.zeros(q))[0][:, 0]
+        got = _guarded_least_squares(z, y[:, None])[0][:, 0]
         np.testing.assert_allclose(got, expected, atol=1e-10)
 
 
 def test_guarded_least_squares_gives_zero_weights_at_a_leverage_of_one():
     rng = np.random.default_rng(6)
     z = rng.normal(size=(4, 3))
-    weights, change = _guarded_least_squares(z, rng.normal(size=(4, 2)), np.ones(3))
+    weights, _, scaled = _guarded_least_squares(z, rng.normal(size=(4, 2)))
     np.testing.assert_array_equal(weights, 0.0)
-    np.testing.assert_array_equal(change, 0.0)
+    np.testing.assert_array_equal(scaled, 0.0)
 
 
 def test_control_variates_warn_where_the_jackknife_is_wider_than_plain():
@@ -248,15 +249,16 @@ def test_control_variates_warn_where_the_jackknife_is_wider_than_plain():
 
 
 def test_control_variates_do_not_warn_where_the_jackknife_equals_plain(monkeypatch):
-    # With no weights kept the jackknife is the plain error, here 2e-15 above it by
-    # rounding for x^2 at R = 40.
-    def no_fit(z, y, test_sum):
-        return np.zeros((z.shape[1], y.shape[1])), np.zeros_like(y)
+    # With no weights kept the jackknife is the plain error exactly; computed another
+    # way it came out 2e-15 above it for x^2 at R = 40, and warned.
+    def no_fit(z, y):
+        q = z.shape[1]
+        return np.zeros((q, y.shape[1])), np.zeros((q, len(z))), np.zeros_like(y)
 
     monkeypatch.setattr("telescopic.control_variates._guarded_least_squares", no_fit)
     result, target = gaussian_run(n_replicates=40)
     estimate = control_variate_estimate(result, lambda x: x**2, target)
-    np.testing.assert_allclose(
+    np.testing.assert_array_equal(
         estimate.standard_error, result.estimate(lambda x: x**2).standard_error
     )
 
@@ -331,7 +333,8 @@ def test_control_variate_intervals_cover_at_small_r():
     covered = []
     for group in range(4_000):
         rows = slice(12 * group, 12 * group + 12)
-        adjusted, error, _ = _cross_fit(z[rows], values[rows, None])
-        interval = _estimate(adjusted[:, 0], 0.95, error[0]).interval
+        adjusted, pseudo, _ = _cross_fit(z[rows], values[rows, None])
+        error = pseudo[:, 0].std(ddof=1) / np.sqrt(12)
+        interval = _estimate(adjusted[:, 0], 0.95, error).interval
         covered.append(interval[0] <= 3.75 <= interval[1])
     assert np.mean(covered) >= 0.95 - 3.5 * np.sqrt(0.95 * 0.05 / 4_000)

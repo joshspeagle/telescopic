@@ -22,9 +22,6 @@ _FOLDS = 4
 # fitted: the identity E[z] = 0 that the correction needs fails there. "Too far" is a t
 # test at this false-alarm rate for a valid run, split over the folds and columns.
 _FALSE_ALARM = 1e-3
-# The relative excess of the jackknife error over the plain one below which the two are
-# taken as equal, far above the rounding of computing one number two ways.
-_ROUNDING = 1e-9
 
 
 def control_variate_estimate(
@@ -168,10 +165,15 @@ def control_variate_estimate(
         return plain
     z = _stein_terms(result, target, kernel.warp if isinstance(kernel, Pullback) else None)
     values = plain.replicates
-    adjusted, error, unfitted = _cross_fit(z, values.reshape(len(values), -1))
-    adjusted, error = adjusted.reshape(values.shape), error.reshape(values.shape[1:])
-    # With no weights kept the jackknife is the plain standard error up to rounding.
-    wider = int(np.sum(error > plain.standard_error * (1 + _ROUNDING)))
+    # Imported at first use, which keeps import telescopic free of scipy.stats.
+    from scipy import stats
+
+    adjusted, pseudo, unfitted = _cross_fit(z, values.reshape(len(values), -1))
+    adjusted = adjusted.reshape(values.shape)
+    # The jackknife standard error is the sample standard error of the pseudo-values,
+    # which are the replicates themselves where no weights are kept.
+    error = np.asarray(stats.sem(pseudo.reshape(values.shape), axis=0))
+    wider = int(np.sum(error > plain.standard_error))
     if wider:
         warn(
             f"the control-variate interval is wider than the plain one for {wider} of "
@@ -250,16 +252,17 @@ def _stein_terms(result: Result, target: Target, warp: Warp | None) -> FloatArra
 
 def _cross_fit(z: FloatArray, values: FloatArray) -> tuple[FloatArray, FloatArray, int]:
     # The values adjusted by z_r beta^(-f) for each replicate r of fold f; the jackknife
-    # standard error of their mean; and the number of folds left unfitted because their
-    # Stein terms do not average to 0.
+    # pseudo-values R theta - (R - 1) theta_(i) of their mean; and the number of folds
+    # left unfitted because their Stein terms do not average to 0.
     # Imported at first use, which keeps import telescopic free of scipy.stats.
     from scipy import stats
 
-    n_replicates = len(z)
-    folds = np.arange(n_replicates) % _FOLDS
+    folds = np.arange(len(z)) % _FOLDS
     adjusted = values.copy()
-    # For each replicate i, the change in the sum of the corrections of the folds that i
-    # trains when i leaves their training sets, with the decisions of the fit kept.
+    # Leaving out replicate i moves the weights of the folds it trains, with the
+    # decisions of the fit kept, and so the sum of their corrections, by -removed[i]:
+    # theta_(i) = (sum(adjusted) - adjusted[i] - removed[i]) / (R - 1), whose
+    # pseudo-value is adjusted[i] + removed[i].
     removed = np.zeros_like(values)
     unfitted = 0
     for fold in range(_FOLDS):
@@ -270,34 +273,29 @@ def _cross_fit(z: FloatArray, values: FloatArray) -> tuple[FloatArray, FloatArra
         if np.any(np.abs(z[train].mean(axis=0)) > limit * error):
             unfitted += 1
             continue
-        weights, change = _guarded_least_squares(z[train], values[train], z[~train].sum(axis=0))
+        weights, inverse, scaled = _guarded_least_squares(z[train], values[train])
         adjusted[~train] -= z[~train] @ weights
-        removed[train] += change
-    # The leave-one-out estimates, without refitting: replicate i leaves the mean, and
-    # the corrections of the folds it trains move by removed[i].
-    left_out = (adjusted.sum(axis=0) - adjusted - removed) / (n_replicates - 1)
-    spread = np.sum((left_out - left_out.mean(axis=0)) ** 2, axis=0)
-    return adjusted, np.sqrt((n_replicates - 1) / n_replicates * spread), unfitted
+        # Without training row k the coefficients move by -pinv[:, k] e_k / (1 - h_k).
+        removed[train] -= (z[~train].sum(axis=0) @ inverse)[:, None] * scaled
+    return adjusted, adjusted + removed, unfitted
 
 
 def _guarded_least_squares(
-    z: FloatArray, y: FloatArray, test_sum: FloatArray
-) -> tuple[FloatArray, FloatArray]:
+    z: FloatArray, y: FloatArray
+) -> tuple[FloatArray, FloatArray, FloatArray]:
     # Least squares of each column of y on (1, z), kept only where its exact leave-one-out
     # error, from the leverages, beats that of the mean alone, whose leave-one-out
     # residuals are the centered ones times n / (n - 1). One pseudo-inverse gives the
-    # coefficients and the leverages of every column. Also, for each row k, the change
-    # in test_sum @ weights when row k is left out with the kept columns unchanged: the
-    # coefficients move by -pinv[:, k] e_k / (1 - h_k), with e_k the residual.
+    # coefficients and the leverages of every column. Also the rows of the pseudo-inverse
+    # for z and the leave-one-out residuals e_k / (1 - h_k), 0 in the columns not kept.
     n, q = z.shape
     design = np.column_stack([np.ones(n), z])
     inverse = np.linalg.pinv(design)
     leverage = np.einsum("ij,ji->i", design, inverse)
     if np.max(leverage) > 1 - 1e-8:
-        return np.zeros((q, y.shape[1])), np.zeros_like(y)
+        return np.zeros((q, y.shape[1])), inverse[1:], np.zeros_like(y)
     coefficients = inverse @ y
     scaled = (y - design @ coefficients) / (1 - leverage)[:, None]
     kept = np.mean(scaled**2, axis=0) < np.var(y, axis=0) * (n / (n - 1)) ** 2
     weights: FloatArray = np.where(kept, coefficients[1:], 0.0)
-    change: FloatArray = -(test_sum @ inverse[1:])[:, None] * np.where(kept, scaled, 0.0)
-    return weights, change
+    return weights, inverse[1:], np.where(kept, scaled, 0.0)
