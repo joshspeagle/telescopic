@@ -56,6 +56,12 @@ def test_laplace_covariance_is_exact_for_a_gaussian_of_any_scale():
         vectorize=True,
     )
     np.testing.assert_allclose(np.diag(laplace_covariance(target, mean)), variances, rtol=1e-6)
+    # Condition numbers of 1e17 and 1e16 that come from the units alone (#254).
+    for diagonal in ([1.0, 1e17], [1e8, 1e-8]):
+        target = _quadratic(np.diag(diagonal))
+        np.testing.assert_allclose(
+            np.diag(laplace_covariance(target, [0.0, 0.0])), 1 / np.array(diagonal), rtol=1e-6
+        )
     rotated, rotated_mean, rotated_cov = _rotated_gaussian()
     np.testing.assert_allclose(laplace_covariance(rotated, rotated_mean), rotated_cov, rtol=1e-6)
 
@@ -70,6 +76,9 @@ def test_laplace_covariance_of_a_student_t_mode_is_its_curvature():
         vectorize=True,
     )
     np.testing.assert_allclose(laplace_covariance(target, [0.0]), [[nu / (nu + 1)]], rtol=1e-6)
+
+
+ROTATION = np.array([[np.cos(0.3), -np.sin(0.3)], [np.sin(0.3), np.cos(0.3)]])
 
 
 def _quadratic(negative_hessian, zero_beyond=np.inf):
@@ -88,8 +97,9 @@ def _quadratic(negative_hessian, zero_beyond=np.inf):
         _quadratic(np.diag([1.0, 0.0])),
         _quadratic([[1.0, 2.0], [2.0, 1.0]]),
         _quadratic(np.eye(2), zero_beyond=0.0),
+        _quadratic(ROTATION @ np.diag([1.0, 1e17]) @ ROTATION.T),
     ],
-    ids=["flat", "rotated-saddle", "zeroed-gradient"],
+    ids=["flat", "rotated-saddle", "zeroed-gradient", "singular-to-working-precision"],
 )
 def test_laplace_covariance_raises_where_the_negative_hessian_is_not_reliable(target):
     with pytest.raises(ValueError, match=r"at \[0.0, 0.0\] is not finite and positive"):
@@ -217,6 +227,20 @@ def test_find_modes_warns_when_an_optimum_ends_on_the_edge_of_the_support():
         pytest.raises(ValueError, match="none of the 1 optimizations"),
     ):
         find_modes(target, [[3.0]], rng=0, n_starts=1)
+
+
+def test_find_modes_counts_its_default_starts_in_its_messages():
+    # It printed "None" for the default n_starts (#255).
+    target = Target(
+        lambda x: np.where(x[:, 0] > 0, -0.5 * x[:, 0] ** 2, -np.inf),
+        grad=lambda x: -x,
+        vectorize=True,
+    )
+    with (
+        pytest.warns(ConvergenceWarning, match="8 of 8 optimizations"),
+        pytest.raises(ValueError, match="none of the 8 optimizations"),
+    ):
+        find_modes(target, Normal([3.0], [[0.01]]), rng=0)
 
 
 @pytest.mark.parametrize(("scale", "offset"), [(1e6, 0.0), (1.0, -1e12)])

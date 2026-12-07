@@ -312,8 +312,9 @@ class MixtureStudentT:
         Raises
         ------
         ValueError
-            If the negative Hessian at a mode is not finite or not positive definite,
-            as at a saddle point or a mode on the edge of the support (pass ``covs``);
+            If the negative Hessian at a mode is not finite and positive definite to
+            working precision (:func:`~telescopic.tuning.laplace_covariance`), as at a
+            saddle point or a mode on the edge of the support (pass ``covs``);
             if ``covs`` is ``None`` and the target has no gradient; if the target's
             log-density is ``-inf`` at a mode; or if an argument is out of range.
         TypeError

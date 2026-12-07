@@ -575,8 +575,9 @@ def find_modes(
     -----
     ConvergenceWarning
         When an optimum more than 2 standard deviations from every mode kept is not a
-        mode, because its negative Hessian is not positive definite or its Newton
-        decrement exceeds 0.5, as on the edge of the support; or when more than
+        mode, because its negative Hessian is not positive definite to working
+        precision (:func:`laplace_covariance`) or its Newton decrement exceeds 0.5, as
+        on the edge of the support; or when more than
         ``max_modes`` modes are found, with the share of Laplace mass of those dropped.
 
     Notes
@@ -694,16 +695,18 @@ def find_modes(
     )
     if n_far:
         warn(
-            f"find_modes: {n_far} of {n_starts} optimizations ended at a point that is not "
-            "a mode, because its negative Hessian is not positive definite or the "
+            f"find_modes: {n_far} of {len(starts)} optimizations ended at a point that is not "
+            "a mode, because its negative Hessian is not positive definite to working "
+            "precision or the "
             "optimizer stopped short of the maximum, away from every mode kept; a mode "
             "may be missing",
             ConvergenceWarning,
         )
     if not modes:
         raise ValueError(
-            f"none of the {n_starts} optimizations ended at a mode, a point with a "
-            "positive-definite negative Hessian and a Newton decrement of at most "
+            f"none of the {len(starts)} optimizations ended at a mode, a point with a "
+            "negative Hessian positive definite to working precision and a Newton "
+            "decrement of at most "
             f"{MAX_DECREMENT}; give the modes and covariances directly"
         )
     log_masses = np.asarray(log_probs) - 0.5 * np.linalg.slogdet(np.asarray(precisions))[1]
@@ -751,7 +754,9 @@ def laplace_covariance(target: Target, mode: npt.ArrayLike) -> FloatArray:
         If the target has no gradient; or if the negative Hessian at ``mode`` is not
         finite and positive definite, as at a saddle point or on the edge of the
         support, if a probe has log-density ``-inf``, or if the target zeroed a
-        gradient there.
+        gradient there; or if the negative Hessian is singular to working precision:
+        scaled to a unit diagonal, its smallest eigenvalue is at most :math:`d` times
+        the machine epsilon times its largest.
 
     Examples
     --------
@@ -954,15 +959,25 @@ def _negative_hessian(target: Target, mode: FloatArray) -> FloatArray:
     log_probs, grads = target.log_prob_and_grad(np.concatenate([mode + offsets, mode - offsets]))
     negative = -(grads[:d] - grads[d:]) / (2.0 * step[:, None])
     negative = 0.5 * (negative + negative.T)
-    if (
-        target.n_grad_zeroed > zeroed
-        or not np.isfinite(log_probs).all()
-        or not np.isfinite(negative).all()
-        or np.linalg.eigvalsh(negative)[0] <= 0
-    ):
+    diagonal = np.diag(negative)
+    reliable = (
+        target.n_grad_zeroed == zeroed
+        and np.isfinite(log_probs).all()
+        and np.isfinite(negative).all()
+        and (diagonal > 0).all()
+    )
+    if reliable:
+        # The condition number of the matrix scaled to a unit diagonal, which does not
+        # depend on the units of x, above 1 / (d eps), the rank tolerance of
+        # numpy.linalg.matrix_rank, leaves its inverse without a correct digit, and its
+        # variances can come out negative (#254).
+        root = np.sqrt(diagonal)
+        eigenvalues = np.linalg.eigvalsh(negative / np.outer(root, root))
+        reliable = eigenvalues[0] > d * np.finfo(np.float64).eps * eigenvalues[-1]
+    if not reliable:
         raise ValueError(
             f"the negative Hessian of the log-density at {mode.tolist()} is not finite "
-            "and positive definite"
+            "and positive definite to working precision"
         )
     result: FloatArray = negative
     return result

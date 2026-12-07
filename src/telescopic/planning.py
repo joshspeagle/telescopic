@@ -235,7 +235,8 @@ class Planner(Kernel):
         ValueError
             If ``pilot`` is given, if ``modes`` has another dimension than the draws
             of ``initial``, if every draw of ``initial`` has log-density ``-inf``,
-            or if the negative Hessian at a mode given is not positive definite.
+            or if the negative Hessian at a mode given is not positive definite to
+            working precision (:func:`~telescopic.tuning.laplace_covariance`).
         """
         if pilot is not None:
             raise ValueError(
