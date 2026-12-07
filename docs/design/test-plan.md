@@ -23,7 +23,7 @@ Most estimator bugs cannot be caught statistically. In the census, an off-by-one
   3. finite-state computations;
   4. statistical comparisons.
 - **Two tiers.**
-  - The default `pytest` runs the fast tier in under 2 minutes.
+  - The default `pytest` runs the fast tier in under 3 minutes (#250).
   - `pytest -m slow` runs the statistical tier: unbiasedness at scale, coverage, total-variation bounds and calibration of the warnings.
 - **Warnings are errors** (`filterwarnings = error` in `pyproject.toml`). Tests that expect a warning use `pytest.warns`.
 - **Test names** are sentences that state the behaviour. Requirement and decision IDs are cited where they apply in test docstrings and in code comments beside the code they trace, never in the package's docstrings, which the API reference renders for users.

@@ -42,7 +42,7 @@ Rhee (2014) and Jacob, O'Leary & Atchadé (2020).
   `PYTHON` to the interpreter that has them when that is not the first `python`; where
   that environment lives is each machine's own setting.
 - One test file: `PYTHONPATH=src pytest tests/test_engine.py`. The fast tests skip those
-  marked `slow` and must finish in under 2 minutes.
+  marked `slow` and must finish in under 3 minutes.
 
 ## Plan
 
