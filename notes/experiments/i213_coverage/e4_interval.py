@@ -93,7 +93,8 @@ def cross_fit(z, y, folds):
         limit = stats.t.ppf(1 - _FALSE_ALARM / (2 * _FOLDS * z.shape[1]), n - 1)
         if np.any(np.abs(z[train].mean(axis=0)) > limit * error):
             continue
-        correction[~train] = z[~train] @ _guarded_least_squares(z[train], y[train])
+        weights, _ = _guarded_least_squares(z[train], y[train], z[~train].sum(axis=0))
+        correction[~train] = z[~train] @ weights
     return correction
 
 
