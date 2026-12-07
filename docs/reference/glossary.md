@@ -91,6 +91,11 @@ pair
   with $Y$ the {term}`lag` $L$ behind $X$
   ([Two chains that meet](../concepts/two-chains.md)).
 
+planner
+  {class}`telescopic.planning.Planner`, the `kernel="plan"` of the sampler: it chooses
+  a kernel and an initial distribution from the target's shape when the sampler tunes
+  ([The planner](../guide/kernels.md#the-planner)).
+
 pullback
   The density $\tilde\pi(u) = \pi(T(u))\,\lvert\det J_T(u)\rvert$ of the variable $u$
   of a {term}`warp` $x = T(u)$. {class}`telescopic.warps.Pullback` runs a kernel on it

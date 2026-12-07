@@ -232,3 +232,25 @@ wider initial distribution, which should agree within the error bars.
 mode from it ([Choosing one](initial-distribution.md#choosing-one));
 [When unbiased is not enough](../tutorials/failure-modes.md#two-modes) works through such
 runs.
+
+### Pairs that meet before the chains have explored the whole target
+
+Pairs meet when the coupling brings the two chains together, which can happen long
+before either chain has visited every region of the target. The estimates are then
+unbiased in theory, but the replicates that carry a rare region are too rare to appear
+in the run, and the error bars understate the error. Two cases:
+
+- A mode that the [planner](kernels.md#the-planner) missed, because its basin held none
+  of the draws it climbed from: its kernel and start cover only the modes it found, so
+  every pair meets there.
+- A hierarchical target whose chains reach a narrow region, such as small scales, only
+  rarely: every pair can meet, while a single chain run for thousands of steps has not
+  yet entered that region.
+
+**Check.** The same estimate from a second run with another kernel or a wider initial
+distribution, which should agree within the error bars; and, for the planner, the modes
+in its notes against those you expect.
+
+**Fix.** Give the planner the modes you know (`Planner(modes=...)`), start from an
+initial distribution that covers every region, and prefer a kernel that moves between
+the regions, such as a warp for a hierarchical scale.

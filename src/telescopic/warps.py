@@ -6,6 +6,7 @@ import math
 from abc import ABC, abstractmethod
 from collections import deque
 from collections.abc import Mapping
+from dataclasses import replace
 from typing import Any
 
 import numpy as np
@@ -988,7 +989,10 @@ class Pullback(Kernel):
             A :class:`~telescopic.warps.Pullback` wrapping the tuned inner kernel, or
             ``self`` when already tuned.
         report : TuningReport or None
-            ``None`` when there is nothing to tune.
+            The wrapped kernel's report, in unwarped coordinates, except its ``initial``:
+            an initial distribution fitted in :math:`u`, as by a
+            :class:`~telescopic.planning.Planner`, becomes the distribution of
+            :math:`T(u)`. ``None`` when there is nothing to tune.
         """
         if self.is_tuned:
             return self, None
@@ -1004,6 +1008,9 @@ class Pullback(Kernel):
 
         u_pilot = None if pilot is None else self._warp_pilot(pilot)
         tuned_inner, report = self.kernel.tune(u_target, initial_u, rng, pilot=u_pilot)
+        if report is not None and report.initial is not None:
+            # A start fitted in u, as a Planner's, is drawn there and mapped to x.
+            report = replace(report, initial=_Pushforward(report.initial, self.warp))
         return Pullback(tuned_inner, self.warp), report
 
     def step(self, target: Target, state: State, draws: Draws) -> tuple[State, FloatArray]:
@@ -1105,6 +1112,20 @@ class Pullback(Kernel):
 
     def __repr__(self) -> str:
         return f"Pullback({self.kernel!r}, {self.warp!r})"
+
+
+class _Pushforward:
+    # The distribution of x = T(u) for u drawn from initial, in unwarped coordinates.
+    def __init__(self, initial: Any, warp: Warp) -> None:
+        self.initial, self.warp = initial, warp
+
+    def rvs(self, *, random_state: np.random.Generator) -> FloatArray:
+        u = draw(self.initial, random_state, self.warp.ndim)
+        point: FloatArray = self.warp.u_to_x(u[None, :])[0]
+        return point
+
+    def __repr__(self) -> str:
+        return f"Pushforward({self.initial!r}, {self.warp!r})"
 
 
 class _PullbackTarget(Target):
