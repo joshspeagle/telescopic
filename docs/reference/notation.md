@@ -142,17 +142,17 @@ $c_r$, $f_r$, $S_r$
 
 ## Control variates
 
-$z_r$
-: Replicate $r$'s estimates of the $2d$ {term}`Stein terms <Stein term>`, computed by
+$z_r$, $I$, $\hat b^{(-I)}$
+: Replicate $r$'s estimates of the $2d$ {term}`Stein terms <Stein term>`, a fold of
+  the replicates and the weights that adjust it, computed by
   {func}`~telescopic.control_variates.control_variate_estimate`; not returned.
-
-$I_f$, $\hat\beta^{(-f)}$
-: The replicates whose position is $f - 1$ modulo 4, and the weights fitted on the
-  others that adjust them.
 
 $a_r^{\mathrm{cv}}$, $\mathrm{se}$
 : The adjusted values, `estimate.replicates[r]` of the returned estimate, and its
-  `standard_error`, the jackknife's.
+  `standard_error`, from the jackknife.
+
+$\hat\psi_{(i)}$
+: The estimate without replicate $i$, in the jackknife; not returned.
 
 ## Choosing k, m and L
 

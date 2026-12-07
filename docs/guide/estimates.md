@@ -156,15 +156,16 @@ The masses are not densities: divide them by the widths of the bins, as
 
 ## Control variates
 
-{func}`telescopic.control_variates.control_variate_estimate` estimates $\pi(h)$ as
-`estimate` does, after subtracting from each replicate's estimate a fitted multiple of
-its {term}`Stein terms <Stein term>`, functions whose expectation is 0. The weights of
-each quarter of the replicates are fitted on the other three, so the estimate stays
-unbiased, and the interval uses the {term}`jackknife` standard error, which counts the
-error of the fitted weights
+{func}`telescopic.control_variates.control_variate_estimate` estimates $\pi(h)$ like
+`estimate`, but first subtracts from each replicate's estimate a fitted multiple of its
+{term}`Stein terms <Stein term>`, functions of the state whose expectation is 0. Each
+quarter of the replicates is adjusted with weights fitted on the other three, which
+keeps the estimate unbiased, and the interval uses the {term}`jackknife` standard error,
+which includes the error of fitting the weights
 ([Control variates that keep the estimate unbiased](../concepts/control-variates.md)).
-It needs a {class}`telescopic.Target` with the gradient; the run itself need not have
-used it:
+
+It needs the run's target as a {class}`telescopic.Target`, with the same `args` and
+with its gradient, even if the run did not use the gradient:
 
 ```{code-cell} python
 from telescopic.control_variates import control_variate_estimate
@@ -185,24 +186,29 @@ mean = control_variate_estimate(result, lambda x: x, target)
 assert np.all(mean.standard_error < 1e-12)
 ```
 
-On this Gaussian the standard errors of $E[x_i^2]$ fall by more than 30%, and the mean,
-a linear combination of the Stein terms, is exact up to rounding. The function returns
-an {class}`telescopic.Estimate` like `estimate`, whose `replicates` hold the adjusted
-values. It costs one gradient at each atom, or one for each run of repeated atoms.
+On this Gaussian the standard errors of $\mathbb E[x_i^2]$ fall by more than 30%, and
+the mean, a linear combination of the Stein terms, is exact up to rounding. The function
+returns an {class}`telescopic.Estimate` like `estimate`, from the same replicates, whose
+`replicates` hold the adjusted values. It costs one log-density and one gradient for
+each run of repeated atoms; consecutive repeats of an atom, from rejected moves, share
+one. Each fit has $2d + 1$ coefficients, so the gain needs many more replicates than
+that; with too few, the interval comes out wider than the plain one.
 
-The Stein terms have expectation 0 only for a density that is smooth on its support and
-vanishes at its edge. The function therefore warns with an
-{class}`~telescopic.warnings.InputWarning` and returns the plain estimate when the run
-evaluated a log-density of $-\infty$, so that the support may end where the density
-does not vanish ([Declared bounds](log-density.md#declared-bounds) avoid this); when
-the kernel runs through a warp other than at its top, as inside a mixture; and when no
-quarter of the replicates has more than $2d + 2$ others to fit its weights on. It also warns,
-keeping its estimate, when the Stein terms of some folds do not average to 0, which
-leaves those folds unadjusted, and when its interval comes out wider than the plain one, as for a
-function the Stein terms do not predict or for too few replicates; `estimate` is then
-the better choice. A result loaded from a file whose kernel ran through a warp has lost
-the warp, and raises `ValueError`
-([Warnings](../reference/warnings.md#warnings)).
+The function warns with an {class}`~telescopic.warnings.InputWarning` and returns the
+plain estimate when:
+
+- the run evaluated a log-density of $-\infty$, so that the density may not vanish at
+  the edge of its support, which the Stein terms need; declaring the bounds
+  ([Declared bounds](log-density.md#declared-bounds)) usually avoids this;
+- a {class}`~telescopic.warps.Pullback` is nested inside another kernel, such as a
+  mixture;
+- some quarter of the replicates has at most $2d + 2$ others to fit its weights on.
+
+It warns and keeps its estimate when the Stein terms of some quarters do not average to
+0, which leaves those quarters unadjusted, and when its interval is wider than the plain
+one, for a function that the Stein terms do not predict or for too few replicates; use
+`estimate` then. A run with declared bounds loaded from a file has lost its warp and
+raises `ValueError`, so compute its control variates before saving it.
 
 ## Two sets of replicates
 

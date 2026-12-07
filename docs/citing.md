@@ -72,11 +72,11 @@ The list below collects the works cited in this documentation and in the docstri
   methods with couplings. J. R. Stat. Soc. B 82(3), 543–600.
 - Mengersen, K. L. & Tweedie, R. L. (1996). Rates of convergence of the Hastings and
   Metropolis algorithms. Ann. Statist. 24(1), 101–121.
-- Mira, A., Solgi, R. & Imparato, D. (2013). Zero variance Markov chain Monte Carlo for
-  Bayesian estimators. Stat. Comput. 23(5), 653–662.
 - Middleton, L., Deligiannidis, G., Doucet, A. & Jacob, P. E. (2020). Unbiased Markov
   chain Monte Carlo for intractable target distributions. Electron. J. Stat. 14(2),
   2842–2891.
+- Mira, A., Solgi, R. & Imparato, D. (2013). Zero variance Markov chain Monte Carlo for
+  Bayesian estimators. Stat. Comput. 23(5), 653–662.
 - Neal, R. M. (2003). Slice sampling. Ann. Statist. 31(3), 705–767.
 - Oh, M.-S. & Berger, J. O. (1993). Integration of multimodal functions by Monte Carlo
   importance sampling. J. Am. Stat. Assoc. 88(422), 450–456.

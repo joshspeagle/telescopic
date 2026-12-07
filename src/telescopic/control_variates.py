@@ -44,9 +44,9 @@ def control_variate_estimate(
     :math:`u = T^{-1}(x)` and :math:`\tilde\pi` is the pulled-back density, which
     vanishes at the edge of a box that the warp maps onto. The replicates fall into 4
     folds by their position modulo 4, and the replicates :math:`a_r = \hat\pi_r(h)` of
-    fold :math:`f` are adjusted by weights fitted on the other three,
+    fold :math:`I` are adjusted by weights fitted on the other three,
 
-    .. math:: a_r^{\mathrm{cv}} = a_r - z_r \hat\beta^{(-f)}, \qquad r \in I_f,
+    .. math:: a_r^{\mathrm{cv}} = a_r - z_r \hat b^{(-I)}, \qquad r \in I,
 
     so that :math:`\mathbb E[a_r^{\mathrm{cv}}] = \mathbb E[a_r]` exactly when no pair
     was censored. The weights are the least-squares coefficients of :math:`a` on
@@ -60,13 +60,14 @@ def control_variate_estimate(
     jackknife standard error, which counts the error of the weights,
 
     .. math:: \mathrm{se}^2 = \frac{R - 1}{R} \sum_{i=1}^R
-              \bigl(\hat\theta_{(i)} - \bar\theta_{(\cdot)}\bigr)^2,
+              \bigl(\hat\psi_{(i)} - \bar\psi_{(\cdot)}\bigr)^2,
 
-    where :math:`\hat\theta_{(i)}` is the estimate without replicate :math:`i`, its
+    where :math:`\hat\psi_{(i)}` is the estimate without replicate :math:`i`, its
     weights refitted with the same folds and the same columns kept, in closed form from
-    the leverages. The jackknife overstates the variance (Efron & Stein 1981), most
-    where :math:`R` is small against :math:`2d`: the interval is then conservative and
-    can be wider than the plain one, which warns. Like the plain interval, it is valid
+    the leverages. The jackknife tends to overstate the variance, as Efron & Stein
+    (1981) show on average for symmetric statistics, most where :math:`R` is small
+    against :math:`2d`: the interval then tends to be conservative and can be wider than
+    the plain one, which warns. Like the plain interval, it is valid
     as :math:`R` grows when the adjusted values have a finite variance. Where they are
     heavy-tailed it can cover less than its level at a practical :math:`R`, and less
     than the plain interval where the Stein terms remove the light center of the
@@ -107,7 +108,7 @@ def control_variate_estimate(
         Returning the plain estimate of :meth:`~telescopic.Result.estimate`: where the
         run evaluated a log-density of ``-inf`` (``result.n_outside_support``), so that
         its support may end where the density does not vanish; where the kernel holds a
-        ``Pullback`` below its top; where no fold has more than :math:`2d + 2` training
+        ``Pullback`` below its top; where some fold has at most :math:`2d + 2` training
         replicates. Keeping the estimate: where the Stein terms of some training folds
         do not average to 0, which leaves those folds unadjusted; where the jackknife
         standard error of some value exceeds the plain estimate's, as when the
@@ -205,7 +206,7 @@ def _plain_reason(result: Result, kernel: object) -> str:
     n = result.measure.n_replicates
     if n - -(-n // _FOLDS) <= 2 * result.ndim + 2:
         return (
-            f"no fold of the {n} replicates has more than 2d + 2 = {2 * result.ndim + 2} "
+            f"a fold of the {n} replicates has at most 2d + 2 = {2 * result.ndim + 2} "
             "training replicates to fit the control variates"
         )
     return ""
@@ -247,8 +248,8 @@ def _stein_terms(result: Result, target: Target, warp: Warp | None) -> FloatArra
 
 
 def _cross_fit(z: FloatArray, values: FloatArray) -> tuple[FloatArray, FloatArray, int]:
-    # The values adjusted by z_r beta^(-f) for each replicate r of fold f; the jackknife
-    # pseudo-values R theta - (R - 1) theta_(i) of their mean; and the number of folds
+    # The values adjusted by z_r b^(-I) for each replicate r of fold I; the jackknife
+    # pseudo-values R psi - (R - 1) psi_(i) of their mean; and the number of folds
     # left unfitted because their Stein terms do not average to 0.
     # Imported at first use, which keeps import telescopic free of scipy.stats.
     from scipy import stats
@@ -257,7 +258,7 @@ def _cross_fit(z: FloatArray, values: FloatArray) -> tuple[FloatArray, FloatArra
     adjusted = values.copy()
     # Leaving out replicate i moves the weights of the folds it trains, with the
     # decisions of the fit kept, and so the sum of their corrections, by -removed[i]:
-    # theta_(i) = (sum(adjusted) - adjusted[i] - removed[i]) / (R - 1), whose
+    # psi_(i) = (sum(adjusted) - adjusted[i] - removed[i]) / (R - 1), whose
     # pseudo-value is adjusted[i] + removed[i].
     removed = np.zeros_like(values)
     unfitted = 0

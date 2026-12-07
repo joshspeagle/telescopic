@@ -232,32 +232,38 @@ covers an estimate from one combined with one from the other.
 
 ## Control variates
 
-For each coordinate $j$, the Stein terms of the constant and the linear field,
-$\partial_j\log\tilde\pi(u)$ and $u_j\,\partial_j\log\tilde\pi(u) + 1$, have
-expectation 0 under $\tilde\pi$ when $\tilde\pi$ is continuously differentiable on its
-support and vanishes at its edge (Assaraf & Caffarel 1999; Mira, Solgi & Imparato 2013).
-Here $u = x$ and $\tilde\pi = \pi$ for a plain kernel, and $u = T^{-1}(x)$ with
-$\tilde\pi$ the pulled-back density for a kernel run through a warp $T$. Let
-$z_r \in \mathbb R^{2d}$ be $\hat\pi_r$ of these terms, so that $\mathbb E[z_r] = 0$.
-The replicates fall into 4 folds $I_1, \dots, I_4$ by their position modulo 4, and
+For a vector field $g$ on the scale $u$, $\mathbb E_{\tilde\pi}[\nabla\cdot g +
+g\cdot\nabla\log\tilde\pi] = 0$ when $\tilde\pi$ is continuously differentiable on its
+support and $\tilde\pi g$ vanishes at its edge. The Stein terms are this for
+$g = e_j$ and $g = u_j e_j$, for each coordinate $j$: $\partial_j\log\tilde\pi(u)$ and
+$u_j\,\partial_j\log\tilde\pi(u) + 1$ (Assaraf & Caffarel 1999; Mira, Solgi &
+Imparato 2013). Here $u = x$ and $\tilde\pi = \pi$ for a plain kernel, and
+$u = T^{-1}(x)$ with $\tilde\pi$ the pulled-back density for a kernel run through a
+warp $T$. Let $z_r \in \mathbb R^{2d}$ be $\hat\pi_r$ of these terms, so that
+$\mathbb E[z_r] = 0$. The replicates fall into 4 folds,
+$I = \{r : r \equiv c \pmod 4\}$ for $c = 1, \dots, 4$, and
 
-$$a_r^{\mathrm{cv}} = a_r - z_r\hat\beta^{(-f)}, \qquad r \in I_f,$$
+$$a_r^{\mathrm{cv}} = a_r - z_r\hat b^{(-I)}, \qquad r \in I,$$
 
-where $\hat\beta^{(-f)}$ is fitted on the replicates outside $I_f$: the least-squares
-coefficients of $a$ on $(1, z)$, kept where their leave-one-out error is below that of
-the mean alone. The replicates are independent, so $z_r$ is independent of
-$\hat\beta^{(-f)}$ and $\mathbb E[a_r^{\mathrm{cv}}] = \mathbb E[a_r]$: the mean of the
-$a_r^{\mathrm{cv}}$ is unbiased whenever $\bar a$ is. The adjusted replicates are not
-independent, so the standard error is the jackknife's,
+where $\hat b^{(-I)}$ is fitted on the replicates outside $I$: the least-squares
+coefficients of $a$ on $(1, z)$, each column's set to 0 unless it predicts the held-out
+$a_r$ better than their mean does, by exact leave-one-out error. Every choice of the
+fit uses only the replicates outside $I$, which are independent of those in $I$, so
+$\mathbb E[z_r\hat b^{(-I)}] = 0$ and $\mathbb E[a_r^{\mathrm{cv}}] = \mathbb E[a_r]$:
+the mean of the $a_r^{\mathrm{cv}}$ is unbiased whenever $\bar a$ is. The adjusted
+replicates are not independent, so the standard error is the jackknife's,
 
 $$\mathrm{se}^2 = \frac{R - 1}{R}\sum_{i=1}^R
-\bigl(\hat\theta_{(i)} - \bar\theta_{(\cdot)}\bigr)^2,$$
+\bigl(\hat\psi_{(i)} - \bar\psi_{(\cdot)}\bigr)^2,$$
 
-with $\hat\theta_{(i)}$ the estimate without replicate $i$, its weights refitted, and the
-interval is Student's $t$ with $R - 1$ degrees of freedom on it. The jackknife overstates
-the variance (Efron & Stein 1981), so the interval is conservative where $R$ is small
-against $2d$; as $R$ grows it is valid when the $a_r^{\mathrm{cv}}$ have a finite variance
-([Control variates that keep the estimate unbiased](concepts/control-variates.md)).
+with $\hat\psi_{(i)}$ the estimate recomputed without replicate $i$ after refitting the
+weights, with the same folds and the same columns kept, and $\bar\psi_{(\cdot)}$ their
+mean; the interval is Student's $t$ with $R - 1$ degrees of freedom on it. The
+jackknife tends to overstate the variance, as Efron & Stein (1981) show on average for
+symmetric statistics, so the interval tends to be conservative where $R$ is small
+against $2d$. As $R$ grows it is valid when the $a_r^{\mathrm{cv}}$ have a finite
+variance; where they are heavy-tailed it can cover less than its level at a practical
+$R$ ([Control variates that keep the estimate unbiased](concepts/control-variates.md)).
 
 ## Choosing k, m and L
 

@@ -43,9 +43,8 @@ consistent
 
 control variate
   A quantity of known expectation, here 0, subtracted with a fitted weight from each
-  replicate's estimate to remove the part of its variance that the two share.
-  telescopic's are the {term}`Stein terms <Stein term>`, with weights cross-fitted so
-  that the estimate stays {term}`unbiased`
+  replicate's estimate to remove the part of its variance that the two share; in
+  telescopic, the {term}`Stein terms <Stein term>`
   ([Control variates that keep the estimate unbiased](../concepts/control-variates.md)).
 
 coupling
@@ -61,9 +60,8 @@ inefficiency
   ([Theory](../theory.md#cost), [Cost](../guide/settings.md#cost)).
 
 jackknife
-  An estimate of a standard error from the estimates computed with each replicate left
-  out in turn. The control-variate interval uses it because the fitted weights make the
-  adjusted replicates dependent; it overstates the variance, most for few replicates
+  An estimate of a standard error from the estimates recomputed with each replicate left
+  out in turn; the control-variate interval uses it
   ([The error bar](../concepts/control-variates.md#the-error-bar)).
 
 lag
@@ -149,9 +147,8 @@ signed measure
 
 Stein term
   A function of the state whose expectation under the target is 0, built from the
-  gradient of the log-density: for each coordinate, $\partial_j\log\pi$ and
-  $x_j\,\partial_j\log\pi + 1$, when the density is smooth and vanishes at the edge of
-  its support ([Stein terms](../concepts/control-variates.md#stein-terms-functions-whose-expectation-is-0)).
+  gradient of the log-density
+  ([Stein terms](../concepts/control-variates.md#stein-terms-functions-whose-expectation-is-0)).
 
 tail index
   The power $\alpha$ at which the probability that $\tau - L + 1$ exceeds $t$ falls as
