@@ -696,7 +696,8 @@ def find_modes(
     if n_far:
         warn(
             f"find_modes: {n_far} of {len(starts)} optimizations ended at a point that is not "
-            "a mode, because its negative Hessian is not positive definite or the "
+            "a mode, because its negative Hessian is not positive definite to working "
+            "precision or the "
             "optimizer stopped short of the maximum, away from every mode kept; a mode "
             "may be missing",
             ConvergenceWarning,
@@ -704,7 +705,8 @@ def find_modes(
     if not modes:
         raise ValueError(
             f"none of the {len(starts)} optimizations ended at a mode, a point with a "
-            "positive-definite negative Hessian and a Newton decrement of at most "
+            "negative Hessian positive definite to working precision and a Newton "
+            "decrement of at most "
             f"{MAX_DECREMENT}; give the modes and covariances directly"
         )
     log_masses = np.asarray(log_probs) - 0.5 * np.linalg.slogdet(np.asarray(precisions))[1]
@@ -752,9 +754,9 @@ def laplace_covariance(target: Target, mode: npt.ArrayLike) -> FloatArray:
         If the target has no gradient; or if the negative Hessian at ``mode`` is not
         finite and positive definite, as at a saddle point or on the edge of the
         support, if a probe has log-density ``-inf``, or if the target zeroed a
-        gradient there; or if it is singular to working precision: scaled to a unit
-        diagonal, its smallest eigenvalue is at most :math:`d` times the machine
-        epsilon times its largest.
+        gradient there; or if the negative Hessian is singular to working precision:
+        scaled to a unit diagonal, its smallest eigenvalue is at most :math:`d` times
+        the machine epsilon times its largest.
 
     Examples
     --------
@@ -957,19 +959,22 @@ def _negative_hessian(target: Target, mode: FloatArray) -> FloatArray:
     log_probs, grads = target.log_prob_and_grad(np.concatenate([mode + offsets, mode - offsets]))
     negative = -(grads[:d] - grads[d:]) / (2.0 * step[:, None])
     negative = 0.5 * (negative + negative.T)
-    root = np.sqrt(np.abs(np.diag(negative)))
-    # The condition number of the Jacobi-scaled matrix, which does not depend on the
-    # units of x, above 1 / (d eps), the rank tolerance of numpy.linalg.matrix_rank,
-    # leaves its inverse without a correct digit, and its variances can come out
-    # negative (#254).
-    if (
-        target.n_grad_zeroed > zeroed
-        or not np.isfinite(log_probs).all()
-        or not np.isfinite(negative).all()
-        or (np.diag(negative) <= 0).any()
-        or (w := np.linalg.eigvalsh(negative / np.outer(root, root)))[0]
-        <= d * np.finfo(np.float64).eps * w[-1]
-    ):
+    diagonal = np.diag(negative)
+    reliable = (
+        target.n_grad_zeroed == zeroed
+        and np.isfinite(log_probs).all()
+        and np.isfinite(negative).all()
+        and (diagonal > 0).all()
+    )
+    if reliable:
+        # The condition number of the matrix scaled to a unit diagonal, which does not
+        # depend on the units of x, above 1 / (d eps), the rank tolerance of
+        # numpy.linalg.matrix_rank, leaves its inverse without a correct digit, and its
+        # variances can come out negative (#254).
+        root = np.sqrt(diagonal)
+        eigenvalues = np.linalg.eigvalsh(negative / np.outer(root, root))
+        reliable = eigenvalues[0] > d * np.finfo(np.float64).eps * eigenvalues[-1]
+    if not reliable:
         raise ValueError(
             f"the negative Hessian of the log-density at {mode.tolist()} is not finite "
             "and positive definite to working precision"
