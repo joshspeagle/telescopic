@@ -547,7 +547,7 @@ def test_tuning_chains_in_separate_modes_warn():
 WIDE = Normal(np.zeros(1), [[100.0**2]])  # 100 times wider than N(0, 1)
 
 
-def wide_runs(prepare, k_from_rule=None, n=4):
+def wide_runs(prepare, k_from_rule=None):
     # A sampler from WIDE prepared by tune or meeting_times, then run with k the pilot
     # rule's k plus k_from_rule (300 without a pilot, automatic for None): the sampler,
     # its result, and how often it warned of the wide start.
@@ -557,7 +557,7 @@ def wide_runs(prepare, k_from_rule=None, n=4):
         getattr(sampler, prepare)()
         rule = None if sampler.pilot is None else tuning.choose_k(sampler.pilot)
         k = "auto" if k_from_rule is None else 300 if rule is None else rule + k_from_rule
-        result = sampler.run(n, k=k)
+        result = sampler.run(4, k=k)
     emitted = sum("times wider than the target" in str(w.message) for w in caught)
     return sampler, result, emitted
 

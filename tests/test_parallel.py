@@ -102,6 +102,14 @@ def test_the_sampler_runs_its_pilot_and_replicates_on_its_pool():
     assert_same_replicates(pooled._replicates, alone._replicates)
 
 
+class Sampling(Counting):
+    # Records each chunk's size and runs only its first replicate, so that a large run
+    # costs one replicate per chunk.
+    def submit(self, function, piece, **options):
+        self.chunks.append(len(piece))
+        return ThreadPoolExecutor.submit(self, function, piece[:1], **options)
+
+
 @pytest.mark.parametrize(
     ("n", "workers", "chunks"), [(3, 4, 3), (200, 4, 4), (2_000, 4, 8), (1_000, 1, 4)]
 )
@@ -111,14 +119,6 @@ def test_a_pool_gets_chunks_of_full_lanes_and_at_most_four_per_worker(n, workers
         executed(job(), np.arange(n), executor, never)
     assert len(executor.chunks) == chunks
     assert max(executor.chunks) - min(executor.chunks) <= 1
-
-
-class Sampling(Counting):
-    # Records each chunk's size and runs only its first replicate, so that a large run
-    # costs one replicate per chunk.
-    def submit(self, function, piece, **options):
-        self.chunks.append(len(piece))
-        return ThreadPoolExecutor.submit(self, function, piece[:1], **options)
 
 
 @pytest.mark.parametrize(("n", "workers", "chunks"), [(4_096, 1, 4), (4_097, 1, 5)])

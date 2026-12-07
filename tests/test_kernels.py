@@ -653,11 +653,10 @@ def test_an_independence_proposal_outside_both_supports_is_rejected(coupled):
     np.testing.assert_array_equal(new_x.x, [[0.0], [OUTSIDE]])
 
 
-@pytest.mark.parametrize("other", [0.3])
-def test_independence_keeps_the_one_step_laws_from_outside_both_supports(other):
+def test_independence_keeps_the_one_step_laws_from_outside_both_supports():
     # One chain at 5, where pi and q are both 0; the other inside (-1, 1).
     kernel = Independence(UniformProposal())
-    report = check_coupling(kernel, TRUNCATED, [OUTSIDE], [other], n=20_000, rng=16)
+    report = check_coupling(kernel, TRUNCATED, [OUTSIDE], [0.3], n=20_000, rng=16)
     assert report.passed(alpha=P_MIN), report
 
 
@@ -725,15 +724,14 @@ def test_an_independence_step_with_a_clipped_proposal_follows_the_exact_law():
     assert stats.kstest(moved, lambda y: mass(y) / mass(1.0)).pvalue > P_MIN
 
 
-@pytest.mark.parametrize("other", [0.0])
-def test_independence_keeps_the_one_step_laws_with_a_clipped_proposal(other):
-    # One chain at 0.6; the other at the atom 0, where pi > 0 and q = 0. That the chain at 0 never moves, and so never meets, is the present
-    # rule for a start where pi > 0 = q, which waits for a ruling.
+def test_independence_keeps_the_one_step_laws_with_a_clipped_proposal():
+    # One chain at 0.6; the other at the atom 0, where pi > 0 and q = 0. That the chain
+    # at 0 never moves, and so never meets, is the present rule for a start where
+    # pi > 0 = q, which waits for a ruling.
     kernel = Independence(ClippedNormal())
-    report = check_coupling(kernel, UNIT, [0.6], [other], n=20_000, rng=20)
+    report = check_coupling(kernel, UNIT, [0.6], [0.0], n=20_000, rng=20)
     assert min(*report.stay, *report.moves) >= P_MIN, report
-    assert report.stale == report.near_misses == 0, report
-    assert (report.met > 0) == (other != 0.0), report
+    assert report.stale == report.near_misses == report.met == 0, report
 
 
 def test_independence_chains_with_a_clipped_proposal_stay_equal():
