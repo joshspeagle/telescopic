@@ -115,11 +115,12 @@ def test_the_funnel_variances_are_those_of_its_description():
 
 
 def test_the_funnel_is_finite_far_in_its_tail():
-    # There exp(-v) underflows and |rest|^2 overflows, so exp(-v) * |rest|^2 is 0 * inf.
+    # Far in the tail exp(-v) underflows and |rest|^2 overflows, so exp(-v) * |rest|^2
+    # is 0 * inf; deep in the neck exp(-v) overflows, so at rest = 0 it is inf * 0.
     funnel = EXAMPLES["funnel"]
-    x = np.array([1000.0, 1e150, 1e150, 1e150])
-    assert np.isfinite(funnel.log_prob(x))
-    assert np.isfinite(funnel.grad(x)).all()
+    for x in ([1000.0, 1e160, 1.0, 1.0], [-1000.0, 0.0, 0.0, 0.0]):
+        assert np.isfinite(funnel.log_prob(np.array(x)))
+        assert np.isfinite(funnel.grad(np.array(x))).all()
 
 
 @pytest.mark.parametrize("name", EXAMPLES)

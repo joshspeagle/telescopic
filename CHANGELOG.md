@@ -63,7 +63,8 @@ All notable changes to this project are documented here. The format follows
 ### Fixed
 
 - `telescopic.examples.funnel` no longer returns a NaN log-density or gradient far in
-  its tail, where $e^{-v}$ underflowed while the sum of squares overflowed (#248).
+  its tail, where $e^{-v}$ underflowed while the sum of squares overflowed, or deep in
+  its neck, where $e^{-v}$ overflowed (#248).
 - `telescopic.warps.detect_polynomial_shear` no longer returns a warp with huge
   coefficients near a funnel's neck, where the gradient overflows, or a wrong warp when
   the target zeroed a gradient at one of its probes (#218).
