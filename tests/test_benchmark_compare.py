@@ -205,7 +205,7 @@ def test_identity_hmc_tunes_with_the_identity_covariance(monkeypatch) -> None:
         return original(**kwargs)
 
     monkeypatch.setattr(compare, "HMC", capture)
-    case = targets.rotated_gaussian(2)
+    case = targets.funnel(2)
     result = compare.compare_case(
         case,
         methods=["hmc_identity"],

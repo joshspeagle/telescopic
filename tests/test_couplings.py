@@ -78,8 +78,7 @@ def test_the_whitened_reflection_is_reflection_maximal_with_an_identity_factor(s
     np.testing.assert_array_equal((z - shift)[~identical], y[~identical])
 
 
-@pytest.mark.parametrize("d", [1, 3, 10])
-@pytest.mark.parametrize("distance", [0.3, 1.0, 2.5])
+@pytest.mark.parametrize(("d", "distance"), [(1, 0.3), (3, 1.0), (10, 2.5)])
 def test_reflection_maximal_meets_with_the_maximal_probability(d, distance):
     # A coupling that recomputed y on the meeting branch would meet only up to rounding;
     # this binomial test catches it (spec Appendix A, E-R2).

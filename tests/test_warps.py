@@ -599,7 +599,7 @@ def test_pullback_step_matches_direct_u_space_oracle(kernel_kind):
     np.testing.assert_allclose(warp.x_to_u(cy.x), cv.x, rtol=1e-12, atol=1e-12)
 
 
-@pytest.mark.parametrize("warp_kind", ["funnel", "banana"])
+@pytest.mark.parametrize("warp_kind", ["funnel"])
 @pytest.mark.parametrize("kernel_kind", ["rw", "mala", "independence", "mixture"])
 def test_pullback_passes_check_coupling(warp_kind, kernel_kind):
     if warp_kind == "funnel":

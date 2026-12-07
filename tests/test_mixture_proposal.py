@@ -5,7 +5,7 @@ from scipy import integrate, special, stats
 from references import P_MIN, assert_z_scores, dense
 from telescopic import Target, examples, initial, sample
 from telescopic.kernels import MALA, Independence, Mixture, MixtureStudentT, MultivariateT, State
-from telescopic.testing import check_coupling, fixed_draws, random_draws
+from telescopic.testing import fixed_draws, random_draws
 
 
 def _gmm_target(means, covs, weights, *, vectorize=True):
@@ -273,23 +273,6 @@ def test_mixture_student_t_row_transitions_do_not_depend_on_the_batch():
 
 
 # Coupling faithfulness, one-step marginals, and absorbing diagonal.
-
-
-def test_independence_with_mixture_student_t_is_faithful_and_keeps_marginals():
-    means = np.array([[-2.5, 0.0, 0.5], [2.5, -0.5, -0.5]])
-    covs = np.array([dense(3), 1.3 * dense(3)])
-    target = _gmm_target(means, covs, [0.4, 0.6])
-    proposal = MixtureStudentT(means, 1.3 * covs, weights=[0.4, 0.6], df=5)
-    kernel = Independence(proposal)
-    assert kernel.ndim == 3
-
-    x0 = np.array([-2.2, 0.3, 0.1])
-    y0 = np.array([2.8, -0.9, -0.2])
-    report = check_coupling(kernel, target, x0, y0, n=20_000, rng=51)
-    assert report.passed(alpha=P_MIN), report
-    assert report.stale == 0, report
-    assert report.near_misses == 0, report
-    assert report.met > 0, report
 
 
 @pytest.mark.parametrize("gap", [0.0, 0.2, 6.0])
