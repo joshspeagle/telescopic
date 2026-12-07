@@ -1,5 +1,3 @@
-from pathlib import Path
-
 import _frozen_kernels
 import numpy as np
 import pytest
@@ -983,15 +981,12 @@ def test_hmc_without_jitter_reproduces_the_fixed_step_kernel_bitwise(vectorize):
     np.testing.assert_array_equal(draws.uniform(), reference.uniform())
 
 
-def test_hmc_by_default_is_the_registered_jitter_arm_bitwise(monkeypatch):
+def test_hmc_by_default_is_the_registered_jitter_arm_bitwise():
     # The default is the arm J5 of issue #91's pre-registered test, as the experiment's
     # own kernel computes it: the same states, acceptance probabilities and draws.
-    monkeypatch.syspath_prepend(str(Path(__file__).parents[1] / "notes" / "experiments"))
-    from i137_common import JitterHMC
-
     n, d = 200, 3
     shipped = HMC(0.3, 4, cov=dense(d), meeting_weight=0.3, meeting_scale=0.5)
-    arm = JitterHMC(0.3, 4, cov=dense(d), meeting_weight=0.3, meeting_scale=0.5)
+    arm = _frozen_kernels.JitterHMC(0.3, 4, cov=dense(d), meeting_weight=0.3, meeting_scale=0.5)
     points = np.random.default_rng(43).standard_normal((2, n, d))
     points[1, : n // 10] = points[0, : n // 10]
     x, y = state(points[0], True), state(points[1], True)
