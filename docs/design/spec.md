@@ -805,7 +805,7 @@ These targets are measured by `benchmarks/` and are not gating.
   - dependency groups: `test`, `dev` and `docs`.
 - **Quality tooling:** ruff (lint and format, line length 99) and mypy on `src/`. pytest runs with warnings as errors; hypothesis provides property tests. pre-commit runs ruff.
 - **Tests:**
-  - a fast tier under 2 minutes, and a `slow` statistical tier;
+  - a fast tier under 3 minutes (2 until #250), and a `slow` statistical tier;
   - at least 90% line coverage of `src/`.
 - **Documentation:**
   - toolchain: Sphinx, MyST-NB (tutorials executed at every build in CI and by default; a local build may reuse the cache or skip execution, DECISIONS #81), numpydoc, autosummary (a generated page for each public class, for each module that the index lists and for `sample`, DECISIONS #184), sphinx-copybutton, and a theme of the project's own on Sphinx's `basic` theme, whose colors, type, marks and plot style are written by one script (DECISIONS #79);

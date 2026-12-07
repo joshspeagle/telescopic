@@ -25,7 +25,7 @@ python benchmarks/run.py       # timings against spec section 10, on an idle mac
 ```
 
 The script runs the commands of CI's lint and test jobs on the checkout's sources. The
-fast tests finish in under 2 minutes and treat warnings as errors.
+fast tests finish in under 3 minutes and treat warnings as errors.
 
 ## Documentation
 
