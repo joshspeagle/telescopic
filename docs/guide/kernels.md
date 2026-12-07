@@ -506,7 +506,7 @@ the target: the pilot pairs and the replicates start from the fitted one, and
 from the seed's tuning streams. The modes are those that
 {func}`~telescopic.tuning.find_modes` reaches by L-BFGS-B from 8 to 16 draws of the
 initial distribution given. A mode whose basin holds none of these draws is missed
-without any sign: the pairs then meet within the modes found, and the estimates can be
+often without a warning: the pairs then meet within the modes found, and the estimates can be
 confidently wrong ([Pairs that meet before the chains have explored the whole
 target](troubleshooting.md#pairs-that-meet-before-the-chains-have-explored-the-whole-target)).
 Give the modes you know, in the target's coordinates; the planner keeps them, adds the
@@ -532,11 +532,13 @@ $-4$, and the run warns that one replicate holds most of a variance. The second 
 covers both modes, and its estimate is close to 0 with a small error bar.
 
 When a strategy fails, the planner emits an {class}`~telescopic.warnings.InputWarning` that names
-the strategy it uses instead: a warp that maps a draw to a point that is not finite, or
-whose kernel cannot be tuned, gives way to the modes, and a mode search that finds no
-mode, with none given, to the random walk. With `lower` or `upper` the planner works on
+the strategy it uses instead: a warp that maps a draw to a point that is not finite
+gives way to the modes; a mode it finds whose curvature is extreme against the spread of
+the draws, as at a funnel's neck, is dropped; and a mode search left with no mode, with
+none given, gives way to the random walk. With `lower` or `upper` the planner works on
 the unbounded scale of the bounds, its modes mapped there, and looks for no warp.
 `result.summary()` prints the strategy and the planner's notes, which also count its
 evaluations of the target; like tuning's, they are not in `result.n_log_prob`. The
 strategy and the notes are not saved with a result. A sampler that resumes a run plans
-again from its seed, which gives the same kernel, and warns if it does not.
+again from its seed, which gives the same kernel; it raises if the kernel's class
+differs from the run's, and warns if only its parameters do.

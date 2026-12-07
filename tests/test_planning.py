@@ -7,6 +7,8 @@ import pytest
 from benchmarks import targets
 from references import assert_z_scores
 from telescopic import CoupledSampler, Result, examples, planning, sample
+from telescopic import sampler as sampler_module
+from telescopic.engine import Settings
 from telescopic.initial import Empirical, Normal, Uniform
 from telescopic.kernels import (
     MALA,
@@ -79,7 +81,7 @@ def test_planner_chooses_multimodal_with_a_start_over_the_modes():
 def test_planner_misses_a_mode_whose_basin_holds_no_start_and_says_so():
     sampler = planned(examples.mixture(), init=Normal([10.0], [[1.0]]))
     assert sampler.tuning.strategy == "unimodal"
-    assert any("missed without any sign" in note for note in sampler.tuning.notes)
+    assert any("missed, often without a warning" in note for note in sampler.tuning.notes)
 
 
 def test_planner_merges_a_given_mode_with_the_one_the_search_finds():
@@ -165,6 +167,51 @@ def test_planner_warns_and_falls_back_to_the_modes_when_a_warp_cannot_be_used(mo
     assert sampler.tuning.strategy == "unimodal"
 
 
+def test_planner_drops_a_funnels_neck_and_falls_back_to_a_random_walk():
+    # The neck of the funnel is a true local maximum of extreme curvature; without the
+    # exponential warp the planner would center MALA there.
+    example = examples.funnel(4)
+    with pytest.warns(InputWarning, match="a funnel's neck; it uses the random_walk strategy"):
+        sampler = planned(example, kernel=Planner(detect_warps=False))
+    assert isinstance(sampler.kernel, RandomWalk)
+
+
+def test_planner_raises_an_error_in_tuning_the_warped_kernel(monkeypatch):
+    # A NaN log-density raises with the offending point, whatever the kernel.
+    def nan(*args, **kwargs):
+        raise ValueError("log_prob returned nan at x = [839.9]")
+
+    monkeypatch.setattr(planning.Pullback, "tune", nan)
+    with pytest.raises(ValueError, match="returned nan"):
+        planned(examples.funnel(4))
+
+
+def test_a_planned_run_whose_pilot_pairs_cannot_meet_raises(monkeypatch):
+    # The planner has no pilot of its own: the pipeline's raises.
+    monkeypatch.setattr(
+        sampler_module, "PILOT_SETTINGS", Settings(0, 0, 1, max_iter=2, store=False)
+    )
+    example = examples.gaussian(2)
+    with pytest.raises(ValueError, match="never met within their cap"):
+        sample(example.log_prob, example.initial, 10, grad=example.grad, kernel="plan", rng=0)
+
+
+def test_planned_default_estimate_covers_the_mean_of_an_exponential():
+    # Exp(1) declared positive; |z| < 4 fails with probability 6e-5.
+    result = sample(
+        lambda x: np.where(x[..., 0] > 0, -x[..., 0], -np.inf),
+        Uniform([0.1], [3.0]),
+        400,
+        grad=lambda x: -np.ones_like(x),
+        kernel="plan",
+        lower=0.0,
+        vectorize=True,
+        rng=0,
+    )
+    estimate = result.mean()
+    assert abs(estimate.value[0] - 1.0) < 4 * estimate.standard_error[0]
+
+
 def test_planner_plans_the_same_kernel_and_start_from_the_same_seed():
     first, second = (planned(examples.banana(), rng=7) for _ in range(2))
     assert repr(first.kernel) == repr(second.kernel)
@@ -205,6 +252,14 @@ def test_resume_warns_when_the_planner_chooses_another_kernel():
         kernel="plan",
     )
     with pytest.warns(InputWarning, match="the sampler's kernel differs from that of the result"):
+        sampler.resume(first)
+
+
+def test_resume_raises_when_the_planner_chooses_another_kind_of_kernel():
+    example = examples.gaussian(2)
+    first = sample(example.log_prob, example.initial, 20, grad=example.grad, kernel="mala", rng=0)
+    sampler = CoupledSampler(example.log_prob, example.initial, grad=example.grad, kernel="plan")
+    with pytest.raises(ValueError, match=r"was run with MALA.*but the planner chose Mixture"):
         sampler.resume(first)
 
 

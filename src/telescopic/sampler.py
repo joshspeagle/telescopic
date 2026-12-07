@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import functools
 import os
+import re
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import ExitStack
 from dataclasses import replace
@@ -360,6 +361,15 @@ class CoupledSampler:
                 kernel, report = kernel.tune(self.target, self.initial, seed)
             if report is not None and report.initial is not None:
                 initial = report.initial
+            ran = None if record.kernel is None else str(record.kernel)
+            # A planner's choice is compared here, by the classes its description names, so
+            # that a plan of another kind raises as another kernel does in resume.
+            if _plans(self.kernel) and ran is not None and "(" in ran:
+                classes = re.findall(r"\b[A-Z]\w*(?=\()", ran)
+                if classes != re.findall(r"\b[A-Z]\w*(?=\()", str(kernel)):
+                    raise ValueError(
+                        f"{source} was run with {ran}, but the planner chose {kernel}"
+                    )
         # Everything is adopted at once, before any warning, so that a tuning that raises,
         # or a warning made an error, leaves the sampler either as it was or resumed.
         self.seed, self.kernel, self.tuning, self.initial = seed, kernel, report, initial

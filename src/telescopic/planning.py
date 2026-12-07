@@ -40,6 +40,9 @@ __all__ = ["Planner"]
 # A mode the search found is dropped when its Laplace mass is below e^-10 times the
 # largest; a supplied mode is always kept.
 MASS_DROP = 10.0
+# A mode found where the largest curvature times the median variance of the draws
+# exceeds 1e7 is a funnel's neck, not a mode to center on (#220's singular-neck test).
+NECK_CURVATURE = 1e7
 # Multimodal: MALA and an independence proposal over the modes, its components
 # Student-t_5 at 1.25 times each Laplace covariance with a uniform weight floor of 0.1;
 # the start is a Gaussian mixture over the modes at 1.25 times their covariances.
@@ -84,7 +87,7 @@ class Planner(Kernel):
 
     The modes are those of :func:`~telescopic.tuning.find_modes` from the draws of
     :math:`\pi_0`, together with the modes given. A mode whose basin holds none of these
-    draws is missed without any sign: the pairs then meet within the modes found, and
+    draws is missed, often without a warning: the pairs then meet within the modes found, and
     the estimates can be confidently wrong. Supply the modes you know.
 
     The fitted initial distribution replaces :math:`\pi_0` for the pilot pairs and the
@@ -99,9 +102,11 @@ class Planner(Kernel):
 
     When a strategy fails, the planner falls back and emits an
     :class:`~telescopic.warnings.InputWarning` naming the strategy it uses instead: a warp that
-    maps a draw of :math:`\pi_0` to a point that is not finite, or whose kernel cannot
-    be tuned, gives way to the mode search, and a mode search that finds no mode, with
-    none given, to ``"random_walk"``.
+    maps a draw of :math:`\pi_0` to a point that is not finite gives way to the mode
+    search, a found mode whose largest curvature times the median variance of the draws
+    exceeds :math:`10^7`, a funnel's neck, is dropped, and a mode search left with no
+    mode, with none given, gives way to ``"random_walk"``. An error in tuning the chosen
+    kernel raises, as it does for that kernel given directly.
 
     The planner draws only from the tuning namespace of the seed, so the estimates stay
     unbiased, and it is deterministic under the seed: :meth:`CoupledSampler.resume
@@ -280,7 +285,7 @@ class Planner(Kernel):
                 if warped is not None:
                     notes.append(f"found {warp!r} from gradient probes at {len(points)} draws")
                     return (*warped, "warped_exponential")
-        found = self._modes(target, dist, plan_root, len(points), notes, fallbacks)
+        found = self._modes(target, dist, plan_root, points, notes, fallbacks)
         if found is None:
             return None
         modes, covs = found
@@ -300,7 +305,7 @@ class Planner(Kernel):
         target: Target,
         dist: Distribution,
         plan_root: Any,
-        n_starts: int,
+        points: FloatArray,
         notes: list[str],
         fallbacks: list[str],
     ) -> tuple[FloatArray, FloatArray] | None:
@@ -322,6 +327,21 @@ class Planner(Kernel):
             if not given:
                 fallbacks.append(f"found no mode ({error})")
                 return None
+            notes.append(f"the search found no mode ({error})")
+        # A funnel's neck is a true local maximum of extreme curvature; centering there
+        # leaves the chains in the neck.
+        scale = float(np.median(np.var(points, axis=0))) if len(points) > 1 else 1.0
+        neck = np.array(
+            [1 / np.linalg.eigvalsh(cov)[0] * scale > NECK_CURVATURE for cov in found_covs]
+        )
+        if neck.any():
+            fallbacks.append(
+                f"dropped {int(neck.sum())} found mode{'' if neck.sum() == 1 else 's'} of "
+                "extreme curvature, a funnel's neck"
+            )
+            found, found_covs = found[~neck], found_covs[~neck]
+            if not given and not len(found):
+                return None
         precisions = [np.linalg.inv(cov) for cov in covs]
         for x, cov in zip(found, found_covs, strict=True):
             precision = np.linalg.inv(cov)
@@ -341,8 +361,8 @@ class Planner(Kernel):
         given_text = f"{given} given and " if given else ""
         notes.append(
             f"{given + n_found} mode{'' if given + n_found == 1 else 's'}: {given_text}"
-            f"{n_found} found by L-BFGS-B from {n_starts} draws of the initial distribution; "
-            "a mode whose basin holds none of them is missed without any sign"
+            f"{n_found} found by L-BFGS-B from {len(points)} draws of the initial distribution; "
+            "a mode whose basin holds none of them is missed, often without a warning"
         )
         return mode_array[order], cov_array[order]
 
@@ -450,11 +470,7 @@ def _warped(
     outside[~outside] = target.log_prob(x[~outside]) == -np.inf
     x[outside] = points[generator.integers(len(points), size=int(outside.sum()))]
     kernel = Pullback(Mixture([MALA(), Independence()], WARPED_WEIGHTS), warp)
-    try:
-        tuned, report = kernel.tune(target, Empirical(x), root)
-    except ValueError as error:
-        fallbacks.append(f"could not tune the kernel through {warp!r} ({error})")
-        return None
+    tuned, report = kernel.tune(target, Empirical(x), root)
     streams = Streams(WARMUP_CHAINS)
     for chain in range(WARMUP_CHAINS):
         streams.assign(chain, replicate_generator(plan_root, TUNING, 2 + chain))
