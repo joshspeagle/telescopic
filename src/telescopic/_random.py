@@ -259,3 +259,11 @@ class Draws:
         Draws
         """
         return Draws(self._streams, self._lanes[np.asarray(rows)])
+
+
+def tuning_draws(root: SeedSequence, n: int, offset: int) -> Draws:
+    # The draws of n tuning chains, from replicates offset on of the tuning namespace.
+    streams = Streams(n)
+    for chain in range(n):
+        streams.assign(chain, replicate_generator(root, TUNING, offset + chain))
+    return streams.view(np.arange(n))

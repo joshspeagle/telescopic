@@ -11,13 +11,13 @@ import numpy.typing as npt
 from telescopic._random import (
     TUNING,
     Draws,
-    Streams,
     namespace_seed,
     replicate_generator,
     root_seed,
+    tuning_draws,
 )
-from telescopic._types import Distribution, FloatArray, Seed, flag, integer, real_array
-from telescopic.initial import Empirical, Normal, as_initial, draw
+from telescopic._types import Distribution, FloatArray, Seed, flag, integer
+from telescopic.initial import Empirical, Normal, as_initial
 from telescopic.kernels import (
     MALA,
     Independence,
@@ -28,10 +28,25 @@ from telescopic.kernels import (
     RandomWalk,
     State,
 )
+from telescopic.kernels.independence import _locations
 from telescopic.target import Target
-from telescopic.tuning import SEPARATION, PilotRun, TuningReport, find_modes, laplace_covariance
+from telescopic.tuning import (
+    SEPARATION,
+    PilotRun,
+    TuningReport,
+    _distance,
+    _mode_starts,
+    find_modes,
+    laplace_covariance,
+)
 from telescopic.warnings import InputWarning, warn
-from telescopic.warps import Pullback, Warp, detect_exponential_warp, detect_polynomial_shear
+from telescopic.warps import (
+    Pullback,
+    Warp,
+    _PullbackTarget,
+    detect_exponential_warp,
+    detect_polynomial_shear,
+)
 
 __all__ = ["Planner"]
 
@@ -161,16 +176,7 @@ class Planner(Kernel):
         max_modes: int = 6,
         detect_warps: bool = True,
     ) -> None:
-        self.modes: FloatArray | None = None
-        if modes is not None:
-            array = real_array("modes", modes, "real numbers of shape (k, d)")
-            if array.ndim != 2 or array.size == 0 or not np.isfinite(array).all():
-                raise ValueError(
-                    f"modes must be finite with shape (k, d), k >= 1 and d >= 1, not "
-                    f"shape {array.shape}"
-                    + ("" if array.ndim != 2 or array.size == 0 else " with a value not finite")
-                )
-            self.modes = array
+        self.modes = None if modes is None else _locations("modes", modes)
         self.max_modes = integer("max_modes", max_modes, minimum=1)
         self.detect_warps = flag("detect_warps", detect_warps)
 
@@ -243,10 +249,11 @@ class Planner(Kernel):
         counts = target.n_log_prob, target.n_grad
         notes: list[str] = []
         fallbacks: list[str] = []
-        planned: tuple[Kernel, TuningReport | None, Distribution | None, str] | None = None
+        planned: tuple[Kernel, TuningReport | None, Distribution | None, str] | None
         if target.has_grad:
             planned = self._gradient_plan(target, dist, root, plan_root, notes, fallbacks)
         else:
+            planned = None
             notes.append("the target has no gradient")
         if planned is None:
             planned = (*RandomWalk().tune(target, dist, root), None, "random_walk")
@@ -386,22 +393,14 @@ class Planner(Kernel):
 def _starts(target: Target, dist: Distribution, plan_root: Any) -> FloatArray:
     # The draws of the initial distribution of finite density at which the warps are
     # probed: the starts of find_modes, from the same stream.
-    generator = replicate_generator(plan_root, TUNING, 0)
-    first = draw(dist, generator)
-    d = len(first)
-    n_starts = min(16, max(8, 2 * d))
-    points = np.asarray([first, *(draw(dist, generator, d) for _ in range(n_starts - 1))])
+    points = _mode_starts(dist, plan_root)
     finite = target.log_prob(points) > -np.inf
     if not finite.any():
         raise ValueError(
-            f"every one of the {n_starts} draws of the initial distribution that the planner "
+            f"every one of the {len(points)} draws of the initial distribution that the planner "
             "probes has log-density -inf: draw it inside the support of the target"
         )
     return points[finite]
-
-
-def _distance(offset: FloatArray, precision: FloatArray) -> float:
-    return float(np.sqrt(offset @ precision @ offset))
 
 
 def _laplace(
@@ -417,16 +416,11 @@ def _laplace(
         start = MixtureStudentT(modes, MODE_SCALE * covs, weights=proposal.weights, df=None)
         return Mixture([mala, Independence(proposal)], MULTIMODAL_WEIGHTS), start, "multimodal"
     start_normal = Normal(modes[0], UNIMODAL_START_SCALE * covs[0])
-    d = modes.shape[1]
-    for most, weight in UNIMODAL_INDEPENDENCE:
-        if d <= most:
-            t4 = MultivariateT(modes[0], UNIMODAL_PROPOSAL_SCALE * covs[0], df=4)
-            return (
-                Mixture([mala, Independence(t4)], [1 - weight, weight]),
-                start_normal,
-                "unimodal",
-            )
-    return mala, start_normal, "unimodal"
+    weight = next((w for most, w in UNIMODAL_INDEPENDENCE if modes.shape[1] <= most), None)
+    if weight is None:
+        return mala, start_normal, "unimodal"
+    t4 = MultivariateT(modes[0], UNIMODAL_PROPOSAL_SCALE * covs[0], df=4)
+    return Mixture([mala, Independence(t4)], [1 - weight, weight]), start_normal, "unimodal"
 
 
 def _warped(
@@ -449,7 +443,7 @@ def _warped(
             "that is not finite"
         )
         return None
-    pulled = _pulled_back(target, warp)
+    pulled = _PullbackTarget(target, warp, cache=False)
     if not pulled.log_prob(center[None, :])[0] > -np.inf:
         center = np.median(u_points, axis=0)
     try:
@@ -471,10 +465,7 @@ def _warped(
     x[outside] = points[generator.integers(len(points), size=int(outside.sum()))]
     kernel = Pullback(Mixture([MALA(), Independence()], WARPED_WEIGHTS), warp)
     tuned, report = kernel.tune(target, Empirical(x), root)
-    streams = Streams(WARMUP_CHAINS)
-    for chain in range(WARMUP_CHAINS):
-        streams.assign(chain, replicate_generator(plan_root, TUNING, 2 + chain))
-    draws = streams.view(np.arange(WARMUP_CHAINS))
+    draws = tuning_draws(plan_root, WARMUP_CHAINS, 2)
     state = tuned.init_state(target, x)
     kept = []
     for step in range(WARMUP_STEPS):
@@ -482,18 +473,3 @@ def _warped(
         if step >= WARMUP_BURN:
             kept.append(state.x.copy())
     return tuned, report, Empirical(np.concatenate(kept))
-
-
-def _pulled_back(target: Target, warp: Warp) -> Target:
-    # The target in unwarped coordinates, log pi(T(u)) + log|det J_T(u)|, from the warp's
-    # public methods; target counts its evaluations.
-    def log_prob(u: FloatArray) -> FloatArray:
-        values: FloatArray = target.log_prob(warp.u_to_x(u)) + warp.log_det_jacobian(u)
-        return values
-
-    def log_prob_and_grad(u: FloatArray) -> tuple[FloatArray, FloatArray]:
-        x = warp.u_to_x(u)
-        values, grad = target.log_prob_and_grad(x)
-        return values + warp.log_det_jacobian(u), warp.grad_x_to_grad_u(x, grad)
-
-    return Target(log_prob, log_prob_and_grad=log_prob_and_grad, vectorize=True)

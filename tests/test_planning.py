@@ -324,8 +324,8 @@ def test_summary_shows_the_planners_strategy_and_notes():
 @pytest.mark.parametrize(
     ("arguments", "error", "message"),
     [
-        ({"modes": [1.0, 2.0]}, ValueError, r"modes must be finite with shape \(k, d\)"),
-        ({"modes": [[np.nan]]}, ValueError, "a value not finite"),
+        ({"modes": [1.0, 2.0]}, ValueError, r"modes must have shape \(k, d\)"),
+        ({"modes": [[np.nan]]}, ValueError, "modes must be finite, but row 0"),
         ({"modes": "a"}, TypeError, "modes must be real numbers"),
         ({"max_modes": 0}, ValueError, "max_modes must be at least 1"),
         ({"detect_warps": "yes"}, TypeError, "detect_warps must be True or False"),

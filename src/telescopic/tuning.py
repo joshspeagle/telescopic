@@ -18,10 +18,10 @@ from telescopic._random import (
     NORMAL,
     TUNING,
     UNIFORM,
-    Streams,
     replicate_generator,
     replicate_sources,
     root_seed,
+    tuning_draws,
 )
 from telescopic._types import (
     FloatArray,
@@ -425,10 +425,7 @@ def dual_averaging(
     target_acceptance = real("target_acceptance", target_acceptance, 0, 1)
     step_size = real("step_size", step_size, 0, np.inf)
     root = root_seed(rng)
-    streams = Streams(N_CHAINS)
-    for chain in range(N_CHAINS):
-        streams.assign(chain, replicate_generator(root, TUNING, N_CHAINS + chain))
-    draws = streams.view(np.arange(N_CHAINS))
+    draws = tuning_draws(root, N_CHAINS, N_CHAINS)
     # Not init_state, which raises at a gradient that is not finite where the density is:
     # these starts are the pilot's, not the user's, and only the step size depends on
     # them, so such a gradient is taken as 0 there too (DECISIONS #113).
@@ -491,6 +488,20 @@ def choose_k(meeting_times: npt.ArrayLike, quantile: float = 0.99) -> int:
             "kernel, or give k, lag and m explicitly"
         )
     return max(1, int(q))
+
+
+def _mode_starts(dist: Any, root: Any, n_starts: int | None = None) -> FloatArray:
+    # The starts of find_modes, min(16, max(8, 2d)) draws by default, which the planner
+    # also probes.
+    generator = replicate_generator(root, TUNING, 0)
+    first = draw(dist, generator)
+    d = len(first)
+    n = min(16, max(8, 2 * d)) if n_starts is None else n_starts
+    return np.asarray([first, *(draw(dist, generator, d) for _ in range(n - 1))])
+
+
+def _distance(offset: FloatArray, precision: FloatArray) -> float:
+    return float(np.sqrt(offset @ precision @ offset))
 
 
 def find_modes(
@@ -594,13 +605,9 @@ def find_modes(
     max_modes = integer("max_modes", max_modes, minimum=1)
     if max_iter is not None:
         max_iter = integer("max_iter", max_iter, "an integer or None", minimum=1)
-    gen = replicate_generator(root_seed(rng), TUNING, 0)
-    dist = as_initial(initial)
-    first = draw(dist, gen)
-    d = len(first)
-    n_starts = min(16, max(8, 2 * d)) if n_starts is None else n_starts
+    starts = _mode_starts(as_initial(initial), root_seed(rng), n_starts)
+    d = starts.shape[1]
     max_iter = max(100, 2 * d) if max_iter is None else max_iter
-    starts = np.asarray([first, *(draw(dist, gen, d) for _ in range(n_starts - 1))])
     start_log_probs = target.log_prob(starts)
     if not np.isfinite(start_log_probs).any():
         raise ValueError("every start drawn from initial has log-density -inf")
@@ -625,9 +632,6 @@ def find_modes(
     log_probs: list[float] = []
     precisions: list[FloatArray] = []
     rejected: list[FloatArray] = []
-
-    def distance(offset: FloatArray, precision: FloatArray) -> float:
-        return float(np.sqrt(offset @ precision @ offset))
 
     for i in np.argsort(-start_log_probs, kind="stable"):
         if not np.isfinite(start_log_probs[i]):
@@ -662,14 +666,14 @@ def find_modes(
             rejected.append(x)
             continue
         # The Newton decrement: a local quadratic's distance to its maximum.
-        if distance(np.linalg.solve(precision, gradient), precision) > MAX_DECREMENT:
+        if _distance(np.linalg.solve(precision, gradient), precision) > MAX_DECREMENT:
             rejected.append(x)
             continue
         same = next(
             (
                 j
                 for j, (mode, other) in enumerate(zip(modes, precisions, strict=True))
-                if max(distance(x - mode, other), distance(x - mode, precision)) <= SEPARATION
+                if max(_distance(x - mode, other), _distance(x - mode, precision)) <= SEPARATION
             ),
             None,
         )
@@ -683,7 +687,7 @@ def find_modes(
     # An optimum that stopped short beside a kept mode is that mode's, not a missed one.
     n_far = sum(
         all(
-            distance(x - mode, precision) > SEPARATION
+            _distance(x - mode, precision) > SEPARATION
             for mode, precision in zip(modes, precisions, strict=True)
         )
         for x in rejected
@@ -901,10 +905,7 @@ def scan_step_size(
         if not np.isfinite(states.log_prob).any():
             raise ValueError("every start drawn from initial has log-density -inf")
         state_x, state_y = states.take(slice(n_pairs)), states.take(slice(n_pairs, None))
-        streams = Streams(n_pairs)
-        for pair in range(n_pairs):
-            streams.assign(pair, replicate_generator(root, TUNING, 2 + pair))
-        draws = streams.view(np.arange(n_pairs))
+        draws = tuning_draws(root, n_pairs, 2)
 
         accepted = 0
         met_at = np.full(n_pairs, n_steps)

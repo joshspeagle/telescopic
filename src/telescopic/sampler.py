@@ -353,15 +353,15 @@ class CoupledSampler:
         # names, tuning an untuned kernel again; source names it in the warning.
         replicates = record.replicates
         seed, kernel, report = root_seed(replicates.seed), self.kernel, record.tuning
-        initial = self.initial
+        initial, planned = self.initial, False
+        ran = None if record.kernel is None else str(record.kernel)
         if not kernel.is_tuned:
             # From the tuning namespace of the run's seed, as the run tuned it (spec
             # section 6.1). No tolerance: rounding can move a pilot's accept decision.
             with tuning(self.progress):
                 kernel, report = kernel.tune(self.target, self.initial, seed)
             if report is not None and report.initial is not None:
-                initial = report.initial
-            ran = None if record.kernel is None else str(record.kernel)
+                initial, planned = report.initial, True
             # A planner's choice is compared here, by the classes its description names, so
             # that a plan of another kind raises as another kernel does in resume.
             if _plans(self.kernel) and ran is not None and "(" in ran:
@@ -384,10 +384,9 @@ class CoupledSampler:
             differs = not (
                 np.array_equal(new.mean, kept.mean) and np.array_equal(new.cov, kept.cov)
             )
-        planned = report is not None and report.initial is not None
         if planned and record.initial is not None:
             differs |= str(initial) != str(record.initial)
-        if differs or (record.kernel is not None and str(kernel) != str(record.kernel)):
+        if differs or (ran is not None and str(kernel) != ran):
             warn(
                 f"the sampler's kernel differs from that of {source}: the target, the "
                 "initial distribution or the kernel differ from the run's, or the kernel was "
