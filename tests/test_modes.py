@@ -108,6 +108,15 @@ def test_find_modes_finds_one_mode_of_a_gaussian_with_its_covariance():
     np.testing.assert_allclose(covs, [cov], rtol=1e-4)
 
 
+def test_find_modes_ignores_scipys_overflow_in_an_inverse_hessian_it_does_not_use():
+    # Seed 36 reproduces, on Linux, an overflow in 1 / (s'y) inside L-BFGS-B's result,
+    # which made the test suite fail on Windows with another seed.
+    target = Target(lambda x: -0.125 * (x**2).sum(axis=1), lambda x: -0.25 * x, vectorize=True)
+    modes, covs = find_modes(target, Normal(np.zeros(2), np.eye(2)), rng=36)
+    np.testing.assert_allclose(modes, [[0.0, 0.0]], atol=1e-6)
+    np.testing.assert_allclose(covs, [4.0 * np.eye(2)], rtol=1e-4)
+
+
 def test_find_modes_ranks_modes_by_mass_not_by_height():
     # In d = 10 the wide mode holds 70% of the mass, but its peak is 3.85 nats lower.
     d = 10

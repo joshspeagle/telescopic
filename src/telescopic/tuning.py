@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import warnings
 from collections.abc import Callable
 from dataclasses import dataclass
 from functools import cached_property
@@ -634,13 +635,23 @@ def find_modes(
         # With both tolerances 0, L-BFGS-B stops at max_iter or where it can make no
         # progress, whatever the units of x or the size of log pi; the decrement decides.
         best[:] = [starts[i], -np.inf, None]
-        minimize(
-            negative,
-            starts[i],
-            jac=True,
-            method="L-BFGS-B",
-            options={"maxiter": max_iter, "gtol": 0.0, "ftol": 0.0},
-        )
+        with warnings.catch_warnings():
+            # SciPy builds the result's inverse-Hessian product from 1 / (s'y) of its
+            # last steps, which overflows where they are tiny near a maximum; the
+            # product is not used here.
+            warnings.filterwarnings(
+                "ignore",
+                "(overflow|divide by zero) encountered in divide",
+                RuntimeWarning,
+                r"scipy\.optimize",
+            )
+            minimize(
+                negative,
+                starts[i],
+                jac=True,
+                method="L-BFGS-B",
+                options={"maxiter": max_iter, "gtol": 0.0, "ftol": 0.0},
+            )
         x, log_prob, gradient = best
         if gradient is None:
             rejected.append(x)
