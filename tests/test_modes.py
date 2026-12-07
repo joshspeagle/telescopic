@@ -60,6 +60,15 @@ def test_laplace_covariance_is_exact_for_a_gaussian_of_any_scale():
     np.testing.assert_allclose(laplace_covariance(rotated, rotated_mean), rotated_cov, rtol=1e-6)
 
 
+def test_laplace_covariance_does_not_depend_on_the_units_of_x():
+    # Condition numbers of 1e17 and 1e16 that come from the units alone (#254).
+    for diagonal in ([1.0, 1e17], [1e8, 1e-8]):
+        target = _quadratic(np.diag(diagonal))
+        np.testing.assert_allclose(
+            np.diag(laplace_covariance(target, [0.0, 0.0])), 1 / np.array(diagonal), rtol=1e-6
+        )
+
+
 def test_laplace_covariance_of_a_student_t_mode_is_its_curvature():
     # log pi = -(nu + 1)/2 log(1 + x^2/nu) has -(log pi)'' = (nu + 1)/nu at 0; a step that
     # is not small against the width, such as 0.1, misses it by about 2%.
@@ -222,6 +231,20 @@ def test_find_modes_warns_when_an_optimum_ends_on_the_edge_of_the_support():
         pytest.raises(ValueError, match="none of the 1 optimizations"),
     ):
         find_modes(target, [[3.0]], rng=0, n_starts=1)
+
+
+def test_find_modes_counts_its_default_starts_in_its_messages():
+    # It printed "None" for the default n_starts (#254's review).
+    target = Target(
+        lambda x: np.where(x[:, 0] > 0, -0.5 * x[:, 0] ** 2, -np.inf),
+        grad=lambda x: -x,
+        vectorize=True,
+    )
+    with (
+        pytest.warns(ConvergenceWarning, match="8 of 8 optimizations"),
+        pytest.raises(ValueError, match="none of the 8 optimizations"),
+    ):
+        find_modes(target, Normal([3.0], [[0.01]]), rng=0)
 
 
 @pytest.mark.parametrize(("scale", "offset"), [(1e6, 0.0), (1.0, -1e12)])

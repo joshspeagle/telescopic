@@ -575,8 +575,9 @@ def find_modes(
     -----
     ConvergenceWarning
         When an optimum more than 2 standard deviations from every mode kept is not a
-        mode, because its negative Hessian is not positive definite or its Newton
-        decrement exceeds 0.5, as on the edge of the support; or when more than
+        mode, because its negative Hessian is not positive definite to working
+        precision (:func:`laplace_covariance`) or its Newton decrement exceeds 0.5, as
+        on the edge of the support; or when more than
         ``max_modes`` modes are found, with the share of Laplace mass of those dropped.
 
     Notes
@@ -694,7 +695,7 @@ def find_modes(
     )
     if n_far:
         warn(
-            f"find_modes: {n_far} of {n_starts} optimizations ended at a point that is not "
+            f"find_modes: {n_far} of {len(starts)} optimizations ended at a point that is not "
             "a mode, because its negative Hessian is not positive definite or the "
             "optimizer stopped short of the maximum, away from every mode kept; a mode "
             "may be missing",
@@ -702,7 +703,7 @@ def find_modes(
         )
     if not modes:
         raise ValueError(
-            f"none of the {n_starts} optimizations ended at a mode, a point with a "
+            f"none of the {len(starts)} optimizations ended at a mode, a point with a "
             "positive-definite negative Hessian and a Newton decrement of at most "
             f"{MAX_DECREMENT}; give the modes and covariances directly"
         )
@@ -751,8 +752,9 @@ def laplace_covariance(target: Target, mode: npt.ArrayLike) -> FloatArray:
         If the target has no gradient; or if the negative Hessian at ``mode`` is not
         finite and positive definite, as at a saddle point or on the edge of the
         support, if a probe has log-density ``-inf``, or if the target zeroed a
-        gradient there; or if its smallest eigenvalue is at most :math:`d` times the
-        machine epsilon times its largest, where its inverse has no correct digit.
+        gradient there; or if it is singular to working precision: scaled to a unit
+        diagonal, its smallest eigenvalue is at most :math:`d` times the machine
+        epsilon times its largest.
 
     Examples
     --------
@@ -955,15 +957,19 @@ def _negative_hessian(target: Target, mode: FloatArray) -> FloatArray:
     log_probs, grads = target.log_prob_and_grad(np.concatenate([mode + offsets, mode - offsets]))
     negative = -(grads[:d] - grads[d:]) / (2.0 * step[:, None])
     negative = 0.5 * (negative + negative.T)
-    finite = (
-        target.n_grad_zeroed == zeroed
-        and np.isfinite(log_probs).all()
-        and np.isfinite(negative).all()
-    )
-    eigenvalues = np.linalg.eigvalsh(negative) if finite else None
-    # Below the rank tolerance of numpy.linalg.matrix_rank the inverse has no correct
-    # digit, and its variances can come out negative (#254).
-    if eigenvalues is None or eigenvalues[0] <= d * np.finfo(np.float64).eps * eigenvalues[-1]:
+    root = np.sqrt(np.abs(np.diag(negative)))
+    # The condition number of the Jacobi-scaled matrix, which does not depend on the
+    # units of x, above 1 / (d eps), the rank tolerance of numpy.linalg.matrix_rank,
+    # leaves its inverse without a correct digit, and its variances can come out
+    # negative (#254).
+    if (
+        target.n_grad_zeroed > zeroed
+        or not np.isfinite(log_probs).all()
+        or not np.isfinite(negative).all()
+        or (np.diag(negative) <= 0).any()
+        or (w := np.linalg.eigvalsh(negative / np.outer(root, root)))[0]
+        <= d * np.finfo(np.float64).eps * w[-1]
+    ):
         raise ValueError(
             f"the negative Hessian of the log-density at {mode.tolist()} is not finite "
             "and positive definite to working precision"
