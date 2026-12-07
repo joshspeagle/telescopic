@@ -247,6 +247,20 @@ def test_control_variates_warn_where_the_jackknife_is_wider_than_plain():
     assert estimate.standard_error[0] > result.estimate(h).standard_error[0]
 
 
+def test_control_variates_do_not_warn_where_the_jackknife_equals_plain(monkeypatch):
+    # With no weights kept the jackknife is the plain error, here 2e-15 above it by
+    # rounding for x^2 at R = 40.
+    def no_fit(z, y, test_sum):
+        return np.zeros((z.shape[1], y.shape[1])), np.zeros_like(y)
+
+    monkeypatch.setattr("telescopic.control_variates._guarded_least_squares", no_fit)
+    result, target = gaussian_run(n_replicates=40)
+    estimate = control_variate_estimate(result, lambda x: x**2, target)
+    np.testing.assert_allclose(
+        estimate.standard_error, result.estimate(lambda x: x**2).standard_error
+    )
+
+
 def test_control_variates_reject_another_target():
     result, _ = gaussian_run()
     other = Target(gamma_log_prob, gamma_grad, vectorize=True)

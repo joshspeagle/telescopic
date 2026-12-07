@@ -22,6 +22,9 @@ _FOLDS = 4
 # fitted: the identity E[z] = 0 that the correction needs fails there. "Too far" is a t
 # test at this false-alarm rate for a valid run, split over the folds and columns.
 _FALSE_ALARM = 1e-3
+# The relative excess of the jackknife error over the plain one below which the two are
+# taken as equal, far above the rounding of computing one number two ways.
+_ROUNDING = 1e-9
 
 
 def control_variate_estimate(
@@ -108,7 +111,8 @@ def control_variate_estimate(
         ``Pullback`` below its top; where no fold has more than :math:`2d + 2` training
         replicates. Keeping the estimate: where the Stein terms of some training folds
         do not average to 0, which leaves those folds unadjusted; where the jackknife
-        standard error of some value exceeds the plain estimate's.
+        standard error of some value exceeds the plain estimate's, as when the
+        control variates do not reduce the error or the replicates are too few.
 
     Notes
     -----
@@ -160,12 +164,14 @@ def control_variate_estimate(
     values = plain.replicates
     adjusted, error, unfitted = _cross_fit(z, values.reshape(len(values), -1))
     adjusted, error = adjusted.reshape(values.shape), error.reshape(values.shape[1:])
-    wider = int(np.sum(error > plain.standard_error))
+    # With no weights kept the jackknife is the plain standard error up to rounding.
+    wider = int(np.sum(error > plain.standard_error * (1 + _ROUNDING)))
     if wider:
         warn(
             f"the control-variate interval is wider than the plain one for {wider} of "
-            f"{error.size} values: with {len(values)} replicates for {z.shape[1]} control "
-            "variates the jackknife error is conservative. More replicates narrow it",
+            f"{error.size} values: there the {z.shape[1]} control variates do not reduce "
+            f"the error, or the {len(values)} replicates are too few to fit them, which "
+            "makes the jackknife error conservative",
             InputWarning,
         )
     if unfitted:
