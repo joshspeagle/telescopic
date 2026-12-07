@@ -19,6 +19,7 @@ from telescopic.kernels import (
     RandomWalk,
 )
 from telescopic.planning import Planner
+from telescopic.target import Target
 from telescopic.warnings import ConvergenceWarning, InputWarning
 from telescopic.warps import (
     BoxWarp,
@@ -59,6 +60,14 @@ def test_planner_chooses_unimodal_mala_at_the_laplace_fit_on_a_gaussian():
     np.testing.assert_allclose(sampler.initial.cov, 1.3 * example.cov, rtol=1e-6)
 
 
+def test_planner_gives_the_independence_kernel_less_weight_above_4_dimensions():
+    sampler = planned(examples.gaussian(5))
+    np.testing.assert_allclose(sampler.kernel.weights, [0.95, 0.05])
+    np.testing.assert_allclose(
+        sampler.kernel.kernels[1].proposal.cov, 1.4 * sampler.kernel.kernels[0].cov
+    )
+
+
 def test_planner_uses_mala_alone_above_8_dimensions():
     sampler = planned(examples.gaussian(9))
     assert sampler.tuning.strategy == "unimodal"
@@ -76,6 +85,42 @@ def test_planner_chooses_multimodal_with_a_start_over_the_modes():
     assert isinstance(sampler.initial, MixtureStudentT)
     assert sampler.initial.df is None
     np.testing.assert_allclose(sampler.initial.weights, independence.proposal.weights)
+
+
+def lopsided_parts(x):
+    # The log-densities of the two parts of 0.75 N(-4, 1) + 0.25 N(4, 0.5^2), and their
+    # gradients.
+    means, sds, weights = np.array([-4.0, 4.0]), np.array([1.0, 0.5]), np.array([0.75, 0.25])
+    z = (x - means) / sds
+    return np.log(weights / sds) - 0.5 * z**2, -z / sds
+
+
+def lopsided_density(x):
+    return np.logaddexp(*np.moveaxis(lopsided_parts(x)[0], -1, 0))
+
+
+def lopsided_gradient(x):
+    parts, slopes = lopsided_parts(x)
+    share = np.exp(parts - lopsided_density(x)[..., None])
+    return np.sum(share * slopes, axis=-1, keepdims=True)
+
+
+def test_planner_orders_the_modes_by_mass_and_weights_the_start_by_it():
+    sampler = CoupledSampler(
+        lopsided_density,
+        Normal([0.0], [[25.0]]),
+        grad=lopsided_gradient,
+        kernel="plan",
+        vectorize=True,
+        rng=0,
+    )
+    sampler.tune()
+    assert sampler.tuning.strategy == "multimodal"
+    mala, independence = sampler.kernel.kernels
+    # MALA takes the covariance of the heavier mode, and the start puts more weight there.
+    np.testing.assert_allclose(independence.proposal.means[:, 0], [-4, 4], atol=1e-4)
+    np.testing.assert_allclose(mala.cov, [[1.0]], rtol=1e-4)
+    assert sampler.initial.weights[0] > sampler.initial.weights[1]
 
 
 def test_planner_misses_a_mode_whose_basin_holds_no_start_and_says_so():
@@ -98,9 +143,13 @@ def test_planner_finds_the_shear_of_the_banana():
     mala, independence = sampler.kernel.kernel.kernels
     assert isinstance(mala, MALA)
     assert isinstance(independence, Independence)
-    # The start is 20 warmup states of 32 chains, inside the target's mass.
+    np.testing.assert_allclose(sampler.kernel.kernel.weights, [0.85, 0.15])
+    # The start is 20 warmup states of 32 chains, which have moved from the 32 states
+    # they started at.
     assert isinstance(sampler.initial, Empirical)
-    assert sampler.initial.points.shape == (640, 2)
+    points = sampler.initial.points
+    assert points.shape == (640, 2)
+    assert len(np.unique(points, axis=0)) > 32
 
 
 def test_planner_finds_the_exponential_warp_of_the_funnel():
@@ -174,6 +223,23 @@ def test_planner_drops_a_funnels_neck_and_falls_back_to_a_random_walk():
     with pytest.warns(InputWarning, match="a funnel's neck; it uses the random_walk strategy"):
         sampler = planned(example, kernel=Planner(detect_warps=False))
     assert isinstance(sampler.kernel, RandomWalk)
+
+
+def test_planner_keeps_a_narrow_gaussian_mode_where_there_is_no_funnel():
+    # A coordinate 1e4 times narrower than the start has the curvature of a funnel's
+    # neck, but the gradient probes find no funnel.
+    sds = np.array([1.0, 1.0, 1e-4])
+    sampler = CoupledSampler(
+        lambda x: -0.5 * np.sum((x / sds) ** 2, axis=-1),
+        Normal(np.zeros(3), np.eye(3)),
+        grad=lambda x: -x / sds**2,
+        kernel="plan",
+        vectorize=True,
+        rng=0,
+    )
+    sampler.tune()
+    assert sampler.tuning.strategy == "unimodal"
+    np.testing.assert_allclose(sampler.kernel.kernels[0].cov, np.diag(sds**2), rtol=1e-4)
 
 
 def test_planner_raises_an_error_in_tuning_the_warped_kernel(monkeypatch):
@@ -263,6 +329,16 @@ def test_resume_raises_when_the_planner_chooses_another_kind_of_kernel():
         sampler.resume(first)
 
 
+def test_resume_with_a_planned_kernel_warns_when_the_start_is_not_the_planners():
+    example = examples.gaussian(2)
+    first = sample(example.log_prob, example.initial, 5, grad=example.grad, kernel="plan", rng=3)
+    sampler = CoupledSampler(
+        example.log_prob, example.initial, grad=example.grad, kernel=first.kernel
+    )
+    with pytest.warns(InputWarning, match="the sampler's kernel differs"):
+        sampler.resume(first)
+
+
 def gamma_density(x):
     return np.where(x[..., 0] > 0, 3 * np.log(np.maximum(x[..., 0], 1e-300)) - x[..., 0], -np.inf)
 
@@ -291,6 +367,14 @@ def test_planner_with_bounds_plans_on_the_unbounded_scale_without_warps():
     rng = np.random.default_rng(0)
     draws = np.array([sampler.initial.rvs(random_state=rng) for _ in range(100)])
     assert np.all(draws > 0)
+
+
+def test_bounds_turn_off_the_warps_of_a_planner_already_through_them():
+    kernel = Pullback(Planner(), BoxWarp(np.array([0.0]), None))
+    sampler = CoupledSampler(
+        gamma_density, Uniform([0.1], [10.0]), grad=gamma_gradient, kernel=kernel, lower=0.0
+    )
+    assert sampler.kernel.kernel.detect_warps is False
 
 
 def test_a_planners_modes_outside_the_bounds_raise():
@@ -343,6 +427,10 @@ def test_a_planners_modes_need_the_gradient_and_the_dimension():
     with pytest.raises(ValueError, match="the kernel works in 3 dimensions"):
         CoupledSampler(
             example.log_prob, example.initial, grad=example.grad, kernel=Planner([[0.0] * 3])
+        )
+    with pytest.raises(ValueError, match="the kernel works in 3 dimensions"):
+        Planner([[0.0] * 3]).tune(
+            Target(example.log_prob, grad=example.grad, vectorize=True), example.initial, 0
         )
 
 
@@ -449,5 +537,6 @@ def test_planner_with_the_two_modes_given_covers_the_ten_dimensional_mixture():
             estimate = result.estimate(estimand.function)
             low, high = estimate.interval
             covered.append(bool(low <= estimand.mean <= high))
-    # 40 intervals at 95%: fewer than 33 covering has probability below 1e-3.
+    # 40 intervals at 95%, two from each run: fewer than 33 covering has probability
+    # 7e-4 if they are independent, and 0.016 if each run's two cover together.
     assert sum(covered) >= 33, sum(covered)

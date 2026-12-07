@@ -56,7 +56,7 @@ __all__ = ["Planner"]
 # largest; a supplied mode is always kept.
 MASS_DROP = 10.0
 # A mode found where the largest curvature times the median variance of the draws
-# exceeds 1e7 is a funnel's neck, not a mode to center on (#220's singular-neck test).
+# exceeds 1e7, where the probes find a funnel, is its neck (#220's singular-neck test).
 NECK_CURVATURE = 1e7
 # Multimodal: MALA and an independence proposal over the modes, its components
 # Student-t_5 at 1.25 times each Laplace covariance with a uniform weight floor of 0.1;
@@ -86,11 +86,11 @@ class Planner(Kernel):
 
     1. ``"random_walk"``, for a target without a gradient: random-walk Metropolis,
        tuned as for ``kernel="rwmh"``, from :math:`\pi_0`.
-    2. ``"warped_exponential"``: when
+    2. ``"warped_exponential"``: in 2 or more dimensions, when
        :func:`~telescopic.warps.detect_exponential_warp` finds a funnel's exponential
        scaling at the draws, a mixture of MALA (weight 0.85) and an independence
        proposal (0.15) run through the warp, as a :class:`~telescopic.warps.Pullback`.
-    3. ``"warped_shear"``: when the target has one mode and
+    3. ``"warped_shear"``: in 2 or more dimensions, when the target has one mode and
        :func:`~telescopic.warps.detect_polynomial_shear` finds a curved ridge there, the
        same mixture through the shear.
     4. ``"multimodal"``: with several modes, a mixture of MALA with the Laplace
@@ -119,7 +119,8 @@ class Planner(Kernel):
     :class:`~telescopic.warnings.InputWarning` naming the strategy it uses instead: a warp that
     maps a draw of :math:`\pi_0` to a point that is not finite gives way to the mode
     search, a found mode whose largest curvature times the median variance of the draws
-    exceeds :math:`10^7`, a funnel's neck, is dropped, and a mode search left with no
+    exceeds :math:`10^7`, where the gradient probes also find a funnel, is dropped as a
+    funnel's neck, and a mode search left with no
     mode, with none given, gives way to ``"random_walk"``. An error in tuning the chosen
     kernel raises, as it does for that kernel given directly.
 
@@ -203,7 +204,7 @@ class Planner(Kernel):
         rng: Seed = None,
         *,
         pilot: PilotRun | None = None,
-    ) -> tuple[Kernel, TuningReport | None]:
+    ) -> tuple[Kernel, TuningReport]:
         """Choose a kernel and an initial distribution, then tune the kernel.
 
         Parameters
@@ -227,12 +228,13 @@ class Planner(Kernel):
             The chosen kernel, tuned.
         report : TuningReport
             The chosen kernel's report, with the strategy, the notes and the fitted
-            initial distribution, ``None`` for ``"random_walk"``.
+            initial distribution, whose ``initial`` is ``None`` for ``"random_walk"``.
 
         Raises
         ------
         ValueError
-            If ``pilot`` is given, if every draw of ``initial`` has log-density ``-inf``,
+            If ``pilot`` is given, if ``modes`` has another dimension than the draws
+            of ``initial``, if every draw of ``initial`` has log-density ``-inf``,
             or if the negative Hessian at a mode given is not positive definite.
         """
         if pilot is not None:
@@ -283,6 +285,7 @@ class Planner(Kernel):
         # gradient; None to fall back to the random walk.
         points = _starts(target, dist, plan_root)
         d = points.shape[1]
+        self.check_ndim(d)
         if self.detect_warps and self.modes is None and d >= 2:
             warp = detect_exponential_warp(target, points)
             if warp is not None:
@@ -336,12 +339,13 @@ class Planner(Kernel):
                 return None
             notes.append(f"the search found no mode ({error})")
         # A funnel's neck is a true local maximum of extreme curvature; centering there
-        # leaves the chains in the neck.
+        # leaves the chains in the neck. The curvature alone would also drop a narrow
+        # Gaussian mode, so the gradient probes must find the funnel too.
         scale = float(np.median(np.var(points, axis=0))) if len(points) > 1 else 1.0
         neck = np.array(
             [1 / np.linalg.eigvalsh(cov)[0] * scale > NECK_CURVATURE for cov in found_covs]
         )
-        if neck.any():
+        if neck.any() and detect_exponential_warp(target, points) is not None:
             fallbacks.append(
                 f"dropped {int(neck.sum())} found mode{'' if neck.sum() == 1 else 's'} of "
                 "extreme curvature, a funnel's neck"

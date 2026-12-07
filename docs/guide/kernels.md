@@ -495,8 +495,8 @@ records:
 | Strategy | When | Kernel | Initial distribution |
 |---|---|---|---|
 | `random_walk` | the target has no gradient | `RandomWalk` | the one given |
-| `warped_exponential` | {func}`~telescopic.warps.detect_exponential_warp` finds a funnel | `Pullback` of 0.85 MALA and 0.15 `Independence` | 640 warmup states of the tuned kernel |
-| `warped_shear` | one mode, and {func}`~telescopic.warps.detect_polynomial_shear` finds a ridge there | the same, through the shear | 640 warmup states of the tuned kernel |
+| `warped_exponential` | in 2 or more dimensions, {func}`~telescopic.warps.detect_exponential_warp` finds a funnel | `Pullback` of 0.85 MALA and 0.15 `Independence` | 640 warmup states of the tuned kernel |
+| `warped_shear` | in 2 or more dimensions, one mode, and {func}`~telescopic.warps.detect_polynomial_shear` finds a ridge there | the same, through the shear | 640 warmup states of the tuned kernel |
 | `multimodal` | several modes | 0.55 MALA with the Laplace covariance of the largest mode, 0.45 `Independence` with a `MixtureStudentT` over the modes | a Gaussian mixture over the modes, at 1.25 times their Laplace covariances |
 | `unimodal` | one mode | MALA with its Laplace covariance, mixed up to 8 dimensions with a Student-$t_4$ `Independence` at the mode | a Gaussian at the mode, at 1.3 times its Laplace covariance |
 
@@ -505,7 +505,7 @@ the target: the pilot pairs and the replicates start from the fitted one, and
 `result.initial` holds it. The estimates stay unbiased, since the planner draws only
 from the seed's tuning streams. The modes are those that
 {func}`~telescopic.tuning.find_modes` reaches by L-BFGS-B from 8 to 16 draws of the
-initial distribution given. A mode whose basin holds none of these draws is missed
+initial distribution given. A mode whose basin holds none of these draws is missed,
 often without a warning: the pairs then meet within the modes found, and the estimates can be
 confidently wrong ([Pairs that meet before the chains have explored the whole
 target](troubleshooting.md#pairs-that-meet-before-the-chains-have-explored-the-whole-target)).
@@ -534,11 +534,12 @@ covers both modes, and its estimate is close to 0 with a small error bar.
 When a strategy fails, the planner emits an {class}`~telescopic.warnings.InputWarning` that names
 the strategy it uses instead: a warp that maps a draw to a point that is not finite
 gives way to the modes; a mode it finds whose curvature is extreme against the spread of
-the draws, as at a funnel's neck, is dropped; and a mode search left with no mode, with
+the draws, where the draws also show a funnel, is dropped as the funnel's neck; and a mode search left with no mode, with
 none given, gives way to the random walk. With `lower` or `upper` the planner works on
 the unbounded scale of the bounds, its modes mapped there, and looks for no warp.
 `result.summary()` prints the strategy and the planner's notes, which also count its
 evaluations of the target; like tuning's, they are not in `result.n_log_prob`. The
 strategy and the notes are not saved with a result. A sampler that resumes a run plans
 again from its seed, which gives the same kernel; it raises if the kernel's class
-differs from the run's, and warns if only its parameters do.
+differs from the run's, and warns if only its parameters do, or if it is given the run's
+tuned kernel with another initial distribution than the planner's.

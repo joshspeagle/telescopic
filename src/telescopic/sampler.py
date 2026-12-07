@@ -386,6 +386,9 @@ class CoupledSampler:
             )
         if planned and record.initial is not None:
             differs |= str(initial) != str(record.initial)
+        elif report is record.tuning and report is not None and report.initial is not None:
+            # A planned run resumed with its kernel: its start is the planner's.
+            differs |= str(initial) != str(report.initial)
         if differs or (ran is not None and str(kernel) != ran):
             warn(
                 f"the sampler's kernel differs from that of {source}: the target, the "
@@ -1077,7 +1080,8 @@ def sample(
     kernel : Kernel or str
         A kernel, or one of ``"auto"`` and ``"rwmh"`` (random-walk Metropolis with the
         reflection-maximal coupling), ``"mala"`` and ``"hmc"`` (which need ``grad`` or
-        ``log_prob_and_grad``) and ``"independence"``.
+        ``log_prob_and_grad``), ``"independence"`` and ``"plan"``, a
+        :class:`~telescopic.planning.Planner`, as for :class:`CoupledSampler`.
     lower, upper : float or array_like of shape (d,), optional
         Bounds of the support, ``-inf`` or ``inf`` for none; given either, the kernel
         runs on the unbounded scale of a :class:`~telescopic.warps.BoxWarp`. See
@@ -1386,6 +1390,9 @@ def _bounded(
     except ValueError as error:
         raise ValueError(f"{error}: the initial distribution must draw inside them") from None
     if isinstance(kernel, Pullback) and repr(kernel.warp) == repr(warp):
+        inner = kernel.kernel
+        if isinstance(inner, Planner) and inner.detect_warps:
+            return Pullback(Planner(inner.modes, inner.max_modes, detect_warps=False), warp)
         return kernel  # already run through these bounds, as a result's kernel is
     if isinstance(kernel, Planner):
         # Planned on the unbounded scale, where a warp would nest a second Pullback.
