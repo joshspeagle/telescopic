@@ -54,6 +54,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- Documentation of the control variates: the Concepts page "Control variates that keep
+  the estimate unbiased", a section of the estimates guide, a theory section, and their
+  glossary, notation and citations (#226).
 - Results are saved in schema 3, which adds `n_outside_support` to the counts; files of
   schema 2 load with a count of 0, and telescopic 0.1.0 refuses files of schema 3 with
   a message to upgrade.

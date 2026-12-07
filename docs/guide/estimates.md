@@ -154,6 +154,56 @@ joint.shape, joint.sum()
 The masses are not densities: divide them by the widths of the bins, as
 `plot_marginals` does.
 
+## Control variates
+
+{func}`telescopic.control_variates.control_variate_estimate` estimates $\pi(h)$ as
+`estimate` does, after subtracting from each replicate's estimate a fitted multiple of
+its {term}`Stein terms <Stein term>`, functions whose expectation is 0. The weights of
+each quarter of the replicates are fitted on the other three, so the estimate stays
+unbiased, and the interval uses the {term}`jackknife` standard error, which counts the
+error of the fitted weights
+([Control variates that keep the estimate unbiased](../concepts/control-variates.md)).
+It needs a {class}`telescopic.Target` with the gradient; the run itself need not have
+used it:
+
+```{code-cell} python
+from telescopic.control_variates import control_variate_estimate
+
+target = telescopic.Target(gaussian.log_prob, gaussian.grad, vectorize=True)
+square = lambda x: x**2
+plain = result.estimate(square)
+adjusted = control_variate_estimate(result, square, target)
+plain.standard_error, adjusted.standard_error
+```
+
+```{code-cell} python
+:tags: [remove-cell]
+
+# The claims of the next paragraph.
+assert np.all(adjusted.standard_error < 0.7 * plain.standard_error)
+mean = control_variate_estimate(result, lambda x: x, target)
+assert np.all(mean.standard_error < 1e-12)
+```
+
+On this Gaussian the standard errors of $E[x_i^2]$ fall by more than 30%, and the mean,
+a linear combination of the Stein terms, is exact up to rounding. The function returns
+an {class}`telescopic.Estimate` like `estimate`, whose `replicates` hold the adjusted
+values. It costs one gradient at each atom, or one for each run of repeated atoms.
+
+The Stein terms have expectation 0 only for a density that is smooth on its support and
+vanishes at its edge. The function therefore warns with an
+{class}`~telescopic.warnings.InputWarning` and returns the plain estimate when the run
+evaluated a log-density of $-\infty$, so that the support may end where the density
+does not vanish ([Declared bounds](log-density.md#declared-bounds) avoid this); when
+the kernel runs through a warp other than at its top, as inside a mixture; and when no
+quarter of the replicates has more than $2d + 2$ others to fit its weights on. It also warns,
+keeping its estimate, when the Stein terms of some folds do not average to 0, which
+leaves those folds unadjusted, and when its interval comes out wider than the plain one, as for a
+function the Stein terms do not predict or for too few replicates; `estimate` is then
+the better choice. A result loaded from a file whose kernel ran through a warp has lost
+the warp, and raises `ValueError`
+([Warnings](../reference/warnings.md#warnings)).
+
 ## Two sets of replicates
 
 A run with `keep` ([Keeping a subset](settings.md#keeping-a-subset)) stores every

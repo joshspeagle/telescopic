@@ -140,6 +140,20 @@ $c_r$, $f_r$, $S_r$
   {class}`telescopic.engine.Replicates`, whose first $d$ columns are $f_r$ and the
   others the entries of $S_r$.
 
+## Control variates
+
+$z_r$
+: Replicate $r$'s estimates of the $2d$ {term}`Stein terms <Stein term>`, computed by
+  {func}`~telescopic.control_variates.control_variate_estimate`; not returned.
+
+$I_f$, $\hat\beta^{(-f)}$
+: The replicates whose position is $f - 1$ modulo 4, and the weights fitted on the
+  others that adjust them.
+
+$a_r^{\mathrm{cv}}$, $\mathrm{se}$
+: The adjusted values, `estimate.replicates[r]` of the returned estimate, and its
+  `standard_error`, the jackknife's.
+
 ## Choosing k, m and L
 
 $R_0$
