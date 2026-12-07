@@ -249,10 +249,9 @@ a resumed result whose kernel, given or tuned again, or whose planned initial
 distribution, differs from the result's
 ([Continuing a run](../guide/save-load-merge.md#continuing-a-run)), a planner that falls
 back from a strategy that failed ([The planner](../guide/kernels.md#the-planner)), and control variates
-asked of a run that evaluated a log-density of `-inf`, which return the plain estimate
-instead, or whose interval comes out wider than the plain one, as it can when they do
-not predict the function or the replicates are few for the number of control variates
-({func}`~telescopic.control_variates.control_variate_estimate`).
+that cannot be used, and return the plain estimate, or that leave some replicates
+unadjusted or give a wider interval than the plain one
+([Control variates](../guide/estimates.md#control-variates)).
 Each warning points at the line of your code that called telescopic.
 
 The filters of the `warnings` module select them by class:

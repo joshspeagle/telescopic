@@ -147,8 +147,9 @@ def test_control_variates_fall_back_to_the_plain_estimate(kernel, message):
 
 
 def test_control_variates_fall_back_with_too_few_replicates():
-    result, target = gaussian_run(n_replicates=8)
-    with pytest.warns(InputWarning, match="2d \\+ 2 = 6"):
+    # Of 9 replicates, three folds train on 7 and one on 6 = 2d + 2: the smallest decides.
+    result, target = gaussian_run(n_replicates=9)
+    with pytest.warns(InputWarning, match="a fold of the 9 replicates has at most 2d \\+ 2 = 6"):
         estimate = control_variate_estimate(result, lambda x: x, target)
     np.testing.assert_array_equal(estimate.replicates, result.estimate(lambda x: x).replicates)
 

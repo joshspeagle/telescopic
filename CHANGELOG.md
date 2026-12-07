@@ -19,6 +19,9 @@ All notable changes to this project are documented here. The format follows
   `ExponentialScaleWarp` for funnel geometries, volume-preserving `PolynomialShearWarp`
   DAGs for curved ridges, automatic geometry detectors (`detect_exponential_warp` and
   `detect_polynomial_shear`), and the `Pullback` coupled kernel wrapper.
+- The Concepts page "Control variates that keep the estimate unbiased", on the Stein
+  terms, cross-fitting and the jackknife interval, with a section of the estimates guide
+  and of the theory page (#226).
 - The Concepts page "Fitting the kernel to the target's shape", on why warps and
   proposals fitted to the target shorten the meeting times without biasing the
   estimates, and the guarantee for kernels chosen before the run in the theory page.
@@ -62,6 +65,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- The warning of `control_variate_estimate` for too few replicates, and its docstring,
+  state the condition that the code tests: some fold has at most $2d + 2$ replicates to
+  train on, not no fold more (#226).
 - `telescopic.examples.funnel` no longer returns a NaN log-density or gradient far in
   its tail, where $e^{-v}$ underflowed while the sum of squares overflowed, or deep in
   its neck, where $e^{-v}$ overflowed (#248).

@@ -41,6 +41,12 @@ consistent
   consistent, not {term}`unbiased`
   ([Theory](../theory.md#estimates-from-many-replicates)).
 
+control variate
+  A quantity of known expectation, here 0, subtracted with a fitted weight from each
+  replicate's estimate to remove the part of its variance that the two share; in
+  telescopic, the {term}`Stein terms <Stein term>`
+  ([Control variates that keep the estimate unbiased](../concepts/control-variates.md)).
+
 coupling
   A way to move two chains together, $\bar P$ in Theory: it draws the random numbers of
   their two moves jointly, while each chain on its own moves exactly by the kernel $P$.
@@ -52,6 +58,11 @@ inefficiency
   its estimate: the figure to minimize when comparing kernels or settings, computed from
   `result.costs` and `result.estimate(h).replicates`
   ([Theory](../theory.md#cost), [Cost](../guide/settings.md#cost)).
+
+jackknife
+  An estimate of a standard error from the estimates recomputed with each replicate left
+  out in turn; the control-variate interval uses it
+  ([The error bar](../concepts/control-variates.md#the-error-bar)).
 
 lag
   $L$, the argument `lag`, at least 1: how many steps the second chain of a pair runs
@@ -133,6 +144,11 @@ signed measure
   replicate returns one, $\hat\pi_r$, whose weighted sum of any $h$ at its atoms is the
   replicate's estimate of $\pi(h)$. The atoms are not draws from the target
   ([Signed measures, not samples](../concepts/signed-measures.md)).
+
+Stein term
+  A function of the state whose expectation under the target is 0, built from the
+  gradient of the log-density
+  ([Stein terms](../concepts/control-variates.md#stein-terms-functions-whose-expectation-is-0)).
 
 tail index
   The power $\alpha$ at which the probability that $\tau - L + 1$ exceeds $t$ falls as

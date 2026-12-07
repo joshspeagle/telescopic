@@ -17,7 +17,9 @@ If you use telescopic, please cite the software, whose citation is in the reposi
   proposals from modes as in Oh & Berger (1993) and Ardia, Hoogerheide & van Dijk (2009);
 - the two-scale Gibbs coupling: Biswas, Bhattacharya, Jacob & Johndrow (2022);
 - warps: Papaspiliopoulos, Roberts & Sköld (2007) for non-centered parameterizations,
-  and Parno & Marzouk (2018) and Hoffman et al. (2019) for MCMC through a transport map.
+  and Parno & Marzouk (2018) and Hoffman et al. (2019) for MCMC through a transport map;
+- Stein control variates: Assaraf & Caffarel (1999) and Mira, Solgi & Imparato (2013),
+  with the jackknife standard error of Efron & Stein (1981).
 
 ## References
 
@@ -28,6 +30,8 @@ The list below collects the works cited in this documentation and in the docstri
 - Ardia, D., Hoogerheide, L. F. & van Dijk, H. K. (2009). Adaptive mixture of Student-t
   distributions as a flexible candidate distribution for efficient simulation: the R
   package AdMit. J. Stat. Softw. 29(3), 1–32.
+- Assaraf, R. & Caffarel, M. (1999). Zero-variance principle for Monte Carlo
+  algorithms. Phys. Rev. Lett. 83(23), 4682–4685.
 - Atchadé, Y. F. & Jacob, P. E. (2024). Unbiased Markov chain Monte Carlo: what, why,
   and how. arXiv:2406.06851.
 - Brosse, N., Durmus, A., Moulines, É. & Sabanis, S. (2019). The tamed unadjusted
@@ -45,6 +49,8 @@ The list below collects the works cited in this documentation and in the docstri
   and regional adaptive MCMC. J. Am. Stat. Assoc. 104(488), 1454–1466.
 - Douc, R., Jacob, P. E., Lee, A. & Vats, D. (2022). Solving the Poisson equation using
   coupled Markov chains. arXiv:2206.05691.
+- Efron, B. & Stein, C. (1981). The jackknife estimate of variance. Ann. Statist. 9(3),
+  586–596.
 - Gerber, M. & Lee, A. (2020). Discussion of "Unbiased Markov chain Monte Carlo methods
   with couplings" by Jacob, O'Leary and Atchadé. J. R. Stat. Soc. B 82(3).
 - Glynn, P. W. & Rhee, C.-H. (2014). Exact estimation for Markov chain equilibrium
@@ -69,6 +75,8 @@ The list below collects the works cited in this documentation and in the docstri
 - Middleton, L., Deligiannidis, G., Doucet, A. & Jacob, P. E. (2020). Unbiased Markov
   chain Monte Carlo for intractable target distributions. Electron. J. Stat. 14(2),
   2842–2891.
+- Mira, A., Solgi, R. & Imparato, D. (2013). Zero variance Markov chain Monte Carlo for
+  Bayesian estimators. Stat. Comput. 23(5), 653–662.
 - Neal, R. M. (2003). Slice sampling. Ann. Statist. 31(3), 705–767.
 - Oh, M.-S. & Berger, J. O. (1993). Integration of multimodal functions by Monte Carlo
   importance sampling. J. Am. Stat. Assoc. 88(422), 450–456.

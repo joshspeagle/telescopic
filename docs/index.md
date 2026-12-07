@@ -76,6 +76,7 @@ concepts/signed-measures
 concepts/error-bars
 concepts/meeting-times
 concepts/shape
+concepts/control-variates
 ```
 
 ```{toctree}
