@@ -65,6 +65,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- `laplace_covariance` raises, and `find_modes` rejects the point, where the negative
+  Hessian is singular to working precision. Its inverse had wrong or negative
+  variances, and the planner raised on such a mode instead of falling back, as at the
+  neck of `normal_means` (#254).
 - The warning of `control_variate_estimate` for too few replicates, and its docstring,
   state the condition that the code tests: some fold has at most $2d + 2$ replicates to
   train on, not no fold more (#226).

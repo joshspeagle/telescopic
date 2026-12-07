@@ -72,6 +72,10 @@ def test_laplace_covariance_of_a_student_t_mode_is_its_curvature():
     np.testing.assert_allclose(laplace_covariance(target, [0.0]), [[nu / (nu + 1)]], rtol=1e-6)
 
 
+def _rotation(angle):
+    return np.array([[np.cos(angle), -np.sin(angle)], [np.sin(angle), np.cos(angle)]])
+
+
 def _quadratic(negative_hessian, zero_beyond=np.inf):
     # A gradient that is NaN where x_0 > zero_beyond, which the target zeroes.
     h = np.asarray(negative_hessian, dtype=np.float64)
@@ -88,8 +92,9 @@ def _quadratic(negative_hessian, zero_beyond=np.inf):
         _quadratic(np.diag([1.0, 0.0])),
         _quadratic([[1.0, 2.0], [2.0, 1.0]]),
         _quadratic(np.eye(2), zero_beyond=0.0),
+        _quadratic(_rotation(0.3) @ np.diag([1.0, 1e17]) @ _rotation(0.3).T),
     ],
-    ids=["flat", "rotated-saddle", "zeroed-gradient"],
+    ids=["flat", "rotated-saddle", "zeroed-gradient", "singular-to-working-precision"],
 )
 def test_laplace_covariance_raises_where_the_negative_hessian_is_not_reliable(target):
     with pytest.raises(ValueError, match=r"at \[0.0, 0.0\] is not finite and positive"):

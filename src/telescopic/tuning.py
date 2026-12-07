@@ -751,7 +751,8 @@ def laplace_covariance(target: Target, mode: npt.ArrayLike) -> FloatArray:
         If the target has no gradient; or if the negative Hessian at ``mode`` is not
         finite and positive definite, as at a saddle point or on the edge of the
         support, if a probe has log-density ``-inf``, or if the target zeroed a
-        gradient there.
+        gradient there; or if its smallest eigenvalue is at most :math:`d` times the
+        machine epsilon times its largest, where its inverse has no correct digit.
 
     Examples
     --------
@@ -954,15 +955,18 @@ def _negative_hessian(target: Target, mode: FloatArray) -> FloatArray:
     log_probs, grads = target.log_prob_and_grad(np.concatenate([mode + offsets, mode - offsets]))
     negative = -(grads[:d] - grads[d:]) / (2.0 * step[:, None])
     negative = 0.5 * (negative + negative.T)
-    if (
-        target.n_grad_zeroed > zeroed
-        or not np.isfinite(log_probs).all()
-        or not np.isfinite(negative).all()
-        or np.linalg.eigvalsh(negative)[0] <= 0
-    ):
+    finite = (
+        target.n_grad_zeroed == zeroed
+        and np.isfinite(log_probs).all()
+        and np.isfinite(negative).all()
+    )
+    eigenvalues = np.linalg.eigvalsh(negative) if finite else None
+    # Below the rank tolerance of numpy.linalg.matrix_rank the inverse has no correct
+    # digit, and its variances can come out negative (#254).
+    if eigenvalues is None or eigenvalues[0] <= d * np.finfo(np.float64).eps * eigenvalues[-1]:
         raise ValueError(
             f"the negative Hessian of the log-density at {mode.tolist()} is not finite "
-            "and positive definite"
+            "and positive definite to working precision"
         )
     result: FloatArray = negative
     return result
