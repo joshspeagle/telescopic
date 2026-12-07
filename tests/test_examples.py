@@ -114,6 +114,15 @@ def test_the_funnel_variances_are_those_of_its_description():
     np.testing.assert_allclose(EXAMPLES["funnel"].cov, expected, rtol=1e-12)
 
 
+def test_the_funnel_is_finite_far_in_its_tail():
+    # Far in the tail exp(-v) underflows and |rest|^2 overflows, so exp(-v) * |rest|^2
+    # is 0 * inf; deep in the neck exp(-v) overflows, so at rest = 0 it is inf * 0.
+    funnel = EXAMPLES["funnel"]
+    for x in ([1000.0, 1e160, 1.0, 1.0], [-1000.0, 0.0, 0.0, 0.0]):
+        assert np.isfinite(funnel.log_prob(np.array(x)))
+        assert np.isfinite(funnel.grad(np.array(x))).all()
+
+
 @pytest.mark.parametrize("name", EXAMPLES)
 def test_log_densities_give_a_point_the_same_bits_alone_and_in_a_batch(name):
     # So that an example gives the same values to a run that evaluates it point by point

@@ -218,16 +218,18 @@ def _mixture_grad(x: FloatArray) -> FloatArray:
 
 
 def _funnel_log_prob(x: FloatArray) -> Any:
+    # rest * exp(-v / 2) stays finite far in the tail, where exp(-v) * |rest|^2 is 0 * inf.
     v, rest = x[..., 0], x[..., 1:]
-    spread = np.exp(-v)
-    return -(v**2) / 18 - 0.5 * rest.shape[-1] * v - 0.5 * spread * np.sum(rest**2, axis=-1)
+    scaled = rest * np.exp(-v / 2)[..., None]
+    return -(v**2) / 18 - 0.5 * rest.shape[-1] * v - 0.5 * np.sum(scaled**2, axis=-1)
 
 
 def _funnel_grad(x: FloatArray) -> FloatArray:
     v, rest = x[..., 0], x[..., 1:]
-    spread = np.exp(-v)
-    dv = -v / 9 - 0.5 * rest.shape[-1] + 0.5 * spread * np.sum(rest**2, axis=-1)
-    return np.concatenate([dv[..., None], -spread[..., None] * rest], axis=-1)
+    half = np.exp(-v / 2)[..., None]
+    scaled = rest * half
+    dv = -v / 9 - 0.5 * rest.shape[-1] + 0.5 * np.sum(scaled**2, axis=-1)
+    return np.concatenate([dv[..., None], -scaled * half], axis=-1)
 
 
 def _pump_log_prob(x: FloatArray) -> Any:
