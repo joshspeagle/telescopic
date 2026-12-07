@@ -211,3 +211,22 @@ def test_a_file_of_an_unknown_family_raises_naming_it(result):
     renamed.seek(0)
     with pytest.raises(ValueError, match="estimator family 'multilevel', which this telescopic"):
         Result.load(renamed)
+
+
+def test_the_count_outside_the_support_survives_saving():
+    def half_normal(x):
+        return np.where(x[:, 0] > 0, -0.5 * x[:, 0] ** 2, -np.inf)
+
+    replicates = run(
+        Target(half_normal, vectorize=True),
+        RandomWalk(np.eye(1)),
+        Normal(np.ones(1), np.eye(1)),
+        range(4),
+        rng=0,
+        k=2,
+        m=10,
+        lag=1,
+    )
+    result = Result(replicates)
+    assert result.n_outside_support > 0
+    assert reloaded(result).n_outside_support == result.n_outside_support

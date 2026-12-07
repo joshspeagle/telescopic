@@ -21,8 +21,9 @@ from telescopic.results import Result
 from telescopic.tuning import TuningReport
 from telescopic.warnings import InputWarning, warn
 
-# The file layout's version; a file of a later version raises on loading.
-SCHEMA = 2
+# The file layout's version; a file of a later version raises on loading. Schema 3 adds
+# n_outside_support to the counts, which reads as 0 from earlier files.
+SCHEMA = 3
 
 # The estimator family of this package's results, which a file names (spec section 7.1).
 FAMILY = "coupled"
