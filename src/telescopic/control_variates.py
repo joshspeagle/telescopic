@@ -55,9 +55,21 @@ def control_variate_estimate(
     design has a leverage of 1, or whose mean of :math:`z` is far from 0 in some
     column: beyond the Student-t quantile at which, were the Stein terms normal, a run
     would raise this in any fold or column with probability at most :math:`10^{-3}`.
-    The interval treats the adjusted replicates as independent and ignores the error of the fitted weights, so it can cover less than
-    the plain estimate's: about 0.90 for a nominal 0.95 on a skewed target with
-    :math:`R` from 8 to 64.
+    The weights are fitted on the replicates they adjust, so the adjusted replicates
+    are not independent, and the interval is Student's t with the jackknife standard
+    error, which counts the error of the weights,
+
+    .. math:: \mathrm{se}^2 = \frac{R - 1}{R} \sum_{i=1}^R
+              \bigl(\hat\theta_{(i)} - \bar\theta_{(\cdot)}\bigr)^2,
+
+    where :math:`\hat\theta_{(i)}` is the estimate without replicate :math:`i`, its
+    weights refitted with the same folds and the same columns kept, in closed form from
+    the leverages. The jackknife overstates the variance (Efron & Stein 1981), most
+    where :math:`R` is small against :math:`2d`: at a level of 0.95, with :math:`R`
+    from 12 to 320 and :math:`2d` from 2 to 40, the interval covered 0.93 to 0.999 on
+    Gaussian and Gamma targets; Student's t on the adjusted replicates alone covered
+    down to 0.90. Where :math:`R` is small against :math:`2d` the interval can be wider
+    than the plain one, which warns.
 
     Parameters
     ----------
@@ -76,8 +88,9 @@ def control_variate_estimate(
     -------
     Estimate
         Of shape ``()`` or ``(p,)``; ``replicates``, of shape ``(R,)`` or ``(R, p)``,
-        holds the adjusted :math:`a_r^{\mathrm{cv}}`, and the interval is Student's t
-        on them, as for :meth:`~telescopic.Result.estimate`.
+        holds the adjusted :math:`a_r^{\mathrm{cv}}`; ``standard_error`` is the
+        jackknife's, and the interval Student's t with :math:`R - 1` degrees of freedom
+        on it.
 
     Raises
     ------
@@ -94,15 +107,19 @@ def control_variate_estimate(
         its support may end where the density does not vanish; where the kernel holds a
         ``Pullback`` below its top; where no fold has more than :math:`2d + 2` training
         replicates. Keeping the estimate: where the Stein terms of some training folds
-        do not average to 0, which leaves those folds unadjusted.
+        do not average to 0, which leaves those folds unadjusted; where the jackknife
+        standard error of some value exceeds the plain estimate's.
 
     Notes
     -----
     Cost: one gradient at each run of repeated atoms, and 4 pseudo-inverses of
-    :math:`2d + 1` columns and about :math:`3R/4` rows.
+    :math:`2d + 1` columns and about :math:`3R/4` rows, which also give the jackknife.
 
     References
     ----------
+    Efron, B. & Stein, C. (1981). The jackknife estimate of variance. Annals of
+    Statistics 9, 586-596.
+
     Assaraf, R. & Caffarel, M. (1999). Zero-variance principle for Monte Carlo
     algorithms. Physical Review Letters 83, 4682.
 
@@ -141,7 +158,16 @@ def control_variate_estimate(
         return plain
     z = _stein_terms(result, target, kernel.warp if isinstance(kernel, Pullback) else None)
     values = plain.replicates
-    correction, unfitted = _cross_fit(z, values.reshape(len(values), -1))
+    adjusted, error, unfitted = _cross_fit(z, values.reshape(len(values), -1))
+    adjusted, error = adjusted.reshape(values.shape), error.reshape(values.shape[1:])
+    wider = int(np.sum(error > plain.standard_error))
+    if wider:
+        warn(
+            f"the control-variate interval is wider than the plain one for {wider} of "
+            f"{error.size} values: with {len(values)} replicates for {z.shape[1]} control "
+            "variates the jackknife error is conservative. More replicates narrow it",
+            InputWarning,
+        )
     if unfitted:
         warn(
             f"the Stein terms of {unfitted} of the {_FOLDS} training folds do not average "
@@ -149,7 +175,7 @@ def control_variate_estimate(
             "at its edge; those folds are not adjusted",
             InputWarning,
         )
-    return _estimate(values - correction.reshape(values.shape), level)
+    return _estimate(adjusted, level, error)
 
 
 def _plain_reason(result: Result, kernel: object) -> str:
@@ -210,14 +236,19 @@ def _stein_terms(result: Result, target: Target, warp: Warp | None) -> FloatArra
     return z
 
 
-def _cross_fit(z: FloatArray, values: FloatArray) -> tuple[FloatArray, int]:
-    # z_r beta^(-f) for each replicate r of fold f, and the number of folds left unfitted
-    # because their Stein terms do not average to 0.
+def _cross_fit(z: FloatArray, values: FloatArray) -> tuple[FloatArray, FloatArray, int]:
+    # The values adjusted by z_r beta^(-f) for each replicate r of fold f; the jackknife
+    # standard error of their mean; and the number of folds left unfitted because their
+    # Stein terms do not average to 0.
     # Imported at first use, which keeps import telescopic free of scipy.stats.
     from scipy import stats
 
-    folds = np.arange(len(z)) % _FOLDS
-    correction = np.zeros_like(values)
+    n_replicates = len(z)
+    folds = np.arange(n_replicates) % _FOLDS
+    adjusted = values.copy()
+    # For each replicate i, the change in the sum of the corrections of the folds that i
+    # trains when i leaves their training sets, with the decisions of the fit kept.
+    removed = np.zeros_like(values)
     unfitted = 0
     for fold in range(_FOLDS):
         train = folds != fold
@@ -227,23 +258,34 @@ def _cross_fit(z: FloatArray, values: FloatArray) -> tuple[FloatArray, int]:
         if np.any(np.abs(z[train].mean(axis=0)) > limit * error):
             unfitted += 1
             continue
-        correction[~train] = z[~train] @ _guarded_least_squares(z[train], values[train])
-    return correction, unfitted
+        weights, change = _guarded_least_squares(z[train], values[train], z[~train].sum(axis=0))
+        adjusted[~train] -= z[~train] @ weights
+        removed[train] += change
+    # The leave-one-out estimates, without refitting: replicate i leaves the mean, and
+    # the corrections of the folds it trains move by removed[i].
+    left_out = (adjusted.sum(axis=0) - adjusted - removed) / (n_replicates - 1)
+    spread = np.sum((left_out - left_out.mean(axis=0)) ** 2, axis=0)
+    return adjusted, np.sqrt((n_replicates - 1) / n_replicates * spread), unfitted
 
 
-def _guarded_least_squares(z: FloatArray, y: FloatArray) -> FloatArray:
+def _guarded_least_squares(
+    z: FloatArray, y: FloatArray, test_sum: FloatArray
+) -> tuple[FloatArray, FloatArray]:
     # Least squares of each column of y on (1, z), kept only where its exact leave-one-out
     # error, from the leverages, beats that of the mean alone, whose leave-one-out
     # residuals are the centered ones times n / (n - 1). One pseudo-inverse gives the
-    # coefficients and the leverages of every column.
+    # coefficients and the leverages of every column. Also, for each row k, the change
+    # in test_sum @ weights when row k is left out with the kept columns unchanged: the
+    # coefficients move by -pinv[:, k] e_k / (1 - h_k), with e_k the residual.
     n, q = z.shape
     design = np.column_stack([np.ones(n), z])
     inverse = np.linalg.pinv(design)
     leverage = np.einsum("ij,ji->i", design, inverse)
     if np.max(leverage) > 1 - 1e-8:
-        return np.zeros((q, y.shape[1]))
+        return np.zeros((q, y.shape[1])), np.zeros_like(y)
     coefficients = inverse @ y
-    loo = np.mean(((y - design @ coefficients) / (1 - leverage)[:, None]) ** 2, axis=0)
-    mean_loo = np.var(y, axis=0) * (n / (n - 1)) ** 2
-    weights: FloatArray = np.where(loo < mean_loo, coefficients[1:], 0.0)
-    return weights
+    scaled = (y - design @ coefficients) / (1 - leverage)[:, None]
+    kept = np.mean(scaled**2, axis=0) < np.var(y, axis=0) * (n / (n - 1)) ** 2
+    weights: FloatArray = np.where(kept, coefficients[1:], 0.0)
+    change: FloatArray = -(test_sum @ inverse[1:])[:, None] * np.where(kept, scaled, 0.0)
+    return weights, change

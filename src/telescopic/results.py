@@ -65,12 +65,15 @@ class Estimate:
     value : ndarray, shape () or (p,)
         The mean :math:`\bar H` of the replicates' estimates.
     standard_error : ndarray, shape () or (p,)
-        Their sample standard deviation divided by :math:`\sqrt R`.
+        Their sample standard deviation divided by :math:`\sqrt R`, except from
+        :func:`~telescopic.control_variates.control_variate_estimate`, whose is the
+        jackknife's.
     interval : ndarray, shape (2,) or (2, p)
-        The confidence interval :math:`\bar H \mp t_{R-1}\,\hat\sigma/\sqrt R`, lower end
-        first, with :math:`t_{R-1}` the quantile of ``(1 + level) / 2`` of Student's t
-        with :math:`R - 1` degrees of freedom; valid as :math:`R` grows when the variance
-        is finite, and exact at every :math:`R \ge 2` for normal replicates.
+        The confidence interval :math:`\bar H` minus and plus :math:`t_{R-1}` times
+        ``standard_error``, lower end first, with :math:`t_{R-1}` the quantile of
+        ``(1 + level) / 2`` of Student's t with :math:`R - 1` degrees of freedom; valid
+        as :math:`R` grows when the variance is finite, and, with the sample standard
+        error, exact at every :math:`R \ge 2` for normal replicates.
     level : float
         The confidence level of ``interval``, such as 0.95.
     replicates : ndarray, shape (R,) or (R, p)
@@ -1016,14 +1019,16 @@ class Result:
         return np.arange(max(1, end - self.lag))
 
 
-def _estimate(values: FloatArray, level: float) -> Estimate:
+def _estimate(values: FloatArray, level: float, error: FloatArray | None = None) -> Estimate:
     # The estimate of the mean of the replicates' values, (R,) or (R, p), with Student's t
-    # interval at the confidence level.
+    # interval at the confidence level, on their standard error unless one is given.
     # Imported at first use, which keeps import telescopic, and so a pool worker's start,
     # free of scipy.stats.
     from scipy import stats
 
-    value, error = values.mean(axis=0), np.asarray(stats.sem(values, axis=0))
+    value = values.mean(axis=0)
+    if error is None:
+        error = np.asarray(stats.sem(values, axis=0))
     # Student's t, not the normal quantile, whose intervals undercover at small R.
     t = stats.t.ppf((1 + level) / 2, len(values) - 1)
     interval = np.stack([value - t * error, value + t * error])

@@ -248,7 +248,9 @@ first estimates, would take more than 1 GB ([Settings](../guide/settings.md#memo
 a resumed result whose kernel, given or tuned again, differs from the result's
 ([Continuing a run](../guide/save-load-merge.md#continuing-a-run)), and control variates
 asked of a run that evaluated a log-density of `-inf`, which return the plain estimate
-instead ({func}`~telescopic.control_variates.control_variate_estimate`).
+instead, or whose interval comes out wider than the plain one, as it can when the
+replicates are few for the number of control variates
+({func}`~telescopic.control_variates.control_variate_estimate`).
 Each warning points at the line of your code that called telescopic.
 
 The filters of the `warnings` module select them by class:

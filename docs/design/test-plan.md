@@ -199,10 +199,12 @@ Kernel-specific tests:
 
 - **Exact where it can be:** on $\mathcal N(1, I)$, $h = x$ lies in the span of the constant fields, so every adjusted replicate equals 1; under a `Pullback` with $x = e^u$ on Gamma(1.5), $h = x$ lies in the span on the $u$ scale, so every adjusted replicate equals 1.5.
 - **Cross-fit:** each fold's corrections are the guarded fit on the other three folds; a fold whose training Stein terms average far from 0 is left unadjusted.
+- **Jackknife:** the closed form equals refitting each fold without each replicate, on fits the guard keeps; with every fold unfitted it is the sample standard error; a run whose jackknife error exceeds the plain one, for one of two columns, warns naming 1 of 2.
 - **Guard:** the weights equal the least-squares fit exactly where a brute-force leave-one-out error beats the mean's, and 0 elsewhere or at a leverage of 1.
 - **Fallbacks:** a run that evaluated `-inf` (a plain kernel, or a `Pullback` whose warp does not map onto the support), a `Pullback` below the top of the kernel, and too few replicates for a fold each warn with an `InputWarning` and return the plain estimate; `Target.n_outside_support` counts `-inf` values, and the count survives saving.
 - **Errors:** a target without a gradient, a target that is not the run's, a gradient that is not finite at an atom, and a loaded result whose kernel was a `Pullback` raise; a loaded result of a plain kernel gives the estimate of the run itself.
 - **Unbiased (slow):** 200 runs of $R = 16$ on Gamma(1.5) through $x = e^u$ estimate $\mathbb E x^2 = 3.75$ with $|z| < 3.5$.
+- **Coverage (slow):** 4,000 groups of $R = 12$ replicates of one run on Gamma(1.5) through $x = e^u$, with $h = x^2$, cover 3.75 at least $0.95 - 3.5\sqrt{0.95 \cdot 0.05/4000}$ of the time; Student's t on the adjusted replicates alone covers 0.917 there.
 
 ### 2.8 `tests/test_diagnostics.py` (R-DIAG-1, R-DIAG-2)
 
