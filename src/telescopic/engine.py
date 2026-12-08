@@ -121,9 +121,10 @@ class Replicates:
         :math:`d = 100`, or of the squares :math:`(x - c_r)_j^2` above it; ``nan`` for a
         censored pair. The rows of every replicate, whether its atoms are stored or not.
     stein : ndarray, shape (R, 2d), or (R, 0)
-        With a kernel that carries gradients: :math:`z_r = \hat\pi_r(G, u \odot G + 1)`,
-        the Stein terms of the constant and linear fields of each coordinate, with
-        :math:`G` the gradient of the log-density on the kernel's scale :math:`u`
+        With a kernel that carries gradients and ``store``:
+        :math:`z_r = \hat\pi_r(G, u \odot G + 1)`, the Stein terms of the constant and
+        linear fields of each coordinate, with :math:`G` the gradient of the log-density
+        on the kernel's scale :math:`u`
         (:func:`telescopic.control_variates.control_variate_estimate`), from the gradients
         the kernel computed; ``nan`` for a censored pair. The rows of every replicate,
         whether its atoms are stored or not; no columns for a kernel without gradients.
@@ -687,12 +688,12 @@ def stored_bytes(
     grad = flag("grad", grad)
     if not store:
         return 0.0
-    moments = 16 * ndim * len(c) if grad else 0
+    per_replicate = 16 * ndim * len(c) if grad else 0
     if keep is not None:
-        moments += len(c) * 8 * (2 * ndim + len(_pairs(ndim)[0]))
+        per_replicate += len(c) * 8 * (2 * ndim + len(_pairs(ndim)[0]))
         c = c[:keep]
     atoms = len(c) * len(range(k, m + 1, thin)) + 2 * np.maximum(0, c - k).sum()
-    return float(atoms * (8 * ndim + 20) + 24 * c.sum() + moments)
+    return float(atoms * (8 * ndim + 20) + 24 * c.sum() + per_replicate)
 
 
 def _empty(seed: SeedSequence, settings: Settings, ndim: int, requested: IntArray) -> Replicates:

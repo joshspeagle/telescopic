@@ -55,7 +55,10 @@ def control_variate_estimate(
     leave-one-out error is below that of the mean alone. They are 0 for a fold whose
     design has a leverage of 1, or whose mean of :math:`z` is far from 0 in some
     column: beyond the Student-t quantile at which, were the Stein terms normal, a run
-    would raise this in any fold or column with probability at most :math:`10^{-3}`.
+    would raise this in any fold or column with probability at most :math:`10^{-3}`;
+    and 0 for a fold where one of the training replicates holds more than half the
+    sample variance of a column of :math:`z`, a mark of heavy tails. Each decision
+    depends on the training replicates alone, which keeps the estimate unbiased.
     Each replicate trains the weights that adjust the other folds, so the adjusted
     replicates are not independent, and the interval is Student's t with the
     jackknife standard error, which counts the error of the weights,
@@ -76,10 +79,9 @@ def control_variate_estimate(
     Stein terms, the estimate is exact up to rounding, and so is the interval's width.
 
     :meth:`Result.estimate <telescopic.Result.estimate>` takes these control variates by
-    default where they apply and there are at least :math:`\max(10d, 40)` replicates,
-    none of which holds more than half the variance of a Stein term; this function
-    takes them from :math:`2d + 3` training replicates per fold, and warns where they
-    do not apply.
+    default where they apply and there are at least :math:`\max(10d, 40)` replicates;
+    this function takes them from :math:`2d + 3` training replicates per fold, and
+    warns where they do not apply.
 
     Parameters
     ----------
@@ -124,8 +126,8 @@ def control_variate_estimate(
 
     Notes
     -----
-    Cost: none for the Stein terms where ``result`` holds them, otherwise one gradient
-    at each run of repeated atoms; and 4 pseudo-inverses of
+    Cost: none for the Stein terms where ``result`` holds them, otherwise one
+    log-density and one gradient at each run of repeated atoms, on every call; and 4 pseudo-inverses of
     :math:`2d + 1` columns and about :math:`3R/4` rows, which also give the jackknife.
 
     References
@@ -164,21 +166,17 @@ def control_variate_estimate(
     if reason:
         warn(f"{reason}; returning the plain estimate", InputWarning)
         return plain
-    stored = _stored_terms(result)
-    if stored is not None and not result.n_grad_zeroed:
-        z = stored
-    elif target is None:
+    z = _terms(result, target)
+    if z is None and target is None:
         raise ValueError(
-            "result holds no Stein terms from its kernel's gradients: pass the run's "
-            "target, with its gradient"
+            "result holds no Stein terms that it can use, as its kernel kept none or the "
+            "run took a gradient as 0: pass the run's target, with its gradient"
         )
-    elif _lost_warp(result.kernel):
+    if z is None:
         raise ValueError(
             "result was loaded from a file and has lost its kernel's warp: control "
             "variates need the result of the run itself"
         )
-    else:
-        z = _stein_terms(result, target)
     if not np.all(np.isfinite(z)):
         raise ValueError(
             "the gradient, on the kernel's scale, is not finite at an atom: the control "
@@ -194,19 +192,17 @@ def _default_terms(result: Result) -> FloatArray | None:
     # where the control variates do not apply, as control_variate_estimate falls
     # back; where a gradient was taken as 0, which could be at an atom; and without the
     # gradients, kept by the kernel or from the run's target. Evaluates gradients only in
-    # the last case, and warns where one is not finite at an atom.
+    # the last case, and warns, once for the result, where one is not finite at an atom.
     if (
         result.measure.n_replicates < max(10 * result.ndim, 40)
         or _plain_reason(result)
         or result.n_grad_zeroed
     ):
         return None
-    z = _stored_terms(result)
+    target = result._target
+    z = _terms(result, target if target is not None and target.has_grad else None)
     if z is None:
-        target = result._target
-        if target is None or not target.has_grad or _lost_warp(result.kernel):
-            return None
-        z = _stein_terms(result, target)
+        return None
     if not np.all(np.isfinite(z)):
         warn(
             "the gradient, on the kernel's scale, is not finite at an atom, so the "
@@ -214,11 +210,19 @@ def _default_terms(result: Result) -> FloatArray | None:
             InputWarning,
         )
         return None
-    # One replicate holding most of a Stein term's variance marks heavy tails, where the
-    # jackknife interval covers less than the plain one.
-    if np.max(variance_share(z)) > 0.5:
-        return None
     return z
+
+
+def _terms(result: Result, target: Target | None) -> FloatArray | None:
+    # The Stein terms of the result: the sums its kernel kept, unless a gradient was taken
+    # as 0, which could be at an atom; else from the target's gradients, unless there is
+    # no target or a loaded result has lost its warp, which gives None.
+    stored = _stored_terms(result)
+    if stored is not None and not result.n_grad_zeroed:
+        return stored
+    if target is None or _lost_warp(result.kernel):
+        return None
+    return _stein_terms(result, target)
 
 
 def _adjusted(z: FloatArray, plain: Estimate, level: float) -> Estimate:
@@ -259,7 +263,7 @@ def _plain_reason(result: Result) -> str:
     # A Pullback's description starts its kernel's; a loaded kernel is its description.
     kernel = result.kernel
     text = kernel if isinstance(kernel, str) else repr(kernel)
-    if text.count("Pullback(") > text.startswith("Pullback("):
+    if "Pullback(" in text.removeprefix("Pullback("):
         return (
             "the kernel holds a Pullback below its top, whose scale the control "
             "variates cannot take"
@@ -280,14 +284,13 @@ def _stored_terms(result: Result) -> FloatArray | None:
     stored = result._replicates.stein
     if not stored.shape[1]:
         return None
-    rows: FloatArray = stored[np.searchsorted(result.index, result._kept_index)]
-    return rows
+    return stored[np.searchsorted(result.index, result._kept_index)]
 
 
 def _stein_terms(result: Result, target: Target) -> FloatArray:
     # z_r of each replicate, from one gradient per run of equal consecutive atoms within
-    # a replicate: a chain repeats its state on each rejection. nan where a gradient was
-    # taken as 0.
+    # a replicate: a chain repeats its state on each rejection. Every term is nan where a
+    # gradient at an atom was taken as 0.
     measure = result.measure
     atoms, replicate = measure.atoms, measure.replicate
     new = np.ones(len(atoms), dtype=bool)
@@ -317,7 +320,8 @@ def _stein_terms(result: Result, target: Target) -> FloatArray:
 def _cross_fit(z: FloatArray, values: FloatArray) -> tuple[FloatArray, FloatArray, int]:
     # The values adjusted by z_r b^(-I) for each replicate r of fold I; the jackknife
     # pseudo-values R psi - (R - 1) psi_(i) of their mean; and the number of folds
-    # left unfitted because their Stein terms do not average to 0.
+    # left unfitted because their Stein terms do not average to 0. A fold is also left
+    # unadjusted, silently, where its training replicates are heavy-tailed.
     # Imported at first use, which keeps import telescopic free of scipy.stats.
     from scipy import stats
 
@@ -336,6 +340,12 @@ def _cross_fit(z: FloatArray, values: FloatArray) -> tuple[FloatArray, FloatArra
         limit = stats.t.ppf(1 - _FALSE_ALARM / (2 * _FOLDS * z.shape[1]), n - 1)
         if np.any(np.abs(z[train].mean(axis=0)) > limit * error):
             unfitted += 1
+            continue
+        # One training replicate holding most of a Stein term's variance marks heavy
+        # tails, where the adjusted interval covers less than the plain one. Decided on
+        # the training folds alone, as the test above, so that the estimate stays
+        # unbiased.
+        if np.max(variance_share(z[train])) > 0.5:
             continue
         weights, inverse, scaled = _guarded_least_squares(z[train], values[train])
         adjusted[~train] -= z[~train] @ weights

@@ -241,6 +241,11 @@ class Result:
         # it, so the TV bound counts it as meeting at cap + 1, the least it can.
         self._earliest_meeting = replicates.stopped.astype(np.int64) + ~met
 
+    def __getstate__(self) -> dict[str, object]:
+        # A pickled result holds no target, as a loaded one: the log-density may be a
+        # lambda, which does not pickle.
+        return {**self.__dict__, "_target": None}
+
     def __repr__(self) -> str:
         # Stored fields only: an echo in a notebook must not compute the diagnostics.
         kept = "" if self.keep is None else f"kept={self.n_kept}, "
@@ -266,11 +271,12 @@ class Result:
         log-density is at hand, summed by a kernel that evaluates it as the run went or
         evaluated with the run's target, and there are at least :math:`\max(10d, 40)`
         kept replicates, below which fitting the :math:`2d + 1` coefficients costs more
-        accuracy than it gains. Otherwise the estimate is plain, at no extra cost and
-        without a warning, as it is where one replicate holds more than half the sample
-        variance of a Stein term, a mark of heavy tails, where the run evaluated a
-        log-density of ``-inf``, took a gradient as 0, or ran a ``Pullback`` below its
-        kernel's top. A result loaded from a file has no target: its estimates take
+        accuracy than it gains. Otherwise the estimate is plain, without a warning, as it
+        is where the run evaluated a log-density of ``-inf``, took a gradient as 0, or ran
+        a ``Pullback`` below its kernel's top. A quarter of the replicates is left
+        unadjusted where one of the others, on which its weights are fitted, holds more
+        than half the sample variance of a Stein term, a mark of heavy tails. A result
+        loaded from a file has no target: its estimates take
         control variates only where its kernel summed them. They assume a density that
         is continuously differentiable where it is positive and vanishes at the edge of
         its support: a density with a jump, whose gradient misses the jump, biases them
@@ -301,12 +307,13 @@ class Result:
             With control variates, as
             :func:`~telescopic.control_variates.control_variate_estimate` keeping them;
             where the target's gradient is not finite at an atom, before taking the plain
-            estimate.
+            estimate, once for the result.
 
         Notes
         -----
         Cost: with control variates and a kernel that does not evaluate gradients, one
-        gradient at each run of repeated atoms, once for the result.
+        log-density and one gradient at each run of repeated atoms, once for the result,
+        also where the estimate then turns out plain.
 
         Examples
         --------
@@ -351,6 +358,10 @@ class Result:
         -------
         Estimate
             With ``value`` and ``standard_error`` of shape ``(d,)``.
+
+        Notes
+        -----
+        Cost: as :meth:`estimate`.
         """
         if self.keep is None:
             return self.estimate(lambda x: x, control_variates=control_variates)
@@ -698,6 +709,10 @@ class Result:
         Returns
         -------
         Summary
+
+        Notes
+        -----
+        Cost: as :meth:`mean`.
 
         Examples
         --------

@@ -57,7 +57,9 @@ summary
 
 The columns of the table:
 
-- `mean`: the average of the replicates' estimates of the parameter's mean, which is
+- `mean`: the average of the replicates' estimates of the parameter's mean, with
+  control variates where they apply
+  ([Control variates](../guide/estimates.md#control-variates)), which is
   {term}`unbiased`; `standard_error`: its Monte Carlo error, valid as the number of replicates
   grows, however short each run.
 - `std`: $\sqrt{\max(0, \widehat{\mathrm{Var}})}$, from the unbiased estimate of the

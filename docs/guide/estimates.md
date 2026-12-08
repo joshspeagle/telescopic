@@ -198,21 +198,26 @@ repeated atoms of the target given to {func}`~telescopic.sample` the first time 
 estimate needs them; consecutive repeats of an atom, from rejected moves, share one.
 Each fit has $2d + 1$ coefficients, so the gain needs many more replicates than that.
 
-The estimates are plain, at no extra cost and without a warning, when:
+The estimates are plain, without a warning, when:
 
 - the run passed no gradient, or the result was loaded from a file and its kernel did
   not keep its Stein terms;
 - there are fewer than $\max(10d, 40)$ replicates: below that, fitting the $2d + 1$
   coefficients of each quarter costs more accuracy than it gains, and the test that the
   Stein terms average to 0 has little power;
-- one replicate holds more than half the sample variance of a Stein term, a mark of
-  heavy tails, where the adjusted interval covers less than the plain one;
 - the run evaluated a log-density of $-\infty$, so that the density may not vanish at
   the edge of its support, which the Stein terms need; declaring the bounds
   ([Declared bounds](log-density.md#declared-bounds)) usually avoids this;
 - the run took a gradient as 0 because it was not finite;
 - a {class}`~telescopic.warps.Pullback` is nested inside another kernel, such as a
   mixture.
+
+Only the first case costs nothing; in the others, a kernel that does not evaluate
+gradients has evaluated them by then. A quarter of the replicates is also left
+unadjusted, without a warning, where one of the others, on which its weights are
+fitted, holds more than half the sample variance of a Stein term: a mark of heavy
+tails, where the adjusted interval covers less than the plain one. The choice depends
+only on the other quarters, so the estimate stays unbiased.
 
 They warn with an {class}`~telescopic.warnings.InputWarning` when the Stein terms of
 some quarters do not average to 0, which leaves those quarters unadjusted. That happens

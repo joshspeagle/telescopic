@@ -59,9 +59,10 @@ All notable changes to this project are documented here. The format follows
 
 - `Result.estimate`, `Result.mean` and `Result.summary` take the cross-fitted Stein
   control variates of `control_variate_estimate` by default where the gradient is at
-  hand, there are at least $\max(10d, 40)$ replicates and no replicate holds more than
-  half the variance of a Stein term, and the plain estimate otherwise, at no extra
-  cost; `control_variates=False` turns them off. `control_variate_estimate` no longer
+  hand and there are at least $\max(10d, 40)$ replicates, and the plain estimate
+  otherwise; `control_variates=False` turns them off. A fold whose training replicates
+  include one that holds more than half the variance of a Stein term is left
+  unadjusted. `control_variate_estimate` no longer
   warns where its interval is wider than the plain one, which happened about half the
   time where the Stein terms carry no information about $h$. A kernel that evaluates
   gradients keeps each replicate's Stein terms as it runs, in `Replicates.stein` (16d

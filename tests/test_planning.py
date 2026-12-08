@@ -478,7 +478,7 @@ def test_planned_estimates_are_unbiased(name, make, init, kernel):
             )
             assert result.tuning.strategy == name
             # The plain estimator, the planner's; the control variates have tests of their
-            # own, and their interval may warn as wider than the plain one.
+            # own.
             estimate = result.mean(control_variates=False)
             z.append((estimate.value[0] - example.mean[0]) / estimate.standard_error[0])
         return np.array(z)

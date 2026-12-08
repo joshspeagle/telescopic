@@ -298,10 +298,13 @@ per replicate.
 The {term}`inefficiency` of an estimate is the mean cost times the variance of one replicate's
 estimate, $\mathbb E[C]\,\mathbb V[H]$ ([Theory](../theory.md#cost)): the figure to
 minimize when comparing kernels or settings at equal work. We can compute the inefficiency for the slope of the run
-above, with the cost in kernel applications and in evaluations of the log-density:
+above, with the cost in kernel applications and in evaluations of the log-density. It
+takes the plain replicates: with control variates the replicates are adjusted by weights
+fitted on the others, so they are not independent and do not measure the variance of
+one replicate.
 
 ```{code-cell} python
-slope = result.estimate(lambda t: t[:, 0])
+slope = result.estimate(lambda t: t[:, 0], control_variates=False)
 variance = np.var(slope.replicates, ddof=1)  # of one replicate's estimate
 print(f"in kernel applications: {result.costs.mean() * variance:.3g}")
 print(f"in evaluations: {result.n_log_prob / len(result.index) * variance:.3g}")

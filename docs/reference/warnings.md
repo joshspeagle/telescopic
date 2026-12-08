@@ -72,8 +72,8 @@ replicate that found a mode that the others missed. **Remedy:** check the initia
 distribution, and look for a mode that the other replicates missed, starting with the
 one named; its row in the `replicates` of an estimate is its position among the
 replicates that met. The warning looks at the first two moments of each coordinate only;
-{func}`telescopic.diagnostics.variance_share` applied to `result.estimate(h).replicates`
-checks a function of your own.
+{func}`telescopic.diagnostics.variance_share` applied to
+`result.estimate(h, control_variates=False).replicates` checks a function of your own.
 
 ### Heavy-tailed meeting times (`tail`)
 
@@ -251,7 +251,7 @@ distribution, differs from the result's
 back from a strategy that failed ([The planner](../guide/kernels.md#the-planner)), and control variates
 that cannot be used by {func}`~telescopic.control_variates.control_variate_estimate`,
 which returns the plain estimate, that meet a gradient that is not finite at an atom,
-or that leave some replicates unadjusted or give a wider interval than the plain one
+or that leave some replicates unadjusted
 ([Control variates](../guide/estimates.md#control-variates)).
 Each warning points at the line of your code that called telescopic.
 
