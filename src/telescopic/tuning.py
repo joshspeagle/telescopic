@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib
 import warnings
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -615,6 +616,9 @@ def find_modes(
 
     from scipy.optimize import minimize
 
+    # Imported by name: threadpoolctl ships no type information.
+    threadpool_limits = importlib.import_module("threadpoolctl").threadpool_limits
+
     best: list[Any] = []
 
     def negative(x: FloatArray) -> tuple[float, FloatArray]:
@@ -640,7 +644,9 @@ def find_modes(
         # With both tolerances 0, L-BFGS-B stops at max_iter or where it can make no
         # progress, whatever the units of x or the size of log pi; the decrement decides.
         best[:] = [starts[i], -np.inf, None]
-        with warnings.catch_warnings():
+        # One BLAS thread: L-BFGS-B's products of d-vectors cost far more in threads
+        # than in arithmetic, 40 times the time of the search in 10 dimensions on 4.
+        with warnings.catch_warnings(), threadpool_limits(1):
             # SciPy builds the result's inverse-Hessian product from 1 / (s'y) of its
             # last steps, which overflows where they are tiny near a maximum; the
             # product is not used here.
