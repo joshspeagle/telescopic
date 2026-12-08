@@ -113,9 +113,7 @@ class CoupledSampler:
         (:class:`~telescopic.auto.Auto` with its defaults), ``"rwmh"`` (random-walk
         Metropolis with the reflection-maximal coupling), ``"mala"`` and ``"hmc"``
         (which need ``grad`` or ``log_prob_and_grad``) and ``"independence"``. The
-        automatic mode chooses the kernel and a new initial distribution from the shape
-        of the target when the kernel is tuned; that distribution replaces ``init`` for
-        the pilot pairs and the replicates, and ``init`` serves to inspect the target.
+        automatic mode chooses the kernel and the initial distribution when tuned.
     lower, upper : float or array_like of shape (d,), optional
         Bounds that contain the support, ``-inf`` or ``inf`` for a coordinate without
         one; bounds narrower than the support truncate the target to them. Given
@@ -173,8 +171,7 @@ class CoupledSampler:
     ----------
     kernel : Kernel
         The kernel, replaced by its tuned copy when tuned, or the automatic mode's
-        choice; with
-        ``lower`` or ``upper``, a :class:`~telescopic.warps.Pullback` through a
+        choice; with ``lower`` or ``upper``, a :class:`~telescopic.warps.Pullback` through a
         :class:`~telescopic.warps.BoxWarp`.
     initial : object
         The initial distribution, with ``rvs(random_state=generator)``: ``init``, or the
@@ -355,7 +352,7 @@ class CoupledSampler:
         # names, tuning an untuned kernel again; source names it in the warning.
         replicates = record.replicates
         seed, kernel, report = root_seed(replicates.seed), self.kernel, record.tuning
-        initial, planned = self.initial, False
+        initial, fitted = self.initial, False
         ran = None if record.kernel is None else str(record.kernel)
         if not kernel.is_tuned:
             # From the tuning namespace of the run's seed, as the run tuned it (spec
@@ -363,14 +360,16 @@ class CoupledSampler:
             with tuning(self.progress):
                 kernel, report = kernel.tune(self.target, self.initial, seed)
             if report is not None and report.initial is not None:
-                initial, planned = report.initial, True
-            # The automatic mode's choice is compared here, by the classes its description names, so
-            # that a plan of another kind raises as another kernel does in resume.
+                initial, fitted = report.initial, True
+            # The automatic mode's choice is compared here, by the classes its description
+            # names, so that a choice of another kind raises as another kernel does in resume.
             if _is_auto(self.kernel) and ran is not None and "(" in ran:
                 classes = re.findall(r"\b[A-Z]\w*(?=\()", ran)
                 if classes != re.findall(r"\b[A-Z]\w*(?=\()", str(kernel)):
                     raise ValueError(
-                        f"{source} was run with {ran}, but the automatic mode chose {kernel}"
+                        f"{source} was run with {ran}, but the automatic mode chose {kernel}; "
+                        'pass the kernel it was run with, such as kernel="rwmh" for a run '
+                        "of the random walk"
                     )
         # Everything is adopted at once, before any warning, so that a tuning that raises,
         # or a warning made an error, leaves the sampler either as it was or resumed.
@@ -386,7 +385,7 @@ class CoupledSampler:
             differs = not (
                 np.array_equal(new.mean, kept.mean) and np.array_equal(new.cov, kept.cov)
             )
-        if planned and record.initial is not None:
+        if fitted and record.initial is not None:
             differs |= str(initial) != str(record.initial)
         elif report is record.tuning and report is not None and report.initial is not None:
             # An automatic run resumed with its kernel: its start is the fitted one.
@@ -395,7 +394,7 @@ class CoupledSampler:
             warn(
                 f"the sampler's kernel differs from that of {source}: the target, the "
                 "initial distribution or the kernel differ from the run's, or the kernel was "
-                "tuned or planned again on another machine, library version or number of "
+                "tuned or chosen again on another machine, library version or number of "
                 "BLAS threads; the run keeps the sampler's kernel and initial distribution",
                 InputWarning,
             )

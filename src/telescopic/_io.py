@@ -186,10 +186,10 @@ def read(path: str | os.PathLike[str] | IO[bytes]) -> Record:
         )
         tuning = metadata["tuning"]
         if tuning is not None:
-            # Files written before the strategy and notes were saved lack them.
+            # Files written before the notes were saved lack them, and the strategy.
+            tuning["notes"] = tuple(tuning.get("notes", ()))
             tuning = TuningReport(
-                **{name: data[f"tuning.{name}"] for name in TUNING_ARRAYS},
-                **tuning | {"notes": tuple(tuning.get("notes", ()))},
+                **{name: data[f"tuning.{name}"] for name in TUNING_ARRAYS}, **tuning
             )
         return Record(
             replicates,

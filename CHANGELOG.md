@@ -50,7 +50,8 @@ All notable changes to this project are documented here. The format follows
   shear warp, several modes, one mode, or the random walk without a gradient), returns
   its kernel and an initial distribution that replaces the given one, and leaves the
   kernel's tuning, the pilot and the choice of `k` to the pipeline. It warns when it
-  falls back, accepts known modes, and records its strategy and notes in
+  falls back, drops a mode too flat or, at a funnel's neck, too sharp to start from,
+  accepts known modes, and records its strategy and notes in
   `TuningReport.strategy` and `TuningReport.notes`, which the summary prints and a saved
   result keeps. Rebuilt from the planner of #220 by biprateep (#225, #256).
 
@@ -59,8 +60,9 @@ All notable changes to this project are documented here. The format follows
 - `kernel="auto"`, the default of `sample` and `CoupledSampler`, is the automatic mode
   instead of random-walk Metropolis, which it still chooses for a target without a
   gradient; `kernel="rwmh"` is random-walk Metropolis. With a gradient, a run now starts
-  from the initial distribution that the automatic mode fits, and the given one serves
-  to inspect the target (#235, #256).
+  from the initial distribution that the automatic mode fits, unless it falls back to
+  the random walk, and the given one serves to inspect the target. A run of 0.1.0's
+  default given a gradient resumes with `kernel="rwmh"` (#235, #256).
 - Results are saved in schema 3, which adds `n_outside_support` to the counts; files of
   schema 2 load with a count of 0, and telescopic 0.1.0 refuses files of schema 3 with
   a message to upgrade.
@@ -71,8 +73,8 @@ All notable changes to this project are documented here. The format follows
 
 - `laplace_covariance` raises, and `find_modes` rejects the point, where the negative
   Hessian is singular to working precision. Its inverse had wrong or negative
-  variances, and the automatic mode raised on such a mode instead of falling back, as at the
-  neck of `normal_means` (#254).
+  variances, and the automatic mode raised on such a mode instead of falling back, as at
+  the neck of `normal_means` (#254).
 - The warning and the error of `find_modes` count its starts when `n_starts` is the
   default, where they printed None (#255).
 - The warning of `control_variate_estimate` for too few replicates, and its docstring,

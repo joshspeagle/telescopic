@@ -442,8 +442,9 @@ def test_sample_refuses_fewer_than_two_replicates():
 
 
 def test_unknown_kernel_names_are_listed():
-    with pytest.raises(ValueError, match="'auto', 'rwmh', 'mala', 'hmc', 'independence'"):
-        CoupledSampler(log_prob, INIT, kernel="nuts")
+    for name in ("nuts", "plan"):
+        with pytest.raises(ValueError, match="'auto', 'rwmh', 'mala', 'hmc', 'independence'"):
+            CoupledSampler(log_prob, INIT, kernel=name)
     with pytest.raises(TypeError, match="kernel must be a Kernel"):
         CoupledSampler(log_prob, INIT, kernel=RandomWalk)
 
@@ -984,7 +985,8 @@ def test_the_gradient_check_passes_args_and_kwargs():
 
 def test_the_gradient_check_runs_when_the_kernel_evaluates_grad():
     given = MALA(0.5, cov=np.eye(2))
-    for kernel, vectorize in ((Mixture([KERNEL, given], [0.5, 0.5]), True), (given, False)):
+    kernels = ((Mixture([KERNEL, given], [0.5, 0.5]), True), (given, False), ("auto", True))
+    for kernel, vectorize in kernels:
         sampler = CoupledSampler(
             log_prob, INIT, grad=lambda x: -x, vectorize=vectorize, kernel=kernel, rng=8
         )

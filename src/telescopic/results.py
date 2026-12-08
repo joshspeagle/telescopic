@@ -1044,8 +1044,8 @@ class Summary:
     ``repr`` gives the table, then the footer as lines of at most 80 characters (a word
     longer than that keeps its line), with the kernel on a line of its own and its
     floats to 4 significant figures, followed for a kernel that
-    :class:`~telescopic.auto.Auto` chose by its strategy and notes. A notebook shows the summary as an HTML table and
-    the footer as a list, one warning per item.
+    :class:`~telescopic.auto.Auto` chose by its strategy and notes. A notebook shows
+    the summary as an HTML table and the footer as a list, one warning per item.
 
     Attributes
     ----------
@@ -1055,8 +1055,8 @@ class Summary:
         each with one entry per parameter.
     footer : dict
         The configuration and diagnostics of the run, and the warnings that apply;
-        ``strategy`` and ``auto_notes`` hold the automatic mode's strategy and notes, ``None``
-        and empty for a kernel it did not choose or a loaded result.
+        ``strategy`` and ``auto_notes`` hold the automatic mode's strategy and notes,
+        ``None`` and empty for a kernel it did not choose.
     """
 
     names: list[str]

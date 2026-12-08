@@ -88,17 +88,19 @@ The lines below it:
 - the largest share of one replicate in the variance of the estimate of a coordinate's
   mean or variance, and that estimate
   ([`variance`](warnings.md#one-replicate-dominating-the-variance-variance));
+- for a kernel that the automatic mode chose, its strategy and its notes, which count its
+  evaluations of the target ([The automatic mode](../guide/kernels.md#the-automatic-mode));
 - for an interrupted run, that its estimates are consistent but not exactly unbiased
   ([Interrupting a run](../guide/parallel.md#interrupting-a-run)); while an error has
   abandoned replicates, that the estimates leave out replicates selected for long
   meeting times, in its place
   ([Continuing after an error](../guide/save-load-merge.md#continuing-after-an-error));
-- for a kernel that the automatic mode chose, its strategy and its notes, which count its
-  evaluations of the target ([The automatic mode](../guide/kernels.md#the-automatic-mode));
 - each warning that applies ([Warnings](warnings.md#warnings)).
 
 `summary.table` holds the columns as arrays, and `summary.footer` the rest as a
-dictionary, with `keep`, `n_kept` and `abandoned`, the number of abandoned replicates, and `strategy` and `auto_notes`, the automatic mode's strategy and notes (`None` and an empty list for a kernel given by name or as an object). {meth}`telescopic.Summary.to_dict` converts both to Python numbers, and
+dictionary, with `keep`, `n_kept` and `abandoned`, the number of abandoned replicates,
+and `strategy` and `auto_notes`, the automatic mode's strategy and notes (`None` and an
+empty list for a kernel it did not choose). {meth}`telescopic.Summary.to_dict` converts both to Python numbers, and
 {meth}`telescopic.Summary.to_pandas` returns the table as a `pandas.DataFrame` indexed by
 parameter name (it needs the `pandas` extra):
 

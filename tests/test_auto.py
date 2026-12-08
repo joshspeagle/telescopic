@@ -29,13 +29,12 @@ from telescopic.warps import (
 )
 
 
-def planned(example, *, init=None, kernel="auto", rng=0, **options):
+def auto_sampler(example, *, init=None, rng=0, **options):
     # A sampler of an example whose automatic mode has chosen and tuned its kernel.
     sampler = CoupledSampler(
         example.log_prob,
         example.initial if init is None else init,
         grad=example.grad,
-        kernel=kernel,
         vectorize=True,
         rng=rng,
         **options,
@@ -46,7 +45,7 @@ def planned(example, *, init=None, kernel="auto", rng=0, **options):
 
 def test_auto_chooses_unimodal_mala_at_the_laplace_fit_on_a_gaussian():
     example = examples.gaussian(3)
-    sampler = planned(example)
+    sampler = auto_sampler(example)
     assert sampler.tuning.strategy == "unimodal"
     # Up to 4 dimensions, MALA with the Laplace covariance and a t_4 proposal at the mode.
     mala, independence = sampler.kernel.kernels
@@ -61,7 +60,7 @@ def test_auto_chooses_unimodal_mala_at_the_laplace_fit_on_a_gaussian():
 
 
 def test_auto_gives_the_independence_kernel_less_weight_above_4_dimensions():
-    sampler = planned(examples.gaussian(5))
+    sampler = auto_sampler(examples.gaussian(5))
     np.testing.assert_allclose(sampler.kernel.weights, [0.95, 0.05])
     np.testing.assert_allclose(
         sampler.kernel.kernels[1].proposal.cov, 1.4 * sampler.kernel.kernels[0].cov
@@ -69,7 +68,7 @@ def test_auto_gives_the_independence_kernel_less_weight_above_4_dimensions():
 
 
 def test_auto_uses_mala_alone_above_8_dimensions():
-    sampler = planned(examples.gaussian(9))
+    sampler = auto_sampler(examples.gaussian(9))
     assert sampler.tuning.strategy == "unimodal"
     assert isinstance(sampler.kernel, MALA)
 
@@ -77,7 +76,7 @@ def test_auto_uses_mala_alone_above_8_dimensions():
 def test_auto_chooses_multimodal_with_a_start_over_the_modes():
     example = examples.mixture()
     # From N(10, 1) every start climbs to the mode at 4, so the one at -4 is given.
-    sampler = planned(example, init=Normal([10.0], [[1.0]]), kernel=Auto(modes=[[-4.0]]))
+    sampler = auto_sampler(example, init=Normal([10.0], [[1.0]]), kernel=Auto(modes=[[-4.0]]))
     assert sampler.tuning.strategy == "multimodal"
     independence = sampler.kernel.kernels[1]
     np.testing.assert_allclose(sampler.kernel.weights, [0.55, 0.45])
@@ -110,7 +109,6 @@ def test_auto_orders_the_modes_by_mass_and_weights_the_start_by_it():
         lopsided_density,
         Normal([0.0], [[25.0]]),
         grad=lopsided_gradient,
-        kernel="auto",
         vectorize=True,
         rng=0,
     )
@@ -124,19 +122,19 @@ def test_auto_orders_the_modes_by_mass_and_weights_the_start_by_it():
 
 
 def test_auto_misses_a_mode_whose_basin_holds_no_start_and_says_so():
-    sampler = planned(examples.mixture(), init=Normal([10.0], [[1.0]]))
+    sampler = auto_sampler(examples.mixture(), init=Normal([10.0], [[1.0]]))
     assert sampler.tuning.strategy == "unimodal"
     assert any("missed, often without a warning" in note for note in sampler.tuning.notes)
 
 
 def test_auto_merges_a_given_mode_with_the_one_the_search_finds():
-    sampler = planned(examples.mixture(), init=Normal([10.0], [[1.0]]), kernel=Auto([[4.01]]))
+    sampler = auto_sampler(examples.mixture(), init=Normal([10.0], [[1.0]]), kernel=Auto([[4.01]]))
     assert sampler.tuning.strategy == "unimodal"
     assert "1 mode: 1 given and 0 found" in sampler.tuning.notes[0]
 
 
 def test_auto_finds_the_shear_of_the_banana():
-    sampler = planned(examples.banana())
+    sampler = auto_sampler(examples.banana())
     assert sampler.tuning.strategy == "warped_shear"
     assert isinstance(sampler.kernel, Pullback)
     assert isinstance(sampler.kernel.warp, PolynomialShearWarp)
@@ -153,7 +151,7 @@ def test_auto_finds_the_shear_of_the_banana():
 
 
 def test_auto_finds_the_exponential_warp_of_the_funnel():
-    sampler = planned(examples.funnel(4))
+    sampler = auto_sampler(examples.funnel(4))
     assert sampler.tuning.strategy == "warped_exponential"
     assert isinstance(sampler.kernel.warp, ExponentialScaleWarp)
     assert sampler.kernel.warp.driver == 0
@@ -161,13 +159,13 @@ def test_auto_finds_the_exponential_warp_of_the_funnel():
 
 
 def test_auto_looks_for_no_warp_when_told_not_to():
-    sampler = planned(examples.banana(), kernel=Auto(detect_warps=False))
+    sampler = auto_sampler(examples.banana(), kernel=Auto(detect_warps=False))
     assert sampler.tuning.strategy == "unimodal"
 
 
 def test_auto_uses_a_random_walk_from_the_given_start_without_a_gradient():
     example = examples.gaussian(2)
-    sampler = CoupledSampler(example.log_prob, example.initial, kernel="auto", rng=0)
+    sampler = CoupledSampler(example.log_prob, example.initial, rng=0)
     sampler.tune()
     assert sampler.tuning.strategy == "random_walk"
     assert isinstance(sampler.kernel, RandomWalk)
@@ -190,7 +188,6 @@ def test_auto_warns_and_falls_back_to_a_random_walk_when_it_finds_no_mode():
         exponential_density,
         Uniform([0.1, 0.1], [2.0, 2.0]),
         grad=exponential_gradient,
-        kernel="auto",
         vectorize=True,
         rng=0,
     )
@@ -212,7 +209,7 @@ def test_auto_warns_and_falls_back_to_the_modes_when_a_warp_cannot_be_used(monke
         lambda target, points: ExponentialScaleWarp(0, [0.0, 1.5]),
     )
     with pytest.warns(InputWarning, match="not finite; it uses the unimodal strategy"):
-        sampler = planned(examples.gaussian(2), init=Normal([-1000.0, 0.0], [1.0, 1.0]))
+        sampler = auto_sampler(examples.gaussian(2), init=Normal([-1000.0, 0.0], [1.0, 1.0]))
     assert sampler.tuning.strategy == "unimodal"
 
 
@@ -221,8 +218,23 @@ def test_auto_drops_a_funnels_neck_and_falls_back_to_a_random_walk():
     # exponential warp the automatic mode would center MALA there.
     example = examples.funnel(4)
     with pytest.warns(InputWarning, match="a funnel's neck; it uses the random_walk strategy"):
-        sampler = planned(example, kernel=Auto(detect_warps=False))
+        sampler = auto_sampler(example, kernel=Auto(detect_warps=False))
     assert isinstance(sampler.kernel, RandomWalk)
+
+
+def test_auto_drops_a_mode_of_near_zero_curvature_and_falls_back_to_a_random_walk():
+    # At the mode of exp(-|x|^4) the Laplace covariance is about 1e10 times the draws'
+    # variance; its fitted start gave a mean of 1739 +- 1900 where the random walk gave 0.
+    sampler = CoupledSampler(
+        lambda x: -np.sum(x**4, axis=-1),
+        Normal([0.0, 0.0], np.eye(2)),
+        grad=lambda x: -4 * x**3,
+        vectorize=True,
+        rng=0,
+    )
+    with pytest.warns(InputWarning, match="dropped 1 found mode of near-zero curvature"):
+        sampler.tune()
+    assert sampler.tuning.strategy == "random_walk"
 
 
 def test_auto_keeps_a_narrow_gaussian_mode_where_there_is_no_funnel():
@@ -233,7 +245,6 @@ def test_auto_keeps_a_narrow_gaussian_mode_where_there_is_no_funnel():
         lambda x: -0.5 * np.sum((x / sds) ** 2, axis=-1),
         Normal(np.zeros(3), np.eye(3)),
         grad=lambda x: -x / sds**2,
-        kernel="auto",
         vectorize=True,
         rng=0,
     )
@@ -249,27 +260,26 @@ def test_auto_raises_an_error_in_tuning_the_warped_kernel(monkeypatch):
 
     monkeypatch.setattr(auto.Pullback, "tune", nan)
     with pytest.raises(ValueError, match="returned nan"):
-        planned(examples.funnel(4))
+        auto_sampler(examples.funnel(4))
 
 
-def test_a_planned_run_whose_pilot_pairs_cannot_meet_raises(monkeypatch):
+def test_an_automatic_run_whose_pilot_pairs_cannot_meet_raises(monkeypatch):
     # Auto has no pilot of its own: the pipeline's raises.
     monkeypatch.setattr(
         sampler_module, "PILOT_SETTINGS", Settings(0, 0, 1, max_iter=2, store=False)
     )
     example = examples.gaussian(2)
     with pytest.raises(ValueError, match="never met within their cap"):
-        sample(example.log_prob, example.initial, 10, grad=example.grad, kernel="auto", rng=0)
+        sample(example.log_prob, example.initial, 10, grad=example.grad, rng=0)
 
 
-def test_planned_default_estimate_covers_the_mean_of_an_exponential():
+def test_the_automatic_default_estimate_covers_the_mean_of_an_exponential():
     # Exp(1) declared positive; |z| < 4 fails with probability 6e-5.
     result = sample(
         lambda x: np.where(x[..., 0] > 0, -x[..., 0], -np.inf),
         Uniform([0.1], [3.0]),
         400,
         grad=lambda x: -np.ones_like(x),
-        kernel="auto",
         lower=0.0,
         vectorize=True,
         rng=0,
@@ -278,21 +288,19 @@ def test_planned_default_estimate_covers_the_mean_of_an_exponential():
     assert abs(estimate.value[0] - 1.0) < 4 * estimate.standard_error[0]
 
 
-def test_auto_plans_the_same_kernel_and_start_from_the_same_seed():
-    first, second = (planned(examples.banana(), rng=7) for _ in range(2))
+def test_auto_chooses_the_same_kernel_and_start_from_the_same_seed():
+    first, second = (auto_sampler(examples.banana(), rng=7) for _ in range(2))
     assert repr(first.kernel) == repr(second.kernel)
     np.testing.assert_array_equal(first.initial.points, second.initial.points)
-    assert repr(first.kernel) != repr(planned(examples.banana(), rng=8).kernel)
+    assert repr(first.kernel) != repr(auto_sampler(examples.banana(), rng=8).kernel)
 
 
-def test_resume_plans_again_and_continues_a_loaded_run():
+def test_resume_chooses_again_and_continues_a_loaded_run():
     # Point by point, so that the resumed replicates are bitwise those of one run.
     example = examples.gaussian(2)
 
     def run(n, result=None):
-        sampler = CoupledSampler(
-            example.log_prob, example.initial, grad=example.grad, kernel="auto", rng=3
-        )
+        sampler = CoupledSampler(example.log_prob, example.initial, grad=example.grad, rng=3)
         if result is not None:
             sampler.resume(result)
         return sampler, sampler.run(n)
@@ -310,12 +318,11 @@ def test_resume_plans_again_and_continues_a_loaded_run():
 
 def test_resume_warns_when_auto_chooses_another_kernel():
     example = examples.gaussian(2)
-    first = sample(example.log_prob, example.initial, 5, grad=example.grad, kernel="auto", rng=3)
+    first = sample(example.log_prob, example.initial, 5, grad=example.grad, rng=3)
     sampler = CoupledSampler(
         lambda x: example.log_prob(x / 2),
         example.initial,
         grad=lambda x: example.grad(x / 2) / 2,
-        kernel="auto",
     )
     with pytest.warns(InputWarning, match="the sampler's kernel differs from that of the result"):
         sampler.resume(first)
@@ -324,7 +331,7 @@ def test_resume_warns_when_auto_chooses_another_kernel():
 def test_resume_raises_when_auto_chooses_another_kind_of_kernel():
     example = examples.gaussian(2)
     first = sample(example.log_prob, example.initial, 20, grad=example.grad, kernel="mala", rng=0)
-    sampler = CoupledSampler(example.log_prob, example.initial, grad=example.grad, kernel="auto")
+    sampler = CoupledSampler(example.log_prob, example.initial, grad=example.grad)
     with pytest.raises(
         ValueError, match=r"was run with MALA.*but the automatic mode chose Mixture"
     ):
@@ -333,7 +340,7 @@ def test_resume_raises_when_auto_chooses_another_kind_of_kernel():
 
 def test_resume_with_an_automatic_kernel_warns_when_the_start_is_not_the_fitted_one():
     example = examples.gaussian(2)
-    first = sample(example.log_prob, example.initial, 5, grad=example.grad, kernel="auto", rng=3)
+    first = sample(example.log_prob, example.initial, 5, grad=example.grad, rng=3)
     sampler = CoupledSampler(
         example.log_prob, example.initial, grad=example.grad, kernel=first.kernel
     )
@@ -349,7 +356,7 @@ def gamma_gradient(x):
     return 3 / np.maximum(x, 1e-300) - 1
 
 
-def test_auto_with_bounds_plans_on_the_unbounded_scale_without_warps():
+def test_auto_with_bounds_chooses_on_the_unbounded_scale_without_warps():
     sampler = CoupledSampler(
         gamma_density,
         Uniform([0.1], [10.0]),
@@ -396,6 +403,8 @@ def test_the_default_kernel_is_the_automatic_mode_and_rwmh_a_random_walk():
     default.tune()
     assert default.tuning.strategy == "unimodal"
     assert default.initial is not example.initial
+    result = sample(example.log_prob, example.initial, 2, grad=example.grad, rng=0)
+    assert result.tuning.strategy == "unimodal"
     walk = CoupledSampler(
         example.log_prob, example.initial, grad=example.grad, kernel="rwmh", rng=0
     )
@@ -407,7 +416,7 @@ def test_the_default_kernel_is_the_automatic_mode_and_rwmh_a_random_walk():
 
 def test_summary_shows_the_automatic_strategy_and_notes():
     example = examples.gaussian(2)
-    result = sample(example.log_prob, example.initial, 20, grad=example.grad, kernel="auto", rng=0)
+    result = sample(example.log_prob, example.initial, 20, grad=example.grad, rng=0)
     lines = result.summary()._footer_lines()
     assert "auto: the unimodal strategy" in lines
     assert any(line.startswith("auto: choosing and tuning cost") for line in lines)
@@ -452,7 +461,7 @@ def test_auto_cannot_step_or_share_a_mixtures_pilot():
     )
     with pytest.raises(ValueError, match="cannot be tuned on a shared pilot"):
         sampler.tune()
-    with pytest.raises(ValueError, match="a Auto chooses a kernel when tuned"):
+    with pytest.raises(ValueError, match="Auto chooses a kernel when tuned"):
         Auto().step(sampler.target, None, None)
 
 
@@ -466,9 +475,9 @@ def test_auto_cannot_step_or_share_a_mixtures_pilot():
         ("warped_exponential", lambda: examples.funnel(4), None, "auto"),
     ],
 )
-def test_planned_estimates_are_unbiased(name, make, init, kernel):
+def test_automatic_estimates_are_unbiased(name, make, init, kernel):
     # The mean of the first coordinate, whose exact value the example gives; seeded z-scores
-    # under the test plan's tolerance rule, the planning drawn again for each run.
+    # under the test plan's tolerance rule, the choice made again for each run.
     example = make()
 
     def z_scores(n, rng):

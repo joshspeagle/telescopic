@@ -57,6 +57,7 @@ __all__ = ["Auto"]
 MASS_DROP = 10.0
 # A mode found where the largest curvature times the median variance of the draws
 # exceeds 1e7, where the probes find a funnel, is its neck (#220's singular-neck test).
+# One where the smallest is below 1e-7 is too flat for a Laplace fit (#256).
 NECK_CURVATURE = 1e7
 # Multimodal: MALA and an independence proposal over the modes, its components
 # Student-t_5 at 1.25 times each Laplace covariance with a uniform weight floor of 0.1;
@@ -80,9 +81,9 @@ WARMUP_BURN = 5
 class Auto(Kernel):
     r"""Chooses a kernel and an initial distribution from the shape of the target.
 
-    ``CoupledSampler(..., kernel="auto")``, the default, or ``kernel=Auto(...)`` with
-    other settings, makes this choice the sampler's first tuning step. It inspects the target from draws of the initial
-    distribution given, :math:`\pi_0`, and chooses one of five strategies:
+    ``kernel="auto"``, the default, or ``kernel=Auto(...)``, makes this choice the
+    sampler's first tuning step. From draws of the initial distribution given,
+    :math:`\pi_0`, it chooses one of five strategies:
 
     1. ``"random_walk"``, for a target without a gradient: random-walk Metropolis,
        tuned as for ``kernel="rwmh"``, from :math:`\pi_0`.
@@ -109,19 +110,21 @@ class Auto(Kernel):
     replicates: a Gaussian at 1.3 times the Laplace covariance of the one mode, a
     Gaussian mixture over the modes at 1.25 times theirs with the proposal's weights,
     or, through a warp, the last 20 states of 32 uncoupled chains of the tuned kernel
-    run for 25 steps. :math:`\pi_0` serves only to inspect the target and to tune the
-    kernel of a random walk or a warp. Every unset parameter is then tuned as the
+    run for 25 steps. :math:`\pi_0` serves only to inspect the target, to tune the
+    kernel of a random walk and to replace a draw of a warp's start where the density
+    is zero. Every unset parameter is then tuned as the
     kernel's own ``tune`` does: MALA's step size by dual averaging, its covariance
     through a warp and the warped independence proposal from adaptive Metropolis pilot
     chains.
 
     When a strategy fails, it falls back and emits an
-    :class:`~telescopic.warnings.InputWarning` naming the strategy it uses instead: a warp that
-    maps a draw of :math:`\pi_0` to a point that is not finite gives way to the mode
-    search, a found mode whose largest curvature times the median variance of the draws
-    exceeds :math:`10^7`, where the gradient probes also find a funnel, is dropped as a
-    funnel's neck, and a mode search left with no
-    mode, with none given, gives way to ``"random_walk"``. An error in tuning the chosen
+    :class:`~telescopic.warnings.InputWarning` naming the strategy it uses instead: a
+    warp that maps a draw of :math:`\pi_0` to a point that is not finite gives way to the
+    mode search; a found mode whose largest curvature times the median variance of the
+    draws exceeds :math:`10^7`, where the gradient probes also find a funnel, is dropped
+    as a funnel's neck, and one whose smallest is below :math:`10^{-7}` as too flat for
+    its Laplace start; and a mode search left with no mode, with none given, gives way
+    to ``"random_walk"``. An error in tuning the chosen
     kernel raises, as it does for that kernel given directly.
 
     It draws only from the tuning namespace of the seed, so the estimates stay
@@ -240,7 +243,7 @@ class Auto(Kernel):
         """
         if pilot is not None:
             raise ValueError(
-                "a Auto chooses its own kernel and cannot be tuned on a shared pilot: "
+                "Auto chooses its own kernel and cannot be tuned on a shared pilot: "
                 "use it as the sampler's kernel, not as a component of a Mixture"
             )
         self.check_target(target)
@@ -343,19 +346,27 @@ class Auto(Kernel):
             notes.append(f"the search found no mode ({error})")
         # A funnel's neck is a true local maximum of extreme curvature; centering there
         # leaves the chains in the neck. The curvature alone would also drop a narrow
-        # Gaussian mode, so the gradient probes must find the funnel too.
+        # Gaussian mode, so the gradient probes must find the funnel too. A mode of
+        # near-zero curvature, as at the mode of exp(-|x|^4), has a Laplace covariance
+        # so wide that a start fitted there never meets.
         scale = float(np.median(np.var(points, axis=0))) if len(points) > 1 else 1.0
-        neck = np.array(
-            [1 / np.linalg.eigvalsh(cov)[0] * scale > NECK_CURVATURE for cov in found_covs]
-        )
-        if neck.any() and detect_exponential_warp(target, points) is not None:
-            fallbacks.append(
-                f"dropped {int(neck.sum())} found mode{'' if neck.sum() == 1 else 's'} of "
-                "extreme curvature, a funnel's neck"
-            )
-            found, found_covs = found[~neck], found_covs[~neck]
-            if not given and not len(found):
-                return None
+        low, high = np.linalg.eigvalsh(found_covs)[:, [0, -1]].T if len(found) else ([], [])
+        neck = scale / np.asarray(low) > NECK_CURVATURE
+        if neck.any() and detect_exponential_warp(target, points) is None:
+            neck[:] = False
+        flat = np.asarray(high) / scale > NECK_CURVATURE
+        for dropped, kind in (
+            (neck, "extreme curvature, a funnel's neck"),
+            (flat, "near-zero curvature"),
+        ):
+            if dropped.any():
+                fallbacks.append(
+                    f"dropped {int(dropped.sum())} found mode{'' if dropped.sum() == 1 else 's'} "
+                    f"of {kind}"
+                )
+        found, found_covs = found[~(neck | flat)], found_covs[~(neck | flat)]
+        if not given and not len(found):
+            return None
         precisions = [np.linalg.inv(cov) for cov in covs]
         for x, cov in zip(found, found_covs, strict=True):
             precision = np.linalg.inv(cov)
@@ -388,7 +399,7 @@ class Auto(Kernel):
     ) -> tuple[State, State]:
         raise ValueError(self._untuned)
 
-    _untuned = "a Auto chooses a kernel when tuned: tune it, or give it to CoupledSampler"
+    _untuned = "Auto chooses a kernel when tuned: tune it, or give it to CoupledSampler"
 
     def __repr__(self) -> str:
         modes = None if self.modes is None else self.modes.tolist()

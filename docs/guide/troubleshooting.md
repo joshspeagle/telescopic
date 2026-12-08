@@ -240,9 +240,9 @@ before either chain has visited every region of the target. The estimates are th
 unbiased in theory, but the replicates that carry a rare region are too rare to appear
 in the run, and the error bars understate the error. Two cases:
 
-- A mode that the [automatic mode](kernels.md#the-automatic-mode) missed, because its basin held none
-  of the draws it climbed from: its kernel and start cover only the modes it found, so
-  every pair meets there.
+- A mode that the [automatic mode](kernels.md#the-automatic-mode) missed, because its
+  basin held none of the draws it climbed from: its kernel and start cover only the
+  modes it found, so every pair meets there.
 - A hierarchical target whose chains reach a narrow region, such as small scales, only
   rarely: every pair can meet, while a single chain run for thousands of steps has not
   yet entered that region.
