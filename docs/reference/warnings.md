@@ -249,8 +249,9 @@ a resumed result whose kernel, given or tuned again, or whose planned initial
 distribution, differs from the result's
 ([Continuing a run](../guide/save-load-merge.md#continuing-a-run)), a planner that falls
 back from a strategy that failed ([The planner](../guide/kernels.md#the-planner)), and control variates
-that cannot be used, and return the plain estimate, or that leave some replicates
-unadjusted or give a wider interval than the plain one
+that cannot be used by {func}`~telescopic.control_variates.control_variate_estimate`,
+which returns the plain estimate, that meet a gradient that is not finite at an atom,
+or that leave some replicates unadjusted or give a wider interval than the plain one
 ([Control variates](../guide/estimates.md#control-variates)).
 Each warning points at the line of your code that called telescopic.
 

@@ -12,7 +12,7 @@ from telescopic._types import FloatArray, instance, real
 from telescopic.results import Estimate, Result, _estimate
 from telescopic.target import Target
 from telescopic.warnings import InputWarning, warn
-from telescopic.warps import Pullback, Warp
+from telescopic.warps import _stein_features
 
 __all__ = ["control_variate_estimate"]
 
@@ -27,7 +27,7 @@ _FALSE_ALARM = 1e-3
 def control_variate_estimate(
     result: Result,
     h: Callable[[FloatArray], npt.ArrayLike],
-    target: Target,
+    target: Target | None = None,
     level: float = 0.95,
 ) -> Estimate:
     r"""Estimate :math:`\pi(h)` with Stein control variates, keeping it unbiased.
@@ -74,16 +74,21 @@ def control_variate_estimate(
     variance of :math:`h` but not its tail. Where :math:`h` lies in the span of the
     Stein terms, the estimate is exact up to rounding, and so is the interval's width.
 
+    :meth:`Result.estimate <telescopic.Result.estimate>` takes these control variates by
+    default where they apply; this function also warns where they do not.
+
     Parameters
     ----------
     result : Result
-        A run. A loaded result whose kernel was a ``Pullback`` has lost its warp.
+        A run. A loaded result whose kernel was a ``Pullback`` has lost its warp, which
+        only its Stein terms, where the file holds them, make up for.
     h : callable
         Maps points of shape ``(n, d)``, a read-only array, to values of shape ``(n,)``
         or ``(n, p)``.
-    target : Target
-        The run's target, with its gradient. Its counters grow by the evaluations at
-        the atoms.
+    target : Target, optional
+        The run's target, with its gradient. Used only where ``result`` holds no Stein
+        terms (``result.n_grad_zeroed`` positive, or a kernel without gradients, whose
+        engine kept none): then its counters grow by the evaluations at the atoms.
     level : float
         Confidence level of the interval, in (0, 1).
 
@@ -98,9 +103,10 @@ def control_variate_estimate(
     Raises
     ------
     ValueError
-        If ``target`` has no gradient; if ``result`` was loaded and its kernel was a
-        ``Pullback``; if the log-density is ``-inf`` at an atom, or the gradient on the
-        kernel's scale is not finite at one.
+        If ``target`` has no gradient; where ``target`` is needed: if it is ``None``,
+        if ``result`` was loaded and its kernel was a ``Pullback``, or if its
+        log-density is ``-inf`` at an atom; if the gradient on the kernel's scale is not
+        finite at an atom.
 
     Warns
     -----
@@ -116,7 +122,8 @@ def control_variate_estimate(
 
     Notes
     -----
-    Cost: one gradient at each run of repeated atoms, and 4 pseudo-inverses of
+    Cost: none for the Stein terms where ``result`` holds them, otherwise one gradient
+    at each run of repeated atoms; and 4 pseudo-inverses of
     :math:`2d + 1` columns and about :math:`3R/4` rows, which also give the jackknife.
 
     References
@@ -145,26 +152,70 @@ def control_variate_estimate(
     ((2,), (40, 2))
     """
     instance("result", result, Result)
-    instance("target", target, Target)
+    if target is not None:
+        instance("target", target, Target)
+        if not target.has_grad:
+            raise ValueError("target must have a gradient: pass grad= or log_prob_and_grad=")
     level = real("level", level, 0, 1)
-    if target._grad is None and target._log_prob_and_grad is None:
-        raise ValueError("target must have a gradient: pass grad= or log_prob_and_grad=")
-    kernel = result.kernel
-    if isinstance(kernel, str) and "Pullback(" in kernel:
+    plain = result.estimate(h, level, control_variates=False)
+    reason = _plain_reason(result)
+    if reason:
+        warn(f"{reason}; returning the plain estimate", InputWarning)
+        return plain
+    stored = _stored_terms(result)
+    if stored is not None and not result.n_grad_zeroed:
+        z = stored
+    elif target is None:
+        raise ValueError(
+            "result holds no Stein terms from its kernel's gradients: pass the run's "
+            "target, with its gradient"
+        )
+    elif _lost_warp(result.kernel):
         raise ValueError(
             "result was loaded from a file and has lost its kernel's warp: control "
             "variates need the result of the run itself"
         )
-    plain = result.estimate(h, level)
-    reason = _plain_reason(result, kernel)
-    if reason:
-        warn(f"{reason}; returning the plain estimate", InputWarning)
-        return plain
-    z = _stein_terms(result, target, kernel.warp if isinstance(kernel, Pullback) else None)
-    values = plain.replicates
+    else:
+        z = _stein_terms(result, target)
+    if not np.all(np.isfinite(z)):
+        raise ValueError(
+            "the gradient, on the kernel's scale, is not finite at an atom: the control "
+            "variates need it finite at every atom"
+        )
+    return _adjusted(z, plain, level)
+
+
+def _default_terms(result: Result) -> FloatArray | None:
+    # The Stein terms of Result's default estimates, or None where they take the plain
+    # ones: where the control variates do not apply, as control_variate_estimate falls
+    # back; where a gradient was taken as 0, which could be at an atom; and without the
+    # gradients, kept by the kernel or from the run's target. Evaluates gradients only in
+    # the last case, and warns where one is not finite at an atom.
+    if _plain_reason(result) or result.n_grad_zeroed:
+        return None
+    z = _stored_terms(result)
+    if z is None:
+        target = result._target
+        if target is None or not target.has_grad or _lost_warp(result.kernel):
+            return None
+        z = _stein_terms(result, target)
+    if not np.all(np.isfinite(z)):
+        warn(
+            "the gradient, on the kernel's scale, is not finite at an atom, so the "
+            "estimates take no control variates",
+            InputWarning,
+        )
+        return None
+    return z
+
+
+def _adjusted(z: FloatArray, plain: Estimate, level: float) -> Estimate:
+    # The estimate of the plain one's replicates adjusted by the cross-fitted control
+    # variates z, with the jackknife's standard error, and its warnings.
     # Imported at first use, which keeps import telescopic free of scipy.stats.
     from scipy import stats
 
+    values = plain.replicates
     adjusted, pseudo, unfitted = _cross_fit(z, values.reshape(len(values), -1))
     adjusted = adjusted.reshape(values.shape)
     # The jackknife standard error is the sample standard error of the pseudo-values,
@@ -176,7 +227,8 @@ def control_variate_estimate(
             f"the control-variate interval is wider than the plain one for {wider} of "
             f"{error.size} values: there the {z.shape[1]} control variates do not reduce "
             f"the error, or the {len(values)} replicates are too few to fit them, where "
-            "the jackknife overstates the error. Result.estimate may be better there",
+            "the jackknife overstates the error. The plain estimate, with "
+            "control_variates=False, may be better there",
             InputWarning,
         )
     if unfitted:
@@ -189,7 +241,12 @@ def control_variate_estimate(
     return _estimate(adjusted, level, error)
 
 
-def _plain_reason(result: Result, kernel: object) -> str:
+def _lost_warp(kernel: object) -> bool:
+    # Whether the kernel is the description of a Pullback, whose warp a file does not keep.
+    return isinstance(kernel, str) and "Pullback(" in kernel
+
+
+def _plain_reason(result: Result) -> str:
     # Why the control variates cannot be used for this run, or "" where they can.
     if result.n_outside_support:
         return (
@@ -197,8 +254,10 @@ def _plain_reason(result: Result, kernel: object) -> str:
             "its support may end where the density does not vanish, which biases Stein "
             "control variates. Run through a Pullback whose warp maps onto the support"
         )
-    inner = kernel.kernel if isinstance(kernel, Pullback) else kernel
-    if "Pullback(" in repr(inner):
+    # A Pullback's description starts its kernel's; a loaded kernel is its description.
+    kernel = result.kernel
+    text = kernel if isinstance(kernel, str) else repr(kernel)
+    if text.count("Pullback(") > text.startswith("Pullback("):
         return (
             "the kernel holds a Pullback below its top, whose scale the control "
             "variates cannot take"
@@ -212,9 +271,21 @@ def _plain_reason(result: Result, kernel: object) -> str:
     return ""
 
 
-def _stein_terms(result: Result, target: Target, warp: Warp | None) -> FloatArray:
+def _stored_terms(result: Result) -> FloatArray | None:
+    # The Stein terms that the engine summed from the kernel's gradients, of the kept
+    # replicates that met; None where the kernel carried no gradients, or the file that
+    # held the result did not hold them.
+    stored = result._replicates.stein
+    if not stored.shape[1]:
+        return None
+    rows: FloatArray = stored[np.searchsorted(result.index, result._kept_index)]
+    return rows
+
+
+def _stein_terms(result: Result, target: Target) -> FloatArray:
     # z_r of each replicate, from one gradient per run of equal consecutive atoms within
-    # a replicate: a chain repeats its state on each rejection.
+    # a replicate: a chain repeats its state on each rejection. nan where a gradient was
+    # taken as 0.
     measure = result.measure
     atoms, replicate = measure.atoms, measure.replicate
     new = np.ones(len(atoms), dtype=bool)
@@ -229,16 +300,10 @@ def _stein_terms(result: Result, target: Target, warp: Warp | None) -> FloatArra
             f"target's log-density is -inf at the atom {distinct[row].tolist()}, where the "
             "run's density was positive: is it the run's target?"
         )
-    u = distinct
-    if warp is not None:
-        u = warp.x_to_u(distinct)
-        grad = warp.grad_x_to_grad_u(distinct, grad)
-    features = np.hstack([grad, u * grad + 1.0])
-    if target.n_grad_zeroed > zeroed or not np.all(np.isfinite(features)):
-        raise ValueError(
-            "the gradient, on the kernel's scale, is not finite at an atom: the control "
-            "variates need it finite at every atom"
-        )
+    with np.errstate(all="ignore"):
+        features = _stein_features(result.kernel, distinct, grad)
+    if target.n_grad_zeroed > zeroed:
+        features[:] = np.nan
     sums = csr_array(
         (np.add.reduceat(measure.weights, starts), (replicate[starts], np.arange(len(starts)))),
         shape=(measure.n_replicates, len(starts)),

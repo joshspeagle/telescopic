@@ -265,6 +265,11 @@ against $2d$. As $R$ grows it is valid when the $a_r^{\mathrm{cv}}$ have a finit
 variance; where they are heavy-tailed it can cover less than its level at a practical
 $R$ ([Control variates that keep the estimate unbiased](concepts/control-variates.md)).
 
+The estimates of a result take these control variates by default when the gradient of
+the log-density is known at every atom and each fold has more than $2d + 2$ replicates
+outside it; the sums $z_r$ then come from the gradients the kernel computed, or from
+the target's gradient at the atoms for a kernel that computes none.
+
 ## Choosing k, m and L
 
 The settings change the cost and the variance, never the bias. telescopic follows AJ24:

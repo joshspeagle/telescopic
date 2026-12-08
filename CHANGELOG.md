@@ -57,6 +57,15 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- `Result.estimate`, `Result.mean` and `Result.summary` take the cross-fitted Stein
+  control variates of `control_variate_estimate` by default where the gradient is at
+  hand and each fold has more than $2d + 2$ replicates to fit them on, and the plain
+  estimate otherwise, at no extra cost; `control_variates=False` turns them off. A kernel
+  that evaluates gradients keeps each replicate's Stein terms as it runs, in
+  `Replicates.stein` (16d bytes per replicate), which saving, loading and merging keep,
+  so that the control variates evaluate no gradient again; `control_variate_estimate`
+  then needs no `target`, and takes a loaded result run through a warp. `stored_bytes`
+  gains `grad` (#258).
 - Results are saved in schema 3, which adds `n_outside_support` to the counts; files of
   schema 2 load with a count of 0, and telescopic 0.1.0 refuses files of schema 3 with
   a message to upgrade.

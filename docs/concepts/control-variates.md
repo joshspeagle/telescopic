@@ -81,4 +81,6 @@ unbounded variable $u$, whose density includes the Jacobian of the map to $x$ an
 to 0 at the ends: a uniform density on $(0, 1)$ becomes $e^u / (1 + e^u)^2$ for
 $u = \log(x / (1 - x))$. The Stein terms are then taken in $u$.
 [Control variates](../guide/estimates.md#control-variates) in the estimates guide shows
-the function, its warnings and the cases where it returns the plain estimate.
+when the estimates of a result take them, which is by default where the gradient is at
+hand and the replicates are enough, their warnings and the cases where the estimates are
+plain.

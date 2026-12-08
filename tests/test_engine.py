@@ -363,17 +363,23 @@ def test_the_replicates_count_the_gradients_taken_as_zero():
     assert_same_replicates(merge([part(range(5)), part(range(5, 10))]), whole)
 
 
+@pytest.mark.parametrize("kernel", [None, MALA(0.5, cov=np.eye(2))], ids=["random_walk", "mala"])
 @pytest.mark.parametrize("keep", [None, 13])
 @pytest.mark.parametrize("lag", [1, 3])
-def test_the_storage_estimate_equals_the_bytes_a_run_stores(lag, keep):
+def test_the_storage_estimate_equals_the_bytes_a_run_stores(lag, keep, kernel):
     # Pairs met at different times, some before and some after k + L, so that the
-    # correction atoms and the distances both count; with keep, the moments too.
-    replicates = simulate(n=40, k=2, m=6, lag=lag, keep=keep)
+    # correction atoms and the distances both count; with keep, the moments too, and
+    # with a gradient kernel, the Stein terms.
+    target = Target(gaussian_log_prob, grad=lambda x: -x)
+    replicates = simulate(kernel, n=40, k=2, m=6, lag=lag, keep=keep, target=target)
     assert len(np.unique(replicates.meeting_time)) > 3
     columns = ("atoms", "weights", "owner", "time", "distance_owner", "distance_time", "distance")
-    stored = sum(getattr(replicates, name).nbytes for name in (*columns, "center", "moments"))
+    stored = sum(
+        getattr(replicates, name).nbytes for name in (*columns, "center", "moments", "stein")
+    )
     coupled = replicates.meeting_time - lag
-    assert stored_bytes(replicates.settings, 2, coupled) == stored
+    grad = kernel is not None
+    assert stored_bytes(replicates.settings, 2, coupled, grad) == stored
 
 
 @pytest.mark.parametrize("coupled", [[3.0, np.inf], [2.5]], ids=["censored", "fraction"])
