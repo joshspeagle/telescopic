@@ -202,8 +202,11 @@ The estimates are plain, at no extra cost and without a warning, when:
 
 - the run passed no gradient, or the result was loaded from a file and its kernel did
   not keep its Stein terms;
-- some quarter of the replicates has at most $2d + 2$ others to fit its weights on, that
-  is, below about $R = 2.7d$;
+- there are fewer than $\max(10d, 40)$ replicates: below that, fitting the $2d + 1$
+  coefficients of each quarter costs more accuracy than it gains, and the test that the
+  Stein terms average to 0 has little power;
+- one replicate holds more than half the sample variance of a Stein term, a mark of
+  heavy tails, where the adjusted interval covers less than the plain one;
 - the run evaluated a log-density of $-\infty$, so that the density may not vanish at
   the edge of its support, which the Stein terms need; declaring the bounds
   ([Declared bounds](log-density.md#declared-bounds)) usually avoids this;
@@ -212,9 +215,11 @@ The estimates are plain, at no extra cost and without a warning, when:
   mixture.
 
 They warn with an {class}`~telescopic.warnings.InputWarning` when the Stein terms of
-some quarters do not average to 0, which leaves those quarters unadjusted, and when the
-interval is wider than the plain one, for a function that the Stein terms do not predict
-or for too few replicates; pass `control_variates=False` then.
+some quarters do not average to 0, which leaves those quarters unadjusted. That happens
+where the density does not vanish at the edge of its support, or has a jump that its
+gradient misses; pass `control_variates=False` then. For a function with heavy tails,
+such as $|x|$ under a Student-$t$ law with 3 degrees of freedom, their interval can
+cover less than the plain one without a warning.
 
 They suit smooth functions of the state, such as moments, on targets close to Gaussian
 in the kernel's coordinates, with many more replicates than $2d$. They help little for
@@ -225,8 +230,9 @@ With a kernel that does not evaluate gradients, the evaluations at the atoms can
 much as the control variates save; pass `control_variates=False` where the run was
 cheap per atom and the plain error is small enough.
 
-{func}`telescopic.control_variates.control_variate_estimate` computes the same estimate,
-and warns where it falls back to the plain one. It takes a {class}`telescopic.Target`
+{func}`telescopic.control_variates.control_variate_estimate` computes the same estimate
+from as few as $2d + 3$ training replicates in each quarter, without the two conditions
+on the replicates above, and warns where it falls back to the plain one. It takes a {class}`telescopic.Target`
 with the run's `args` and gradient, used only where the result holds no Stein terms, as
 for a result loaded from a file of a run whose kernel did not evaluate gradients.
 

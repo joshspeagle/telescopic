@@ -59,7 +59,7 @@ def gaussian_grad(x):
     return -(x - 1.0)
 
 
-def gaussian_run(n_replicates=24, rng=0, kernel=None):
+def gaussian_run(n_replicates=40, rng=0, kernel=None):
     # Random-walk Metropolis by default, which keeps no gradients.
     result = sample(
         gaussian_log_prob,
@@ -246,39 +246,40 @@ def test_guarded_least_squares_gives_zero_weights_at_a_leverage_of_one():
     np.testing.assert_array_equal(scaled, 0.0)
 
 
-def test_control_variates_warn_where_the_jackknife_is_wider_than_plain():
-    # At R = 12 for 4 control variates, the jackknife of an indicator, which the fields
-    # barely predict, exceeds the plain error; x is exact and is not counted.
-    result, target = gaussian_run(n_replicates=12)
+def test_default_estimate_is_plain_below_forty_replicates_on_a_density_with_a_jump():
+    # pi proportional to phi(x) (1 + 3 1{x > 0}) with the gradient of phi alone, right
+    # everywhere but at the jump, where the Stein terms' mean is not 0. At R = 8 the fold
+    # test had no power, and the default returned 0 with an interval of zero width,
+    # against the truth 0.479.
+    def log_prob(x):
+        return -0.5 * x[:, 0] ** 2 + np.log1p(3.0 * (x[:, 0] > 0))
+
+    result = sample(
+        log_prob,
+        lambda g: g.normal(0, 2, size=1),
+        grad=lambda x: -x,
+        kernel=MALA(),
+        n_replicates=8,
+        vectorize=True,
+        rng=0,
+    )
+    plain = result.estimate(lambda x: x, control_variates=False)
+    np.testing.assert_array_equal(result.estimate(lambda x: x).replicates, plain.replicates)
+    assert plain.standard_error[0] > 0
+
+
+def test_default_estimate_is_plain_where_one_replicate_dominates_a_stein_term(monkeypatch):
+    result, _ = gaussian_run(kernel=MALA())
+    z = _stored_terms(result).copy()
+    z[0, 0] = 1e3 * np.abs(z[:, 0]).max()
+    monkeypatch.setattr("telescopic.control_variates._stored_terms", lambda _: z)
 
     def h(x):
-        return np.column_stack([x[:, 0] > 1.0, x[:, 0]])
+        return x**2
 
-    with pytest.warns(InputWarning, match="wider than the plain one for 1 of 2 values"):
-        estimate = control_variate_estimate(result, h, target)
-    assert (
-        estimate.standard_error[0] > result.estimate(h, control_variates=False).standard_error[0]
-    )
-    # The default estimate is the same, with the same warning.
-    with pytest.warns(InputWarning, match="wider than the plain one for 1 of 2 values"):
-        default = result.estimate(h)
-    np.testing.assert_array_equal(default.standard_error, estimate.standard_error)
-
-
-def test_control_variates_do_not_warn_where_the_jackknife_equals_plain(monkeypatch):
-    # With no weights kept the jackknife is the plain error exactly; computed another
-    # way it came out 2e-15 above it for x^2 at R = 40, and warned.
-    def no_fit(z, y):
-        q = z.shape[1]
-        return np.zeros((q, y.shape[1])), np.zeros((q, len(z))), np.zeros_like(y)
-
-    monkeypatch.setattr("telescopic.control_variates._guarded_least_squares", no_fit)
-    result, target = gaussian_run(n_replicates=40)
-    estimate = control_variate_estimate(result, lambda x: x**2, target)
-    np.testing.assert_array_equal(
-        estimate.standard_error,
-        result.estimate(lambda x: x**2, control_variates=False).standard_error,
-    )
+    plain = result.estimate(h, control_variates=False).replicates
+    assert not np.array_equal(control_variate_estimate(result, h).replicates, plain)
+    np.testing.assert_array_equal(result.estimate(h).replicates, plain)
 
 
 def test_control_variates_reject_another_target():
@@ -330,7 +331,7 @@ def sech_grad(x):
     return -np.tanh(x - 1.0)
 
 
-def sech_run(n_replicates=24, rng=0):
+def sech_run(n_replicates=40, rng=0):
     # Through x = u + 1, with MALA, which keeps its gradients.
     result = sample(
         sech_log_prob,
@@ -406,9 +407,10 @@ def test_estimates_are_plain_without_a_gradient_at_no_cost():
 
 
 @pytest.mark.parametrize("run", [gaussian_run, sech_run], ids=["evaluated", "kept"])
-def test_estimates_are_plain_without_a_warning_where_a_fold_is_too_small(run):
-    # Of 9 replicates, one fold trains on 6 = 2d + 2.
-    result, _ = run(n_replicates=9)
+def test_estimates_are_plain_without_a_warning_below_forty_replicates(run):
+    # 39 replicates are enough to fit the control variates at d = 2, but fewer than
+    # max(10d, 40), below which the default leaves them out.
+    result, _ = run(n_replicates=39)
     before = result._target.n_grad
     estimate = result.estimate(lambda x: x)
     assert result._target.n_grad == before
@@ -472,8 +474,8 @@ def test_the_mean_with_keep_is_plain():
         lambda g: g.normal(size=2),
         grad=gaussian_grad,
         kernel=MALA(),
-        n_replicates=24,
-        keep=20,
+        n_replicates=48,
+        keep=40,
         vectorize=True,
         rng=0,
     )
@@ -516,7 +518,7 @@ def test_a_file_without_stein_terms_loads_without_them(tmp_path):
         arrays = {name: data[name] for name in data.files if name != "replicates.stein"}
     np.savez(tmp_path / "old.npz", **arrays)
     loaded = Result.load(tmp_path / "old.npz")
-    assert loaded._replicates.stein.shape == (24, 0)
+    assert loaded._replicates.stein.shape == (40, 0)
     np.testing.assert_array_equal(
         loaded.estimate(h_sech).replicates, result.measure.per_replicate(h_sech)
     )

@@ -264,12 +264,21 @@ class Result:
         estimate unbiased and shrink its error most where :math:`h` is close to a
         quadratic in the kernel's coordinates. They apply when the gradient of the
         log-density is at hand, summed by a kernel that evaluates it as the run went or
-        evaluated with the run's target, and each of the 4 folds of the replicates has
-        more than :math:`2d + 2` others to fit them on. Otherwise the estimate is plain,
-        at no extra cost and without a warning, as it is where the run evaluated a
+        evaluated with the run's target, and there are at least :math:`\max(10d, 40)`
+        kept replicates, below which fitting the :math:`2d + 1` coefficients costs more
+        accuracy than it gains. Otherwise the estimate is plain, at no extra cost and
+        without a warning, as it is where one replicate holds more than half the sample
+        variance of a Stein term, a mark of heavy tails, where the run evaluated a
         log-density of ``-inf``, took a gradient as 0, or ran a ``Pullback`` below its
         kernel's top. A result loaded from a file has no target: its estimates take
-        control variates only where its kernel summed them.
+        control variates only where its kernel summed them. They assume a density that
+        is continuously differentiable where it is positive and vanishes at the edge of
+        its support: a density with a jump, whose gradient misses the jump, biases them
+        unless the test of the folds catches it, which warns. For an :math:`h` with
+        heavy tails, their interval can cover less than the plain one. A merged or
+        resumed result keeps each part's Stein terms on the scale of the kernel that ran
+        it; they are unbiased on any scale, but fit best when every part ran the same
+        kernel.
 
         Parameters
         ----------

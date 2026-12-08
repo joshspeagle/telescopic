@@ -9,6 +9,7 @@ import numpy.typing as npt
 from scipy.sparse import csr_array
 
 from telescopic._types import FloatArray, instance, real
+from telescopic.diagnostics import variance_share
 from telescopic.results import Estimate, Result, _estimate
 from telescopic.target import Target
 from telescopic.warnings import InputWarning, warn
@@ -67,7 +68,7 @@ def control_variate_estimate(
     the leverages. The jackknife tends to overstate the variance, as Efron & Stein
     (1981) show on average for symmetric statistics, most where :math:`R` is small
     against :math:`2d`: the interval then tends to be conservative and can be wider than
-    the plain one, which warns. Like the plain interval, it is valid
+    the plain one. Like the plain interval, it is valid
     as :math:`R` grows when the adjusted values have a finite variance. Where they are
     heavy-tailed it can cover less than its level at a practical :math:`R`, and less
     than the plain interval where the Stein terms remove the light center of the
@@ -75,7 +76,10 @@ def control_variate_estimate(
     Stein terms, the estimate is exact up to rounding, and so is the interval's width.
 
     :meth:`Result.estimate <telescopic.Result.estimate>` takes these control variates by
-    default where they apply; this function also warns where they do not.
+    default where they apply and there are at least :math:`\max(10d, 40)` replicates,
+    none of which holds more than half the variance of a Stein term; this function
+    takes them from :math:`2d + 3` training replicates per fold, and warns where they
+    do not apply.
 
     Parameters
     ----------
@@ -116,9 +120,7 @@ def control_variate_estimate(
         its support may end where the density does not vanish; where the kernel holds a
         ``Pullback`` below its top; where some fold has at most :math:`2d + 2` training
         replicates. Keeping the estimate: where the Stein terms of some training folds
-        do not average to 0, which leaves those folds unadjusted; where the jackknife
-        standard error of some value exceeds the plain estimate's, as when the
-        control variates do not reduce the error or the replicates are too few.
+        do not average to 0, which leaves those folds unadjusted.
 
     Notes
     -----
@@ -187,11 +189,17 @@ def control_variate_estimate(
 
 def _default_terms(result: Result) -> FloatArray | None:
     # The Stein terms of Result's default estimates, or None where they take the plain
-    # ones: where the control variates do not apply, as control_variate_estimate falls
+    # ones: with fewer than max(10d, 40) replicates, below which the fit costs more
+    # accuracy than it gains and the fold test of a smooth density has little power;
+    # where the control variates do not apply, as control_variate_estimate falls
     # back; where a gradient was taken as 0, which could be at an atom; and without the
     # gradients, kept by the kernel or from the run's target. Evaluates gradients only in
     # the last case, and warns where one is not finite at an atom.
-    if _plain_reason(result) or result.n_grad_zeroed:
+    if (
+        result.measure.n_replicates < max(10 * result.ndim, 40)
+        or _plain_reason(result)
+        or result.n_grad_zeroed
+    ):
         return None
     z = _stored_terms(result)
     if z is None:
@@ -206,12 +214,16 @@ def _default_terms(result: Result) -> FloatArray | None:
             InputWarning,
         )
         return None
+    # One replicate holding most of a Stein term's variance marks heavy tails, where the
+    # jackknife interval covers less than the plain one.
+    if np.max(variance_share(z)) > 0.5:
+        return None
     return z
 
 
 def _adjusted(z: FloatArray, plain: Estimate, level: float) -> Estimate:
     # The estimate of the plain one's replicates adjusted by the cross-fitted control
-    # variates z, with the jackknife's standard error, and its warnings.
+    # variates z, with the jackknife's standard error.
     # Imported at first use, which keeps import telescopic free of scipy.stats.
     from scipy import stats
 
@@ -221,16 +233,6 @@ def _adjusted(z: FloatArray, plain: Estimate, level: float) -> Estimate:
     # The jackknife standard error is the sample standard error of the pseudo-values,
     # which are the replicates themselves where no weights are kept.
     error = np.asarray(stats.sem(pseudo.reshape(values.shape), axis=0))
-    wider = int(np.sum(error > plain.standard_error))
-    if wider:
-        warn(
-            f"the control-variate interval is wider than the plain one for {wider} of "
-            f"{error.size} values: there the {z.shape[1]} control variates do not reduce "
-            f"the error, or the {len(values)} replicates are too few to fit them, where "
-            "the jackknife overstates the error. The plain estimate, with "
-            "control_variates=False, may be better there",
-            InputWarning,
-        )
     if unfitted:
         warn(
             f"the Stein terms of {unfitted} of the {_FOLDS} training folds do not average "
