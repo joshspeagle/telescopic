@@ -93,13 +93,12 @@ The lines below it:
   abandoned replicates, that the estimates leave out replicates selected for long
   meeting times, in its place
   ([Continuing after an error](../guide/save-load-merge.md#continuing-after-an-error));
-- for a kernel chosen by a {class}`~telescopic.planning.Planner`, its strategy and its
-  notes, which count its evaluations of the target
-  ([The planner](../guide/kernels.md#the-planner));
+- for a kernel that the automatic mode chose, its strategy and its notes, which count its
+  evaluations of the target ([The automatic mode](../guide/kernels.md#the-automatic-mode));
 - each warning that applies ([Warnings](warnings.md#warnings)).
 
 `summary.table` holds the columns as arrays, and `summary.footer` the rest as a
-dictionary, with `keep`, `n_kept` and `abandoned`, the number of abandoned replicates, and `strategy` and `planner_notes`, the planner's strategy and notes (`None` and an empty list without a planner). {meth}`telescopic.Summary.to_dict` converts both to Python numbers, and
+dictionary, with `keep`, `n_kept` and `abandoned`, the number of abandoned replicates, and `strategy` and `auto_notes`, the automatic mode's strategy and notes (`None` and an empty list for a kernel given by name or as an object). {meth}`telescopic.Summary.to_dict` converts both to Python numbers, and
 {meth}`telescopic.Summary.to_pandas` returns the table as a `pandas.DataFrame` indexed by
 parameter name (it needs the `pandas` extra):
 

@@ -1457,7 +1457,9 @@ def test_parts_of_another_version_warn_when_loaded(tmp_path, monkeypatch):
 
 
 def test_bounds_run_the_kernel_on_the_unbounded_scale_of_a_box():
-    sampler = CoupledSampler(gaussian_log_prob, INIT, lower=-10.0, upper=[np.inf, 9], rng=0)
+    sampler = CoupledSampler(
+        gaussian_log_prob, INIT, kernel="rwmh", lower=-10.0, upper=[np.inf, 9], rng=0
+    )
     assert isinstance(sampler.kernel, Pullback)
     assert isinstance(sampler.kernel.kernel, RandomWalk)
     np.testing.assert_array_equal(sampler.kernel.warp.lower, [-10.0, -10.0])

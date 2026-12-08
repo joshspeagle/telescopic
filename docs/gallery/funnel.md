@@ -285,7 +285,8 @@ ax.legend(fontsize=9);
 
 ## The run
 
-The automatic settings, with the default random walk, in the new coordinates:
+The automatic settings in the new coordinates, where the automatic mode, given no
+gradient, chooses the random walk:
 
 ```{code-cell} python
 result = telescopic.sample(

@@ -236,7 +236,8 @@ of this run.
 
 ### A kernel that crosses
 
-The automatic random walk, tuned on adaptive chains from the same wide start, learns a
+Without a gradient, the automatic mode chooses the random walk. Tuned on adaptive chains
+from the same wide start, it learns a
 proposal covariance near the mixture's variance of 17. With the default scale, 2.38 in
 one dimension, its proposals have a standard deviation near 10 and can cross between
 modes 8 apart in one step:

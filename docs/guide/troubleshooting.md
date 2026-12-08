@@ -240,7 +240,7 @@ before either chain has visited every region of the target. The estimates are th
 unbiased in theory, but the replicates that carry a rare region are too rare to appear
 in the run, and the error bars understate the error. Two cases:
 
-- A mode that the [planner](kernels.md#the-planner) missed, because its basin held none
+- A mode that the [automatic mode](kernels.md#the-automatic-mode) missed, because its basin held none
   of the draws it climbed from: its kernel and start cover only the modes it found, so
   every pair meets there.
 - A hierarchical target whose chains reach a narrow region, such as small scales, only
@@ -248,9 +248,9 @@ in the run, and the error bars understate the error. Two cases:
   yet entered that region.
 
 **Check.** The same estimate from a second run with another kernel or a wider initial
-distribution, which should agree within the error bars; and, for the planner, the modes
-in its notes against those you expect.
+distribution, which should agree within the error bars; and, for the automatic mode, the
+modes in its notes against those you expect.
 
-**Fix.** Give the planner the modes you know (`Planner(modes=...)`), start from an
+**Fix.** Give the automatic mode the modes you know (`Auto(modes=...)`), start from an
 initial distribution that covers every region, and prefer a kernel that moves between
 the regions, such as a warp for a hierarchical scale.

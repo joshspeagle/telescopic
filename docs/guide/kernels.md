@@ -19,23 +19,25 @@ the draws differ, the offset of the second from its mean mirrors that of the fir
 
 | Kernel | String | Needs | Coupling | `tune` sets |
 |---|---|---|---|---|
-| `RandomWalk` | `"auto"`, `"rwmh"` | log-density | reflection-maximal proposals, common uniform | `cov` |
+| `RandomWalk` | `"rwmh"` | log-density | reflection-maximal proposals, common uniform | `cov` |
 | `MALA` | `"mala"` | log-density, gradient | reflection-maximal proposals, common uniform | `cov`, `step_size` |
 | `TamedMALA` | none | log-density, gradient | reflection-maximal proposals, common uniform | `cov`, `step_size` |
 | `HMC` | `"hmc"` | log-density, gradient | common step, momentum and uniform; reflection-maximal meeting step | `cov`, `step_size` |
 | `Independence` | `"independence"` | log-density | common proposal and uniform | `proposal` |
 | `Gibbs` | none | full conditionals | per block: maximal, {term}`common random numbers`, or both | nothing |
 | `Mixture` | none | what its components need | common component | its components' parameters |
-| `Planner` | `"plan"` | log-density; gradient for all but the random walk | that of the kernel it chooses | the kernel, its parameters and the initial distribution |
+| `Auto` | `"auto"` | log-density; gradient for all but the random walk | that of the kernel it chooses | the kernel, its parameters and the initial distribution |
 
-`"auto"`, the default, is the random walk even when a gradient is given, as `grad` or
-`log_prob_and_grad`. `"plan"` chooses a kernel from the target's shape
-([The planner](#the-planner)).
+`"auto"`, the default, chooses a kernel and an initial distribution from the target's
+shape ([The automatic mode](#the-automatic-mode)); without a gradient it chooses the
+random walk.
 
 ## Choosing a kernel
 
-- **The random walk**, the default, needs only the log-density and has no step size to
-  tune.
+- **The automatic mode**, the default, inspects the target and chooses among the
+  kernels below ([The automatic mode](#the-automatic-mode)). Name a kernel to choose it
+  yourself.
+- **The random walk** needs only the log-density and has no step size to tune.
 - **MALA, TamedMALA and HMC** need the gradient, as `grad` or `log_prob_and_grad`. A step
   evaluates the log-density and the gradient once (MALA, TamedMALA) or `n_steps` times
   (HMC). Their automatic step sizes can fail to couple
@@ -482,10 +484,10 @@ A warning about the variance of the variance of $x_j$ can appear here: the varia
 $x_j$ is $E[e^v] = e^{9/2}$, and its estimates are heavy-tailed on any funnel, whatever
 the kernel.
 
-## The planner
+## The automatic mode
 
-{class}`telescopic.planning.Planner`, or `kernel="plan"`, chooses the kernel and the
-initial distribution when the sampler tunes, from the target's gradient at draws of the
+`kernel="auto"`, the default, is {class}`telescopic.auto.Auto` with its default
+settings. It chooses the kernel and the initial distribution when the sampler tunes, from the target's gradient at draws of the
 initial distribution given, and then hands the kernel to the pipeline: the kernel's own
 tuning, the meeting-time pilot and the choice of `k`. It chooses one of five strategies,
 in this order, which `result.tuning.strategy`
@@ -501,22 +503,23 @@ records:
 
 The initial distribution it fits replaces the one given, which serves only to inspect
 the target: the pilot pairs and the replicates start from the fitted one, and
-`result.initial` holds it. The estimates stay unbiased, since the planner draws only
+`result.initial` holds it. The estimates stay unbiased, since the choice draws only
 from the seed's tuning streams. The modes are those that
 {func}`~telescopic.tuning.find_modes` reaches by L-BFGS-B from 8 to 16 draws of the
 initial distribution given. A mode whose basin holds none of these draws is missed,
 often without a warning: the pairs then meet within the modes found, and the estimates can be
 confidently wrong ([Pairs that meet before the chains have explored the whole
 target](troubleshooting.md#pairs-that-meet-before-the-chains-have-explored-the-whole-target)).
-Give the modes you know, in the target's coordinates; the planner keeps them, adds the
+Give the modes you know, in the target's coordinates, as `Auto(modes=...)`; it keeps
+them, adds the
 ones it finds, and fits a covariance at each from the gradient:
 
 ```{code-cell} python
-from telescopic.planning import Planner
+from telescopic.auto import Auto
 
 mixture = examples.mixture()  # modes at -4 and 4
 narrow = telescopic.initial.Normal([10.0], [[1.0]])  # every start climbs to 4
-for kernel in ("plan", Planner(modes=[[-4.0]])):
+for kernel in ("auto", Auto(modes=[[-4.0]])):
     result = telescopic.sample(
         mixture.log_prob, narrow, grad=mixture.grad, kernel=kernel,
         n_replicates=100, vectorize=True, rng=0,
@@ -525,20 +528,27 @@ for kernel in ("plan", Planner(modes=[[-4.0]])):
     print(result.tuning.strategy, estimate.value.round(2), estimate.standard_error.round(2))
 ```
 
-The first plan finds only the mode at 4. Its estimate of the mean, whose true value is 0,
+The first run finds only the mode at 4. Its estimate of the mean, whose true value is 0,
 rests on the few replicates whose independence proposals happened to reach the mode at
-$-4$, and the run warns that one replicate holds most of a variance. The second plan
+$-4$, and the run warns that one replicate holds most of a variance. The second run
 covers both modes, and its estimate is close to 0 with a small error bar.
 
-When a strategy fails, the planner emits an {class}`~telescopic.warnings.InputWarning` that names
+When a strategy fails, the automatic mode emits an {class}`~telescopic.warnings.InputWarning` that names
 the strategy it uses instead: a warp that maps a draw to a point that is not finite
 gives way to the modes; a mode it finds whose curvature is extreme against the spread of
 the draws, where the draws also show a funnel, is dropped as the funnel's neck; and a mode search left with no mode, with
-none given, gives way to the random walk. With `lower` or `upper` the planner works on
+none given, gives way to the random walk. With `lower` or `upper` it works on
 the unbounded scale of the bounds, its modes mapped there, and looks for no warp.
-`result.summary()` prints the strategy and the planner's notes, which also count its
-evaluations of the target; like tuning's, they are not in `result.n_log_prob`. The
-strategy and the notes are not saved with a result. A sampler that resumes a run plans
+`result.summary()` prints the strategy and the notes, which also count its
+evaluations of the target; like tuning's, they are not in `result.n_log_prob`. A saved
+result keeps the strategy and the notes. A sampler that resumes a run chooses
 again from its seed, which gives the same kernel; it raises if the kernel's class
 differs from the run's, and warns if only its parameters do, or if it is given the run's
-tuned kernel with another initial distribution than the planner's.
+tuned kernel with another initial distribution than the fitted one.
+
+To change what the automatic mode does, give {class}`~telescopic.auto.Auto` other
+settings: `Auto(modes=...)` adds the modes you know, `Auto(max_modes=...)` bounds the
+modes the search keeps, and `Auto(detect_warps=False)` skips the warps, as when a
+detected warp fits the target poorly. To choose the kernel yourself, name it, as
+`kernel="mala"`, or pass a kernel object; the initial distribution given is then the
+one the pairs start from.

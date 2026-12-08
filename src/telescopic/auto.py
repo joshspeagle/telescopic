@@ -1,4 +1,4 @@
-"""The planner: a kernel and an initial distribution chosen from the shape of the target."""
+"""The automatic mode: a kernel and an initial distribution chosen from the target's shape."""
 
 from __future__ import annotations
 
@@ -48,7 +48,7 @@ from telescopic.warps import (
     detect_polynomial_shear,
 )
 
-__all__ = ["Planner"]
+__all__ = ["Auto"]
 
 # The constants below are those of the planner of pull request #220 by biprateep,
 # except where pull request #247 records a change.
@@ -77,11 +77,11 @@ WARMUP_STEPS = 25
 WARMUP_BURN = 5
 
 
-class Planner(Kernel):
+class Auto(Kernel):
     r"""Chooses a kernel and an initial distribution from the shape of the target.
 
-    ``CoupledSampler(..., kernel=Planner())``, or ``kernel="plan"``, makes the planner the
-    sampler's first tuning step. It inspects the target from draws of the initial
+    ``CoupledSampler(..., kernel="auto")``, the default, or ``kernel=Auto(...)`` with
+    other settings, makes this choice the sampler's first tuning step. It inspects the target from draws of the initial
     distribution given, :math:`\pi_0`, and chooses one of five strategies:
 
     1. ``"random_walk"``, for a target without a gradient: random-walk Metropolis,
@@ -115,7 +115,7 @@ class Planner(Kernel):
     through a warp and the warped independence proposal from adaptive Metropolis pilot
     chains.
 
-    When a strategy fails, the planner falls back and emits an
+    When a strategy fails, it falls back and emits an
     :class:`~telescopic.warnings.InputWarning` naming the strategy it uses instead: a warp that
     maps a draw of :math:`\pi_0` to a point that is not finite gives way to the mode
     search, a found mode whose largest curvature times the median variance of the draws
@@ -124,9 +124,9 @@ class Planner(Kernel):
     mode, with none given, gives way to ``"random_walk"``. An error in tuning the chosen
     kernel raises, as it does for that kernel given directly.
 
-    The planner draws only from the tuning namespace of the seed, so the estimates stay
+    It draws only from the tuning namespace of the seed, so the estimates stay
     unbiased, and it is deterministic under the seed: :meth:`CoupledSampler.resume
-    <telescopic.CoupledSampler.resume>` plans again and compares the kernel with the
+    <telescopic.CoupledSampler.resume>` chooses again and compares the kernel with the
     result's. Its evaluations of the target, like tuning's, are not counted in the
     result's ``n_log_prob`` and ``n_grad``; its notes give their number.
 
@@ -144,7 +144,7 @@ class Planner(Kernel):
 
     Notes
     -----
-    The planning costs the draws of :math:`\pi_0`, ``min(16, max(8, 2d))`` of them, and
+    The choice costs the draws of :math:`\pi_0`, ``min(16, max(8, 2d))`` of them, and
     for a target with a gradient: :math:`3d` gradient evaluations per candidate driver of
     the exponential warp, the L-BFGS-B searches of :func:`~telescopic.tuning.find_modes`
     from these draws, :math:`2d` per mode given, the shear probe's at one mode, and
@@ -161,11 +161,11 @@ class Planner(Kernel):
 
     >>> from telescopic import examples, sample
     >>> from telescopic.initial import Normal
-    >>> from telescopic.planning import Planner
+    >>> from telescopic.auto import Auto
     >>> example = examples.mixture()
     >>> result = sample(
     ...     example.log_prob, Normal([10.0], [[1.0]]), grad=example.grad,
-    ...     kernel=Planner(modes=[[-4.0]]), n_replicates=50, vectorize=True, rng=0,
+    ...     kernel=Auto(modes=[[-4.0]]), n_replicates=50, vectorize=True, rng=0,
     ... )
     >>> result.tuning.strategy
     'multimodal'
@@ -193,7 +193,7 @@ class Planner(Kernel):
         super().check_target(target)
         if self.modes is not None and not target.has_grad:
             raise ValueError(
-                "Planner(modes=...) fits a covariance at each mode from the gradient of "
+                "Auto(modes=...) fits a covariance at each mode from the gradient of "
                 "log_prob: pass grad= or log_prob_and_grad="
             )
 
@@ -210,16 +210,16 @@ class Planner(Kernel):
         Parameters
         ----------
         target : Target
-            Checked with :meth:`check_target` before planning.
+            Checked with :meth:`check_target` before the choice.
         initial
             :math:`\\pi_0`: an object with ``rvs(random_state=generator)``, a callable
             ``initial(rng)`` or an array of points of shape ``(n, d)``, as for
             :func:`telescopic.initial.as_initial`.
         rng : None, int, numpy.random.SeedSequence or numpy.random.Generator
-            Seed of the tuning: the planner draws below its tuning namespace, apart from
+            Seed of the tuning: the choice draws below its tuning namespace, apart from
             the streams of the chosen kernel's own tuning.
         pilot : None
-            Not accepted: the planner chooses its own kernel, so it cannot share a
+            Not accepted: Auto chooses its own kernel, so it cannot share a
             mixture's pilot.
 
         Returns
@@ -240,12 +240,12 @@ class Planner(Kernel):
         """
         if pilot is not None:
             raise ValueError(
-                "a Planner chooses its own kernel and cannot be tuned on a shared pilot: "
+                "a Auto chooses its own kernel and cannot be tuned on a shared pilot: "
                 "use it as the sampler's kernel, not as a component of a Mixture"
             )
         self.check_target(target)
         root = root_seed(rng)
-        # The planner's own streams: replicates of the tuning namespace below the seed of
+        # The choice's own streams: replicates of the tuning namespace below the seed of
         # that namespace, which the chosen kernel's tuning never reads.
         plan_root = namespace_seed(root, TUNING)
         dist = as_initial(initial)
@@ -262,11 +262,13 @@ class Planner(Kernel):
             planned = (*RandomWalk().tune(target, dist, root), None, "random_walk")
         tuned, report, start, strategy = planned
         if fallbacks:
-            message = "the planner " + "; ".join(fallbacks) + f"; it uses the {strategy} strategy"
+            message = (
+                "the automatic mode " + "; ".join(fallbacks) + f"; it uses the {strategy} strategy"
+            )
             warn(message, InputWarning)
             notes.append(message)
         notes.append(
-            f"planning and tuning cost {target.n_log_prob - counts[0]:,} log-density and "
+            f"choosing and tuning cost {target.n_log_prob - counts[0]:,} log-density and "
             f"{target.n_grad - counts[1]:,} gradient evaluations"
         )
         # Every strategy's kernel has a parameter to tune, so it has a report.
@@ -386,13 +388,11 @@ class Planner(Kernel):
     ) -> tuple[State, State]:
         raise ValueError(self._untuned)
 
-    _untuned = "a Planner chooses a kernel when tuned: tune it, or give it to CoupledSampler"
+    _untuned = "a Auto chooses a kernel when tuned: tune it, or give it to CoupledSampler"
 
     def __repr__(self) -> str:
         modes = None if self.modes is None else self.modes.tolist()
-        return (
-            f"Planner(modes={modes}, max_modes={self.max_modes}, detect_warps={self.detect_warps})"
-        )
+        return f"Auto(modes={modes}, max_modes={self.max_modes}, detect_warps={self.detect_warps})"
 
 
 def _starts(target: Target, dist: Distribution, plan_root: Any) -> FloatArray:
@@ -402,8 +402,8 @@ def _starts(target: Target, dist: Distribution, plan_root: Any) -> FloatArray:
     finite = target.log_prob(points) > -np.inf
     if not finite.any():
         raise ValueError(
-            f"every one of the {len(points)} draws of the initial distribution that the planner "
-            "probes has log-density -inf: draw it inside the support of the target"
+            f"every one of the {len(points)} draws of the initial distribution that the "
+            "automatic mode probes has log-density -inf: draw it inside the support of the target"
         )
     return points[finite]
 

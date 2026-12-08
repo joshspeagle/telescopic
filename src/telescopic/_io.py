@@ -118,6 +118,8 @@ def write(path: str | os.PathLike[str] | IO[bytes], record: Record) -> None:
             "n_steps": tuning.n_steps,
             "max_weight_ratio": tuning.max_weight_ratio,
             "initial_width": tuning.initial_width,
+            "strategy": tuning.strategy,
+            "notes": list(tuning.notes),
         },
         "version": record.version,
         "tuned": record.tuned,
@@ -184,8 +186,10 @@ def read(path: str | os.PathLike[str] | IO[bytes]) -> Record:
         )
         tuning = metadata["tuning"]
         if tuning is not None:
+            # Files written before the strategy and notes were saved lack them.
             tuning = TuningReport(
-                **{name: data[f"tuning.{name}"] for name in TUNING_ARRAYS}, **tuning
+                **{name: data[f"tuning.{name}"] for name in TUNING_ARRAYS},
+                **tuning | {"notes": tuple(tuning.get("notes", ()))},
             )
         return Record(
             replicates,

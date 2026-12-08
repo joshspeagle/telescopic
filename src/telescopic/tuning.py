@@ -92,14 +92,14 @@ class TuningReport:
         How many times wider than the target the initial distribution is, as
         ``initial_width`` of :class:`PilotRun` defines it.
     strategy : str, optional
-        For a kernel that :class:`~telescopic.planning.Planner` chose, the strategy it
+        For a kernel that :class:`~telescopic.auto.Auto` chose, the strategy it
         chose: ``"warped_exponential"``, ``"warped_shear"``, ``"multimodal"``,
-        ``"unimodal"`` or ``"random_walk"``. Not saved with a result.
+        ``"unimodal"`` or ``"random_walk"``.
     notes : tuple of str
-        The planner's notes on what it found and chose, its fallbacks among them; empty
-        for a kernel the planner did not choose. Not saved with a result.
+        The automatic mode's notes on what it found and chose, its fallbacks among them;
+        empty for a kernel it did not choose.
     initial : object, optional
-        The initial distribution that the planner fitted, which replaces the given one
+        The initial distribution that the automatic mode fitted, which replaces the given one
         for the pilot pairs and the replicates; ``None`` when the given one is kept. Not
         saved with a result, whose ``initial`` holds it.
     """
@@ -491,8 +491,8 @@ def choose_k(meeting_times: npt.ArrayLike, quantile: float = 0.99) -> int:
 
 
 def _mode_starts(dist: Any, root: Any, n_starts: int | None = None) -> FloatArray:
-    # The starts of find_modes, min(16, max(8, 2d)) draws by default, which the planner
-    # also probes.
+    # The starts of find_modes, min(16, max(8, 2d)) draws by default, which the automatic
+    # mode also probes.
     generator = replicate_generator(root, TUNING, 0)
     first = draw(dist, generator)
     d = len(first)
