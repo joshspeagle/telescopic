@@ -1232,7 +1232,7 @@ PIPELINE = (
     (
         "1. tuning pilot",
         ("4 adaptive chains of", "max(2000, 200d, 10d²) steps"),
-        ("skipped by a kernel with", "every parameter given"),
+        ("skipped by a kernel with", "every parameter given, and", "by `auto`'s Laplace fit"),
     ),
     (
         "2. meeting-time pilot",
@@ -1283,6 +1283,18 @@ def pipeline() -> str:
         given.tuning is None and given.pilot is None and given.settings[:3] == (3, 30, 3),
         name,
         "a given kernel and k skip both pilots",
+    )
+    # With a gradient and one mode, the automatic mode's unimodal strategy tunes MALA's
+    # step size without the adaptive chains.
+    gaussian = telescopic.examples.gaussian(2)
+    laplace = telescopic.CoupledSampler(
+        gaussian.log_prob, gaussian.initial, grad=gaussian.grad, vectorize=True, rng=SEED
+    )
+    quietly(laplace.tune)
+    check(
+        laplace.tuning.strategy == "unimodal" and laplace.tuning.n_steps is None,
+        name,
+        "the automatic mode's Laplace fit skips the adaptive chains",
     )
     width, row, tall = 640.0, 112.0, 76.0
     left, span = 20.0, 330.0

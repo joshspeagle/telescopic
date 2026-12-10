@@ -63,6 +63,17 @@ All notable changes to this project are documented here. The format follows
   from the initial distribution that the automatic mode fits, unless it falls back to
   the random walk, and the given one serves to inspect the target. A run of 0.1.0's
   default given a gradient resumes with `kernel="rwmh"` (#235, #256).
+- The automatic mode's `multimodal` and `unimodal` strategies no longer run the adaptive
+  Metropolis tuning chains, $\max(2000, 200d, 10d^2)$ steps on 4 chains: MALA keeps the
+  Laplace covariance and tunes only its step size, from draws of the fitted initial
+  distribution. Their `TuningReport` holds the mode and its Laplace covariance as
+  `mean` and `cov`, leaves `acceptance`, `rhat`, `n_steps` and `initial_width` as
+  `None`, and the warnings of disagreeing tuning chains and of a wide start do not run
+  for them. Kernels named or given, and the other strategies, keep the chains (#257).
+- Dual averaging raises `ValueError` naming a chain that accepted no proposal, which
+  drove the step size toward 0 without an error (#257).
+- The digest of a checkpoint's tuning includes the tuned kernel's description, so that
+  parts tuned to another step size are told apart (#257).
 - `Result.estimate`, `Result.mean` and `Result.summary` take the cross-fitted Stein
   control variates of `control_variate_estimate` by default where the gradient is at
   hand and there are at least $\max(10d, 40)$ replicates, and the plain estimate

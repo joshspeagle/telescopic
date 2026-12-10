@@ -788,7 +788,7 @@ class CoupledSampler:
             None,
             self._k_rule,
             _io.version(),
-            _io.digest(self.tuning),
+            _io.digest(self.tuning, self.kernel),
         )
 
     def _stopped(self, finished: int, abandoned: IntArray, n: int, others: int) -> str:

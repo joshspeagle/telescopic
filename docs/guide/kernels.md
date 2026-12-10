@@ -56,7 +56,9 @@ Gaussian.
 ## Tuning
 
 Parameters left as `None` are tuned from four adaptive Metropolis chains, the
-{term}`tuning pilot` ([Settings](settings.md)); parameters given are kept.
+{term}`tuning pilot` ([Settings](settings.md)); parameters given are kept. The automatic
+mode's `multimodal` and `unimodal` strategies run no such chains
+([The automatic mode](#the-automatic-mode)).
 {meth}`telescopic.kernels.Kernel.tune` returns a tuned copy and the pilot's report. The
 sampler calls it once, before anything else runs, and keeps the tuned kernel:
 
@@ -484,9 +486,9 @@ the kernel.
 
 `kernel="auto"`, the default, is {class}`telescopic.auto.Auto` with its default
 settings. It chooses the kernel and the initial distribution when the sampler tunes,
-from the target's gradient at draws of the initial distribution given, and then hands
-the kernel to the pipeline: the kernel's own tuning, the meeting-time pilot and the
-choice of `k`. It chooses one of five strategies, in this order, which
+from the target's gradient at draws of the initial distribution given, tunes the
+kernel as described below, and then hands it to the pipeline: the meeting-time pilot
+and the choice of `k`. It chooses one of five strategies, in this order, which
 `result.tuning.strategy` records:
 
 | Strategy | When | Kernel | Initial distribution |
@@ -496,6 +498,17 @@ choice of `k`. It chooses one of five strategies, in this order, which
 | `warped_shear` | in 2 or more dimensions, one mode, and {func}`~telescopic.warps.detect_polynomial_shear` finds a ridge there | the same, through the shear | 640 warmup states of the tuned kernel |
 | `multimodal` | several modes | 0.55 MALA with the Laplace covariance of the largest mode, 0.45 `Independence` with a `MixtureStudentT` over the modes | a Gaussian mixture over the modes, at 1.25 times their Laplace covariances |
 | `unimodal` | one mode | MALA with its Laplace covariance, mixed up to 8 dimensions with a Student-$t_4$ `Independence` at the mode | a Gaussian at the mode, at 1.3 times its Laplace covariance |
+
+The `multimodal` and `unimodal` strategies take MALA's covariance from the Laplace fit
+and tune only its step size, by dual averaging on four chains started from draws of the
+fitted initial distribution, a draw where the target's density is zero replaced by the
+mode, without the adaptive Metropolis chains of the {term}`tuning pilot`. A chain that
+accepts no proposal while the step size is tuned raises `ValueError`. Their `result.tuning` holds the mode of largest mass and its
+Laplace covariance as `mean` and `cov`, and leaves `acceptance`, `rhat`, `n_steps` and
+`initial_width` as `None`; the warnings about disagreeing tuning chains and about a
+start far wider than the target, which read those fields, do not run. The warped
+strategies and the random walk tune on the adaptive Metropolis chains, as a kernel named
+or given does.
 
 The initial distribution it fits replaces the one given, which serves only to inspect
 the target: the pilot pairs and the replicates start from the fitted one, and

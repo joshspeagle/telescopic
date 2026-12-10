@@ -14,7 +14,7 @@ from references import gaussian_log_prob
 from telescopic import _io
 from telescopic.engine import run
 from telescopic.initial import Normal
-from telescopic.kernels import RandomWalk
+from telescopic.kernels import MALA, RandomWalk
 from telescopic.results import Result
 from telescopic.target import Target
 from telescopic.warnings import ConvergenceWarning
@@ -202,6 +202,25 @@ def test_a_file_without_the_newer_tuning_fields_loads_their_defaults(result):
         assert loaded.tuning.initial_width is None
         assert loaded.tuning.strategy is None
         assert loaded.tuning.notes == ()
+
+
+def test_a_tuning_report_without_pilot_chains_round_trips_with_those_fields_unset():
+    # The automatic mode's unimodal strategy tunes without pilot chains.
+    example = telescopic.examples.gaussian(2)
+    result = telescopic.sample(
+        example.log_prob, example.initial, 5, grad=example.grad, vectorize=True, rng=0
+    )
+    loaded = reloaded(result).tuning
+    assert (loaded.acceptance, loaded.rhat, loaded.n_steps) == (None, None, None)
+    np.testing.assert_array_equal(loaded.cov, result.tuning.cov)
+
+
+def test_the_tuning_digest_tells_apart_kernels_of_one_report():
+    # The automatic mode's Laplace strategies report only the mode and its covariance,
+    # so a step size tuned differently left the digest unchanged.
+    report = telescopic.tuning.TuningReport(np.zeros(2), np.eye(2))
+    first, second = (MALA(step_size, cov=np.eye(2)) for step_size in (1.0, 1.0 + 1e-15))
+    assert _io.digest(report, first) != _io.digest(report, second)
 
 
 def test_a_file_of_an_unknown_family_raises_naming_it(result):

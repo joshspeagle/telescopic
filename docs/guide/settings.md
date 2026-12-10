@@ -61,7 +61,9 @@ With the defaults, before the replicates run:
    that agree can still all sit in one mode. A start far wider than the target raises
    a warning too
    ([A start far wider than the target](../reference/warnings.md#a-start-far-wider-than-the-target-wide)). A chain
-   that accepts no proposal in its second half raises `ValueError`.
+   that accepts no proposal in its second half raises `ValueError`. The automatic
+   mode's `multimodal` and `unimodal` strategies run no such chains
+   ([The automatic mode](kernels.md#the-automatic-mode)).
 2. **The meeting-time pilot.** 100 pairs with {term}`lag` 1 run until they meet, or until
    100,000 iterations, where they are censored.
 3. **The settings.** `k`, `lag` and `m` follow the recipe of Atchadé & Jacob (2024) from
@@ -77,7 +79,9 @@ the three steps then run with them
 
 A value given explicitly is kept. Given `k`, the {term}`meeting-time pilot` does not run, and an
 automatic `lag` or `m` follows from it: `lag = max(1, k)` and `m = 10k`. The
-{term}`tuning pilot` runs whenever the kernel has parameters to tune.
+{term}`tuning pilot` runs whenever the kernel has parameters to tune, except for the
+automatic mode's `multimodal` and `unimodal` strategies
+([The automatic mode](kernels.md#the-automatic-mode)).
 
 {class}`telescopic.CoupledSampler` runs the same pipeline step by step;
 `sample(log_prob, init, n, ...)` is `CoupledSampler(log_prob, init, ...).run(n, ...)`.

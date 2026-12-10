@@ -388,6 +388,22 @@ def test_dual_averaging_refuses_invalid_arguments(target_acceptance, step_size, 
         dual_averaging(Exact, TARGET, PILOT, 7, target_acceptance, step_size)
 
 
+def test_dual_averaging_raises_when_a_chain_accepts_no_proposal():
+    # A chain started far outside a half-space support never proposes inside it, and its
+    # acceptance of 0 drove the step size toward 0 without an error.
+    half_space = Target(
+        lambda x: np.where(x[:, 0] > 0, -0.5 * np.sum(x**2, axis=1), -np.inf),
+        grad=lambda x: -x,
+        vectorize=True,
+    )
+    states = np.ones((4, 1, 5))
+    states[2, 0, 0] = -1000.0
+    pilot = PilotRun(states, np.zeros((4, 1)), np.ones(4), 1, np.ones(5))
+    kernel = MALA(cov=np.eye(5))
+    with pytest.raises(ValueError, match="tuning chain 2 accepted no proposal"):
+        dual_averaging(kernel.with_step_size, half_space, pilot, 7, 0.574, 1.0)
+
+
 @pytest.mark.parametrize(("kernel", "goal"), [(MALA(), 0.574), (HMC(), 0.8)])
 def test_dual_averaging_reaches_the_target_acceptance(kernel, goal):
     # The bound is dual averaging's spread over seeds, up to 0.034 above the goal for

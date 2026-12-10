@@ -495,8 +495,10 @@ def tuning_disagreement(tuning: TuningReport | None) -> str | None:
     Returns
     -------
     str or None
+        The warning's text; ``None`` when the chains agree, when nothing was tuned, or
+        for a report without pilot chains, whose ``rhat`` is ``None``.
     """
-    if tuning is None or np.all(tuning.rhat <= np.sqrt(2)):
+    if tuning is None or tuning.rhat is None or np.all(tuning.rhat <= np.sqrt(2)):
         return None
     nan = np.isnan(tuning.rhat)
     largest = np.max(tuning.rhat, where=~nan, initial=0.0)
@@ -537,6 +539,9 @@ def wide_start(tuning: TuningReport | None) -> str | None:
     Returns
     -------
     str or None
+        The warning's text; ``None`` when the start is at most 30 times wider, when
+        nothing was tuned, or for a report without pilot chains, whose
+        ``initial_width`` is ``None``.
     """
     if tuning is None or tuning.initial_width is None or tuning.initial_width <= WIDE_START:
         return None
