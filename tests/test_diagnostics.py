@@ -239,6 +239,36 @@ def test_the_variance_warning_needs_one_replicate_to_hold_more_than_half_the_var
     assert [issue.kind for issue in found] == ["variance"]
 
 
+@pytest.mark.parametrize(("outlier", "kinds"), [(1.6, []), (1.7, ["variance"])])
+def test_below_81_replicates_the_variance_warning_needs_80_times_the_others_mean(outlier, kinds):
+    # At R = 20 the threshold is 80/99 = 0.81: these hold 0.80 and 0.82 of the variance of
+    # the second moment. No share warned below 100 replicates before (#260).
+    result = synthetic([2] * 20, np.r_[np.zeros(18), outlier, -1.0], k=5)
+    assert [issue.kind for issue in issues(result)] == kinds
+
+
+@pytest.mark.slow
+def test_the_variance_warning_is_rare_on_runs_of_20_replicates_of_a_gaussian():
+    # Over 500 runs, a share above one half shows in about 1 in 10; the threshold of R = 20
+    # fired in at most 0.3% of the runs of 20 replicates on Gaussian targets in the
+    # calibration of #260, so more than 5 warnings has probability 0.004.
+    target = Target(gaussian_log_prob, vectorize=True)
+    warned = 0
+    for seed in range(500):
+        replicates = run(
+            target,
+            RandomWalk(np.eye(2)),
+            Normal([1.0, 1.0], [1.0, 1.0]),
+            range(20),
+            rng=seed,
+            k=30,
+            m=300,
+            lag=30,
+        )
+        warned += any(issue.kind == "variance" for issue in issues(Result(replicates)))
+    assert warned <= 5
+
+
 def test_tuning_chains_disagree_when_their_means_spread_wider_than_the_chains():
     def result(rhat):
         report = TuningReport(np.zeros(2), np.eye(2), np.full(4, 0.23), rhat, 100)

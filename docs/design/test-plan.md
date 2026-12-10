@@ -221,7 +221,7 @@ Kernel-specific tests:
 - **`check` warnings:** each fires on a synthetic result built to trigger it:
   - a censored replicate;
   - more than 25% bias corrections;
-  - one replicate holding more than half the variance at $R \ge 100$, and not one holding exactly half;
+  - one replicate holding more than half the variance at $R \ge 100$, and not one holding exactly half; below $R = 81$, a share just above $80/(R + 79)$ and not one just below;
   - a tail index below 2 at $R \ge 500$;
   - disagreeing pilots;
   - an initial width above 30, for a run whose `k` is at most the pilot rule's; not at exactly 30, not for a larger `k`, and not without a pilot (DECISIONS #259).

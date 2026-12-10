@@ -857,6 +857,9 @@ def test_warp_point_validation_and_pullback_validation():
 # End-to-end sampling and unbiasedness verification.
 
 
+# The variance of the funnel's x2 is heavy-tailed, so one of 32 replicates can hold most
+# of the variance of its estimate, which the variance warning reports.
+@pytest.mark.filterwarnings("ignore:replicate .* holds:telescopic.warnings.ConvergenceWarning")
 def test_pullback_end_to_end_sample_on_banana_and_funnel():
     ban = examples.banana()
     b_warp = PolynomialShearWarp({1: {0: (1.0, 2.0)}}, shifts=[1.0, 1.0])

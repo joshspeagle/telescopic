@@ -57,6 +57,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- The `variance` warning, one replicate holding most of the variance of an estimate,
+  is checked at any number of replicates instead of from 100: below 81 it needs a share
+  above $80/(R + 79)$ rather than one half, which light tails alone often exceed with
+  few replicates, so it can fire from 10 replicates (#260).
 - `kernel="auto"`, the default of `sample` and `CoupledSampler`, is the automatic mode
   instead of random-walk Metropolis, which it still chooses for a target without a
   gradient; `kernel="rwmh"` is random-walk Metropolis. With a gradient, a run now starts

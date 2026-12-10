@@ -59,8 +59,13 @@ which make the variance high. **Remedy:** a new sampler with a larger `k`
 
 ### One replicate dominating the variance (`variance`)
 
-**Trigger:** with at least 100 replicates, one replicate holds more than half of the
-sample variance of the estimate of some coordinate's mean or variance.
+**Trigger:** one replicate holds more than half of the sample variance of the estimate
+of some coordinate's mean or variance, and below 81 replicates more than $80/(R + 79)$
+of it: its squared deviation from the mean exceeds both the sum of the others' and 80
+times their mean. No share can exceed this below 10 replicates. With few replicates, light tails alone give one replicate more than
+half: on runs of `sample()` on Gaussian targets in 1 to 100 dimensions, in up to 88% of
+runs of 20 replicates and up to 0.6% of runs of 64, where the threshold fired in at most
+0.3% and 0.2%.
 `result.diagnostics()` reports the largest share as `variance_share`, the estimate that
 holds it as `variance_share_of`, and the index of the replicate that holds it, which
 the warning names, as `variance_share_replicate`, whether or not the warning fires.
