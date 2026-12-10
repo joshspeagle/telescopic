@@ -864,8 +864,9 @@ class CoupledSampler:
             **settings._asdict(),
         )
         kind = "replicate" if main else "pilot pair"
-        outside = _ZeroDensityStarts(kind)
-        slow = _SlowPairs(settings.lag, settings.m, kind, interrupt)
+        remedy = diagnostics._support_remedy(self.tuning, self.kernel)
+        outside = _ZeroDensityStarts(kind, remedy)
+        slow = _SlowPairs(settings.lag, settings.m, kind, remedy, interrupt)
         zeroed = _ZeroedGradients(self.target, kind)
         bar = Progress(len(indices), f"{kind}s") if progress else None
 
@@ -975,9 +976,9 @@ class CoupledSampler:
             raise ValueError(
                 "k cannot be chosen: too many pilot pairs never met within their cap, and "
                 f"{self._pilot_zero_density} of the {len(pilot)} started where the target "
-                "density is zero, from which a pair may never meet; draw the initial "
-                "distribution inside the support of the target, or give k, lag and m "
-                "explicitly"
+                "density is zero, from which a pair may never meet; "
+                f"{diagnostics._support_remedy(self.tuning, self.kernel)}"
+                ", or give k, lag and m explicitly"
             ) from error
 
     def _check_memory(self, settings: engine.Settings, n_replicates: int) -> None:
@@ -1208,9 +1209,9 @@ class _ZeroDensityStarts:
     # 4.2): from the engine's status as soon as one starts, or from the replicates after a
     # run on a pool, whose workers' statuses do not reach the parent. A chain there moves
     # only to a proposal of finite density, so a start far outside the support can keep a
-    # run waiting forever. kind names the pairs.
-    def __init__(self, kind: str) -> None:
-        self.kind = kind
+    # run waiting forever. kind names the pairs, and remedy is the advice.
+    def __init__(self, kind: str, remedy: str) -> None:
+        self.kind, self.remedy = kind, remedy
         self.warned = False
 
     def __call__(self, status: engine.Status) -> None:
@@ -1226,8 +1227,7 @@ class _ZeroDensityStarts:
             warn(
                 f"{self.kind}s start where the target density is zero ({count}{so_far}, the "
                 f"first is {first}): a chain there moves only to a proposal of finite "
-                "density, so its pair may never meet; draw the initial distribution inside "
-                "the support of the target",
+                f"density, so its pair may never meet; {self.remedy}",
                 InputWarning,
             )
 
@@ -1235,11 +1235,14 @@ class _ZeroDensityStarts:
 class _SlowPairs:
     # Warns once about a pair still unmet at the slow-pair threshold (spec section 6.3):
     # from the engine's status as it happens, or from the meeting times after a run on a
-    # pool, whose workers' statuses do not reach the parent. kind names the pairs, and
-    # interrupt is the run's Ctrl-C handler, None for a pilot.
-    def __init__(self, lag: int, m: int, kind: str, interrupt: Interrupt | None = None) -> None:
+    # pool, whose workers' statuses do not reach the parent. kind names the pairs, remedy
+    # is the advice for a pair that started where the density is zero, and interrupt is
+    # the run's Ctrl-C handler, None for a pilot.
+    def __init__(
+        self, lag: int, m: int, kind: str, remedy: str, interrupt: Interrupt | None = None
+    ) -> None:
         self.threshold = diagnostics.slow_pair_threshold(lag, m)
-        self.kind, self.interrupt = kind, interrupt
+        self.kind, self.remedy, self.interrupt = kind, remedy, interrupt
         self.warned = False
 
     def __call__(self, status: engine.Status) -> None:
@@ -1267,8 +1270,7 @@ class _SlowPairs:
         if not self.warned:
             self.warned = True
             cause = (
-                "it started where the target density is zero, so draw the initial "
-                "distribution inside the support of the target"
+                f"it started where the target density is zero; {self.remedy}"
                 if outside
                 else "the meeting times may be heavy-tailed, so look at the kernel and the "
                 "initial distribution"
