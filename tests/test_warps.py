@@ -476,9 +476,12 @@ def _exact_block_nodes(example, d, driver, v):
 
 
 def _normal_means_warp():
-    # normal_means:10 (benchmarks.hierarchical), driver log tau, from exact node values.
+    # normal_means:10 (benchmarks.hierarchical), driver log tau, from exact node values,
+    # from log tau = -8: below, the conditioning of -H_RR, tau^-2 > e^16, leaves rounding
+    # of 1e-5 in the reference's slopes, which decides the sign of its end curvature and
+    # so the kind of its left tail by platform.
     case = hierarchical.normal_means(10)
-    nodes = np.linspace(-12.0, 4.0, 321)
+    nodes = np.linspace(-8.0, 4.0, 241)
     return case, GaussianBlockWarp(1, nodes, *_exact_block_nodes(case, 10, 1, nodes))
 
 
