@@ -33,8 +33,9 @@ censored pair as meeting at `max_iter` + 1.
 | `names`, `ndim` | the parameter names and the dimension $d$ |
 | `measure` | the replicates' {term}`signed measures <signed measure>` |
 | `index`, `meeting_times`, `costs` | for every replicate, censored ones included: its index, its {term}`meeting time` (`inf` if censored) and its kernel applications |
-| `n_log_prob`, `n_grad`, `wall_time` | the evaluations of the log-density and of its gradient, and the seconds, of the replicates, without tuning, the {term}`meeting-time pilot` and the gradient check, which runs when the sampler is built |
-| `n_outside_support` | the log-densities of the replicates that were `-inf`, at the starts and the proposals; where it is positive, the control variates of `telescopic.control_variates` fall back to the plain estimate |
+| `n_log_prob`, `n_grad`, `wall_time` | the evaluations of the log-density and of its gradient, and the seconds, of the replicates, without tuning, the {term}`meeting-time pilot`, the gradient check, which runs when the sampler is built, and the evaluations of the control variates at the atoms |
+| `n_grad_zeroed` | the gradients of the replicates taken as 0 because they were not finite where the log-density is; where it is positive, the estimates take no control variates |
+| `n_outside_support` | the log-densities of the replicates that were `-inf`, at the starts and the proposals; where it is positive, the estimates take no control variates |
 | `kernel`, `initial` | the frozen kernel and the initial distribution |
 | `tuning`, `pilot` | the report of the tuning chains, and the meeting times of the lag-1 pilot pairs that chose `k`; `None` when not run. The automatic mode's `multimodal` and `unimodal` strategies run no adaptive tuning chains: their report's `acceptance`, `rhat`, `n_steps` and `initial_width` are `None` ({class}`~telescopic.tuning.TuningReport`) |
 | `seed` | the root `numpy.random.SeedSequence`, which reproduces the run |
@@ -56,7 +57,9 @@ summary
 
 The columns of the table:
 
-- `mean`: the average of the replicates' estimates of the parameter's mean, which is
+- `mean`: the average of the replicates' estimates of the parameter's mean, with
+  control variates where they apply
+  ([Control variates](../guide/estimates.md#control-variates)), which is
   {term}`unbiased`; `standard_error`: its Monte Carlo error, valid as the number of replicates
   grows, however short each run.
 - `std`: $\sqrt{\max(0, \widehat{\mathrm{Var}})}$, from the unbiased estimate of the

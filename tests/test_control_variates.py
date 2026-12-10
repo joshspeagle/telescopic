@@ -1,15 +1,20 @@
+import pickle
+from dataclasses import replace
+
 import numpy as np
 import pytest
 
 from references import assert_z_scores
-from telescopic import Result, Target, sample
+from telescopic import CoupledSampler, Result, Target, engine, sample
 from telescopic.control_variates import (
+    _adjusted,
     _cross_fit,
     _guarded_least_squares,
     _stein_terms,
+    _stored_terms,
     control_variate_estimate,
 )
-from telescopic.kernels import MALA, RandomWalk
+from telescopic.kernels import MALA, Mixture, RandomWalk
 from telescopic.results import _estimate
 from telescopic.warnings import InputWarning
 from telescopic.warps import Pullback, Warp
@@ -55,11 +60,13 @@ def gaussian_grad(x):
     return -(x - 1.0)
 
 
-def gaussian_run(n_replicates=24, rng=0):
+def gaussian_run(n_replicates=40, rng=0, kernel=None):
+    # Random-walk Metropolis by default, which keeps no gradients.
     result = sample(
         gaussian_log_prob,
         lambda g: g.normal(size=2),
         grad=gaussian_grad,
+        kernel=RandomWalk() if kernel is None else kernel,
         n_replicates=n_replicates,
         vectorize=True,
         rng=rng,
@@ -143,7 +150,9 @@ def test_control_variates_fall_back_to_the_plain_estimate(kernel, message):
     target = Target(gamma_log_prob, gamma_grad, vectorize=True)
     with pytest.warns(InputWarning, match=message):
         estimate = control_variate_estimate(result, lambda x: x**2, target)
-    np.testing.assert_array_equal(estimate.replicates, result.estimate(lambda x: x**2).replicates)
+    np.testing.assert_array_equal(
+        estimate.replicates, result.estimate(lambda x: x**2, control_variates=False).replicates
+    )
 
 
 def test_control_variates_fall_back_with_too_few_replicates():
@@ -151,7 +160,9 @@ def test_control_variates_fall_back_with_too_few_replicates():
     result, target = gaussian_run(n_replicates=9)
     with pytest.warns(InputWarning, match="a fold of the 9 replicates has at most 2d \\+ 2 = 6"):
         estimate = control_variate_estimate(result, lambda x: x, target)
-    np.testing.assert_array_equal(estimate.replicates, result.estimate(lambda x: x).replicates)
+    np.testing.assert_array_equal(
+        estimate.replicates, result.estimate(lambda x: x, control_variates=False).replicates
+    )
 
 
 def test_cross_fit_fits_each_fold_on_the_others():
@@ -236,31 +247,77 @@ def test_guarded_least_squares_gives_zero_weights_at_a_leverage_of_one():
     np.testing.assert_array_equal(scaled, 0.0)
 
 
-def test_control_variates_warn_where_the_jackknife_is_wider_than_plain():
-    # At R = 12 for 4 control variates, the jackknife of an indicator, which the fields
-    # barely predict, exceeds the plain error; x is exact and is not counted.
-    result, target = gaussian_run(n_replicates=12)
+def test_default_estimate_is_plain_below_forty_replicates_on_a_density_with_a_jump():
+    # pi proportional to phi(x) (1 + 3 1{x > 0}) with the gradient of phi alone, right
+    # everywhere but at the jump, where the Stein terms' mean is not 0. At R = 8 the fold
+    # test had no power, and the default returned 0 with an interval of zero width,
+    # against the truth 0.479.
+    def log_prob(x):
+        return -0.5 * x[:, 0] ** 2 + np.log1p(3.0 * (x[:, 0] > 0))
+
+    result = sample(
+        log_prob,
+        lambda g: g.normal(0, 2, size=1),
+        grad=lambda x: -x,
+        kernel=MALA(),
+        n_replicates=8,
+        vectorize=True,
+        rng=0,
+    )
+    plain = result.estimate(lambda x: x, control_variates=False)
+    np.testing.assert_array_equal(result.estimate(lambda x: x).replicates, plain.replicates)
+    assert plain.standard_error[0] > 0
+
+
+def test_folds_trained_on_a_dominant_stein_replicate_are_left_unadjusted(monkeypatch):
+    # Replicate 0, of fold 0, holds most of a Stein term's variance: the three folds it
+    # trains stay plain, and fold 0, trained on the others, is adjusted.
+    result, _ = gaussian_run(kernel=MALA())
+    z = _stored_terms(result).copy()
+    z[0, 0] = 1e3 * np.abs(z[:, 0]).max()
+    monkeypatch.setattr("telescopic.control_variates._stored_terms", lambda _: z)
 
     def h(x):
-        return np.column_stack([x[:, 0] > 1.0, x[:, 0]])
+        return x**2
 
-    with pytest.warns(InputWarning, match="wider than the plain one for 1 of 2 values"):
-        estimate = control_variate_estimate(result, h, target)
-    assert estimate.standard_error[0] > result.estimate(h).standard_error[0]
+    plain = result.estimate(h, control_variates=False).replicates
+    adjusted = result.estimate(h).replicates
+    fold = np.arange(len(plain)) % 4
+    np.testing.assert_array_equal(adjusted[fold != 0], plain[fold != 0])
+    assert not np.array_equal(adjusted[fold == 0], plain[fold == 0])
 
 
-def test_control_variates_do_not_warn_where_the_jackknife_equals_plain(monkeypatch):
+def test_control_variates_have_the_plain_error_where_no_weights_are_kept(monkeypatch):
     # With no weights kept the jackknife is the plain error exactly; computed another
-    # way it came out 2e-15 above it for x^2 at R = 40, and warned.
+    # way it came out 2e-15 above it for x^2 at R = 40.
     def no_fit(z, y):
         q = z.shape[1]
         return np.zeros((q, y.shape[1])), np.zeros((q, len(z))), np.zeros_like(y)
 
     monkeypatch.setattr("telescopic.control_variates._guarded_least_squares", no_fit)
-    result, target = gaussian_run(n_replicates=40)
+    result, target = gaussian_run()
     estimate = control_variate_estimate(result, lambda x: x**2, target)
     np.testing.assert_array_equal(
-        estimate.standard_error, result.estimate(lambda x: x**2).standard_error
+        estimate.standard_error,
+        result.estimate(lambda x: x**2, control_variates=False).standard_error,
+    )
+
+
+def test_a_result_of_a_lambda_target_pickles_without_its_target():
+    result = sample(
+        lambda x: -0.5 * np.sum((x - 1.0) ** 2, axis=1),
+        np.random.default_rng(1).normal(size=(64, 2)),
+        grad=lambda x: -(x - 1.0),
+        kernel=RandomWalk(),
+        n_replicates=40,
+        vectorize=True,
+        rng=0,
+    )
+    loaded = pickle.loads(pickle.dumps(result))
+    assert loaded._target is None
+    assert result._target is not None
+    np.testing.assert_array_equal(
+        loaded.estimate(lambda x: x).replicates, result.measure.per_replicate(lambda x: x)
     )
 
 
@@ -303,9 +360,320 @@ def test_control_variates_take_loaded_results_unless_they_lost_a_warp(tmp_path):
         control_variate_estimate(Result.load(tmp_path / "warped.npz"), lambda x: x, target)
 
 
+def sech_log_prob(x):
+    # Density proportional to 1 / cosh(x_j - 1) in each coordinate, the hyperbolic secant
+    # law, whose bounded score suits MALA.
+    return -np.sum(np.logaddexp(x - 1.0, 1.0 - x), axis=1)
+
+
+def sech_grad(x):
+    return -np.tanh(x - 1.0)
+
+
+def sech_run(n_replicates=40, rng=0):
+    # Through x = u + 1, with MALA, which keeps its gradients.
+    result = sample(
+        sech_log_prob,
+        lambda g: g.normal(size=2),
+        grad=sech_grad,
+        kernel=Pullback(MALA(), ShiftWarp(2)),
+        n_replicates=n_replicates,
+        vectorize=True,
+        rng=rng,
+    )
+    return result, Target(sech_log_prob, sech_grad, vectorize=True)
+
+
+def h_sech(x):
+    # E (x - 1)^2 = pi^2 / 4 and P(x < 2) = 2 arctan(e) / pi = 0.7739 in each coordinate:
+    # neither in the span of the Stein terms.
+    return np.column_stack([(x - 1.0) ** 2, x < 2.0])
+
+
+SECH_MEANS = np.array([np.pi**2 / 4] * 2 + [2 * np.arctan(np.e) / np.pi] * 2)
+
+
+@pytest.mark.parametrize(
+    "run", [lambda: gaussian_run(kernel=MALA()), sech_run], ids=["plain", "pullback"]
+)
+def test_the_kernels_stein_terms_equal_those_of_the_targets_gradients(run):
+    result, target = run()
+    np.testing.assert_allclose(_stored_terms(result), _stein_terms(result, target), atol=1e-12)
+
+
+def test_kept_stein_terms_are_right_where_lanes_are_reused_and_pairs_are_censored():
+    # 40 replicates on 8 lanes, so that each lane runs several, from a wide start with a
+    # cap that censors some pairs, whose rows are nan and are skipped.
+    target = Target(gaussian_log_prob, gaussian_grad, vectorize=True)
+    replicates = engine.run(
+        target,
+        MALA(0.5, cov=np.eye(2)),
+        lambda g: g.normal(0, 30, size=2),
+        range(40),
+        k=2,
+        m=10,
+        lag=1,
+        lanes=8,
+        rng=1,
+        max_iter=12,
+    )
+    result = Result(replicates)
+    assert result.n_censored
+    assert np.isnan(replicates.stein[~np.isfinite(replicates.meeting_time)]).all()
+    np.testing.assert_allclose(_stored_terms(result), _stein_terms(result, target), atol=1e-12)
+
+
+def test_control_variates_evaluate_the_target_after_a_gradient_taken_as_zero():
+    # The kept sums could hold a gradient taken as 0 at an atom; the target's are used.
+    def grad(x):
+        return np.where(x > 2.5, np.nan, gaussian_grad(x))
+
+    with pytest.warns(InputWarning, match="gradients that were not finite"):
+        result = sample(
+            gaussian_log_prob,
+            lambda g: g.uniform(-1.0, 1.0, size=2),
+            grad=grad,
+            kernel=MALA(),
+            check_grad=False,
+            n_replicates=40,
+            vectorize=True,
+            rng=0,
+        )
+    assert result.n_grad_zeroed
+    target = Target(gaussian_log_prob, gaussian_grad, vectorize=True)
+    control_variate_estimate(result, lambda x: x, target)
+    assert target.n_grad
+
+
+def test_default_estimates_are_plain_with_a_pullback_inside_a_mixture():
+    kernel = Mixture([Pullback(MALA(), ShiftWarp(2)), MALA()], [0.5, 0.5])
+    result, _ = gaussian_run(kernel=kernel)
+    np.testing.assert_array_equal(
+        result.estimate(h_sech).replicates, result.measure.per_replicate(h_sech)
+    )
+
+
+def test_default_estimates_are_plain_below_ten_replicates_per_dimension():
+    # 45 replicates at d = 5: enough to fit, more than 40, fewer than 10d.
+    def log_prob(x):
+        return -0.5 * np.sum(x**2, axis=1)
+
+    result = sample(
+        log_prob,
+        lambda g: g.normal(size=5),
+        grad=lambda x: -x,
+        kernel=MALA(),
+        n_replicates=45,
+        vectorize=True,
+        rng=0,
+    )
+    plain = result.measure.per_replicate(lambda x: x**2)
+    assert not np.array_equal(control_variate_estimate(result, lambda x: x**2).replicates, plain)
+    np.testing.assert_array_equal(result.estimate(lambda x: x**2).replicates, plain)
+
+
+def test_a_merged_result_keeps_the_target_for_its_control_variates():
+    def part(n, start=None):
+        sampler = CoupledSampler(
+            gaussian_log_prob,
+            lambda g: g.normal(size=2),
+            grad=gaussian_grad,
+            kernel=RandomWalk(),
+            vectorize=True,
+            rng=0,
+        )
+        return sampler.run(n, start=start)
+
+    merged = part(20).merge(part(20, start=20))
+    assert merged._target is not None
+    assert not np.array_equal(
+        merged.estimate(lambda x: x).replicates, merged.measure.per_replicate(lambda x: x)
+    )
+
+
+def test_estimates_take_the_kept_gradients_by_default_without_evaluating_any():
+    result, _ = sech_run()
+    run_target = result._target
+    before = run_target.n_log_prob, run_target.n_grad
+    estimate = result.estimate(h_sech)
+    assert (run_target.n_log_prob, run_target.n_grad) == before
+    expected = control_variate_estimate(result, h_sech)
+    for name in ("value", "standard_error", "interval", "replicates"):
+        np.testing.assert_array_equal(getattr(estimate, name), getattr(expected, name))
+    plain = result.estimate(h_sech, control_variates=False)
+    np.testing.assert_array_equal(plain.replicates, result.measure.per_replicate(h_sech))
+    assert not np.array_equal(estimate.replicates, plain.replicates)
+
+
+def test_estimates_evaluate_the_targets_gradients_once_for_a_kernel_without_them():
+    result, target = gaussian_run()
+    assert not result._replicates.stein.shape[1]
+    run_target = result._target
+    before = run_target.n_grad
+    estimate = result.estimate(lambda x: x[:, 0] > 1.0)
+    evaluated = run_target.n_grad - before
+    assert evaluated > 0
+    result.mean()
+    assert run_target.n_grad - before == evaluated
+    expected = control_variate_estimate(result, lambda x: x[:, 0] > 1.0, target)
+    np.testing.assert_array_equal(estimate.replicates, expected.replicates)
+    np.testing.assert_allclose(result.mean().replicates, 1.0, atol=1e-9)
+
+
+def test_estimates_are_plain_without_a_gradient_at_no_cost():
+    result = sample(
+        gaussian_log_prob,
+        lambda g: g.normal(size=2),
+        kernel=RandomWalk(),
+        n_replicates=40,
+        vectorize=True,
+        rng=0,
+    )
+    before = result._target.n_log_prob
+    estimate = result.estimate(lambda x: x)
+    assert result._target.n_log_prob == before
+    np.testing.assert_array_equal(estimate.replicates, result.measure.per_replicate(lambda x: x))
+
+
+@pytest.mark.parametrize("run", [gaussian_run, sech_run], ids=["evaluated", "kept"])
+def test_estimates_are_plain_without_a_warning_below_forty_replicates(run):
+    # 39 replicates are enough to fit the control variates at d = 2, but fewer than
+    # max(10d, 40), below which the default leaves them out.
+    result, _ = run(n_replicates=39)
+    before = result._target.n_grad
+    estimate = result.estimate(lambda x: x)
+    assert result._target.n_grad == before
+    np.testing.assert_array_equal(estimate.replicates, result.measure.per_replicate(lambda x: x))
+
+
+@pytest.mark.filterwarnings(
+    "ignore:gradients that were not finite:telescopic.warnings.InputWarning"
+)
+def test_estimates_are_plain_after_a_gradient_taken_as_zero():
+    # The gradient is NaN beyond 2.5, away from the starts, which the run takes as 0 and counts; it could be at
+    # an atom, where the kept Stein terms would be wrong.
+    def grad(x):
+        return np.where(x > 2.5, np.nan, gaussian_grad(x))
+
+    result = sample(
+        gaussian_log_prob,
+        lambda g: g.uniform(-1.0, 1.0, size=2),
+        grad=grad,
+        kernel=MALA(),
+        check_grad=False,
+        n_replicates=40,
+        vectorize=True,
+        rng=0,
+    )
+    assert result.n_grad_zeroed
+    np.testing.assert_array_equal(
+        result.estimate(lambda x: x).replicates, result.measure.per_replicate(lambda x: x)
+    )
+
+
+def test_estimates_warn_and_are_plain_where_the_targets_gradient_is_not_finite_at_an_atom():
+    result, _ = gaussian_run()
+    top = result.measure.atoms[:, 0].max()
+
+    def grad(x):
+        g = gaussian_grad(x)
+        g[x[:, 0] == top] = np.nan
+        return g
+
+    result._target = Target(gaussian_log_prob, grad, vectorize=True)
+    with pytest.warns(InputWarning, match="not finite at an atom"):
+        estimate = result.estimate(lambda x: x)
+    np.testing.assert_array_equal(estimate.replicates, result.measure.per_replicate(lambda x: x))
+
+
+def test_the_mean_and_summary_take_control_variates_unless_turned_off():
+    result, _ = gaussian_run(kernel=MALA())
+    np.testing.assert_allclose(result.mean().replicates, 1.0, atol=1e-9)
+    np.testing.assert_allclose(result.summary().table["mean"], 1.0, atol=1e-9)
+    plain = result.mean(control_variates=False)
+    np.testing.assert_array_equal(plain.replicates, result.measure.per_replicate(lambda x: x))
+    np.testing.assert_array_equal(
+        result.summary(control_variates=False).table["standard_error"], plain.standard_error
+    )
+
+
+def test_the_mean_with_keep_is_plain():
+    result = sample(
+        gaussian_log_prob,
+        lambda g: g.normal(size=2),
+        grad=gaussian_grad,
+        kernel=MALA(),
+        n_replicates=48,
+        keep=40,
+        vectorize=True,
+        rng=0,
+    )
+    np.testing.assert_array_equal(
+        result.mean().replicates, result.mean(control_variates=False).replicates
+    )
+    # The kept replicates' Stein terms are the rows of those replicates.
+    np.testing.assert_allclose(result.estimate(lambda x: x).replicates, 1.0, atol=1e-9)
+
+
+def test_loaded_results_keep_their_stein_terms_through_a_warp(tmp_path):
+    result, _ = sech_run()
+    result.save(tmp_path / "warped.npz")
+    loaded = Result.load(tmp_path / "warped.npz")
+    assert loaded._target is None
+    np.testing.assert_array_equal(
+        loaded.estimate(h_sech).replicates, result.estimate(h_sech).replicates
+    )
+    np.testing.assert_array_equal(
+        control_variate_estimate(loaded, h_sech).replicates, result.estimate(h_sech).replicates
+    )
+
+
+def test_loaded_results_without_stein_terms_are_plain(tmp_path):
+    result, _ = gaussian_run()
+    result.save(tmp_path / "plain.npz")
+    loaded = Result.load(tmp_path / "plain.npz")
+    np.testing.assert_array_equal(
+        loaded.estimate(lambda x: x).replicates, result.measure.per_replicate(lambda x: x)
+    )
+    with pytest.raises(ValueError, match="pass the run's target"):
+        control_variate_estimate(loaded, lambda x: x)
+
+
+def test_a_file_without_stein_terms_loads_without_them(tmp_path):
+    # As one written before they were stored.
+    result, _ = sech_run()
+    result.save(tmp_path / "warped.npz")
+    with np.load(tmp_path / "warped.npz") as data:
+        arrays = {name: data[name] for name in data.files if name != "replicates.stein"}
+    np.savez(tmp_path / "old.npz", **arrays)
+    loaded = Result.load(tmp_path / "old.npz")
+    assert loaded._replicates.stein.shape == (40, 0)
+    np.testing.assert_array_equal(
+        loaded.estimate(h_sech).replicates, result.measure.per_replicate(h_sech)
+    )
+
+
+def test_merged_results_keep_the_stein_terms_only_where_every_part_has_them():
+    def part(n, start=None):
+        sampler = CoupledSampler(
+            sech_log_prob,
+            lambda g: g.normal(size=2),
+            grad=sech_grad,
+            kernel=Pullback(MALA(), ShiftWarp(2)),
+            vectorize=True,
+            rng=0,
+        )
+        return sampler.run(n, start=start)
+
+    whole, head, tail = part(24), part(12), part(12, start=12)
+    merged = head.merge(tail)
+    np.testing.assert_allclose(merged._replicates.stein, whole._replicates.stein, rtol=1e-12)
+    bare = Result(replace(tail._replicates, stein=np.zeros((12, 0))), kernel=tail.kernel)
+    assert head.merge(bare)._replicates.stein.shape == (24, 0)
+
+
 @pytest.mark.slow
 @pytest.mark.filterwarnings("ignore:the Stein terms:telescopic.warnings.InputWarning")
-@pytest.mark.filterwarnings("ignore:the control-variate interval:telescopic.warnings.InputWarning")
 def test_control_variate_estimates_are_unbiased():
     # Gamma(1.5) through x = e^u: E x^2 = a (a + 1) = 3.75, from runs of R = 16, where the
     # weights fitted on 12 replicates are noisiest. A fold that the zero-mean check leaves
@@ -329,8 +697,8 @@ def test_control_variate_intervals_cover_at_small_r():
     # 0.917. The jackknife may overcover; it must not undercover by more than 3.5
     # binomial standard errors of 0.95 on 4,000 groups, 0.0034.
     result, target = gamma_run(48_000, rng=20261207)
-    z = _stein_terms(result, target, result.kernel.warp)
-    values = result.estimate(lambda x: x[:, 0] ** 2).replicates
+    z = _stein_terms(result, target)
+    values = result.estimate(lambda x: x[:, 0] ** 2, control_variates=False).replicates
     covered = []
     for group in range(4_000):
         rows = slice(12 * group, 12 * group + 12)
@@ -339,3 +707,43 @@ def test_control_variate_intervals_cover_at_small_r():
         interval = _estimate(adjusted[:, 0], 0.95, error).interval
         covered.append(interval[0] <= 3.75 <= interval[1])
     assert np.mean(covered) >= 0.95 - 3.5 * np.sqrt(0.95 * 0.05 / 4_000)
+
+
+def default_group_estimates(n_replicates, n_groups, seed):
+    # The default estimates of h_sech from groups of n_replicates consecutive replicates
+    # of one run, as Result.estimate makes them from each group's kept Stein terms, and
+    # whether each interval covers the truth.
+    result, _ = sech_run(n_replicates * n_groups, rng=seed)
+    z, values = _stored_terms(result), result.measure.per_replicate(h_sech)
+    estimates, covered = [], []
+    for group in range(n_groups):
+        rows = slice(n_replicates * group, n_replicates * (group + 1))
+        estimate = _adjusted(z[rows], _estimate(values[rows], 0.95), 0.95)
+        estimates.append(estimate.value)
+        covered.append((estimate.interval[0] <= SECH_MEANS) & (estimate.interval[1] >= SECH_MEANS))
+    return np.array(estimates), np.array(covered)
+
+
+@pytest.mark.slow
+@pytest.mark.filterwarnings("ignore::telescopic.warnings.InputWarning")
+@pytest.mark.parametrize(
+    ("n_replicates", "n_groups", "seed"), [(64, 2_000, 20261208), (1_024, 200, 20261209)]
+)
+def test_default_estimates_are_unbiased_and_cover(n_replicates, n_groups, seed):
+    # The hyperbolic secant law through x = u + 1 with MALA, at R = 64 and at a large R.
+    # Coverage may fall short of 0.95 by at most 3.5 binomial standard errors. At R = 64
+    # only for the indicator: the replicates of (x - 1)^2 are skewed (skewness about 1.5
+    # after adjustment), where Student's t undercovers, the plain interval too (0.94 and
+    # 0.93 on two runs of 2,000 groups, against 0.93 with control variates), which the
+    # docstring of control_variate_estimate states.
+    covered = []
+
+    def z_scores(n, rng):
+        estimates, inside = default_group_estimates(n_replicates, n, int(rng.integers(2**32)))
+        covered.append(inside)
+        return (estimates.mean(axis=0) - SECH_MEANS) / (estimates.std(axis=0, ddof=1) / np.sqrt(n))
+
+    assert_z_scores(z_scores, n_groups, seed)
+    coverage = covered[0].mean(axis=0)
+    checked = coverage if n_replicates > 64 else coverage[2:]
+    assert np.all(checked >= 0.95 - 3.5 * np.sqrt(0.95 * 0.05 / n_groups)), coverage

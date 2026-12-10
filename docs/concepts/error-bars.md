@@ -24,7 +24,10 @@ where $t_{R-1,\,1-\alpha/2}$ is the quantile of Student's t with $R - 1$ degrees
 freedom, for an estimate from all $R$ replicates, and $\hat\sigma/\sqrt R$ is the standard error
 ([Expectations](../guide/estimates.md#expectations)). The interval is valid as $R$ grows
 when the estimates have a finite variance, and exact at every $R$ when they are normal
-([Theory](../theory.md#guarantees-and-their-limits)).
+([Theory](../theory.md#guarantees-and-their-limits)). With the gradient at hand and
+enough replicates, the estimates take control variates by default; their replicates are
+then adjusted by weights fitted on the others, and the error bar is the jackknife's
+([The error bar](control-variates.md#the-error-bar)).
 
 Two things that an MCMC error bar needs are not part of it:
 
@@ -103,7 +106,8 @@ Autocorrelation time
   burn-in and the thinning. In telescopic: not needed for the error bar; the
   {term}`inefficiency`, the mean cost times the variance of one replicate's estimate, compares
   kernels and settings at equal cost ([Cost](../guide/settings.md#cost)). In a result:
-  `result.costs` and `result.estimate(h).replicates`, and `relative_cost` in
+  `result.costs` and `result.estimate(h, control_variates=False).replicates`, and
+  `relative_cost` in
   `result.diagnostics()`.
 
 $\hat R$

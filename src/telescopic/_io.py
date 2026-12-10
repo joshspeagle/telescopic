@@ -22,7 +22,9 @@ from telescopic.tuning import TuningReport
 from telescopic.warnings import InputWarning, warn
 
 # The file layout's version; a file of a later version raises on loading. Schema 3 adds
-# n_outside_support to the counts, which reads as 0 from earlier files.
+# n_outside_support to the counts, which reads as 0 from earlier files. The array
+# "replicates.stein" is optional: a file without it loads with no Stein terms, and a
+# version that does not know it ignores it, so it needs no schema of its own.
 SCHEMA = 3
 
 # The estimator family of this package's results, which a file names (spec section 7.1).
@@ -41,6 +43,8 @@ COMMON_ARRAYS = (
     "center",
     "moments",
 )
+# Read where a file holds them, as files written before they were stored do not.
+OPTIONAL_ARRAYS = ("stein",)
 COUPLED_ARRAYS = ("meeting_time", "distance_owner", "distance_time", "distance", "zero_density")
 # Schema 1 saved these, all as "replicates.<name>".
 SCHEMA_1_ARRAYS = (
@@ -96,7 +100,10 @@ def save(result: Result, path: str | os.PathLike[str] | IO[bytes]) -> None:
 
 def write(path: str | os.PathLike[str] | IO[bytes], record: Record) -> None:
     replicates, tuning = record.replicates, record.tuning
-    arrays = {f"replicates.{name}": getattr(replicates, name) for name in COMMON_ARRAYS}
+    arrays = {
+        f"replicates.{name}": getattr(replicates, name)
+        for name in (*COMMON_ARRAYS, *OPTIONAL_ARRAYS)
+    }
     arrays |= {f"{FAMILY}.{name}": getattr(replicates, name) for name in COUPLED_ARRAYS}
     if tuning is not None:
         # A report without pilot chains has no acceptance and no R-hat.
@@ -183,6 +190,11 @@ def read(path: str | os.PathLike[str] | IO[bytes]) -> Record:
                 )
             arrays = {name: data[f"replicates.{name}"] for name in COMMON_ARRAYS}
             arrays |= {name: data[f"{FAMILY}.{name}"] for name in COUPLED_ARRAYS}
+            arrays |= {
+                name: data[f"replicates.{name}"]
+                for name in OPTIONAL_ARRAYS
+                if f"replicates.{name}" in data.files
+            }
         replicates = Replicates(
             seed=SeedSequence(**metadata["seed"]),
             settings=settings,

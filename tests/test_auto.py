@@ -555,7 +555,9 @@ def test_automatic_estimates_are_unbiased(name, make, init, kernel):
                 rng=int(seed),
             )
             assert result.tuning.strategy == name
-            estimate = result.mean()
+            # The plain estimator, the planner's; the control variates have tests of their
+            # own.
+            estimate = result.mean(control_variates=False)
             z.append((estimate.value[0] - example.mean[0]) / estimate.standard_error[0])
         return np.array(z)
 
@@ -591,7 +593,8 @@ def test_auto_with_the_two_modes_given_covers_the_ten_dimensional_mixture():
         assert not [w for w in caught if issubclass(w.category, InputWarning)]
         assert result.tuning.strategy == "multimodal"
         for estimand in (first, left):
-            estimate = result.estimate(estimand.function)
+            # The plain estimator, the planner's, as in test_planned_estimates_are_unbiased.
+            estimate = result.estimate(estimand.function, control_variates=False)
             low, high = estimate.interval
             covered.append(bool(low <= estimand.mean <= high))
     # 40 intervals at 95%, two from each run: fewer than 33 covering has probability

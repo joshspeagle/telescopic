@@ -55,7 +55,8 @@ chooses the burn-in and the length of the chains from pilot runs before the repl
   estimate has expected value equal to the expectation under the target, for any
   burn-in. The conditions are stated in
   [Theory](../theory.md#guarantees-and-their-limits).
-- **Error bars** that are the standard error of a mean of independent replicates. They
+- **Error bars** that are the standard error of a mean of independent replicates, or,
+  with control variates, its jackknife counterpart. They
   need no autocorrelation time and no judgment of convergence, and they are valid as the
   number of replicates grows when the estimates have a finite variance
   ([Error bars from replicates](../concepts/error-bars.md)).

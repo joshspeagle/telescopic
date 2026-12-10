@@ -61,7 +61,7 @@ coupling
 inefficiency
   $\mathbb E[C]\,\mathbb V[H_{k:m}]$, the mean cost of a replicate times the variance of
   its estimate: the figure to minimize when comparing kernels or settings, computed from
-  `result.costs` and `result.estimate(h).replicates`
+  `result.costs` and `result.estimate(h, control_variates=False).replicates`
   ([Theory](../theory.md#cost), [Cost](../guide/settings.md#cost)).
 
 jackknife

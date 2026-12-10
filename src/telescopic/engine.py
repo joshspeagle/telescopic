@@ -5,7 +5,7 @@ from __future__ import annotations
 import itertools
 import time
 from collections.abc import Callable, Iterator, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, NamedTuple, Self, cast
 
 import numpy as np
@@ -30,6 +30,7 @@ from telescopic.estimators import correction_coefficients
 from telescopic.initial import as_initial, draw
 from telescopic.kernels.base import Kernel, State, check_markov_fields, meets
 from telescopic.target import Target
+from telescopic.warps import _stein_features
 
 __all__ = ["Replicates", "Settings", "Status", "check_settings", "merge", "run", "stored_bytes"]
 
@@ -119,6 +120,14 @@ class Replicates:
         :math:`(x - c_r)_i (x - c_r)_j` for ``i, j`` in ``numpy.triu_indices(d)`` up to
         :math:`d = 100`, or of the squares :math:`(x - c_r)_j^2` above it; ``nan`` for a
         censored pair. The rows of every replicate, whether its atoms are stored or not.
+    stein : ndarray, shape (R, 2d), or (R, 0)
+        With a kernel that carries gradients and ``store``:
+        :math:`z_r = \hat\pi_r(G, u \odot G + 1)`, the Stein terms of the constant and
+        linear fields of each coordinate, with :math:`G` the gradient of the log-density
+        on the kernel's scale :math:`u`
+        (:func:`telescopic.control_variates.control_variate_estimate`), from the gradients
+        the kernel computed; ``nan`` for a censored pair. The rows of every replicate,
+        whether its atoms are stored or not; no columns for a kernel without gradients.
     distance_owner, distance_time, distance : ndarrays, shape (M,)
         :math:`\lVert X_t - Y_{t-L}\rVert` for each pair, at each time :math:`L \le t < \tau`
         (to the cap for a censored pair).
@@ -159,6 +168,7 @@ class Replicates:
     time: npt.NDArray[np.int32] = field(default_factory=lambda: np.zeros(0, dtype=np.int32))
     center: FloatArray = field(default_factory=lambda: np.zeros((0, 0)))
     moments: FloatArray = field(default_factory=lambda: np.zeros((0, 0)))
+    stein: FloatArray = field(default_factory=lambda: np.zeros((0, 0)))
     n_log_prob: int = 0
     n_grad: int = 0
     n_grad_zeroed: int = 0
@@ -175,6 +185,8 @@ class Replicates:
             self.center = np.zeros((len(self.index), 0))
         if not self.moments.shape[1]:
             self.moments = np.zeros((len(self.index), 0))
+        if not self.stein.shape[1]:
+            self.stein = np.zeros((len(self.index), 0))
 
     @property
     def stopped(self) -> FloatArray:
@@ -580,7 +592,7 @@ def merge(parts: Sequence[Replicates]) -> Replicates:
                 f"cannot merge runs of dimensions {first.atoms.shape[1]} and {part.atoms.shape[1]}"
             )
     groups = {
-        "index": ("index", "meeting_time", "center", "moments"),
+        "index": ("index", "meeting_time", "center", "moments", "stein"),
         "owner": ("owner", "atoms", "weights", "time"),
         "distance_owner": ("distance_owner", "distance_time", "distance"),
         "zero_density": ("zero_density",),
@@ -588,6 +600,14 @@ def merge(parts: Sequence[Replicates]) -> Replicates:
     index = np.concatenate([part.index for part in parts])
     if len(np.unique(index)) != len(index):
         raise ValueError("the parts share replicate indices; each replicate must run once")
+    # The Stein terms only where every part that holds replicates has them, as parts of a
+    # file written before they were stored lack them.
+    widths = {part.stein.shape[1] for part in parts if len(part.index)}
+    width = widths.pop() if len(widths) == 1 else 0
+    parts = [
+        replace(part, stein=part.stein[:, :width] if len(part.index) else np.zeros((0, width)))
+        for part in parts
+    ]
     columns: dict[str, Any] = {}
     for key, names in groups.items():
         order = np.argsort(np.concatenate([getattr(part, key) for part in parts]), kind="stable")
@@ -623,8 +643,10 @@ class _Start:
         self.y0 = draw(initial, self.generator, len(self.x0))
 
 
-def stored_bytes(settings: Settings, ndim: int, coupled: npt.ArrayLike) -> float:
-    r"""Bytes of the atoms, distances and moments that replicates store.
+def stored_bytes(
+    settings: Settings, ndim: int, coupled: npt.ArrayLike, grad: bool = False
+) -> float:
+    r"""Bytes of the atoms, distances, moments and Stein terms that replicates store.
 
     A replicate that met after :math:`c = \tau - L` coupled steps stores the
     :math:`|S|` atoms of the time average and two atoms for each of the
@@ -637,7 +659,8 @@ def stored_bytes(settings: Settings, ndim: int, coupled: npt.ArrayLike) -> float
     stored. With ``keep``, only the first ``keep`` replicates store atoms and distances,
     and every replicate stores its moments, :math:`8(p + d)` bytes (``center`` and
     ``moments`` of :class:`Replicates`), with :math:`p = d(d + 3)/2` up to :math:`d = 100`
-    and :math:`2d` above.
+    and :math:`2d` above. With ``grad``, every replicate also stores its Stein terms,
+    :math:`16d` bytes (``stein``).
 
     Parameters
     ----------
@@ -647,6 +670,9 @@ def stored_bytes(settings: Settings, ndim: int, coupled: npt.ArrayLike) -> float
         The dimension :math:`d`.
     coupled : array_like of int, shape (R,)
         :math:`\tau - L` of each replicate, non-negative, in the order of their indices.
+    grad : bool
+        Whether the kernel carries gradients, as :attr:`Kernel.needs_grad
+        <telescopic.kernels.Kernel.needs_grad>` says.
 
     Returns
     -------
@@ -659,14 +685,15 @@ def stored_bytes(settings: Settings, ndim: int, coupled: npt.ArrayLike) -> float
     c = real_array("coupled", coupled, "non-negative integers of shape (R,)")
     if c.ndim != 1 or not integral(c, 0):
         raise ValueError("coupled must be non-negative integers of shape (R,)")
+    grad = flag("grad", grad)
     if not store:
         return 0.0
-    moments = 0
+    per_replicate = 16 * ndim * len(c) if grad else 0
     if keep is not None:
-        moments = len(c) * 8 * (2 * ndim + len(_pairs(ndim)[0]))
+        per_replicate += len(c) * 8 * (2 * ndim + len(_pairs(ndim)[0]))
         c = c[:keep]
     atoms = len(c) * len(range(k, m + 1, thin)) + 2 * np.maximum(0, c - k).sum()
-    return float(atoms * (8 * ndim + 20) + 24 * c.sum() + moments)
+    return float(atoms * (8 * ndim + 20) + 24 * c.sum() + per_replicate)
 
 
 def _empty(seed: SeedSequence, settings: Settings, ndim: int, requested: IntArray) -> Replicates:
@@ -740,6 +767,12 @@ class _Batch:
         self.second = np.zeros((lanes, width, width) if self.full else (lanes, width))
         columns = width + len(_pairs(ndim)[0]) if self.reducing else 0
         self.reduced = _Chunks(integers, np.zeros((0, width)), np.zeros((0, columns)))
+        # With a kernel that carries gradients: each lane's sums of w f(x) over its atoms,
+        # f the Stein terms of the constant and linear fields (spec R-OUT-CV), so that
+        # control variates need no gradient evaluated again; 2d floats per replicate.
+        stein = 2 * ndim if settings.store and kernel.needs_grad else 0
+        self.stein = np.zeros((lanes, stein))
+        self.steins = _Chunks(integers, np.zeros((0, stein)))
         # Rows a block of the products holds: its temporaries take at most a few MiB.
         self.block = max(1, BLOCK // max(1, self.second[0].size))
 
@@ -774,6 +807,7 @@ class _Batch:
             self.kept[lanes] = self.replicate[lanes] < cast(int, self.settings.keep)
             self.first[lanes] = 0.0
             self.second[lanes] = 0.0
+        self.stein[lanes] = 0.0
         self.t[lanes] = 0
         self.tau[lanes] = -1
         self._record(lanes, np.zeros(0, dtype=np.int64))
@@ -828,6 +862,10 @@ class _Batch:
                 censored = self.tau[lanes] < 0
                 center[censored], sums[censored] = np.nan, np.nan
                 self.reduced.add(self.replicate[lanes], center, sums)
+            if self.stein.shape[1]:
+                stein = self.stein[lanes]
+                stein[self.tau[lanes] < 0] = np.nan
+                self.steins.add(self.replicate[lanes], stein)
             self.replicate[lanes] = -1
             self.n_finished += len(lanes)
             self.unflushed += len(lanes)
@@ -860,6 +898,7 @@ class _Batch:
         finished = index if during else None  # whose rows leave; the others stay
         owner, atoms, weights, times = self.atoms.join(index[tau >= 0], finished)
         _, center, moments = self.reduced.join()
+        _, stein = self.steins.join()
         distance_owner, distance_time, distance = self.distances.join(
             index if during or len(abandoned) else None, finished
         )
@@ -888,6 +927,7 @@ class _Batch:
             time=times,
             center=center,
             moments=moments,
+            stein=stein,
             **{name: counts[name] - n for name, n in self.counts.items()},
             seconds=now - self.since,
             paths=paths,
@@ -920,7 +960,7 @@ class _Batch:
                 # k + L).
                 first = averaged[t[chosen] == k]
                 self.center[first] = self.x.x[first]
-            self._add(averaged, self.x.x[averaged], np.full(len(averaged), self.weight))
+            self._add(averaged, self.x, np.full(len(averaged), self.weight))
         if not len(unmet):
             return
         coefficient = correction_coefficients(self.t[unmet], k, m, lag, thin)
@@ -928,7 +968,7 @@ class _Batch:
         if positive.any():
             corrected = unmet[positive]
             for chain, sign in ((self.x, 1.0), (self.y, -1.0)):
-                self._add(corrected, chain.x[corrected], sign * coefficient[positive])
+                self._add(corrected, chain, sign * coefficient[positive])
         if self.reducing:
             unmet = unmet[self.kept[unmet]]
         self.distances.add(
@@ -937,9 +977,17 @@ class _Batch:
             np.linalg.norm(self.x.x[unmet] - self.y.x[unmet], axis=1),
         )
 
-    def _add(self, lanes: IntArray, points: FloatArray, weights: FloatArray) -> None:
-        # Atoms of distinct lanes: their weighted moments, with keep, and their rows, for
+    def _add(self, lanes: IntArray, chain: State, weights: FloatArray) -> None:
+        # Atoms of distinct lanes, at the chain's states in them: their weighted Stein
+        # terms, with gradients, their weighted moments, with keep, and their rows, for
         # the replicates that store them.
+        points = chain.x[lanes]
+        if self.stein.shape[1]:
+            # Elementwise, as the moments. A gradient that is not finite on the kernel's
+            # scale makes the sums so, which the control variates refuse.
+            with np.errstate(all="ignore"):
+                terms = _stein_features(self.kernel, points, cast(FloatArray, chain.grad)[lanes])
+            self.stein[lanes] += weights[:, None] * terms
         if self.reducing:
             self._accumulate(lanes, points, weights)
             stored = self.kept[lanes]

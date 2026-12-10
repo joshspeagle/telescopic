@@ -145,7 +145,10 @@ $c_r$, $f_r$, $S_r$
 $z_r$, $I$, $\hat b^{(-I)}$
 : Replicate $r$'s estimates of the $2d$ {term}`Stein terms <Stein term>`, a fold of
   the replicates and the weights that adjust it, computed by
-  {func}`~telescopic.control_variates.control_variate_estimate`; not returned.
+  {meth}`~telescopic.Result.estimate` and
+  {func}`~telescopic.control_variates.control_variate_estimate`; not returned. A kernel
+  that evaluates gradients sums $z_r$ as it runs, in the `stein` field of
+  {class}`telescopic.engine.Replicates`.
 
 $a_r^{\mathrm{cv}}$, $\mathrm{se}$
 : The adjusted values, `estimate.replicates[r]` of the returned estimate, and its
