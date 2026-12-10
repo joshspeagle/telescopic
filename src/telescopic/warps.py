@@ -939,17 +939,20 @@ class GaussianBlockWarp(Warp):
         return v, log_g, dlog_g
 
     def _driver_inverse(self, v: FloatArray) -> tuple[FloatArray, FloatArray, FloatArray]:
-        # u = G^-1(v), log G'(u) and (log G')'(u); in a bin, xi is the stable root of the
-        # quadratic of Durkan et al. (2019, eq. 29).
+        # u = G^-1(v), log G'(u) and (log G')'(u); in a bin, xi is the root in [0, 1] of
+        # the quadratic of Durkan et al. (2019, eq. 29), in whichever of its two forms
+        # adds rather than cancels for the sign of qb; a discriminant that rounding
+        # makes negative is zero.
         k = np.searchsorted(self.nodes, v, side="right")
         b = np.clip(k - 1, 0, len(self._width) - 1)
         s, d0, d1, h = self._secant[b], self._slope[b], self._slope[b + 1], self._height[b]
         y = v - self.nodes[b]
-        e = d1 + d0 - 2 * s
-        qa = h * (s - d0) + y * e
-        qb = h * d0 - y * e
+        qb = h * d0 - y * (d1 + d0 - 2 * s)
+        qa = h * s - qb
         qc = -s * y
-        xi = 2 * qc / (-qb - np.sqrt(qb * qb - 4 * qa * qc))
+        root = np.sqrt(np.maximum(qb * qb - 4 * qa * qc, 0.0))
+        with np.errstate(divide="ignore", invalid="ignore"):
+            xi = np.where(qb >= 0, 2 * qc / (-qb - root), (-qb + root) / (2 * qa))
         log_g, dlog_g, _ = self._rational(b, xi)
         u = self._u[b] + xi * self._width[b]
         for tail, past in zip(self._tails, (k == 0, k == len(self._u)), strict=True):

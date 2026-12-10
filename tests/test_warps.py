@@ -532,7 +532,8 @@ def test_gaussian_block_warp_is_exactly_invertible(make):
 
 def test_gaussian_block_warp_jacobian_and_gradient_match_finite_differences():
     # normal_means' left tail is exponential and its right tail Gaussian, the funnel's
-    # both Gaussian; points inside, on a knot and in both tails.
+    # both Gaussian; points inside, on a knot and in both tails. On the knot, where the
+    # score jumps, its driver component is checked against its one-sided limits instead.
     case, nm_warp = _normal_means_warp()
     funnel = examples.funnel(4)
     for example, warp in ((case, nm_warp), (funnel, _funnel_block_warp(4))):
@@ -545,32 +546,52 @@ def test_gaussian_block_warp_jacobian_and_gradient_match_finite_differences():
         x = warp.u_to_x(u)
         grad_u = warp.grad_x_to_grad_u(x, example.grad(x))
         eps = 1e-6
-        # x_R is linear in u_R, so unit steps there difference it exactly, without the
-        # cancellation of x_R = m + L^-T u_R against small steps where L is large.
-        jacobian_steps = np.where(np.arange(d) == warp.driver, eps, 1.0)
+        # x_R is linear in u_R and the pulled-back log density quadratic, so unit steps
+        # there difference both exactly, without the cancellation of x_R = m + L^-T u_R
+        # against small steps where L is large.
+        unit_steps = np.where(np.arange(d) == warp.driver, eps, 1.0)
         for row in range(len(u)):
             u_row = u[row : row + 1]
-            moves = np.diag(jacobian_steps)
+            moves = np.diag(unit_steps)
             jacobian = (warp.u_to_x(u_row + moves) - warp.u_to_x(u_row - moves)).T / (
-                2 * jacobian_steps
+                2 * unit_steps
             )
             fd_log_det = np.linalg.slogdet(jacobian)[1]
             np.testing.assert_allclose(log_det[row], fd_log_det, rtol=1e-7, atol=1e-6)
-            steps = eps * np.eye(d)
 
             def log_pulled(points, warp=warp, example=example):
                 return example.log_prob(warp.u_to_x(points)) + warp.log_det_jacobian(points)
 
-            fd_grad = (log_pulled(u_row + steps) - log_pulled(u_row - steps)) / (2 * eps)
+            fd_grad = (log_pulled(u_row + moves) - log_pulled(u_row - moves)) / (2 * unit_steps)
             if row == 3:
-                # On a knot, (log G')' jumps: the score is that of the bin to the right,
-                # from a one-sided difference of second order.
-                ahead = log_pulled(u_row + steps), log_pulled(u_row + 2 * steps)
-                fd_grad[warp.driver] = (
-                    -3 * log_pulled(u_row)[0] + 4 * ahead[0][warp.driver] - ahead[1][warp.driver]
-                ) / (2 * eps)
+                # On a knot, (log G')' jumps, so the score in u_D is one of its limits from
+                # either side, which rounding of the knot can choose: the scores 1e-9 away.
+                near = u_row + [[-1e-9], [1e-9]] * (np.arange(d) == warp.driver)
+                x_near = warp.u_to_x(near)
+                limits = warp.grad_x_to_grad_u(x_near, example.grad(x_near))[:, warp.driver]
+                assert np.isclose(grad_u[row, warp.driver], limits, rtol=1e-7).any()
+                fd_grad[warp.driver] = grad_u[row, warp.driver]
             scale = max(1.0, np.abs(fd_grad).max())
             np.testing.assert_allclose(grad_u[row], fd_grad, rtol=0, atol=1e-6 * scale)
+
+
+def test_gaussian_block_warp_inverts_a_bin_whose_knot_slopes_differ_by_1e13():
+    # A grid that misses two narrow modes: the old root's subtraction canceled to NaN
+    # at u_D = 1.3210829493020344. The round trip stays within its conditioning,
+    # spacing(x) / G' + spacing(u).
+    nodes = np.linspace(-1, 1, 28) * 5.626591081127403
+    means = np.array([[-3.75971077], [3.0943409], [-2.38298724]])
+    scales = np.array([[0.04286095], [0.04828816], [0.61709859]])
+    weights = np.array([0.19047233, 0.30923533, 0.50029234])
+    densities = np.exp(-0.5 * ((nodes - means) / scales) ** 2) / scales
+    log_marginal = np.log(weights @ densities)
+    warp = GaussianBlockWarp(0, nodes, np.zeros((28, 1)), np.ones((28, 1, 1)), log_marginal)
+    u_driver = np.r_[np.linspace(warp._u[0], warp._u[-1], 100001), 1.3210829493020344]
+    u = np.c_[u_driver, np.zeros_like(u_driver)]
+    x = warp.u_to_x(u)
+    resolution = np.spacing(np.abs(x[:, 0])) / np.exp(warp.log_det_jacobian(u))
+    error = np.abs(warp.x_to_u(x)[:, 0] - u_driver)
+    assert np.all(error <= 4 * (resolution + np.spacing(np.abs(u_driver))))
 
 
 def test_gaussian_block_warp_fused_paths_equal_its_public_methods():
