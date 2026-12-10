@@ -221,8 +221,8 @@ the {term}`couplings <coupling>`.
 MALA and HMC stay exact with a wrong gradient: their Metropolis tests correct any drift.
 A wrong gradient makes them slow instead, and their pairs can take hundreds of times
 longer to meet. So when {class}`telescopic.CoupledSampler` or {func}`telescopic.sample`
-is built with `grad` and a kernel that evaluates it, MALA, HMC or a mixture with one of
-them, it compares `grad` with differences of `log_prob` before tuning. At each of 8 draws
+is built with `grad` and a kernel that evaluates it, MALA, HMC, a mixture with one of
+them or the automatic mode, it compares `grad` with differences of `log_prob` before tuning. At each of 8 draws
 $x$ of the initial distribution, along the direction $u$ between two further draws, it
 compares the change of $\log\pi$ that `grad` predicts, $\nabla\log\pi(x)\cdot u$, with
 central differences of `log_prob` at steps $hu$, where $h = \epsilon^{1/3}$ for the

@@ -179,8 +179,9 @@ def test_schema_1_files_load_with_the_times_a_new_run_records(result):
     assert repr(loaded.summary()) == repr(result.summary())
 
 
-def test_a_file_without_the_initial_width_loads_it_as_none(result):
-    # Files written before the warning about a wide start hold neither field.
+def test_a_file_without_the_newer_tuning_fields_loads_their_defaults(result):
+    # Files written before the warning about a wide start, or before the automatic mode's
+    # strategy and notes were saved, lack those fields.
     buffer = io.BytesIO()
     result.save(buffer)
     buffer.seek(0)
@@ -189,14 +190,18 @@ def test_a_file_without_the_initial_width_loads_it_as_none(result):
     metadata = json.loads(str(arrays["metadata"]))
     del metadata["k_rule"]
     if metadata["tuning"] is not None:
-        del metadata["tuning"]["initial_width"]
+        for name in ("initial_width", "strategy", "notes"):
+            del metadata["tuning"][name]
     arrays["metadata"] = np.array(json.dumps(metadata))
     old = io.BytesIO()
     np.savez(old, **arrays)
     old.seek(0)
     loaded = Result.load(old)
     assert loaded._k_rule is None
-    assert result.tuning is None or loaded.tuning.initial_width is None
+    if result.tuning is not None:
+        assert loaded.tuning.initial_width is None
+        assert loaded.tuning.strategy is None
+        assert loaded.tuning.notes == ()
 
 
 def test_a_file_of_an_unknown_family_raises_naming_it(result):

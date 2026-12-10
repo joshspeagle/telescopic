@@ -79,7 +79,8 @@ result.estimate(lambda t: t[:, 0] * t[:, 1])  # any function, after the run
 result.plot_tv_bound()                       # with the plot extra: distance from stationarity
 ```
 
-`sample` tunes a random-walk kernel on pilot chains, chooses the burn-in, the lag and the
+`sample` chooses a kernel from the shape of the target (here, with no gradient given, a
+random walk, which it tunes on pilot chains), chooses the burn-in, the lag and the
 length of each run from the meeting times of pilot pairs, runs 100 replicates, and warns
 when the run shows signs that its error bars are unreliable. The chains should start
 wider than the posterior, but not by orders of magnitude

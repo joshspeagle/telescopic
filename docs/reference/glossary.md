@@ -12,6 +12,11 @@ atom
   them in `result.measure.atoms` and their weights in `result.measure.weights`
   ([Signed measures, not samples](../concepts/signed-measures.md)).
 
+automatic mode
+  {class}`telescopic.auto.Auto`, the default `kernel="auto"` of the sampler: it
+  chooses a kernel and an initial distribution from the target's shape when the sampler
+  tunes ([The automatic mode](../guide/kernels.md#the-automatic-mode)).
+
 burn-in
   The first averaged time $k$, the argument `k`: an estimate averages the states of $X$
   from time $k$ to $m$, and adds a bias correction for the pairs that meet after
@@ -101,11 +106,6 @@ pair
   initial distribution, move by the same kernel under a {term}`coupling`, and run
   with $Y$ the {term}`lag` $L$ behind $X$
   ([Two chains that meet](../concepts/two-chains.md)).
-
-planner
-  {class}`telescopic.planning.Planner`, the `kernel="plan"` of the sampler: it chooses
-  a kernel and an initial distribution from the target's shape when the sampler tunes
-  ([The planner](../guide/kernels.md#the-planner)).
 
 pullback
   The density $\tilde\pi(u) = \pi(T(u))\,\lvert\det J_T(u)\rvert$ of the variable $u$

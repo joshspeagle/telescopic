@@ -991,7 +991,7 @@ class Pullback(Kernel):
         report : TuningReport or None
             The wrapped kernel's report, in unwarped coordinates, except its ``initial``:
             an initial distribution fitted in :math:`u`, as by a
-            :class:`~telescopic.planning.Planner`, becomes the distribution of
+            :class:`~telescopic.auto.Auto`, becomes the distribution of
             :math:`T(u)`. ``None`` when there is nothing to tune.
         """
         if self.is_tuned:
@@ -1009,7 +1009,7 @@ class Pullback(Kernel):
         u_pilot = None if pilot is None else self._warp_pilot(pilot)
         tuned_inner, report = self.kernel.tune(u_target, initial_u, rng, pilot=u_pilot)
         if report is not None and report.initial is not None:
-            # A start fitted in u, as a Planner's, is drawn there and mapped to x.
+            # A start fitted in u, as Auto's, is drawn there and mapped to x.
             report = replace(report, initial=_Pushforward(report.initial, self.warp))
         return Pullback(tuned_inner, self.warp), report
 

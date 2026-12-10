@@ -70,9 +70,10 @@ With the defaults, before the replicates run:
    run raises `ValueError`, with a note on the step size when MALA or HMC tuned theirs
    ([When the automatic step fails](step-size.md#when-the-automatic-step-fails)).
 
-With `kernel="plan"`, a {term}`planner` first chooses the kernel and an initial
-distribution that replaces the one given, from draws of the given one; the three steps
-then run with them ([The planner](kernels.md#the-planner)).
+With `kernel="auto"`, the default, the {term}`automatic mode` first chooses the kernel
+and an initial distribution that replaces the one given, from draws of the given one;
+the three steps then run with them
+([The automatic mode](kernels.md#the-automatic-mode)).
 
 A value given explicitly is kept. Given `k`, the {term}`meeting-time pilot` does not run, and an
 automatic `lag` or `m` follows from it: `lag = max(1, k)` and `m = 10k`. The
@@ -181,7 +182,10 @@ log-density and its gradient once per step (MALA) or once per leapfrog step (HMC
 pilot's pairs evaluate it about twice per step, and `result.n_log_prob` counts only the
 run's evaluations. With a kernel that evaluates the gradient, the gradient check adds 40
 evaluations of `log_prob` and 8 of `grad`, or 40 of `log_prob_and_grad`, with float64
-values when the sampler is built, before tuning, which no run counts ([Checking the gradient](log-density.md#checking-the-gradient)).
+values when the sampler is built, before tuning, which no run counts
+([Checking the gradient](log-density.md#checking-the-gradient)). With a gradient, the
+automatic mode first searches for modes and fits each, in evaluations that its notes
+count ([The automatic mode](kernels.md#the-automatic-mode)); naming a kernel skips them.
 Tuning and the pilot can be skipped:
 
 - **Tuning** runs only for a kernel with parameters left unset. A kernel whose
