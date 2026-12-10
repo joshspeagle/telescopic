@@ -418,9 +418,9 @@ def issues(result: Result) -> list[Issue]:
                 "sampler with a larger k",
             )
         )
-    # A squared deviation above both the sum of the others and 80 times their mean: below
-    # about 80 replicates, Gaussian runs alone give one replicate more than half (#260).
-    # The share is nan, which compares false, below 2 replicates.
+    # A squared deviation above both the sum of the others' and 80 times their mean; the
+    # second binds below R = 81, where Gaussian runs alone often give one replicate more
+    # than half (#260). No share can exceed it below 10 replicates.
     if values["variance_share"] > max(0.5, 80 / (result.n_replicates + 79)):
         found.append(
             Issue(
