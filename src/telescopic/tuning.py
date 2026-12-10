@@ -101,8 +101,8 @@ class TuningReport:
         ``initial_width`` of :class:`PilotRun` defines it.
     strategy : str, optional
         For a kernel that :class:`~telescopic.auto.Auto` chose, the strategy it
-        chose: ``"warped_exponential"``, ``"warped_shear"``, ``"multimodal"``,
-        ``"unimodal"`` or ``"random_walk"``.
+        chose: ``"warped_block"``, ``"warped_exponential"``, ``"warped_shear"``,
+        ``"multimodal"``, ``"unimodal"`` or ``"random_walk"``.
     notes : tuple of str
         The automatic mode's notes on what it found and chose, its fallbacks among them;
         empty for a kernel it did not choose.

@@ -254,4 +254,8 @@ modes in its notes against those you expect.
 
 **Fix.** Give the automatic mode the modes you know (`Auto(modes=...)`), start from an
 initial distribution that covers every region, and prefer a kernel that moves between
-the regions, such as a warp for a hierarchical scale.
+the regions, such as a warp for a hierarchical scale. When every parameter other
+than the scale is jointly Gaussian given it, the automatic mode, given the gradient,
+runs through a {class}`~telescopic.warps.GaussianBlockWarp` (the strategy
+`warped_block`); when it does not, its notes say why it found no such block
+([Warps](kernels.md#warps), [The automatic mode](kernels.md#the-automatic-mode)).

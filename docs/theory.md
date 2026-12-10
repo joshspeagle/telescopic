@@ -186,6 +186,9 @@ so telescopic also counts those, and the wall time.
   improve their marginal mixing properties" (JOA20, §6);
 - estimates inside the range of $h$;
 - exact draws from $\pi$;
+- exactness of a warp in floating point where it is badly conditioned: a Gaussian block
+  warp's fields, extrapolated past its grid, can round to a wall that cuts off the mass
+  beyond it, which its detector refuses when that mass exceeds $10^{-6}$;
 - robustness to a poor $\pi_0$. On a bimodal target with $\pi_0$ concentrated in one
   mode, JOA20 (§5.1) report a 95% interval of [0.799, 0.816] for a true value of 0.421
   at $R = 1000$.

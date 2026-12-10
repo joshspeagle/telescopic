@@ -86,6 +86,7 @@ and, for `telescopic.plotting`, its three colors, and a table of its classes.
    ~telescopic.warps.Warp
    ~telescopic.warps.BoxWarp
    ~telescopic.warps.ExponentialScaleWarp
+   ~telescopic.warps.GaussianBlockWarp
    ~telescopic.warps.PolynomialShearWarp
    ~telescopic.warps.Pullback
 ```

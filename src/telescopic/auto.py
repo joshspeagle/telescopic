@@ -44,6 +44,7 @@ from telescopic.warnings import InputWarning, warn
 from telescopic.warps import (
     Pullback,
     Warp,
+    _detect_gaussian_block,
     _PullbackTarget,
     detect_exponential_warp,
     detect_polynomial_shear,
@@ -77,6 +78,9 @@ WARPED_WEIGHTS = (0.85, 0.15)
 WARMUP_CHAINS = 32
 WARMUP_STEPS = 25
 WARMUP_BURN = 5
+# The spike check of the Gaussian block warp draws from the replicate of the tuning
+# namespace after those of the warmup's start (1) and its chains (2 to 33).
+BLOCK_STREAM = 2 + WARMUP_CHAINS
 
 
 class Auto(Kernel):
@@ -84,22 +88,28 @@ class Auto(Kernel):
 
     ``kernel="auto"``, the default, or ``kernel=Auto(...)``, makes this choice the
     sampler's first tuning step. From draws of the initial distribution given,
-    :math:`\pi_0`, it chooses one of five strategies:
+    :math:`\pi_0`, it chooses one of six strategies:
 
     1. ``"random_walk"``, for a target without a gradient: random-walk Metropolis,
        tuned as for ``kernel="rwmh"``, from :math:`\pi_0`.
-    2. ``"warped_exponential"``: in 2 or more dimensions, when
+    2. ``"warped_block"``: in 2 or more dimensions, when
+       :func:`~telescopic.warps.detect_gaussian_block_warp` finds every coordinate but
+       one jointly Gaussian given that one at the draws, as the effects of a
+       hierarchical model given its scale, a mixture of MALA (weight 0.85) and an
+       independence proposal (0.15) run through the
+       :class:`~telescopic.warps.GaussianBlockWarp`, as a
+       :class:`~telescopic.warps.Pullback`.
+    3. ``"warped_exponential"``: otherwise in 2 or more dimensions, when
        :func:`~telescopic.warps.detect_exponential_warp` finds a funnel's exponential
-       scaling at the draws, a mixture of MALA (weight 0.85) and an independence
-       proposal (0.15) run through the warp, as a :class:`~telescopic.warps.Pullback`.
-    3. ``"warped_shear"``: in 2 or more dimensions, when the target has one mode and
+       scaling at the draws, the same mixture through that warp.
+    4. ``"warped_shear"``: in 2 or more dimensions, when the target has one mode and
        :func:`~telescopic.warps.detect_polynomial_shear` finds a curved ridge there, the
        same mixture through the shear.
-    4. ``"multimodal"``: with several modes, a mixture of MALA with the Laplace
+    5. ``"multimodal"``: with several modes, a mixture of MALA with the Laplace
        covariance of the mode of largest mass (weight 0.55) and an independence
        proposal over all the modes
        (:meth:`~telescopic.kernels.MixtureStudentT.from_modes`, weight 0.45).
-    5. ``"unimodal"``: with one mode, MALA with its Laplace covariance, mixed up to 8
+    6. ``"unimodal"``: with one mode, MALA with its Laplace covariance, mixed up to 8
        dimensions with a Student-:math:`t_4` independence proposal at the mode.
 
     The modes are those of :func:`~telescopic.tuning.find_modes` from the draws of
@@ -147,14 +157,21 @@ class Auto(Kernel):
     max_modes : int
         The most modes the search keeps, at least 1; the modes given are kept besides.
     detect_warps : bool
-        Whether to look for an exponential or a shear warp. The exponential warp is
-        looked for only when no modes are given; with ``lower`` or ``upper``, neither is.
+        Whether to look for a Gaussian block, an exponential or a shear warp. The first
+        two are looked for only when no modes are given; with ``lower`` or ``upper``,
+        none is.
 
     Notes
     -----
     The choice costs the draws of :math:`\pi_0`, ``min(16, max(8, 2d))`` of them, and
-    for a target with a gradient: :math:`3d` gradient evaluations per candidate driver of
-    the exponential warp, the L-BFGS-B searches of :func:`~telescopic.tuning.find_modes`
+    for a target with a gradient: :math:`n(2d + 1)` gradient evaluations at the
+    :math:`n` draws and :math:`2(d + 1)` for the block detector, and when the
+    curvature of the quadratic coordinates changes, up to :math:`(d + 1)^2` per test
+    of the block, and when it finds one, :math:`d` per node of the driver's grid, which
+    had 50 to 2,000 nodes on the targets measured, and 960 log-density evaluations for
+    its spike check;
+    :math:`3d` gradient evaluations per candidate driver of the exponential warp,
+    the L-BFGS-B searches of :func:`~telescopic.tuning.find_modes`
     from these draws, :math:`2d` per mode given, the shear probe's at one mode, and
     through a warp the 32 chains of 25 steps. The kernel's tuning follows: for
     ``"unimodal"`` and ``"multimodal"``, the 1000 steps of dual averaging on 4 chains;
@@ -302,6 +319,19 @@ class Auto(Kernel):
         d = points.shape[1]
         self.check_ndim(d)
         if self.detect_warps and self.modes is None and d >= 2:
+            generator = replicate_generator(plan_root, TUNING, BLOCK_STREAM)
+            block, reason = _detect_gaussian_block(target, points, generator)
+            if block is None:
+                notes.append(f"no Gaussian block warp: {reason}")
+            else:
+                notes.append(
+                    f"found {block!r} from gradient probes at {len(points)} draws: {reason}"
+                )
+                warped = _warped(
+                    target, dist, block, np.zeros(d), root, plan_root, points, fallbacks
+                )
+                if warped is not None:
+                    return (*warped, "warped_block")
             warp = detect_exponential_warp(target, points)
             if warp is not None:
                 warped = _warped(
