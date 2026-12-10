@@ -956,8 +956,7 @@ class GaussianBlockWarp(Warp):
         qa = h * s - qb
         qc = -s * y
         root = np.sqrt(np.maximum(qb * qb - 4 * qa * qc, 0.0))
-        with np.errstate(divide="ignore", invalid="ignore"):
-            xi = np.where(qb >= 0, 2 * qc / (-qb - root), (-qb + root) / (2 * qa))
+        xi = np.where(qb >= 0, 2 * qc / (-qb - root), (-qb + root) / (2 * qa))
         log_g, dlog_g, _ = self._rational(b, xi)
         u = self._u[b] + xi * self._width[b]
         for tail, past in zip(self._tails, (k == 0, k == len(self._u)), strict=True):
@@ -1380,9 +1379,9 @@ def _detect_gaussian_block(
     if change[block].max() > _HESSIAN_TOL:
         return None, "no block whose curvature changes only with one coordinate outside it"
     outside = np.setdiff1d(np.arange(d), block)
-    drivers = outside[change[outside] > _HESSIAN_TOL]
     if len(outside) == 0:
         return None, "every coordinate is in the block, which has no driver"
+    drivers = outside[change[outside] > _HESSIAN_TOL]
     if len(drivers) != 1:
         return None, f"{len(drivers)} drivers"
     if len(outside) > 1:
@@ -1408,8 +1407,8 @@ def _detect_gaussian_block(
         warp = GaussianBlockWarp(driver, grid.v, grid.m, grid.chol, grid.ell)
     except ValueError as error:
         return None, str(error)
-    edges = np.flatnonzero(zone)[[0, -1]]
-    for side, end_u in ((-1, warp._u[edges[0]]), (1, -warp._u[edges[1]])):
+    zone_u = warp._u[zone]
+    for side, end_u in ((-1, zone_u[0]), (1, -zone_u[1])):
         beyond = np.exp(log_ndtr(end_u))
         if beyond > _UNVERIFIED_MASS:
             # Past the refined cells the fields are interpolated or extrapolated unchecked;
@@ -1418,7 +1417,7 @@ def _detect_gaussian_block(
                 f"{beyond:.2g} of the driver's mass lies beyond the grid's refined cells on "
                 f"the {_SIDE[side]}, where the warp is unchecked"
             )
-    spike = _spike(target, warp, grid.v[zone], rng)
+    spike = _spike(target, warp, zone_u, rng)
     if spike:
         return None, spike
     how = {"accuracy": "by the accuracy rule", "drop": f"{_DROP_NATS:g} nats below the maximum"}
@@ -1520,10 +1519,10 @@ class _BlockGrid:
             return "accuracy"
         least = 0.5 * self.scale
         last, cap = 0.5 * least, np.inf
+        e, f = (0, 1) if side < 0 else (-1, -2)
         for _ in range(_EXTENSION_NODES):
             if self.end(side) <= (self.ell.max() - _DROP_NATS if floor is None else floor):
                 return "drop"
-            e, f = (0, 1) if side < 0 else (-1, -2)
             slope = abs(self.ell[e] - self.ell[f]) / abs(self.v[e] - self.v[f])
             step = min(max(_STEP_NATS / slope if slope else np.inf, least), 2 * last, cap)
             while True:
@@ -1541,10 +1540,10 @@ class _BlockGrid:
             return "drop"
         return "guard"
 
-    def refine(self) -> BoolArray:
+    def refine(self) -> IndexArray:
         # Split the cells within _ZONE_NATS of the maximum of ell until the splines of the
-        # nodes predict their midpoints to _REFINE_TOL; the mask of the nodes at the
-        # refined cells' ends.
+        # nodes predict their midpoints to _REFINE_TOL; the indices of the nodes at the ends
+        # of the refined cells.
         from scipy.interpolate import CubicSpline
 
         r = len(self.block)
@@ -1588,8 +1587,8 @@ class _BlockGrid:
                 np.concatenate([low[split], mid[split]]),
                 np.concatenate([mid[split], high[split]]),
             )
-        inside: BoolArray = (self.v >= edges[0]) & (self.v <= edges[1])
-        return inside
+        ends: IndexArray = np.searchsorted(self.v, edges)
+        return ends
 
     def _nodes(
         self, v: FloatArray, base: FloatArray, parent: FloatArray
@@ -1642,20 +1641,21 @@ class _BlockGrid:
         return m, chol, ell, ok
 
     def _insert(self, v: FloatArray, m: FloatArray, chol: FloatArray, ell: FloatArray) -> None:
-        order = np.argsort(np.concatenate([self.v, v]), kind="stable")
-        self.v = np.concatenate([self.v, v])[order]
+        values = np.concatenate([self.v, v])
+        order = np.argsort(values, kind="stable")
+        self.v = values[order]
         self.m = np.concatenate([self.m, m])[order]
         self.chol = np.concatenate([self.chol, chol])[order]
         self.ell = np.concatenate([self.ell, ell])[order]
 
 
 def _spike(
-    target: Target, warp: GaussianBlockWarp, zone: FloatArray, rng: np.random.Generator
+    target: Target, warp: GaussianBlockWarp, zone_u: FloatArray, rng: np.random.Generator
 ) -> str:
-    # The spike check of step 6: a description of the largest spike, or "" for none.
+    # The spike check of step 6, with zone_u the knots at the ends of the refined cells: a
+    # description of the largest spike, or "" for none.
     d, end_u = warp.ndim, warp._u[[0, -1]]
-    zone_u = warp.x_to_u(np.insert(np.zeros((2, d - 1)), warp.driver, zone[[0, -1]], axis=1))
-    inner = [max(zone_u[0, warp.driver], end_u[0] + 2), min(zone_u[1, warp.driver], end_u[1] - 2)]
+    inner = [max(zone_u[0], end_u[0] + 2), min(zone_u[1], end_u[1] - 2)]
     values = np.concatenate(
         [
             np.linspace(end_u[0] - _SPIKE_PAST, inner[0], _SPIKE_VALUES),
@@ -2195,8 +2195,8 @@ def _stein_features(kernel: Any, x: FloatArray, grad: FloatArray) -> FloatArray:
     # R-OUT-CV). Not finite where the gradient on that scale is not.
     u = x
     if isinstance(kernel, Pullback):
-        u = kernel.warp.x_to_u(x)
-        grad = kernel.warp.grad_x_to_grad_u(x, grad)
+        u, _, pulled = kernel.warp._inverse(x, grad)
+        grad = cast(FloatArray, pulled)
     return np.hstack([grad, u * grad + 1.0])
 
 
