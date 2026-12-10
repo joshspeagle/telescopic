@@ -17,6 +17,7 @@ from telescopic.kernels import (
     State,
 )
 from telescopic.testing import check_coupling, fixed_draws, random_draws
+from telescopic.warnings import ConvergenceWarning
 from telescopic.warps import (
     BoxWarp,
     ExponentialScaleWarp,
@@ -895,18 +896,22 @@ def test_pullback_end_to_end_sample_on_banana_and_funnel():
         ),
         f_warp,
     )
-    f_res = sample(
-        fun.log_prob,
-        fun.initial,
-        grad=fun.grad,
-        kernel=f_kernel,
-        n_replicates=32,
-        k=5,
-        m=20,
-        lag=1,
-        vectorize=True,
-        rng=61,
-    )
+    # The variance of the funnel's x2 is heavy-tailed, so one of 32 replicates can hold most
+    # of the variance of its estimate, which the variance warning reports.
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", "replicate .* holds", ConvergenceWarning)
+        f_res = sample(
+            fun.log_prob,
+            fun.initial,
+            grad=fun.grad,
+            kernel=f_kernel,
+            n_replicates=32,
+            k=5,
+            m=20,
+            lag=1,
+            vectorize=True,
+            rng=61,
+        )
     assert f_res.n_censored == 0
     assert np.all(np.isfinite(f_res.mean().value))
 

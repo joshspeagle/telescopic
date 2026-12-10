@@ -289,9 +289,8 @@ holds most of the variance of an estimate, as the run's warning says.
   run, run a first sampler and read the standard error $s_1$ of the estimate that
   matters at $R_1$ replicates; then run a new sampler, with another `rng`, of
   $R = R_1 (s_1 / s)^2$ replicates for a standard error near $s$.
-- Two warnings need enough replicates: one replicate's share of the variance is checked
-  from 100 replicates, and the tail of the meeting times from 500
-  ([Warnings and errors](../reference/warnings.md)).
+- The tail of the meeting times is checked from 500 replicates, and one replicate's
+  share of the variance from 14 ([Warnings and errors](../reference/warnings.md)).
 
 ## Cost
 
