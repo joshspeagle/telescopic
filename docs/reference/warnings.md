@@ -48,7 +48,10 @@ the estimates, since they are the replicates whose chains take longest to meet.
 **Remedy:** a new sampler with a larger `max_iter`, or none; a sampler keeps the cap of
 its first run. When {term}`censored pairs <censored pair>` started where the target density is zero, the warning
 says how many and advises an initial distribution inside the support first: such a pair
-may never meet, so a run without a cap could wait forever.
+may never meet, so a run without a cap could wait forever. When the pairs started from
+the automatic mode's fitted initial distribution, it advises `lower` and `upper` or a
+kernel named explicitly instead, or only the kernel when the bounds are already given
+([The automatic mode](../guide/kernels.md#the-automatic-mode)).
 
 ### Late pairs (`late`)
 
@@ -115,7 +118,9 @@ several modes, unless the initial distribution already covers every mode, one th
 ([Initial distributions](../guide/initial-distribution.md#choosing-one)); for a NaN, a target written in
 coordinates centered near 0, or the kernel's parameters given instead of tuned
 ([Kernels](../guide/kernels.md)). Chains that agree can still all sit in one mode, and the
-warning is then silent ([Tuning](../guide/kernels.md#tuning)).
+warning is then silent ([Tuning](../guide/kernels.md#tuning)). The automatic mode's
+`multimodal` and `unimodal` strategies run no tuning chains, and no such warning
+([The automatic mode](../guide/kernels.md#the-automatic-mode)).
 
 ### A start far wider than the target (`wide`)
 
@@ -128,7 +133,9 @@ or the first {meth}`~telescopic.CoupledSampler.run`. {func}`telescopic.diagnosti
 and {meth}`telescopic.Result.check` list it unless the run's `k` is larger than the `k`
 that the meeting-time pilot's rule gave when the run's settings were fixed, or no such
 pilot had run then: a larger `k` is its remedy. A kernel given with every parameter has
-no tuning pilot, and the warning is then silent. **Meaning:** the
+no tuning pilot, nor do the automatic mode's `multimodal` and `unimodal` strategies
+([The automatic mode](../guide/kernels.md#the-automatic-mode)): the warning is then
+silent. **Meaning:** the
 automatic `k`, the 99% quantile of the pilot's meeting times, leaves about one pair in a
 hundred meeting while its chain is still on its way to the target; from a start this
 wide, those replicates can dominate the variance of the estimates

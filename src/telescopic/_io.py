@@ -106,7 +106,11 @@ def write(path: str | os.PathLike[str] | IO[bytes], record: Record) -> None:
     }
     arrays |= {f"{FAMILY}.{name}": getattr(replicates, name) for name in COUPLED_ARRAYS}
     if tuning is not None:
-        arrays |= {f"tuning.{name}": getattr(tuning, name) for name in TUNING_ARRAYS}
+        arrays |= {
+            f"tuning.{name}": value
+            for name in TUNING_ARRAYS
+            if (value := getattr(tuning, name)) is not None
+        }
     if record.pilot is not None:
         arrays["pilot"] = record.pilot
     metadata = {
@@ -201,7 +205,11 @@ def read(path: str | os.PathLike[str] | IO[bytes]) -> Record:
             # Files written before the notes were saved lack them, and the strategy.
             tuning["notes"] = tuple(tuning.get("notes", ()))
             tuning = TuningReport(
-                **{name: data[f"tuning.{name}"] for name in TUNING_ARRAYS}, **tuning
+                data["tuning.mean"],
+                data["tuning.cov"],
+                data.get("tuning.acceptance"),
+                data.get("tuning.rhat"),
+                **tuning,
             )
         return Record(
             replicates,
@@ -222,12 +230,15 @@ def read(path: str | os.PathLike[str] | IO[bytes]) -> Record:
 # the indices a call requested; part-<first>-<last>.npz, finished replicates;
 # abandoned-<first>-<last>.npz, the replicates an error abandoned when none finished. Only
 # the plan holds the tuning and the pilot.
-def digest(tuning: TuningReport | None) -> str | None:
-    # The tuning report's mean and covariance, which fix a tuned kernel's numbers.
+def digest(tuning: TuningReport | None, kernel: Any) -> str | None:
+    # The tuning report's mean and covariance and the tuned kernel's description, whose
+    # step size and components the automatic mode's Laplace strategies do not put in the
+    # report.
     if tuning is None:
         return None
     sha = hashlib.sha256(np.ascontiguousarray(tuning.mean).tobytes())
     sha.update(np.ascontiguousarray(tuning.cov).tobytes())
+    sha.update(str(kernel).encode())
     return sha.hexdigest()[:16]
 
 

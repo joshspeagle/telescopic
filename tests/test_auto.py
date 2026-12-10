@@ -8,9 +8,10 @@ from benchmarks import targets
 from references import assert_z_scores
 from telescopic import CoupledSampler, Result, auto, examples, sample
 from telescopic import sampler as sampler_module
+from telescopic._random import TUNING, replicate_generator, root_seed
 from telescopic.auto import Auto
 from telescopic.engine import Settings
-from telescopic.initial import Empirical, Normal, Uniform
+from telescopic.initial import Empirical, Normal, Uniform, draw
 from telescopic.kernels import (
     MALA,
     Independence,
@@ -19,6 +20,7 @@ from telescopic.kernels import (
     MultivariateT,
     RandomWalk,
 )
+from telescopic.kernels import base as kernels_base
 from telescopic.target import Target
 from telescopic.warnings import ConvergenceWarning, InputWarning
 from telescopic.warps import (
@@ -71,6 +73,81 @@ def test_auto_uses_mala_alone_above_8_dimensions():
     sampler = auto_sampler(examples.gaussian(9))
     assert sampler.tuning.strategy == "unimodal"
     assert isinstance(sampler.kernel, MALA)
+
+
+@pytest.mark.parametrize("strategy", ["unimodal", "multimodal"])
+def test_the_laplace_strategies_tune_the_step_size_without_pilot_chains(monkeypatch, strategy):
+    def no_pilot(*args, **kwargs):
+        raise AssertionError("the adaptive Metropolis pilot ran")
+
+    calls = []
+
+    def recorded(kernel_at, target, starts, rng, target_acceptance, step_size):
+        result = dual_averaging(kernel_at, target, starts, rng, target_acceptance, step_size)
+        calls.append((starts.copy(), target_acceptance, result))
+        return result
+
+    dual_averaging = kernels_base._dual_averaging
+    monkeypatch.setattr(kernels_base, "adaptive_metropolis", no_pilot)
+    monkeypatch.setattr(kernels_base, "_dual_averaging", recorded)
+    if strategy == "unimodal":
+        sampler, mode = auto_sampler(examples.gaussian(2)), [0.0, 0.0]
+    else:
+        sampler = auto_sampler(
+            examples.mixture(), init=Normal([10.0], [[1.0]]), kernel=Auto(modes=[[-4.0]])
+        )
+        mode = [-4.0]
+    report = sampler.tuning
+    assert report.strategy == strategy
+    # Only the pilot chains give these; the report keeps the Laplace fit of MALA.
+    unset = ("acceptance", "rhat", "n_steps", "initial_width")
+    assert all(getattr(report, name) is None for name in unset)
+    mala = sampler.kernel.kernels[0]
+    np.testing.assert_allclose(report.mean, mode, atol=1e-6)
+    np.testing.assert_array_equal(report.cov, mala.cov)
+    # Dual averaging starts from the first draw of the fitted start on each of the 4
+    # tuning streams that start the pilot chains, toward MALA's acceptance rate.
+    [(starts, target_acceptance, step_size)] = calls
+    streams = [replicate_generator(root_seed(0), TUNING, i) for i in range(4)]
+    np.testing.assert_array_equal(starts, [draw(sampler.initial, s) for s in streams])
+    assert target_acceptance == MALA.target_acceptance
+    assert mala.step_size == step_size
+
+
+def gamma_product_density(x):
+    # The product of independent Gamma(3, 1) densities, given without its bounds.
+    with np.errstate(divide="ignore", invalid="ignore"):
+        value = np.sum(2 * np.log(np.where(x > 0, x, 1.0)) - x, axis=-1)
+    return np.where((x > 0).all(axis=-1), value, -np.inf)
+
+
+def gamma_product_gradient(x):
+    return 2 / np.where(x > 0, x, 1.0) - 1
+
+
+def test_the_laplace_strategies_tune_from_inside_a_support_their_start_leaves():
+    # The start N(2, 2.6 I) puts 3 of the 4 tuning starts outside the support at this
+    # seed, where dual averaging drove the step size to about 1e-80.
+    d = 10
+    sampler = CoupledSampler(
+        gamma_product_density,
+        Normal(np.full(d, 3.0), np.eye(d)),
+        grad=gamma_product_gradient,
+        vectorize=True,
+        rng=0,
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", ConvergenceWarning)  # find_modes at the boundary
+        sampler.tune()
+    assert sampler.tuning.strategy == "unimodal"
+    assert sampler.kernel.step_size > 0.1
+
+
+def test_a_kernel_the_user_chooses_still_tunes_on_pilot_chains():
+    example = examples.gaussian(2)
+    sampler = auto_sampler(example, kernel=MALA(cov=example.cov))
+    report = sampler.tuning
+    assert (report.n_steps, report.acceptance.shape, report.rhat.shape) == (2000, (4,), (2,))
 
 
 def test_auto_chooses_multimodal_with_a_start_over_the_modes():

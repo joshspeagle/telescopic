@@ -15,7 +15,7 @@ from telescopic._linalg import covariance
 from telescopic._random import Draws
 from telescopic._types import BoolArray, FloatArray, Seed, instance, real
 from telescopic.target import Target
-from telescopic.tuning import PilotRun, TuningReport, adaptive_metropolis, dual_averaging
+from telescopic.tuning import PilotRun, TuningReport, _dual_averaging, adaptive_metropolis
 
 
 @dataclass
@@ -405,12 +405,18 @@ class GradientKernel(Kernel):
     ) -> tuple[Kernel, TuningReport]:
         kernel = self if self.cov is not None else self._with_cov(pilot.cov)
         if kernel.step_size is None:
-            first = self._first_step_size(len(pilot.cov))
-            step_size = dual_averaging(
-                kernel.with_step_size, target, pilot, rng, self.target_acceptance, first
-            )
-            kernel = kernel.with_step_size(step_size)
+            kernel = kernel._with_tuned_step_size(target, pilot.samples[:, -1], rng)
         return kernel, pilot.report()
+
+    def _with_tuned_step_size(
+        self, target: Target, starts: FloatArray, rng: Seed
+    ) -> GradientKernel:
+        # A copy whose step size dual averaging tuned from the rows of starts.
+        first = self._first_step_size(starts.shape[1])
+        step_size = _dual_averaging(
+            self.with_step_size, target, starts, rng, self.target_acceptance, first
+        )
+        return self.with_step_size(step_size)
 
 
 # Spec R-EST-2 and R-KER-3.

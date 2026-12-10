@@ -396,8 +396,8 @@ def issues(result: Result) -> list[Issue]:
         outside = int(np.isin(censored, result._replicates.zero_density).sum())
         remedy = (
             f"{outside} of them started where the target density is zero, from which a "
-            "pair may never meet: draw the initial distribution inside the support of the "
-            "target, and run a new sampler with a larger max_iter"
+            f"pair may never meet; {_support_remedy(result.tuning, result.kernel)}"
+            ", and run a new sampler with a larger max_iter"
             if outside
             else "run a new sampler with a larger max_iter, or none"
         )
@@ -462,6 +462,23 @@ def issues(result: Result) -> list[Issue]:
     return found
 
 
+def _support_remedy(tuning: TuningReport | None, kernel: object) -> str:
+    # The advice for pairs that start where the target density is zero (spec section
+    # 4.2). Every strategy of the automatic mode but the random walk starts the pairs from
+    # its fitted initial distribution, which can reach outside a bounded support; with
+    # lower and upper, which put the kernel through a Pullback, it fits on the unbounded
+    # scale, unless the support is not the box. str(kernel) also reads a loaded result's.
+    if tuning is None or tuning.strategy in (None, "random_walk"):
+        return "draw the initial distribution inside the support of the target"
+    fitted = "the automatic mode's fitted initial distribution reaches outside the support"
+    if str(kernel).startswith("Pullback("):
+        return f"{fitted} of the target, which the bounds given do not describe: name a kernel"
+    return (
+        f"{fitted} of the target: give lower and upper, with which it works on the "
+        "unbounded scale, or name a kernel"
+    )
+
+
 # Spec section 6.3.
 def slow_pair_threshold(lag: int, m: int) -> int:
     r"""The time :math:`\max(10^4, 10\max(L, m))` past which a pair is slow.
@@ -498,8 +515,10 @@ def tuning_disagreement(tuning: TuningReport | None) -> str | None:
     Returns
     -------
     str or None
+        The warning's text; ``None`` when the chains agree, when nothing was tuned, or
+        for a report without pilot chains, whose ``rhat`` is ``None``.
     """
-    if tuning is None or np.all(tuning.rhat <= np.sqrt(2)):
+    if tuning is None or tuning.rhat is None or np.all(tuning.rhat <= np.sqrt(2)):
         return None
     nan = np.isnan(tuning.rhat)
     largest = np.max(tuning.rhat, where=~nan, initial=0.0)
@@ -540,6 +559,9 @@ def wide_start(tuning: TuningReport | None) -> str | None:
     Returns
     -------
     str or None
+        The warning's text; ``None`` when the start is at most 30 times wider, when
+        nothing was tuned, or for a report without pilot chains, whose
+        ``initial_width`` is ``None``.
     """
     if tuning is None or tuning.initial_width is None or tuning.initial_width <= WIDE_START:
         return None

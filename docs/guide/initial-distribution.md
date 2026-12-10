@@ -84,7 +84,9 @@ variance and the cost, and decides whether the chains find every mode.
   [the theory's list of what is not guaranteed](../theory.md#guarantees-and-their-limits)
   cites a published case, and
   [When unbiased is not enough](../tutorials/failure-modes.md#a-start-that-misses-a-mode)
-  runs one. The tuning chains are a first check, in one direction only: when their means
+  runs one. The tuning chains, where they run (not for the automatic mode's `multimodal`
+  and `unimodal` strategies, [The automatic mode](kernels.md#the-automatic-mode)), are a
+  first check, in one direction only: when their means
   spread more widely than the chains themselves, telescopic warns that the target may
   have several modes
   ([Disagreeing tuning chains](../reference/warnings.md#disagreeing-tuning-chains-tuning)), but
@@ -113,5 +115,8 @@ variance and the cost, and decides whether the chains find every mode.
   and without `max_iter` the run then waits forever. With declared `lower` and `upper`
   bounds, a start on or outside them raises `ValueError` instead
   ([Declared bounds](log-density.md#declared-bounds)).
+  The automatic mode's fitted start can reach outside the support of a bounded target
+  even when the one given does not; the warning then says so
+  ([The automatic mode](kernels.md#the-automatic-mode)).
 - **The last state of an ensemble** keeps the estimates unbiased when the chain
   converges from it, but covers only the modes that the ensemble found.
