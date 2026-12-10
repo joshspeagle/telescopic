@@ -84,7 +84,9 @@ variance and the cost, and decides whether the chains find every mode.
   [the theory's list of what is not guaranteed](../theory.md#guarantees-and-their-limits)
   cites a published case, and
   [When unbiased is not enough](../tutorials/failure-modes.md#a-start-that-misses-a-mode)
-  runs one. The tuning chains are a first check, in one direction only: when their means
+  runs one. The tuning chains, where they run (not for the automatic mode's `multimodal`
+  and `unimodal` strategies, [The automatic mode](kernels.md#the-automatic-mode)), are a
+  first check, in one direction only: when their means
   spread more widely than the chains themselves, telescopic warns that the target may
   have several modes
   ([Disagreeing tuning chains](../reference/warnings.md#disagreeing-tuning-chains-tuning)), but

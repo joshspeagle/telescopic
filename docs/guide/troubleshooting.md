@@ -88,9 +88,8 @@ the pilot could not bring together then make the run slow or warn.
 The tuning warning comes before the pilot and the replicates.
 [Disagreeing tuning chains](../reference/warnings.md#disagreeing-tuning-chains-tuning)
 gives its text, its cause and its fix; `sampler.tuning.rhat`, printed above, is its
-check. The automatic mode's `multimodal` and `unimodal` strategies run no tuning chains:
-their `rhat` is `None`, and the warning does not run
-([The automatic mode](kernels.md#the-automatic-mode)).
+check. The automatic mode's `multimodal` and `unimodal` strategies run no tuning chains
+and no such check ([The automatic mode](kernels.md#the-automatic-mode)).
 
 ## While the replicates run
 
@@ -227,7 +226,7 @@ cannot show a mode that no replicate visited
 
 **Check.** The tuning chains' $\hat R$, printed in the first entry, which raises the
 tuning warning when the chains disagree, though chains that agree can still all sit in
-one mode ([Tuning](kernels.md#tuning)); and the same estimate from a second run with a
+one mode ([Tuning](kernels.md#tuning)), where tuning chains ran; and the same estimate from a second run with a
 wider initial distribution, which should agree within the error bars.
 
 **Fix.** An initial distribution that covers every mode, and a kernel that reaches every

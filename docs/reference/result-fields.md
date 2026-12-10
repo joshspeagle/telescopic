@@ -37,7 +37,7 @@ censored pair as meeting at `max_iter` + 1.
 | `n_grad_zeroed` | the gradients of the replicates taken as 0 because they were not finite where the log-density is; where it is positive, the estimates take no control variates |
 | `n_outside_support` | the log-densities of the replicates that were `-inf`, at the starts and the proposals; where it is positive, the estimates take no control variates |
 | `kernel`, `initial` | the frozen kernel and the initial distribution |
-| `tuning`, `pilot` | the report of the tuning chains, and the meeting times of the lag-1 pilot pairs that chose `k`; `None` when not run. The automatic mode's `multimodal` and `unimodal` strategies run no adaptive tuning chains: their report's `acceptance`, `rhat`, `n_steps` and `initial_width` are `None` ({class}`~telescopic.tuning.TuningReport`) |
+| `tuning`, `pilot` | the report of the tuning chains, and the meeting times of the lag-1 pilot pairs that chose `k`; `None` when not run |
 | `seed` | the root `numpy.random.SeedSequence`, which reproduces the run |
 | `interrupted` | whether a requested replicate never ran ([Parallel runs](../guide/parallel.md#interrupting-a-run)) |
 | `keep`, `n_kept` | the run's `keep`, `None` when every replicate stored its signed measure, and the number of kept replicates that met, which `measure`, the quantiles, the histograms, `estimate`, `chains()` and `to_datatree()` read ([Keeping a subset](../guide/settings.md#keeping-a-subset)) |

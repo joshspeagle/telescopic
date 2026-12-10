@@ -82,25 +82,23 @@ class TuningReport:
     Attributes
     ----------
     mean, cov : ndarray, shapes (d,) and (d, d)
-        Mean and covariance of the pilot chains' second halves, pooled. Without pilot
-        chains, the mode of largest Laplace mass and its Laplace covariance, which is
-        MALA's covariance.
+        Mean and covariance of the pilot chains' second halves, pooled; for those two
+        strategies, the mode of largest mass and its Laplace covariance.
     acceptance : ndarray, shape (4,), optional
-        Acceptance rates of the chains' second halves; ``None`` without pilot chains.
+        Acceptance rates of the chains' second halves.
     rhat : ndarray, shape (d,), optional
         Gelman-Rubin :math:`\hat R` of the second halves; well above 1 when the chains
         disagree, because they sit in different modes or have not converged. A value
         near 1 does not show that the chains found every mode: on a target with
-        well-separated modes, the chains can settle in the same one. ``None`` without
-        pilot chains.
+        well-separated modes, the chains can settle in the same one.
     n_steps : int, optional
-        Steps per chain; ``None`` without pilot chains.
+        Steps per chain.
     max_weight_ratio : float, optional
         For an independence kernel, the largest weight :math:`\pi/q` of the pilot's draws
         relative to their median: large values announce heavy-tailed meeting times.
     initial_width : float, optional
         How many times wider than the target the initial distribution is, as
-        ``initial_width`` of :class:`PilotRun` defines it; ``None`` without pilot chains.
+        ``initial_width`` of :class:`PilotRun` defines it.
     strategy : str, optional
         For a kernel that :class:`~telescopic.auto.Auto` chose, the strategy it
         chose: ``"warped_exponential"``, ``"warped_shear"``, ``"multimodal"``,
@@ -116,9 +114,9 @@ class TuningReport:
 
     mean: FloatArray
     cov: FloatArray
-    acceptance: FloatArray | None
-    rhat: FloatArray | None
-    n_steps: int | None
+    acceptance: FloatArray | None = None
+    rhat: FloatArray | None = None
+    n_steps: int | None = None
     max_weight_ratio: float | None = None
     initial_width: float | None = None
     strategy: str | None = None
@@ -245,6 +243,17 @@ class PilotRun:
         )
 
 
+def _chain_starts(initial: Any, root: Any, n_per_chain: int) -> FloatArray:
+    # The draws of the initial distribution for the tuning chains, shape
+    # (N_CHAINS, n_per_chain, d): chain i's from replicate i of the tuning namespace, its
+    # first being its start, all of the first draw's dimension.
+    generators = [replicate_generator(root, TUNING, i) for i in range(N_CHAINS)]
+    sources = [generator for generator in generators for _ in range(n_per_chain)]
+    first = draw(initial, sources[0])
+    rest = [draw(initial, generator, len(first)) for generator in sources[1:]]
+    return np.reshape([first, *rest], (N_CHAINS, n_per_chain, len(first)))
+
+
 # Spec sections 5.3 and 6.1.
 def adaptive_metropolis(
     target: Target,
@@ -302,13 +311,8 @@ def adaptive_metropolis(
         n_steps = integer("n_steps", n_steps, "an integer or None", minimum=3)
     root = root_seed(rng)
     initial = as_initial(initial)
-    generators = [replicate_generator(root, TUNING, i) for i in range(N_CHAINS)]
-    # The draws of each chain from its own generator, all of the first draw's dimension.
-    sources = [generator for generator in generators for _ in range(STARTS_PER_CHAIN)]
-    first = draw(initial, sources[0])
-    rest = [draw(initial, generator, len(first)) for generator in sources[1:]]
-    points = np.reshape([first, *rest], (N_CHAINS, STARTS_PER_CHAIN, len(first)))
-    x, d = points[:, 0].copy(), len(first)
+    points = _chain_starts(initial, root, STARTS_PER_CHAIN)
+    x, d = points[:, 0].copy(), points.shape[2]
     # Learning a covariance takes of order d^2 steps. Beyond 20 dimensions, refactoring the
     # covariance and keeping states only every ceil(d/20) steps, or fewer so that each
     # chain keeps two, bounds the factorizations by 10 d^2 / ceil(d/20) and the stored
@@ -317,7 +321,7 @@ def adaptive_metropolis(
     # Each chain reads its normals and its uniforms in order from the sources that would
     # serve them in a run (spec section 6.1), in blocks of steps: a request per step cost
     # about a fifth of a step at small d.
-    children = [replicate_sources(generator) for generator in generators]
+    children = [replicate_sources(replicate_generator(root, TUNING, i)) for i in range(N_CHAINS)]
     log_p = target.log_prob(x)
     log_scale = np.full(N_CHAINS, np.log(OPTIMAL_SCALE**2 / d))
     # The initial distribution's scales start the covariance; the identity would dominate
@@ -431,6 +435,13 @@ def dual_averaging(
     Returns
     -------
     float
+
+    Raises
+    ------
+    ValueError
+        If a chain accepts no proposal in its 1000 steps, with acceptance probability 0
+        at every step, as from a start outside the support that its proposals never
+        leave, which drives the step size toward 0.
     """
     target_acceptance = real("target_acceptance", target_acceptance, 0, 1)
     step_size = real("step_size", step_size, 0, np.inf)
@@ -447,12 +458,14 @@ def _dual_averaging(
     target_acceptance: float,
     step_size: float,
 ) -> float:
-    # dual_averaging from the 4 rows of starts, which the automatic mode draws from its
-    # fitted start in place of a pilot's last states.
+    # dual_averaging from the rows of starts: a pilot's last states, or the automatic
+    # mode's draws of its fitted start. A chain that can accept no proposal, as from a
+    # start of density 0 that the proposals do not leave, drives the step size toward 0,
+    # so it raises.
     root = root_seed(rng)
-    draws = tuning_draws(root, N_CHAINS, N_CHAINS)
+    draws = tuning_draws(root, len(starts), N_CHAINS)
     # Not init_state, which raises at a gradient that is not finite where the density is:
-    # these starts are the pilot's, not the user's, and only the step size depends on
+    # these starts are tuning points, not the user's, and only the step size depends on
     # them, so such a gradient is taken as 0 there too (DECISIONS #113).
     from telescopic.kernels.base import evaluate
 
@@ -462,12 +475,20 @@ def _dual_averaging(
     state = evaluate(target, starts, kernel.needs_grad)
     state.extra = kernel.init_extra(state)
     mu, h_bar, log_average = np.log(10 * step_size), 0.0, 0.0
+    accepted = np.zeros(len(starts))
     for t in tuning_steps(range(1, DUAL_AVERAGING_STEPS + 1), "tuning the step size"):
         state, acceptance = kernel_at(step_size).step(target, state, draws)
+        accepted += acceptance
         h_bar += (target_acceptance - float(np.mean(acceptance)) - h_bar) / (t + 10)
         log_step = mu - np.sqrt(t) * h_bar / 0.05
         log_average += t**-0.75 * (log_step - log_average)
         step_size = float(np.exp(log_step))
+    if not accepted.all():
+        raise ValueError(
+            f"tuning chain {int(np.argmin(accepted))} accepted no proposal while its step size "
+            "was tuned: start inside the support of the target, or give the kernel's "
+            "step_size"
+        )
     return float(np.exp(log_average))
 
 

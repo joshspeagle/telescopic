@@ -17,7 +17,7 @@ from telescopic._random import (
     tuning_draws,
 )
 from telescopic._types import Distribution, FloatArray, Seed, flag, integer
-from telescopic.initial import Empirical, Normal, as_initial, draw
+from telescopic.initial import Empirical, Normal, as_initial
 from telescopic.kernels import (
     MALA,
     Independence,
@@ -31,12 +31,11 @@ from telescopic.kernels import (
 from telescopic.kernels.independence import _locations
 from telescopic.target import Target
 from telescopic.tuning import (
-    N_CHAINS,
     SEPARATION,
     PilotRun,
     TuningReport,
+    _chain_starts,
     _distance,
-    _dual_averaging,
     _mode_starts,
     find_modes,
     laplace_covariance,
@@ -115,11 +114,10 @@ class Auto(Kernel):
     run for 25 steps. :math:`\pi_0` serves only to inspect the target, to tune the
     kernel of a random walk and to replace a draw of a warp's start where the density
     is zero. For ``"unimodal"`` and ``"multimodal"``, the Laplace covariance is MALA's,
-    and its step size is tuned by dual averaging from 4 draws of the fitted start,
-    without adaptive Metropolis pilot chains: the report's ``acceptance``, ``rhat``,
-    ``n_steps`` and ``initial_width`` are then ``None``, its ``mean`` and ``cov`` are
-    the mode of largest mass and its Laplace covariance, and the warnings of chains that
-    disagree and of a wide start do not run. The other strategies tune every unset
+    and its step size is tuned by dual averaging from 4 draws of the fitted start, a
+    draw of density zero replaced by the mode, without adaptive Metropolis pilot chains
+    (:class:`~telescopic.tuning.TuningReport` gives the fields this leaves unset). The
+    other strategies tune every unset
     parameter as the kernel's own ``tune`` does: the random walk's covariance, and
     through a warp MALA's covariance and the independence proposal, from adaptive
     Metropolis pilot chains, then MALA's step size by dual averaging.
@@ -242,15 +240,15 @@ class Auto(Kernel):
         report : TuningReport
             The chosen kernel's report, with the strategy, the notes and the fitted
             initial distribution, whose ``initial`` is ``None`` for ``"random_walk"``.
-            For ``"unimodal"`` and ``"multimodal"``, it has no fields of pilot chains.
 
         Raises
         ------
         ValueError
             If ``pilot`` is given, if ``modes`` has another dimension than the draws
             of ``initial``, if every draw of ``initial`` has log-density ``-inf``,
-            or if the negative Hessian at a mode given is not positive definite to
-            working precision (:func:`~telescopic.tuning.laplace_covariance`).
+            if the negative Hessian at a mode given is not positive definite to
+            working precision (:func:`~telescopic.tuning.laplace_covariance`), or if
+            a chain of dual averaging accepts no proposal.
         """
         if pilot is not None:
             raise ValueError(
@@ -439,6 +437,8 @@ def _laplace(
     # would have started from (#235, #257: the same variance and meeting times at a
     # lower cost).
     d = modes.shape[1]
+    others: list[Kernel] = []
+    weights: Any = None
     if len(modes) > 1:
         proposal = MixtureStudentT.from_modes(
             target, modes, covs=covs, scale=MODE_SCALE, weight_floor=WEIGHT_FLOOR
@@ -446,25 +446,20 @@ def _laplace(
         start: Distribution = MixtureStudentT(
             modes, MODE_SCALE * covs, weights=proposal.weights, df=None
         )
+        others, weights, strategy = [Independence(proposal)], MULTIMODAL_WEIGHTS, "multimodal"
     else:
-        start = Normal(modes[0], UNIMODAL_START_SCALE * covs[0])
-    starts = np.asarray(
-        [draw(start, replicate_generator(root, TUNING, i), d) for i in range(N_CHAINS)]
-    )
-    mala = MALA(cov=covs[0])
-    step_size = _dual_averaging(
-        mala.with_step_size, target, starts, root, MALA.target_acceptance, mala._first_step_size(d)
-    )
-    mala = mala.with_step_size(step_size)
-    report = TuningReport(modes[0], covs[0], None, None, None)
-    if len(modes) > 1:
-        mixture = Mixture([mala, Independence(proposal)], MULTIMODAL_WEIGHTS)
-        return mixture, report, start, "multimodal"
-    weight = next((w for most, w in UNIMODAL_INDEPENDENCE if d <= most), None)
-    if weight is None:
-        return mala, report, start, "unimodal"
-    t4 = MultivariateT(modes[0], UNIMODAL_PROPOSAL_SCALE * covs[0], df=4)
-    return Mixture([mala, Independence(t4)], [1 - weight, weight]), report, start, "unimodal"
+        start, strategy = Normal(modes[0], UNIMODAL_START_SCALE * covs[0]), "unimodal"
+        weight = next((w for most, w in UNIMODAL_INDEPENDENCE if d <= most), None)
+        if weight is not None:
+            t4 = MultivariateT(modes[0], UNIMODAL_PROPOSAL_SCALE * covs[0], df=4)
+            others, weights = [Independence(t4)], [1 - weight, weight]
+    starts = _chain_starts(start, root, 1)[:, 0]
+    # A draw of density 0, as where a bounded support cuts the Laplace start, may never
+    # move and would drive the step size to 0: it starts at the mode instead.
+    starts[target.log_prob(starts) == -np.inf] = modes[0]
+    mala = MALA(cov=covs[0])._with_tuned_step_size(target, starts, root)
+    kernel = Mixture([mala, *others], weights) if others else mala
+    return kernel, TuningReport(modes[0], covs[0]), start, strategy
 
 
 def _warped(

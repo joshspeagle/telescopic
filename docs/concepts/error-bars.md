@@ -71,8 +71,8 @@ that the chains have converged. Three things take the place of $\hat R$:
   ([Disagreeing tuning chains](../reference/warnings.md#disagreeing-tuning-chains-tuning)).
   Their spread against that of the initial distribution's draws gives another warning
   ([A start far wider than the target](../reference/warnings.md#a-start-far-wider-than-the-target-wide)).
-  The automatic mode's `multimodal` and `unimodal` strategies tune from their Laplace
-  fit without these chains, so neither check runs for them.
+  The automatic mode's `multimodal` and `unimodal` strategies run neither
+  ([The automatic mode](../guide/kernels.md#the-automatic-mode)).
 - **The chains themselves**, for readers who want $\hat R$ and effective sample sizes
   anyway: {meth}`~telescopic.Result.chains` returns the averaged states of each kept
   replicate, one chain per replicate, and {meth}`~telescopic.Result.to_datatree`
@@ -113,7 +113,7 @@ Autocorrelation time
 $\hat R$
 : Whether chains from different starts agree. In telescopic: not needed for
   unbiasedness; the $\hat R$ of the tuning chains checks the tuning. In a result:
-  `result.tuning.rhat`, and the `tuning` warning; `None` when no adaptive chains ran.
+  `result.tuning.rhat`, and the `tuning` warning.
 
 Trace plots and the burn-in
 : Whether the chain has forgotten its start by the end of the burn-in. In telescopic:

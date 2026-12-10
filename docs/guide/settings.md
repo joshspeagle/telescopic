@@ -62,9 +62,8 @@ With the defaults, before the replicates run:
    a warning too
    ([A start far wider than the target](../reference/warnings.md#a-start-far-wider-than-the-target-wide)). A chain
    that accepts no proposal in its second half raises `ValueError`. The automatic
-   mode's `multimodal` and `unimodal` strategies run no such chains: they take MALA's
-   covariance from their Laplace fit and tune only its step size, so neither warning
-   runs for them ([The automatic mode](kernels.md#the-automatic-mode)).
+   mode's `multimodal` and `unimodal` strategies run no such chains
+   ([The automatic mode](kernels.md#the-automatic-mode)).
 2. **The meeting-time pilot.** 100 pairs with {term}`lag` 1 run until they meet, or until
    100,000 iterations, where they are censored.
 3. **The settings.** `k`, `lag` and `m` follow the recipe of Atchadé & Jacob (2024) from
@@ -80,7 +79,9 @@ the three steps then run with them
 
 A value given explicitly is kept. Given `k`, the {term}`meeting-time pilot` does not run, and an
 automatic `lag` or `m` follows from it: `lag = max(1, k)` and `m = 10k`. The
-{term}`tuning pilot` runs whenever the kernel has parameters to tune.
+{term}`tuning pilot` runs whenever the kernel has parameters to tune, except for the
+automatic mode's `multimodal` and `unimodal` strategies
+([The automatic mode](kernels.md#the-automatic-mode)).
 
 {class}`telescopic.CoupledSampler` runs the same pipeline step by step;
 `sample(log_prob, init, n, ...)` is `CoupledSampler(log_prob, init, ...).run(n, ...)`.
@@ -189,8 +190,6 @@ values when the sampler is built, before tuning, which no run counts
 ([Checking the gradient](log-density.md#checking-the-gradient)). With a gradient, the
 automatic mode first searches for modes and fits each, in evaluations that its notes
 count ([The automatic mode](kernels.md#the-automatic-mode)); naming a kernel skips them.
-Its `multimodal` and `unimodal` strategies then skip the adaptive Metropolis chains and
-run only the four chains of 1000 steps that tune MALA's step size.
 Tuning and the pilot can be skipped:
 
 - **Tuning** runs only for a kernel with parameters left unset. A kernel whose
