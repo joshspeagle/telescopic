@@ -63,7 +63,8 @@ probabilities. The exact $P(x_i > 1)$ is $1 - \Phi(1)$:
 result.estimate(lambda x: x > 1), stats.norm.sf(1)
 ```
 
-{meth}`telescopic.Result.mean` is `estimate(lambda x: x)`. The value is {term}`unbiased` for a
+{meth}`telescopic.Result.mean` is `estimate(lambda x: x)`. When the run had a gradient,
+both take control variates ([Control variates](#control-variates)). The value is {term}`unbiased` for a
 number of replicates fixed in advance
 ([How many replicates](settings.md#how-many-replicates)), and the interval is valid as
 $R$ grows when the variance is finite
@@ -156,24 +157,24 @@ The masses are not densities: divide them by the widths of the bins, as
 
 ## Control variates
 
-{func}`telescopic.control_variates.control_variate_estimate` estimates $\pi(h)$ like
-`estimate`, but first subtracts from each replicate's estimate a fitted multiple of its
+When the gradient of the log-density is at hand, {meth}`~telescopic.Result.estimate`,
+{meth}`~telescopic.Result.mean` and {meth}`~telescopic.Result.summary` first subtract
+from each replicate's estimate a fitted multiple of its
 {term}`Stein terms <Stein term>`, functions of the state whose expectation is 0. Each
 quarter of the replicates is adjusted with weights fitted on the other three, which
 keeps the estimate unbiased, and the interval uses the {term}`jackknife` standard error,
 which includes the error of fitting the weights
 ([Control variates that keep the estimate unbiased](../concepts/control-variates.md)).
-
-It needs the run's target as a {class}`telescopic.Target`, with the same `args` and
-with its gradient, even if the run did not use the gradient:
+`control_variates=False` gives the plain estimate. The run above passed no gradient, so
+its estimates are plain. A run that passes `grad` takes the control variates:
 
 ```{code-cell} python
-from telescopic.control_variates import control_variate_estimate
-
-target = telescopic.Target(gaussian.log_prob, gaussian.grad, vectorize=True)
+with_grad = telescopic.sample(
+    gaussian.log_prob, gaussian.initial, 1000, grad=gaussian.grad, vectorize=True, rng=11
+)
 square = lambda x: x**2
-plain = result.estimate(square)
-adjusted = control_variate_estimate(result, square, target)
+plain = with_grad.estimate(square, control_variates=False)
+adjusted = with_grad.estimate(square)
 plain.standard_error, adjusted.standard_error
 ```
 
@@ -182,33 +183,63 @@ plain.standard_error, adjusted.standard_error
 
 # The claims of the next paragraph.
 assert np.all(adjusted.standard_error < 0.7 * plain.standard_error)
-mean = control_variate_estimate(result, lambda x: x, target)
-assert np.all(mean.standard_error < 1e-12)
+assert np.all(with_grad.mean().standard_error < 1e-12)
 ```
 
 On this Gaussian the standard errors of $\mathbb E[x_i^2]$ fall by more than 30%, and
-the mean, a linear combination of the Stein terms, is exact up to rounding. The function
-returns an {class}`telescopic.Estimate` like `estimate`, from the same replicates, whose
-`replicates` hold the adjusted values. It costs one log-density and one gradient for
-each run of repeated atoms; consecutive repeats of an atom, from rejected moves, share
-one. Each fit has $2d + 1$ coefficients, so the gain needs many more replicates than
-that; with too few, the interval comes out wider than the plain one.
+the mean, a linear combination of the Stein terms, is exact up to rounding. The estimate
+comes from the same replicates, and its `replicates` hold the adjusted values.
 
-The function warns with an {class}`~telescopic.warnings.InputWarning` and returns the
-plain estimate when:
+The Stein terms need the gradient at every atom. A kernel that evaluates gradients, such
+as MALA or HMC, keeps the sums of its Stein terms for each replicate as it runs, $2d$
+numbers per replicate, so the control variates cost no evaluation. Another kernel, such
+as the random walk above, evaluates one log-density and one gradient for each run of
+repeated atoms of the target given to {func}`~telescopic.sample` the first time an
+estimate needs them; consecutive repeats of an atom, from rejected moves, share one.
+Each fit has $2d + 1$ coefficients, so the gain needs many more replicates than that.
 
+The estimates are plain, without a warning, when:
+
+- the run passed no gradient, or the result was loaded from a file and its kernel did
+  not keep its Stein terms;
+- there are fewer than $\max(10d, 40)$ replicates: below that, fitting the $2d + 1$
+  coefficients of each quarter costs more accuracy than it gains, and the test that the
+  Stein terms average to 0 has little power;
 - the run evaluated a log-density of $-\infty$, so that the density may not vanish at
   the edge of its support, which the Stein terms need; declaring the bounds
   ([Declared bounds](log-density.md#declared-bounds)) usually avoids this;
+- the run took a gradient as 0 because it was not finite;
 - a {class}`~telescopic.warps.Pullback` is nested inside another kernel, such as a
-  mixture;
-- some quarter of the replicates has at most $2d + 2$ others to fit its weights on.
+  mixture.
 
-It warns and keeps its estimate when the Stein terms of some quarters do not average to
-0, which leaves those quarters unadjusted, and when its interval is wider than the plain
-one, for a function that the Stein terms do not predict or for too few replicates; use
-`estimate` then. A run with declared bounds loaded from a file has lost its warp and
-raises `ValueError`, so compute its control variates before saving it.
+Only the first case costs nothing; in the others, a kernel that does not evaluate
+gradients has evaluated them by then. A quarter of the replicates is also left
+unadjusted, without a warning, where one of the others, on which its weights are
+fitted, holds more than half the sample variance of a Stein term: a mark of heavy
+tails, where the adjusted interval covers less than the plain one. The choice depends
+only on the other quarters, so the estimate stays unbiased.
+
+They warn with an {class}`~telescopic.warnings.InputWarning` when the Stein terms of
+some quarters do not average to 0, which leaves those quarters unadjusted. That happens
+where the density does not vanish at the edge of its support, or has a jump that its
+gradient misses; pass `control_variates=False` then. For a function with heavy tails,
+such as $|x|$ under a Student-$t$ law with 3 degrees of freedom, their interval can
+cover less than the plain one without a warning.
+
+They suit smooth functions of the state, such as moments, on targets close to Gaussian
+in the kernel's coordinates, with many more replicates than $2d$. They help little for
+the probability of a small region, and not at all where a few heavy-tailed replicates
+dominate the error, which the `variance` and `tail` warnings report
+([When they help](../concepts/control-variates.md#when-they-help-and-when-they-cannot-be-used)).
+With a kernel that does not evaluate gradients, the evaluations at the atoms can cost as
+much as the control variates save; pass `control_variates=False` where the run was
+cheap per atom and the plain error is small enough.
+
+{func}`telescopic.control_variates.control_variate_estimate` computes the same estimate
+from as few as $2d + 3$ training replicates in each quarter, without the two conditions
+on the replicates above, and warns where it falls back to the plain one. It takes a {class}`telescopic.Target`
+with the run's `args` and gradient, used only where the result holds no Stein terms, as
+for a result loaded from a file of a run whose kernel did not evaluate gradients.
 
 ## Two sets of replicates
 

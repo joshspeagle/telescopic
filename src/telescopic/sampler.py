@@ -700,6 +700,7 @@ class CoupledSampler:
             pilot=self.pilot,
         )
         result._k_rule = self._k_rule
+        result._target = self.target
         return result
 
     def _fix(
@@ -985,20 +986,25 @@ class CoupledSampler:
         # pass 1 GB. The pilot's meeting times stand in for those of the run, their tau - 1
         # for its tau - L; without a pilot, the run's pairs count as meeting at once. With
         # keep, only the kept replicates store atoms, and the peak adds the moments of every
-        # replicate, 8 (p + d) bytes each, the lanes' sums in each engine (one per worker of
-        # an integer pool) and the block temporary, at most 1 MiB.
+        # replicate, 8 (p + d) bytes each, and their Stein terms, 16 d each with gradients,
+        # the lanes' sums in each engine (one per worker of an integer pool) and the block
+        # temporary, at most 1 MiB.
         coupled = np.zeros(1)
         if self.pilot is not None and np.isfinite(self.pilot).any():
             coupled = self.pilot[np.isfinite(self.pilot)] - 1
         keep = n_replicates if settings.keep is None else min(settings.keep, n_replicates)
-        each = engine.stored_bytes(settings._replace(keep=None), self.ndim, coupled)
+        # The Stein terms of every replicate, with the atoms or, with keep, the moments.
+        grad = self.kernel.needs_grad
+        each = engine.stored_bytes(
+            settings._replace(keep=None), self.ndim, coupled, grad and settings.keep is None
+        )
         stored = keep * each / len(coupled)
         peak = PEAK_PER_STORED * stored
         stored_what = "atoms and distances"
         if settings.keep is not None:
             engines = self.pool if isinstance(self.pool, int) else 1
             moments = engine.stored_bytes(
-                settings._replace(keep=0), self.ndim, np.zeros(n_replicates)
+                settings._replace(keep=0), self.ndim, np.zeros(n_replicates), grad
             )
             stored += moments
             peak += moments + engines * engine.LANES * engine._lane_bytes(self.ndim) + 2**20

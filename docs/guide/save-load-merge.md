@@ -53,8 +53,11 @@ merged.n_replicates
 which is faster than joining them two at a time. The merged result is `interrupted` if a
 replicate requested in any of the runs ran in none. It keeps the names of the result
 whose `merge` was called, and its kernel, initial distribution, tuning report and pilot
-{term}`meeting times <meeting time>`, each taken from the first of the others that has one where this result
-has none.
+{term}`meeting times <meeting time>`, and the target from which its
+[control variates](estimates.md#control-variates) take gradients, each taken from the
+first of the others that has one where this result has none. It keeps the Stein terms
+that a kernel with gradients summed for each replicate only where every result holds
+them.
 
 ## Saving and loading
 
@@ -62,7 +65,11 @@ has none.
 pickle, and {meth}`telescopic.Result.load` reads it back. Both append `.npz` to a name
 that lacks it. The kernel and the initial distribution are saved as their descriptions,
 `str(kernel)` and `str(initial)`, which a loaded result holds in their place; the paths
-that the engine keeps for teaching are not saved. Loading a file whose schema is newer
+that the engine keeps for teaching are not saved, nor is the target. The Stein terms that
+a kernel with gradients summed for each replicate are saved, so a loaded result's
+estimates take control variates as the original's do; those of a run whose kernel did
+not evaluate gradients are plain once loaded, since their gradients would need the
+target. Loading a file whose schema is newer
 than the installed telescopic's raises `ValueError`. The file names the estimator family
 of the result, and a file of a family the installed telescopic does not know raises
 `ValueError` naming it. Files written before the times of the {term}`atoms <atom>` were stored load with

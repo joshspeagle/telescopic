@@ -63,6 +63,19 @@ All notable changes to this project are documented here. The format follows
   from the initial distribution that the automatic mode fits, unless it falls back to
   the random walk, and the given one serves to inspect the target. A run of 0.1.0's
   default given a gradient resumes with `kernel="rwmh"` (#235, #256).
+- `Result.estimate`, `Result.mean` and `Result.summary` take the cross-fitted Stein
+  control variates of `control_variate_estimate` by default where the gradient is at
+  hand and there are at least $\max(10d, 40)$ replicates, and the plain estimate
+  otherwise; `control_variates=False` turns them off. A fold whose training replicates
+  include one that holds more than half the variance of a Stein term is left
+  unadjusted. `control_variate_estimate` no longer
+  warns where its interval is wider than the plain one, which happened about half the
+  time where the Stein terms carry no information about $h$. A kernel that evaluates
+  gradients keeps each replicate's Stein terms as it runs, in `Replicates.stein` (16d
+  bytes per replicate), which saving, loading and merging keep, so that the control
+  variates evaluate no gradient again; `control_variate_estimate`
+  then needs no `target`, and takes a loaded result run through a warp. `stored_bytes`
+  gains `grad` (#258).
 - Results are saved in schema 3, which adds `n_outside_support` to the counts; files of
   schema 2 load with a count of 0, and telescopic 0.1.0 refuses files of schema 3 with
   a message to upgrade.

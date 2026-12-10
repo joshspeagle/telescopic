@@ -1226,6 +1226,18 @@ def _copy_rows(dst: State, src: State, mask: npt.NDArray[np.bool_]) -> None:
         dst.grad[mask] = src.grad[mask]
 
 
+def _stein_features(kernel: Any, x: FloatArray, grad: FloatArray) -> FloatArray:
+    # The Stein terms of the constant and linear fields at points x with gradients grad
+    # of log pi, on the scale of the kernel: (G, u G + 1) with G the gradient of the
+    # log-density in u, u = T^{-1}(x) under a top-level Pullback and x otherwise (spec
+    # R-OUT-CV). Not finite where the gradient on that scale is not.
+    u = x
+    if isinstance(kernel, Pullback):
+        u = kernel.warp.x_to_u(x)
+        grad = kernel.warp.grad_x_to_grad_u(x, grad)
+    return np.hstack([grad, u * grad + 1.0])
+
+
 def _bounds(name: str, values: npt.ArrayLike | None) -> FloatArray | None:
     # A vector of bounds of shape (d,), d >= 1, where infinities mean none; None as given.
     if values is None:

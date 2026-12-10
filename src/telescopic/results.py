@@ -32,6 +32,7 @@ from telescopic.estimators import (
     weighted_quantile,
 )
 from telescopic.measure import SignedMeasure
+from telescopic.target import Target
 from telescopic.tuning import TuningReport
 from telescopic.warnings import ConvergenceWarning, warn
 
@@ -65,9 +66,9 @@ class Estimate:
     value : ndarray, shape () or (p,)
         The mean :math:`\bar H` of the replicates' estimates.
     standard_error : ndarray, shape () or (p,)
-        Their sample standard deviation divided by :math:`\sqrt R`, except from
-        :func:`~telescopic.control_variates.control_variate_estimate`, whose is the
-        jackknife's.
+        Their sample standard deviation divided by :math:`\sqrt R`, except with control
+        variates (:func:`~telescopic.control_variates.control_variate_estimate`), whose
+        is the jackknife's.
     interval : ndarray, shape (2,) or (2, p)
         The confidence interval :math:`\bar H` minus and plus :math:`t_{R-1}` times
         ``standard_error``, lower end first, with :math:`t_{R-1}` the quantile of
@@ -77,7 +78,8 @@ class Estimate:
     level : float
         The confidence level of ``interval``, such as 0.95.
     replicates : ndarray, shape (R,) or (R, p)
-        The replicates' estimates :math:`\hat\pi_r(h)`.
+        The replicates' estimates :math:`\hat\pi_r(h)`, adjusted by the control
+        variates where they were taken.
     """
 
     value: FloatArray
@@ -228,6 +230,9 @@ class Result:
         self._tuned_apart = 0
         # Those that ran under another version of telescopic than the plan's.
         self._versions_apart = 0
+        # The run's target, from which the control variates take the gradients that the
+        # kernel did not keep; None for a loaded result. The sampler sets it.
+        self._target: Target | None = None
         # The engine runs only requested indices, so missing ones make index shorter.
         self.interrupted = len(replicates.index) < len(replicates.requested)
         self.abandoned = np.setdiff1d(replicates.abandoned, replicates.index)
@@ -235,6 +240,11 @@ class Result:
         # their estimates. The engine compared its chains at the cap before censoring
         # it, so the TV bound counts it as meeting at cap + 1, the least it can.
         self._earliest_meeting = replicates.stopped.astype(np.int64) + ~met
+
+    def __getstate__(self) -> dict[str, object]:
+        # A pickled result holds no target, as a loaded one: the log-density may be a
+        # lambda, which does not pickle.
+        return {**self.__dict__, "_target": None}
 
     def __repr__(self) -> str:
         # Stored fields only: an echo in a notebook must not compute the diagnostics.
@@ -245,11 +255,36 @@ class Result:
         )
 
     # Spec section 3.3.
-    def estimate(self, h: Callable[[FloatArray], npt.ArrayLike], level: float = 0.95) -> Estimate:
+    def estimate(
+        self,
+        h: Callable[[FloatArray], npt.ArrayLike],
+        level: float = 0.95,
+        control_variates: bool = True,
+    ) -> Estimate:
         r"""Estimate :math:`\pi(h)` with a confidence interval.
 
         From the kept replicates that met, ``n_kept`` of them, with :math:`n_\mathrm{kept}
-        - 1` degrees of freedom.
+        - 1` degrees of freedom. By default with the cross-fitted Stein control variates
+        of :func:`~telescopic.control_variates.control_variate_estimate`, which keep the
+        estimate unbiased and shrink its error most where :math:`h` is close to a
+        quadratic in the kernel's coordinates. They apply when the gradient of the
+        log-density is at hand, summed by a kernel that evaluates it as the run went or
+        evaluated with the run's target, and there are at least :math:`\max(10d, 40)`
+        kept replicates, below which fitting the :math:`2d + 1` coefficients costs more
+        accuracy than it gains. Otherwise the estimate is plain, without a warning, as it
+        is where the run evaluated a log-density of ``-inf``, took a gradient as 0, or ran
+        a ``Pullback`` below its kernel's top. A quarter of the replicates is left
+        unadjusted where one of the others, on which its weights are fitted, holds more
+        than half the sample variance of a Stein term, a mark of heavy tails. A result
+        loaded from a file has no target: its estimates take
+        control variates only where its kernel summed them. They assume a density that
+        is continuously differentiable where it is positive and vanishes at the edge of
+        its support: a density with a jump, whose gradient misses the jump, biases them
+        unless the test of the folds catches it, which warns. For an :math:`h` with
+        heavy tails, their interval can cover less than the plain one. A merged or
+        resumed result keeps each part's Stein terms on the scale of the kernel that ran
+        it; they are unbiased on any scale, but fit best when every part ran the same
+        kernel.
 
         Parameters
         ----------
@@ -258,10 +293,27 @@ class Result:
             or ``(n, p)``.
         level : float
             Confidence level of the interval, in (0, 1).
+        control_variates : bool
+            Whether to take the control variates where they apply; ``False`` gives the
+            plain estimate, the mean of the independent :math:`\hat\pi_r(h)`.
 
         Returns
         -------
         Estimate
+
+        Warns
+        -----
+        InputWarning
+            With control variates, as
+            :func:`~telescopic.control_variates.control_variate_estimate` keeping them;
+            where the target's gradient is not finite at an atom, before taking the plain
+            estimate, once for the result.
+
+        Notes
+        -----
+        Cost: with control variates and a kernel that does not evaluate gradients, one
+        log-density and one gradient at each run of repeated atoms, once for the result,
+        also where the estimate then turns out plain.
 
         Examples
         --------
@@ -279,22 +331,41 @@ class Result:
         ((), (50,))
         """
         level = real("level", level, 0, 1)
+        control_variates = flag("control_variates", control_variates)
         self._require_kept(2)
-        return _estimate(self.measure.per_replicate(h), level)
+        plain = _estimate(self.measure.per_replicate(h), level)
+        z = self._stein if control_variates else None
+        if z is None:
+            return plain
+        # Imported here: telescopic.control_variates imports this module.
+        from telescopic.control_variates import _adjusted
 
-    def mean(self) -> Estimate:
+        return _adjusted(z, plain, level)
+
+    def mean(self, control_variates: bool = True) -> Estimate:
         r"""The estimate of the mean of each coordinate.
 
-        From all :math:`R` replicates that met; with ``keep``, from their moments, whose
-        ``replicates`` are :math:`a_r = c_r + \hat\pi_r(x - c_r)`.
+        From all :math:`R` replicates that met, as :meth:`estimate` of :math:`x`, with its
+        control variates; with ``keep``, from their moments, whose ``replicates`` are
+        :math:`a_r = c_r + \hat\pi_r(x - c_r)`, without control variates.
+
+        Parameters
+        ----------
+        control_variates : bool
+            As in :meth:`estimate`.
 
         Returns
         -------
         Estimate
             With ``value`` and ``standard_error`` of shape ``(d,)``.
+
+        Notes
+        -----
+        Cost: as :meth:`estimate`.
         """
         if self.keep is None:
-            return self.estimate(lambda x: x)
+            return self.estimate(lambda x: x, control_variates=control_variates)
+        flag("control_variates", control_variates)
         self._require(2)
         # A copy: the cached means feed cov, and a caller may write to the replicates.
         return _estimate(self._first.copy(), 0.95)
@@ -626,12 +697,22 @@ class Result:
         }
 
     # Spec R-OUT-3.
-    def summary(self) -> Summary:
+    def summary(self, control_variates: bool = True) -> Summary:
         """Estimates per parameter and the diagnostics of the run.
+
+        Parameters
+        ----------
+        control_variates : bool
+            Whether the mean and its standard error take control variates, as in
+            :meth:`mean`.
 
         Returns
         -------
         Summary
+
+        Notes
+        -----
+        Cost: as :meth:`mean`.
 
         Examples
         --------
@@ -648,7 +729,7 @@ class Result:
         >>> summary.names, list(summary.table)
         (['x0', 'x1'], ['mean', 'standard_error', 'std', 'q16', 'q50', 'q84'])
         """
-        mean = self.mean()
+        mean = self.mean(control_variates)
         quantiles = (
             self.quantile([0.16, 0.5, 0.84]) if self.n_kept else np.full((3, self.ndim), np.nan)
         )
@@ -687,8 +768,10 @@ class Result:
         dimensions and the replicates, and joins every result at once. That the runs share
         the target, the kernel and the initial distribution is the caller's to ensure:
         their descriptions omit parameters. The merged result takes this result's names,
-        and its kernel, initial distribution, tuning report and pilot meeting times, each
-        from the first of ``others`` that has one where this result has none. Its
+        and its kernel, initial distribution, tuning report, pilot meeting times and
+        target, from which the control variates of :meth:`estimate` take gradients, each
+        from the first of ``others`` that has one where this result has none. It keeps
+        the Stein terms of its replicates only where every result holds them. Its
         replicates are bitwise those of one run of all of them for a target evaluated
         point by point, and can differ from them by rounding for a vectorized one
         (:func:`telescopic.engine.run`).
@@ -728,6 +811,7 @@ class Result:
         # start stays listed when any part's pilot would have chosen at least that k.
         rules = [result._k_rule for result in results if result._k_rule is not None]
         merged._k_rule = max(rules, default=None)
+        merged._target = first("_target")
         return merged
 
     # Spec R-OUT-1.
@@ -960,6 +1044,14 @@ class Result:
         atoms = self.measure.atoms
         centered = atoms - np.ones(len(atoms)) @ atoms / len(atoms)  # faster than mean(axis=0)
         return centered, self.measure.per_replicate(lambda _: centered)
+
+    @functools.cached_property
+    def _stein(self) -> FloatArray | None:
+        # The Stein terms of the kept replicates that met, for the control variates of
+        # estimate, or None where it takes the plain estimate; computed once.
+        from telescopic.control_variates import _default_terms
+
+        return _default_terms(self)
 
     @functools.cached_property
     def _met(self) -> npt.NDArray[np.bool_]:

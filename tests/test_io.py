@@ -82,6 +82,8 @@ def test_save_and_load_round_trip_every_field(result):
     for name, value in stored(result).items():
         if name in ("kernel", "initial"):
             assert getattr(loaded, name) == (None if value is None else str(value))
+        elif name == "_target":
+            assert loaded._target is None
         else:
             assert_same(getattr(loaded, name), value, name)
     assert repr(loaded.summary()) == repr(result.summary())
@@ -139,7 +141,7 @@ def test_reduced_results_round_trip_bitwise_through_a_file():
     result = reduced_result()
     loaded = reloaded(result)
     for name, value in stored(result).items():
-        if name not in ("kernel", "initial"):
+        if name not in ("kernel", "initial", "_target"):
             assert_same(getattr(loaded, name), value, name)
     assert loaded._replicates.moments.shape == (20, 5)
     assert repr(loaded.summary()) == repr(result.summary())

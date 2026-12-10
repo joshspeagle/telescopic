@@ -9,10 +9,11 @@ import numpy.typing as npt
 from scipy.sparse import csr_array
 
 from telescopic._types import FloatArray, instance, real
+from telescopic.diagnostics import variance_share
 from telescopic.results import Estimate, Result, _estimate
 from telescopic.target import Target
 from telescopic.warnings import InputWarning, warn
-from telescopic.warps import Pullback, Warp
+from telescopic.warps import _stein_features
 
 __all__ = ["control_variate_estimate"]
 
@@ -27,7 +28,7 @@ _FALSE_ALARM = 1e-3
 def control_variate_estimate(
     result: Result,
     h: Callable[[FloatArray], npt.ArrayLike],
-    target: Target,
+    target: Target | None = None,
     level: float = 0.95,
 ) -> Estimate:
     r"""Estimate :math:`\pi(h)` with Stein control variates, keeping it unbiased.
@@ -54,7 +55,10 @@ def control_variate_estimate(
     leave-one-out error is below that of the mean alone. They are 0 for a fold whose
     design has a leverage of 1, or whose mean of :math:`z` is far from 0 in some
     column: beyond the Student-t quantile at which, were the Stein terms normal, a run
-    would raise this in any fold or column with probability at most :math:`10^{-3}`.
+    would raise this in any fold or column with probability at most :math:`10^{-3}`;
+    and 0 for a fold where one of the training replicates holds more than half the
+    sample variance of a column of :math:`z`, a mark of heavy tails. Each decision
+    depends on the training replicates alone, which keeps the estimate unbiased.
     Each replicate trains the weights that adjust the other folds, so the adjusted
     replicates are not independent, and the interval is Student's t with the
     jackknife standard error, which counts the error of the weights,
@@ -67,23 +71,30 @@ def control_variate_estimate(
     the leverages. The jackknife tends to overstate the variance, as Efron & Stein
     (1981) show on average for symmetric statistics, most where :math:`R` is small
     against :math:`2d`: the interval then tends to be conservative and can be wider than
-    the plain one, which warns. Like the plain interval, it is valid
+    the plain one. Like the plain interval, it is valid
     as :math:`R` grows when the adjusted values have a finite variance. Where they are
     heavy-tailed it can cover less than its level at a practical :math:`R`, and less
     than the plain interval where the Stein terms remove the light center of the
     variance of :math:`h` but not its tail. Where :math:`h` lies in the span of the
     Stein terms, the estimate is exact up to rounding, and so is the interval's width.
 
+    :meth:`Result.estimate <telescopic.Result.estimate>` takes these control variates by
+    default where they apply and there are at least :math:`\max(10d, 40)` replicates;
+    this function takes them from :math:`2d + 3` training replicates per fold, and
+    warns where they do not apply.
+
     Parameters
     ----------
     result : Result
-        A run. A loaded result whose kernel was a ``Pullback`` has lost its warp.
+        A run. A loaded result whose kernel was a ``Pullback`` has lost its warp, which
+        only its Stein terms, where the file holds them, make up for.
     h : callable
         Maps points of shape ``(n, d)``, a read-only array, to values of shape ``(n,)``
         or ``(n, p)``.
-    target : Target
-        The run's target, with its gradient. Its counters grow by the evaluations at
-        the atoms.
+    target : Target, optional
+        The run's target, with its gradient. Used only where ``result`` holds no Stein
+        terms (``result.n_grad_zeroed`` positive, or a kernel without gradients, whose
+        engine kept none): then its counters grow by the evaluations at the atoms.
     level : float
         Confidence level of the interval, in (0, 1).
 
@@ -98,9 +109,10 @@ def control_variate_estimate(
     Raises
     ------
     ValueError
-        If ``target`` has no gradient; if ``result`` was loaded and its kernel was a
-        ``Pullback``; if the log-density is ``-inf`` at an atom, or the gradient on the
-        kernel's scale is not finite at one.
+        If ``target`` has no gradient; where ``target`` is needed: if it is ``None``,
+        if ``result`` was loaded and its kernel was a ``Pullback``, or if its
+        log-density is ``-inf`` at an atom; if the gradient on the kernel's scale is not
+        finite at an atom.
 
     Warns
     -----
@@ -110,13 +122,12 @@ def control_variate_estimate(
         its support may end where the density does not vanish; where the kernel holds a
         ``Pullback`` below its top; where some fold has at most :math:`2d + 2` training
         replicates. Keeping the estimate: where the Stein terms of some training folds
-        do not average to 0, which leaves those folds unadjusted; where the jackknife
-        standard error of some value exceeds the plain estimate's, as when the
-        control variates do not reduce the error or the replicates are too few.
+        do not average to 0, which leaves those folds unadjusted.
 
     Notes
     -----
-    Cost: one gradient at each run of repeated atoms, and 4 pseudo-inverses of
+    Cost: none for the Stein terms where ``result`` holds them, otherwise one
+    log-density and one gradient at each run of repeated atoms, on every call; and 4 pseudo-inverses of
     :math:`2d + 1` columns and about :math:`3R/4` rows, which also give the jackknife.
 
     References
@@ -145,40 +156,87 @@ def control_variate_estimate(
     ((2,), (40, 2))
     """
     instance("result", result, Result)
-    instance("target", target, Target)
+    if target is not None:
+        instance("target", target, Target)
+        if not target.has_grad:
+            raise ValueError("target must have a gradient: pass grad= or log_prob_and_grad=")
     level = real("level", level, 0, 1)
-    if target._grad is None and target._log_prob_and_grad is None:
-        raise ValueError("target must have a gradient: pass grad= or log_prob_and_grad=")
-    kernel = result.kernel
-    if isinstance(kernel, str) and "Pullback(" in kernel:
+    plain = result.estimate(h, level, control_variates=False)
+    reason = _plain_reason(result)
+    if reason:
+        warn(f"{reason}; returning the plain estimate", InputWarning)
+        return plain
+    z = _terms(result, target)
+    if z is None and target is None:
+        raise ValueError(
+            "result holds no Stein terms that it can use, as its kernel kept none or the "
+            "run took a gradient as 0: pass the run's target, with its gradient"
+        )
+    if z is None:
         raise ValueError(
             "result was loaded from a file and has lost its kernel's warp: control "
             "variates need the result of the run itself"
         )
-    plain = result.estimate(h, level)
-    reason = _plain_reason(result, kernel)
-    if reason:
-        warn(f"{reason}; returning the plain estimate", InputWarning)
-        return plain
-    z = _stein_terms(result, target, kernel.warp if isinstance(kernel, Pullback) else None)
-    values = plain.replicates
+    if not np.all(np.isfinite(z)):
+        raise ValueError(
+            "the gradient, on the kernel's scale, is not finite at an atom: the control "
+            "variates need it finite at every atom"
+        )
+    return _adjusted(z, plain, level)
+
+
+def _default_terms(result: Result) -> FloatArray | None:
+    # The Stein terms of Result's default estimates, or None where they take the plain
+    # ones: with fewer than max(10d, 40) replicates, below which the fit costs more
+    # accuracy than it gains and the fold test of a smooth density has little power;
+    # where the control variates do not apply, as control_variate_estimate falls
+    # back; where a gradient was taken as 0, which could be at an atom; and without the
+    # gradients, kept by the kernel or from the run's target. Evaluates gradients only in
+    # the last case, and warns, once for the result, where one is not finite at an atom.
+    if (
+        result.measure.n_replicates < max(10 * result.ndim, 40)
+        or _plain_reason(result)
+        or result.n_grad_zeroed
+    ):
+        return None
+    target = result._target
+    z = _terms(result, target if target is not None and target.has_grad else None)
+    if z is None:
+        return None
+    if not np.all(np.isfinite(z)):
+        warn(
+            "the gradient, on the kernel's scale, is not finite at an atom, so the "
+            "estimates take no control variates",
+            InputWarning,
+        )
+        return None
+    return z
+
+
+def _terms(result: Result, target: Target | None) -> FloatArray | None:
+    # The Stein terms of the result: the sums its kernel kept, unless a gradient was taken
+    # as 0, which could be at an atom; else from the target's gradients, unless there is
+    # no target or a loaded result has lost its warp, which gives None.
+    stored = _stored_terms(result)
+    if stored is not None and not result.n_grad_zeroed:
+        return stored
+    if target is None or _lost_warp(result.kernel):
+        return None
+    return _stein_terms(result, target)
+
+
+def _adjusted(z: FloatArray, plain: Estimate, level: float) -> Estimate:
+    # The estimate of the plain one's replicates adjusted by the cross-fitted control
+    # variates z, with the jackknife's standard error.
     # Imported at first use, which keeps import telescopic free of scipy.stats.
     from scipy import stats
 
+    values = plain.replicates
     adjusted, pseudo, unfitted = _cross_fit(z, values.reshape(len(values), -1))
     adjusted = adjusted.reshape(values.shape)
     # The jackknife standard error is the sample standard error of the pseudo-values,
     # which are the replicates themselves where no weights are kept.
     error = np.asarray(stats.sem(pseudo.reshape(values.shape), axis=0))
-    wider = int(np.sum(error > plain.standard_error))
-    if wider:
-        warn(
-            f"the control-variate interval is wider than the plain one for {wider} of "
-            f"{error.size} values: there the {z.shape[1]} control variates do not reduce "
-            f"the error, or the {len(values)} replicates are too few to fit them, where "
-            "the jackknife overstates the error. Result.estimate may be better there",
-            InputWarning,
-        )
     if unfitted:
         warn(
             f"the Stein terms of {unfitted} of the {_FOLDS} training folds do not average "
@@ -189,7 +247,12 @@ def control_variate_estimate(
     return _estimate(adjusted, level, error)
 
 
-def _plain_reason(result: Result, kernel: object) -> str:
+def _lost_warp(kernel: object) -> bool:
+    # Whether the kernel is the description of a Pullback, whose warp a file does not keep.
+    return isinstance(kernel, str) and "Pullback(" in kernel
+
+
+def _plain_reason(result: Result) -> str:
     # Why the control variates cannot be used for this run, or "" where they can.
     if result.n_outside_support:
         return (
@@ -197,8 +260,10 @@ def _plain_reason(result: Result, kernel: object) -> str:
             "its support may end where the density does not vanish, which biases Stein "
             "control variates. Run through a Pullback whose warp maps onto the support"
         )
-    inner = kernel.kernel if isinstance(kernel, Pullback) else kernel
-    if "Pullback(" in repr(inner):
+    # A Pullback's description starts its kernel's; a loaded kernel is its description.
+    kernel = result.kernel
+    text = kernel if isinstance(kernel, str) else repr(kernel)
+    if "Pullback(" in text.removeprefix("Pullback("):
         return (
             "the kernel holds a Pullback below its top, whose scale the control "
             "variates cannot take"
@@ -212,9 +277,20 @@ def _plain_reason(result: Result, kernel: object) -> str:
     return ""
 
 
-def _stein_terms(result: Result, target: Target, warp: Warp | None) -> FloatArray:
+def _stored_terms(result: Result) -> FloatArray | None:
+    # The Stein terms that the engine summed from the kernel's gradients, of the kept
+    # replicates that met; None where the kernel carried no gradients, or the file that
+    # held the result did not hold them.
+    stored = result._replicates.stein
+    if not stored.shape[1]:
+        return None
+    return stored[np.searchsorted(result.index, result._kept_index)]
+
+
+def _stein_terms(result: Result, target: Target) -> FloatArray:
     # z_r of each replicate, from one gradient per run of equal consecutive atoms within
-    # a replicate: a chain repeats its state on each rejection.
+    # a replicate: a chain repeats its state on each rejection. Every term is nan where a
+    # gradient at an atom was taken as 0.
     measure = result.measure
     atoms, replicate = measure.atoms, measure.replicate
     new = np.ones(len(atoms), dtype=bool)
@@ -229,16 +305,10 @@ def _stein_terms(result: Result, target: Target, warp: Warp | None) -> FloatArra
             f"target's log-density is -inf at the atom {distinct[row].tolist()}, where the "
             "run's density was positive: is it the run's target?"
         )
-    u = distinct
-    if warp is not None:
-        u = warp.x_to_u(distinct)
-        grad = warp.grad_x_to_grad_u(distinct, grad)
-    features = np.hstack([grad, u * grad + 1.0])
-    if target.n_grad_zeroed > zeroed or not np.all(np.isfinite(features)):
-        raise ValueError(
-            "the gradient, on the kernel's scale, is not finite at an atom: the control "
-            "variates need it finite at every atom"
-        )
+    with np.errstate(all="ignore"):
+        features = _stein_features(result.kernel, distinct, grad)
+    if target.n_grad_zeroed > zeroed:
+        features[:] = np.nan
     sums = csr_array(
         (np.add.reduceat(measure.weights, starts), (replicate[starts], np.arange(len(starts)))),
         shape=(measure.n_replicates, len(starts)),
@@ -250,7 +320,8 @@ def _stein_terms(result: Result, target: Target, warp: Warp | None) -> FloatArra
 def _cross_fit(z: FloatArray, values: FloatArray) -> tuple[FloatArray, FloatArray, int]:
     # The values adjusted by z_r b^(-I) for each replicate r of fold I; the jackknife
     # pseudo-values R psi - (R - 1) psi_(i) of their mean; and the number of folds
-    # left unfitted because their Stein terms do not average to 0.
+    # left unfitted because their Stein terms do not average to 0. A fold is also left
+    # unadjusted, silently, where its training replicates are heavy-tailed.
     # Imported at first use, which keeps import telescopic free of scipy.stats.
     from scipy import stats
 
@@ -269,6 +340,12 @@ def _cross_fit(z: FloatArray, values: FloatArray) -> tuple[FloatArray, FloatArra
         limit = stats.t.ppf(1 - _FALSE_ALARM / (2 * _FOLDS * z.shape[1]), n - 1)
         if np.any(np.abs(z[train].mean(axis=0)) > limit * error):
             unfitted += 1
+            continue
+        # One training replicate holding most of a Stein term's variance marks heavy
+        # tails, where the adjusted interval covers less than the plain one. Decided on
+        # the training folds alone, as the test above, so that the estimate stays
+        # unbiased.
+        if np.max(variance_share(z[train])) > 0.5:
             continue
         weights, inverse, scaled = _guarded_least_squares(z[train], values[train])
         adjusted[~train] -= z[~train] @ weights

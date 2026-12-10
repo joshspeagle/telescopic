@@ -302,10 +302,13 @@ per replicate.
 The {term}`inefficiency` of an estimate is the mean cost times the variance of one replicate's
 estimate, $\mathbb E[C]\,\mathbb V[H]$ ([Theory](../theory.md#cost)): the figure to
 minimize when comparing kernels or settings at equal work. We can compute the inefficiency for the slope of the run
-above, with the cost in kernel applications and in evaluations of the log-density:
+above, with the cost in kernel applications and in evaluations of the log-density. It
+takes the plain replicates: with control variates the replicates are adjusted by weights
+fitted on the others, so they are not independent and do not measure the variance of
+one replicate.
 
 ```{code-cell} python
-slope = result.estimate(lambda t: t[:, 0])
+slope = result.estimate(lambda t: t[:, 0], control_variates=False)
 variance = np.var(slope.replicates, ddof=1)  # of one replicate's estimate
 print(f"in kernel applications: {result.costs.mean() * variance:.3g}")
 print(f"in evaluations: {result.n_log_prob / len(result.index) * variance:.3g}")
@@ -325,7 +328,9 @@ A result stores each replicate's signed measure
 ([Theory](../theory.md#signed-measures)): one atom per averaged state,
 $\lfloor (m - k)/s \rfloor + 1$ of them for `thin` $= s$, and two per term of the bias
 correction, each atom of $8d + 20$ bytes (its coordinates, its weight, its replicate
-and the time it was recorded), and the $\tau - L$ distances of the 1-Wasserstein bound, 24 bytes each
+and the time it was recorded), and the $\tau - L$ distances of the 1-Wasserstein bound, 24 bytes each; with a
+kernel that evaluates gradients, each replicate also stores the $16d$ bytes of its
+Stein terms, for the [control variates](estimates.md#control-variates)
 ({func}`telescopic.engine.stored_bytes`). A run takes two to three times that at its
 peak, since sorting the atoms at the end of a run makes a copy, and its first estimates
 2.0 to 2.5 times, for a random walk's rejection rate at `thin` $= 1$ from $d = 2$ on.

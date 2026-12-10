@@ -935,10 +935,11 @@ def test_pullback_gives_unbiased_expectations_on_detected_funnel():
         )
         res = Result(reps)
         assert res.n_censored == 0
-        # Check all 6 coordinate means and the driver variance (v^2 has exact expectation 9.0).
-        mean_est = res.mean()
+        # Check all 6 coordinate means and the driver variance (v^2 has exact expectation 9.0),
+        # of the plain estimator: the kernel's, not the control variates'.
+        mean_est = res.mean(control_variates=False)
         mean_z = (mean_est.value - example.mean) / mean_est.standard_error
-        v2_est = res.estimate(lambda x: x[:, 0] ** 2)
+        v2_est = res.estimate(lambda x: x[:, 0] ** 2, control_variates=False)
         v2_z = np.array([(v2_est.value - 9.0) / v2_est.standard_error])
         return np.concatenate([mean_z, v2_z])
 
@@ -1124,7 +1125,12 @@ def test_sampling_within_bounds_is_unbiased(kernel):
             **BOX,
         )
         assert result.n_censored == 0
-        estimates = [result.mean(), result.estimate(lambda x: x**2)]
+        # The plain estimator: with control variates the Beta coordinate's mean is exact,
+        # its error 2e-16 and its standard error 1e-17, so the z-score measures rounding.
+        estimates = [
+            result.mean(control_variates=False),
+            result.estimate(lambda x: x**2, control_variates=False),
+        ]
         truths = [BOX_MEAN, BOX_SQUARE]
         return np.concatenate(
             [(e.value - t) / e.standard_error for e, t in zip(estimates, truths, strict=True)]
