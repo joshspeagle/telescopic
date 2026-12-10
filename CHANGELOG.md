@@ -95,6 +95,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- When the automatic mode's fitted initial distribution starts pairs where the target
+  density is zero, the warning about those starts, and the slow-pair, censoring and
+  `k` messages that name them, say that the fitted start reaches outside the support and
+  advise `lower` and `upper` or a kernel named explicitly, instead of an initial
+  distribution inside the support, which the one given already was (#264).
 - `laplace_covariance` raises, and `find_modes` rejects the point, where the negative
   Hessian is singular to working precision. Its inverse had wrong or negative
   variances, and the automatic mode raised on such a mode instead of falling back, as at

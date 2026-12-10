@@ -48,7 +48,10 @@ the estimates, since they are the replicates whose chains take longest to meet.
 **Remedy:** a new sampler with a larger `max_iter`, or none; a sampler keeps the cap of
 its first run. When {term}`censored pairs <censored pair>` started where the target density is zero, the warning
 says how many and advises an initial distribution inside the support first: such a pair
-may never meet, so a run without a cap could wait forever.
+may never meet, so a run without a cap could wait forever. When the pairs started from
+the automatic mode's fitted initial distribution, it advises `lower` and `upper` or a
+kernel named explicitly instead
+([The automatic mode](../guide/kernels.md#the-automatic-mode)).
 
 ### Late pairs (`late`)
 

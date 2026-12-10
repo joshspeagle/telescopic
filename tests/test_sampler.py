@@ -499,7 +499,7 @@ def test_gibbs_samplers_and_their_mixtures_run_without_a_log_density(kernel):
 
 def test_a_slow_pair_warns_once_when_unmet_at_the_threshold():
     # A pair still unmet at t = 10^4 meets after it, as diagnostics.issues counts slow.
-    slow = _SlowPairs(lag=1, m=10, kind="replicate")
+    slow = _SlowPairs(lag=1, m=10, kind="replicate", fitted=False)
     slow(Status(0, 3, 9_999))
     with pytest.warns(ConvergenceWarning, match="replicate 3 has not met after 10000"):
         slow(Status(0, 3, 10_000))
@@ -508,21 +508,21 @@ def test_a_slow_pair_warns_once_when_unmet_at_the_threshold():
 
 def test_a_slow_pair_seen_as_it_happens_says_that_the_run_waits_for_it():
     with pytest.warns(ConvergenceWarning, match="pilot pair 3 .* the run waits for it; the"):
-        _SlowPairs(lag=1, m=10, kind="pilot pair")(Status(0, 3, 10_000))
+        _SlowPairs(lag=1, m=10, kind="pilot pair", fitted=False)(Status(0, 3, 10_000))
 
 
 def test_a_slow_replicate_names_ctrl_c_only_while_its_handler_listens():
     interrupt = Interrupt()
     clause = "waits for it: a first Ctrl-C starts no new replicate but lets this one finish"
     with interrupt.catching(), pytest.warns(ConvergenceWarning, match=clause):
-        _SlowPairs(1, 10, "replicate", interrupt)(Status(0, 3, 10_000))
+        _SlowPairs(1, 10, "replicate", False, interrupt)(Status(0, 3, 10_000))
     # Outside its block, as in a thread or under a host that keeps its own handler, and
     # after a first Ctrl-C, the clause would not be true.
     with pytest.warns(ConvergenceWarning) as caught:
-        _SlowPairs(1, 10, "replicate", interrupt)(Status(0, 3, 10_000))
+        _SlowPairs(1, 10, "replicate", False, interrupt)(Status(0, 3, 10_000))
     interrupt.stopping = True
     with interrupt.catching(), pytest.warns(ConvergenceWarning) as stopped:
-        _SlowPairs(1, 10, "replicate", interrupt)(Status(0, 3, 10_000))
+        _SlowPairs(1, 10, "replicate", False, interrupt)(Status(0, 3, 10_000))
     assert "Ctrl-C" not in str(caught[0].message) + str(stopped[0].message)
 
 
@@ -531,7 +531,7 @@ def test_a_pair_censored_at_the_threshold_warns_as_slow_after_a_run():
     # check after the run sees a pair censored at t = 10^4.
     replicates = synthetic([2, -1], [0.0], m=10, max_iter=10_000)._replicates
     with pytest.warns(ConvergenceWarning, match="replicate 1 has not met after 10000"):
-        _SlowPairs(lag=1, m=10, kind="replicate").after(replicates)
+        _SlowPairs(lag=1, m=10, kind="replicate", fitted=False).after(replicates)
 
 
 def test_tuning_chains_in_separate_modes_warn():
@@ -664,6 +664,33 @@ def test_a_zero_density_start_warns_before_the_run_ends():
     assert outside[0] < len(calls)
 
 
+def gamma_pair(x):
+    # Two independent Gamma(3, 1) coordinates, of zero density outside x > 0.
+    inside = np.all(x > 0, axis=-1)
+    safe = np.where(x > 0, x, 1.0)
+    return np.where(inside, np.sum(2 * np.log(safe) - safe, axis=-1), -np.inf)
+
+
+def gamma_pair_grad(x):
+    return np.where(x > 0, 2 / np.where(x > 0, x, 1.0) - 1, 0.0)
+
+
+def test_a_fitted_start_outside_the_support_is_not_blamed_on_the_initial_distribution():
+    # The automatic mode's Gaussian start reaches x < 0 though every point given is inside.
+    init = Empirical(np.random.default_rng(1).gamma(3, size=(64, 2)))
+    sampler = CoupledSampler(gamma_pair, init, grad=gamma_pair_grad, vectorize=True, rng=0)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        sampler.run(20, k=20, m=40, lag=1)
+    assert sampler.tuning.strategy == "unimodal"
+    messages = [str(warning.message) for warning in caught]
+    outside = [message for message in messages if "density is zero" in message]
+    assert outside
+    assert "the automatic mode's fitted initial distribution" in outside[0]
+    assert "lower and upper" in outside[0]
+    assert "draw the initial distribution" not in outside[0]
+
+
 def test_choose_k_failure_names_zero_density_starts():
     # From -50 a random-walk chain on the half-normal never proposes a point of positive
     # density, so the pairs that start there never meet within the pilot's cap.
@@ -724,7 +751,7 @@ def slow_pair_from_zero_density_after_a_run(slow):
 )
 def test_a_slow_pair_that_started_at_zero_density_says_so(seen):
     with pytest.warns(ConvergenceWarning, match="replicate 1 .* it started where the target"):
-        seen(_SlowPairs(lag=1, m=10, kind="replicate"))
+        seen(_SlowPairs(lag=1, m=10, kind="replicate", fitted=False))
 
 
 def test_a_run_that_would_store_gigabytes_warns():

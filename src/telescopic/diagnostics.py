@@ -396,8 +396,8 @@ def issues(result: Result) -> list[Issue]:
         outside = int(np.isin(censored, result._replicates.zero_density).sum())
         remedy = (
             f"{outside} of them started where the target density is zero, from which a "
-            "pair may never meet: draw the initial distribution inside the support of the "
-            "target, and run a new sampler with a larger max_iter"
+            f"pair may never meet; {_support_remedy(_fitted(result.initial, result.tuning))}"
+            ", and run a new sampler with a larger max_iter"
             if outside
             else "run a new sampler with a larger max_iter, or none"
         )
@@ -457,6 +457,24 @@ def issues(result: Result) -> list[Issue]:
             )
         )
     return found
+
+
+def _fitted(initial: object, tuning: TuningReport | None) -> bool:
+    # Whether the pairs start from the automatic mode's fitted initial distribution
+    # rather than the one given.
+    return tuning is not None and tuning.initial is not None and initial is tuning.initial
+
+
+def _support_remedy(fitted: bool) -> str:
+    # The advice for pairs that start where the target density is zero (spec section
+    # 4.2). With lower and upper, the automatic mode fits its start on the unbounded scale.
+    if fitted:
+        return (
+            "the automatic mode's fitted initial distribution reaches outside the support "
+            "of the target: give lower and upper, with which it works on the unbounded "
+            "scale, or name a kernel"
+        )
+    return "draw the initial distribution inside the support of the target"
 
 
 # Spec section 6.3.
