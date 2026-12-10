@@ -687,8 +687,9 @@ def test_gaussian_block_warp_pickles_its_nodes_and_rebuilds_the_same_map():
     assert repr(copy) == repr(warp) == "GaussianBlockWarp(driver=2, ndim=4, nodes=25)"
 
 
-# Two nodes one float apart: the cell between them has too little mass for its quantiles.
-_CRAMPED_NODES = np.array([-3.0, -2.0, -1.0, 1.0, np.nextafter(1.0, 2.0), 2.0, 3.0])
+# Two nodes 1e-300 apart at the median: the mass of the cell between them, 4e-301, cannot
+# move the quantile, 0.5, whose float64 spacing is 1e-16.
+_CRAMPED_NODES = np.array([-3.0, -2.0, -1.0, 0.0, 1e-300, 2.0, 3.0])
 
 
 def _block_arguments(**changes):
