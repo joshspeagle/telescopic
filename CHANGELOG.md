@@ -58,8 +58,8 @@ All notable changes to this project are documented here. The format follows
 ### Changed
 
 - The `variance` warning, one replicate holding most of the variance of an estimate,
-  is checked from 10 replicates instead of 100. Below 81 it needs a share above
-  $80/(R + 79)$ rather than one half, since with few replicates light tails alone often
+  is checked from 14 replicates instead of 100. Below 161 it needs a share above
+  $160/(R + 159)$ rather than one half, since with few replicates light tails alone often
   give one replicate more than half (#260).
 - `kernel="auto"`, the default of `sample` and `CoupledSampler`, is the automatic mode
   instead of random-walk Metropolis, which it still chooses for a target without a

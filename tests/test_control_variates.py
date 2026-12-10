@@ -674,13 +674,10 @@ def test_merged_results_keep_the_stein_terms_only_where_every_part_has_them():
 
 @pytest.mark.slow
 @pytest.mark.filterwarnings("ignore:the Stein terms:telescopic.warnings.InputWarning")
-@pytest.mark.filterwarnings("ignore:replicate .* holds:telescopic.warnings.ConvergenceWarning")
 def test_control_variate_estimates_are_unbiased():
     # Gamma(1.5) through x = e^u: E x^2 = a (a + 1) = 3.75, from runs of R = 16, where the
     # weights fitted on 12 replicates are noisiest. A fold that the zero-mean check leaves
-    # unfitted, as it may in about 1 run in 1000, is part of the estimator under test. The
-    # replicates of x^2 are skewed, so one of 16 can hold most of a variance, which the
-    # variance warning reports.
+    # unfitted, as it may in about 1 run in 1000, is part of the estimator under test.
     def z_scores(n, rng):
         values = []
         for seed in rng.integers(2**32, size=n):

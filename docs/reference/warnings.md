@@ -63,10 +63,12 @@ which make the variance high. **Remedy:** a new sampler with a larger `k`
 ### One replicate dominating the variance (`variance`)
 
 **Trigger:** one replicate's squared deviation from the mean exceeds both the sum of the
-others' and 80 times their mean, in the estimate of some coordinate's mean or variance:
-it holds more than half of the sample variance, and below 81 replicates more than
-$80/(R + 79)$ of it, since with few replicates light tails alone often give one replicate
-more than half. No share can exceed this below 10 replicates.
+others' and 160 times their mean, in the estimate of some coordinate's mean or variance:
+it holds more than half of the sample variance, and below 161 replicates more than
+$160/(R + 159)$ of it, since with few replicates light tails alone often give one
+replicate more than half. No share can exceed this below 14 replicates. On Gaussian
+targets, the banana and the pump model's Gibbs sampler, at 10 to 100 replicates, it fired
+in at most 2 of 400 runs of any one case and number of replicates.
 `result.diagnostics()` reports the largest share as `variance_share`, the estimate that
 holds it as `variance_share_of`, and the index of the replicate that holds it, which
 the warning names, as `variance_share_replicate`, whether or not the warning fires.
@@ -187,10 +189,10 @@ log-densities, and the first two targets `sample()`'s default settings:
 
 - {func}`telescopic.examples.gaussian` in 10 dimensions, from $\mathcal N(0, 4I)$: no
   warning in 100 runs at $R = 100$ and 50 runs at $R = 500$.
-- The banana ({func}`telescopic.examples.banana`) from $U[-5, 5]^2$: at $R = 100$, the
-  variance warning in 37 of 200 runs, whose 95% intervals of $E[x_0^2]$ covered the truth
-  in 95% of them against 97% in the other runs; at $R = 500$, the variance warning in 4
-  of 50 runs and the tail warning in 14.
+- The banana ({func}`telescopic.examples.banana`) from $U[-5, 5]^2$: at $R = 100$, one
+  replicate held more than half of the variance of an estimate in 37 of 200 runs, whose
+  95% intervals of $E[x_0^2]$ covered the truth in 95% of them against 97% in the other
+  runs; at $R = 500$, the variance warning in 4 of 50 runs and the tail warning in 14.
 - The `wide` warning, over 200 tuning seeds of each case, with the random walk's
   tuning pilot. From the default starts of {func}`~telescopic.examples.gaussian` in 1,
   2, 10 and 50 dimensions, {func}`~telescopic.examples.banana`,

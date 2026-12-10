@@ -132,11 +132,13 @@ census of published methods and software behind the design.
   package that `import telescopic` finds. An example imports what it uses, fixes `rng`,
   runs well under a second without a warning, and prints shapes, counts, booleans or
   settings rather than digits that another platform's random numbers would change. It
-  must print the same at other seeds: an example that runs the sampler uses fewer than
-  100 replicates, below which the replicate-variance warning does not apply, and
-  `scripts/docstring_seeds.py` counts, for each example, the seeds at
+  must print the same at other seeds: an example that runs the sampler uses at most 50
+  replicates, and `scripts/docstring_seeds.py` counts, for each example, the seeds at
   which it warns or prints something else. At 1,000 seeds none does, except
-  `check_coupling`, whose `passed()` is random and fails at the rate its docstring states.
+  `check_coupling`, whose `passed()` is random and fails at the rate its docstring states,
+  and those of `Gibbs`, `Mixture` and the four that run the random walk on `gaussian(2)`:
+  at 1 or 2 seeds, one replicate holds most of the variance of an estimate, which the
+  variance warning reports.
 
 ## Adding a kernel
 

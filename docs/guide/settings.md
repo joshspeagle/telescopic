@@ -290,7 +290,7 @@ holds most of the variance of an estimate, as the run's warning says.
   matters at $R_1$ replicates; then run a new sampler, with another `rng`, of
   $R = R_1 (s_1 / s)^2$ replicates for a standard error near $s$.
 - The tail of the meeting times is checked from 500 replicates, and one replicate's
-  share of the variance from 10 ([Warnings and errors](../reference/warnings.md)).
+  share of the variance from 14 ([Warnings and errors](../reference/warnings.md)).
 
 ## Cost
 

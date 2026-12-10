@@ -234,23 +234,23 @@ def test_changing_the_diagnostics_returned_leaves_the_results_own():
 
 def test_the_variance_warning_needs_one_replicate_to_hold_more_than_half_the_variance():
     # Shares of 0.5 and 0.58 in the variance of the mean or the second moment.
-    assert issues(synthetic([2] * 100, [0.0] * 98 + [10.0, -10.0], k=5)) == []
-    found = issues(synthetic([2] * 100, [0.0] * 98 + [11.0, -10.0], k=5))
+    assert issues(synthetic([2] * 200, [0.0] * 198 + [10.0, -10.0], k=5)) == []
+    found = issues(synthetic([2] * 200, [0.0] * 198 + [11.0, -10.0], k=5))
     assert [issue.kind for issue in found] == ["variance"]
 
 
-@pytest.mark.parametrize(("outlier", "kinds"), [(1.6, []), (1.7, ["variance"])])
-def test_below_81_replicates_the_variance_warning_needs_80_times_the_others_mean(outlier, kinds):
-    # At R = 20 the threshold is 80/99 = 0.81: these hold 0.80 and 0.82 of the variance of
-    # the second moment.
+@pytest.mark.parametrize(("outlier", "kinds"), [(2.1, []), (2.2, ["variance"])])
+def test_below_161_replicates_the_variance_warning_needs_160_times_the_others_mean(outlier, kinds):
+    # At R = 20 the threshold is 160/179 = 0.894: these hold 0.886 and 0.895 of the variance
+    # of the second moment.
     result = synthetic([2] * 20, np.r_[np.zeros(18), outlier, -1.0], k=5)
     assert [issue.kind for issue in issues(result)] == kinds
 
 
-@pytest.mark.parametrize(("n", "kinds"), [(9, []), (10, ["variance"])])
-def test_the_variance_warning_can_fire_from_10_replicates(n, kinds):
-    # One outlier holds (n - 1)/n of each variance, the most possible: 0.889 against the
-    # threshold 80/88 = 0.909 at n = 9, and 0.900 against 80/89 = 0.899 at n = 10.
+@pytest.mark.parametrize(("n", "kinds"), [(13, []), (14, ["variance"])])
+def test_the_variance_warning_can_fire_from_14_replicates(n, kinds):
+    # One outlier holds (n - 1)/n of each variance, the most possible: 0.923 against the
+    # threshold 160/172 = 0.930 at n = 13, and 0.929 against 160/173 = 0.925 at n = 14.
     result = synthetic([2] * n, np.r_[1.0, np.zeros(n - 1)], k=5)
     assert [issue.kind for issue in issues(result)] == kinds
 
