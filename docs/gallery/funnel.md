@@ -10,7 +10,8 @@ A target whose scale changes from one region to another is hard for every kernel
 fixed step, and coupled chains show it: their {term}`pairs <pair>` meet slowly or not at
 all, and the run warns. This page runs the random walk and HMC on Neal's funnel, reads
 what the {term}`meeting times <meeting time>` and the warnings say, and then removes the
-difficulty by changing the coordinates of the target.
+difficulty by changing the coordinates of the target, first by hand and then by the
+automatic mode.
 [Warnings and errors](../reference/warnings.md) explains each warning, and
 [Troubleshoot chains that do not meet](../guide/troubleshooting.md) is indexed by what a
 run shows.
@@ -344,3 +345,51 @@ No warning names the funnel's changing scale as the cause: the warnings report
 symptoms, such as long meeting times, censored pairs or a dominant replicate, and here
 those of the budget run pointed to the kernel. An empty list of warnings means only that
 none of their conditions holds ([Warnings and errors](../reference/warnings.md#warnings)).
+
+## The automatic mode finds the change of coordinates
+
+Given the gradient, the default `kernel="auto"` looks for such a change of coordinates
+itself. {func}`~telescopic.warps.detect_gaussian_block_warp` finds that, given $v$, the
+$x_i$ are jointly Gaussian, and builds a {class}`~telescopic.warps.GaussianBlockWarp`
+from their conditional mode and precision and the marginal of $v$; the automatic mode
+then runs MALA, mixed with an independence proposal, through it
+([The automatic mode](../guide/kernels.md#the-automatic-mode)). The run below is on the
+funnel itself, from its default initial distribution, and prints the plain estimates,
+comparable with those of the run above:
+
+```{code-cell} python
+automatic = telescopic.sample(
+    funnel.log_prob, funnel.initial, 1000, grad=funnel.grad, vectorize=True, rng=0
+)
+print(automatic.tuning.strategy)
+print(automatic.tuning.notes[0])
+plain = automatic.estimate(moments_of_v, control_variates=False)
+print("E[v], E[v^2], P(v < -3):", plain)
+errors = (plain.value - truth) / plain.standard_error
+print("standard errors from the exact values:", errors.round(1))
+print("with control variates:", automatic.estimate(moments_of_v))
+```
+
+```{code-cell} python
+:tags: [remove-cell]
+
+# The claims of the next paragraph: the strategy, the estimates within three standard
+# errors, the one warning, and the warp's map of the first coordinate, v = 3 u_0.
+assert automatic.tuning.strategy == "warped_block"
+assert [issue.kind for issue in telescopic.diagnostics.issues(automatic)] == ["variance"]
+assert np.all(np.abs(plain.value - truth) < 3 * plain.standard_error)
+warp = automatic.kernel.warp
+u = np.zeros((7, 10))
+u[:, 0] = np.linspace(-3, 3, 7)
+assert np.allclose(warp.u_to_x(u)[:, 0], 3 * u[:, 0], atol=1e-6)
+glue("automatic_warnings", Markdown(warnings_text(automatic)), display=False)
+```
+
+The plain estimates lie within three standard errors of the exact values.
+{glue:md}`automatic_warnings` The variance of each $x_i$ is $E[e^v] = e^{9/2}$, and the
+estimates of its variance are heavy-tailed on any funnel, whatever the kernel
+([Warps](../guide/kernels.md#warps)). Here the warp sets $v$ to three times the first
+coordinate of $u$, and the target in $u$ is close to the standard Gaussian, so $v$ and
+$v^2$ are linear and quadratic in $u$, and the Stein control variates that `estimate`
+takes by default remove nearly all of their variance
+([Control variates that keep the estimate unbiased](../concepts/control-variates.md)).

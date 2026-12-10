@@ -56,7 +56,11 @@ transport maps of Parno & Marzouk (2018) and Hoffman et al. (2019).
 {class}`telescopic.warps.Pullback` runs a kernel through a map, and
 {class}`telescopic.warps.ExponentialScaleWarp` and
 {class}`telescopic.warps.PolynomialShearWarp` are the two families above, with fitted
-coefficients ([Warps](../guide/kernels.md#warps)).
+coefficients. {class}`telescopic.warps.GaussianBlockWarp` extends the funnel's map to
+any target whose coordinates other than one are jointly Gaussian given that one, as the
+effects of a hierarchical model are given their scale: it standardizes them by their
+conditional mode and precision, and maps a standard Gaussian onto the marginal of the
+remaining coordinate ([Warps](../guide/kernels.md#warps)).
 
 ## Remedy 2: propose from a fit of the whole target
 

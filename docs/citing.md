@@ -17,7 +17,9 @@ If you use telescopic, please cite the software, whose citation is in the reposi
   proposals from modes as in Oh & Berger (1993) and Ardia, Hoogerheide & van Dijk (2009);
 - the two-scale Gibbs coupling: Biswas, Bhattacharya, Jacob & Johndrow (2022);
 - warps: Papaspiliopoulos, Roberts & Sköld (2007) for non-centered parameterizations,
-  and Parno & Marzouk (2018) and Hoffman et al. (2019) for MCMC through a transport map;
+  Parno & Marzouk (2018) and Hoffman et al. (2019) for MCMC through a transport map,
+  and, for the driver of `GaussianBlockWarp`, the monotone rational-quadratic spline of
+  Gregory & Delbourgo (1982) and its inverse as in Durkan et al. (2019);
 - Stein control variates: Assaraf & Caffarel (1999) and Mira, Solgi & Imparato (2013),
   with the jackknife standard error of Efron & Stein (1981).
 
@@ -49,6 +51,8 @@ The list below collects the works cited in this documentation and in the docstri
   and regional adaptive MCMC. J. Am. Stat. Assoc. 104(488), 1454–1466.
 - Douc, R., Jacob, P. E., Lee, A. & Vats, D. (2022). Solving the Poisson equation using
   coupled Markov chains. arXiv:2206.05691.
+- Durkan, C., Bekasov, A., Murray, I. & Papamakarios, G. (2019). Neural spline flows.
+  NeurIPS.
 - Efron, B. & Stein, C. (1981). The jackknife estimate of variance. Ann. Statist. 9(3),
   586–596.
 - Gerber, M. & Lee, A. (2020). Discussion of "Unbiased Markov chain Monte Carlo methods
@@ -57,6 +61,8 @@ The list below collects the works cited in this documentation and in the docstri
   expectations. J. Appl. Probab. 51A, 377–389.
 - Glynn, P. W. & Whitt, W. (1992). The asymptotic efficiency of simulation estimators.
   Oper. Res. 40(3), 505–520.
+- Gregory, J. A. & Delbourgo, R. (1982). Piecewise rational quadratic interpolation to
+  monotonic data. IMA Journal of Numerical Analysis 2(2), 123–130.
 - Haario, H., Saksman, E. & Tamminen, J. (2001). An adaptive Metropolis algorithm.
   Bernoulli 7(2), 223–242.
 - Heng, J. & Jacob, P. E. (2019). Unbiased Hamiltonian Monte Carlo with couplings.

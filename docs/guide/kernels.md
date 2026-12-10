@@ -145,8 +145,9 @@ coupling, tuning and cost are MALA's.
   the better choice.
 - It does not make a funnel easy. On {func}`telescopic.examples.funnel` neither kernel
   converges geometrically: chains stick in the neck, a few replicates meet very late,
-  and the error bars are not reliable at a practical number of replicates. Sample the
-  non-centered form with {class}`telescopic.warps.ExponentialScaleWarp` instead.
+  and the error bars are not reliable at a practical number of replicates. Sample it
+  through a warp instead ([Warps](#warps)), which the automatic mode finds on the
+  funnel when the target has a gradient.
 
 ## HMC
 
@@ -410,7 +411,8 @@ dimension. HMC is a mixture of its trajectories and its meeting step.
 ## Warps
 
 A target whose shape changes from place to place, such as a funnel whose width shrinks
-exponentially along one coordinate or a banana curved along a parabola, defeats a kernel
+exponentially along one coordinate, a hierarchical model whose effects narrow with their
+scale, or a banana curved along a parabola, defeats a kernel
 with one covariance: a step that suits the neck is too small for the mouth. A change of
 variables $x = T(u)$ that straightens the shape lets the kernel run where the target is
 close to Gaussian: in $u$ the target is
@@ -433,6 +435,17 @@ $x$ bit for bit; a warp that fits badly makes pairs meet later.
   $a_{ji} u_i^2 + b_{ji} u_i$ in each of its parents $u_i$, in an acyclic graph; its
   Jacobian determinant is 1. The banana $x_1 \mid x_0 \sim \mathcal N(x_0^2, \sigma^2)$
   becomes a Gaussian.
+- {class}`telescopic.warps.GaussianBlockWarp` is for a target whose coordinates other
+  than one driver $x_D$ are jointly Gaussian given it, as the effects of a hierarchical
+  model are given their scale. Given $x_D = v$, the block $x_R$ has mode $m(v)$ and
+  precision $L(v)L(v)^\top$, with $L(v)$ lower triangular, and the warp sets
+  $x_D = G(u_D)$ and $x_R = m(x_D) + L(x_D)^{-\top} u_R$, where $G$ maps a standard
+  Gaussian to the marginal of $x_D$ by a monotone rational-quadratic spline (Gregory &
+  Delbourgo 1982), inverted in closed form (Durkan et al. 2019). It is built from $m$, $L$
+  and the log marginal density of $x_D$ at nodes on a grid of $v$, and interpolates
+  between them. On such a target, the target in $u$ is the standard Gaussian to within
+  the interpolation error, which the detector checks when it builds the warp. Neal's
+  funnel is one, with $m(v) = 0$ and $L(v) = e^{-v/2} I$.
 - {class}`telescopic.warps.BoxWarp` maps $\mathbb R^d$ onto a box, by a softplus for a
   coordinate with one bound and a logistic function for one with two. The `lower` and
   `upper` arguments of {func}`telescopic.sample` wrap the kernel in it
@@ -440,7 +453,14 @@ $x$ bit for bit; a warp that fits badly makes pairs meet later.
 - {func}`telescopic.warps.detect_exponential_warp` and
   {func}`telescopic.warps.detect_polynomial_shear` look for these shapes from gradient
   probes, $3d$ per candidate driver and every coordinate a candidate up to $d = 16$, and
-  return a warp, or `None`. They are heuristics: call them
+  return a warp, or `None`. {func}`telescopic.warps.detect_gaussian_block_warp` finds,
+  from $n(2d + 1)$ gradient evaluations at $n$ points, the coordinates whose gradient is
+  linear in themselves, then a block of them that is jointly Gaussian given one driver;
+  it builds the nodes of the warp from $d$ gradient evaluations each, on a grid of the
+  driver refined until the interpolation matches them, and returns the warp, or `None`
+  when no such block exists to working precision, or when the log ratio of the
+  pulled-back target to the standard Gaussian, at draws from its `rng`, rises more than
+  1 nat above its median. They are heuristics: call them
   before the run, on initial or pilot draws, or a mode and its negative Hessian, found
   with random numbers of their own. The estimates are then unbiased whatever they
   return.
@@ -488,13 +508,14 @@ the kernel.
 settings. It chooses the kernel and the initial distribution when the sampler tunes,
 from the target's gradient at draws of the initial distribution given, tunes the
 kernel as described below, and then hands it to the pipeline: the meeting-time pilot
-and the choice of `k`. It chooses one of five strategies, in this order, which
+and the choice of `k`. It chooses one of six strategies, in this order, which
 `result.tuning.strategy` records:
 
 | Strategy | When | Kernel | Initial distribution |
 |---|---|---|---|
 | `random_walk` | the target has no gradient | `RandomWalk` | the one given |
-| `warped_exponential` | in 2 or more dimensions, {func}`~telescopic.warps.detect_exponential_warp` finds a funnel | `Pullback` of 0.85 MALA and 0.15 `Independence` | 640 warmup states of the tuned kernel |
+| `warped_block` | in 2 or more dimensions, with no modes given, {func}`~telescopic.warps.detect_gaussian_block_warp` finds every coordinate but one jointly Gaussian given that one | `Pullback` of 0.85 MALA and 0.15 `Independence` | 640 warmup states of the tuned kernel |
+| `warped_exponential` | in 2 or more dimensions, with no modes given, {func}`~telescopic.warps.detect_exponential_warp` finds a funnel | the same, through the exponential warp | 640 warmup states of the tuned kernel |
 | `warped_shear` | in 2 or more dimensions, one mode, and {func}`~telescopic.warps.detect_polynomial_shear` finds a ridge there | the same, through the shear | 640 warmup states of the tuned kernel |
 | `multimodal` | several modes | 0.55 MALA with the Laplace covariance of the largest mode, 0.45 `Independence` with a `MixtureStudentT` over the modes | a Gaussian mixture over the modes, at 1.25 times their Laplace covariances |
 | `unimodal` | one mode | MALA with its Laplace covariance, mixed up to 8 dimensions with a Student-$t_4$ `Independence` at the mode | a Gaussian at the mode, at 1.3 times its Laplace covariance |
@@ -546,17 +567,18 @@ covers both modes, and its estimate is close to 0 with a small error bar.
 
 When a strategy fails, the automatic mode emits an
 {class}`~telescopic.warnings.InputWarning` that names the strategy it uses instead: a
-warp that maps a draw to a point that is not finite gives way to the modes; a mode it
-finds whose curvature is extreme against the spread of the draws, where the draws also
-show a funnel, is dropped as the funnel's neck; one whose curvature is near zero
+warp that maps a draw to a point that is not finite gives way to the strategies after
+it; a mode it finds whose curvature is extreme against the spread of the draws, where
+the draws also show a funnel, is dropped as the funnel's neck; one whose curvature is near zero
 against that spread, as at the mode of $e^{-x^4}$, is dropped, since a start fitted
 there would be far too wide; and a mode search left with no mode, with none given,
 gives way to the random walk. With `lower` or `upper` it works on the unbounded scale
 of the bounds, its modes mapped there, and looks for no warp.
-`result.summary()` prints the strategy and the notes, which also count its
-evaluations of the target; like tuning's, they are not in `result.n_log_prob`. A saved
-result keeps the strategy and the notes. A sampler that resumes a run chooses again
-from its seed, which gives the same kernel; it raises if the kernel's class
+`result.summary()` prints the strategy and the notes, which say, when it looked for a
+Gaussian block warp, whether it found one, with the detector's reason when it did not,
+and count its evaluations of the target; like tuning's, they are not in
+`result.n_log_prob`. A saved result keeps the strategy and the notes. A sampler that
+resumes a run chooses again from its seed, which gives the same kernel; it raises if the kernel's class
 differs from the run's, and warns if only its parameters do, or if it is given the run's
 tuned kernel with another initial distribution than the fitted one.
 
