@@ -514,10 +514,9 @@ The initial distribution it fits replaces the one given, which serves only to in
 the target: the pilot pairs and the replicates start from the fitted one, and
 `result.initial` holds it. The estimates stay unbiased, since it draws only from the
 seed's tuning streams. On a target with bounded support, the Gaussian start of the
-`unimodal` and `multimodal` strategies can reach where the density is zero, and the
-`InputWarning` about such starts then names the fitted start and advises `lower` and
-`upper`, with which the automatic mode works on the unbounded scale
-([Declared bounds](log-density.md#declared-bounds)), or a kernel named explicitly. The modes are those that
+`unimodal` and `multimodal` strategies can reach where the density is zero; give `lower`
+and `upper` ([Declared bounds](log-density.md#declared-bounds)), or, for a support that
+is not a box, name a kernel. The modes are those that
 {func}`~telescopic.tuning.find_modes` reaches by L-BFGS-B from 8 to 16 draws of the
 initial distribution given. A mode whose basin holds none of these draws is missed,
 often without a warning: the pairs then meet within the modes found, and the estimates

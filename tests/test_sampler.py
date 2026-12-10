@@ -31,13 +31,24 @@ from references import (
     synthetic,
 )
 from references import Normal as Conditional
-from telescopic import CoupledSampler, Result, __version__, _io, engine, sample, tuning
+from telescopic import (
+    CoupledSampler,
+    Result,
+    __version__,
+    _io,
+    diagnostics,
+    engine,
+    sample,
+    tuning,
+)
 from telescopic._parallel import Interrupt
 from telescopic.engine import Settings, Status
 from telescopic.initial import Empirical, Normal
 from telescopic.kernels import HMC, MALA, Gibbs, Mixture, RandomWalk
 from telescopic.sampler import _SlowPairs
 from telescopic.warnings import ConvergenceWarning, InputWarning
+
+GENERIC = "draw the initial distribution inside the support of the target"
 from telescopic.warps import BoxWarp, Pullback
 
 INIT = Normal([2.0, -1.0], [4.0, 4.0])
@@ -499,7 +510,7 @@ def test_gibbs_samplers_and_their_mixtures_run_without_a_log_density(kernel):
 
 def test_a_slow_pair_warns_once_when_unmet_at_the_threshold():
     # A pair still unmet at t = 10^4 meets after it, as diagnostics.issues counts slow.
-    slow = _SlowPairs(lag=1, m=10, kind="replicate", fitted=False)
+    slow = _SlowPairs(lag=1, m=10, kind="replicate", remedy=GENERIC)
     slow(Status(0, 3, 9_999))
     with pytest.warns(ConvergenceWarning, match="replicate 3 has not met after 10000"):
         slow(Status(0, 3, 10_000))
@@ -508,21 +519,21 @@ def test_a_slow_pair_warns_once_when_unmet_at_the_threshold():
 
 def test_a_slow_pair_seen_as_it_happens_says_that_the_run_waits_for_it():
     with pytest.warns(ConvergenceWarning, match="pilot pair 3 .* the run waits for it; the"):
-        _SlowPairs(lag=1, m=10, kind="pilot pair", fitted=False)(Status(0, 3, 10_000))
+        _SlowPairs(lag=1, m=10, kind="pilot pair", remedy=GENERIC)(Status(0, 3, 10_000))
 
 
 def test_a_slow_replicate_names_ctrl_c_only_while_its_handler_listens():
     interrupt = Interrupt()
     clause = "waits for it: a first Ctrl-C starts no new replicate but lets this one finish"
     with interrupt.catching(), pytest.warns(ConvergenceWarning, match=clause):
-        _SlowPairs(1, 10, "replicate", False, interrupt)(Status(0, 3, 10_000))
+        _SlowPairs(1, 10, "replicate", GENERIC, interrupt)(Status(0, 3, 10_000))
     # Outside its block, as in a thread or under a host that keeps its own handler, and
     # after a first Ctrl-C, the clause would not be true.
     with pytest.warns(ConvergenceWarning) as caught:
-        _SlowPairs(1, 10, "replicate", False, interrupt)(Status(0, 3, 10_000))
+        _SlowPairs(1, 10, "replicate", GENERIC, interrupt)(Status(0, 3, 10_000))
     interrupt.stopping = True
     with interrupt.catching(), pytest.warns(ConvergenceWarning) as stopped:
-        _SlowPairs(1, 10, "replicate", False, interrupt)(Status(0, 3, 10_000))
+        _SlowPairs(1, 10, "replicate", GENERIC, interrupt)(Status(0, 3, 10_000))
     assert "Ctrl-C" not in str(caught[0].message) + str(stopped[0].message)
 
 
@@ -531,7 +542,7 @@ def test_a_pair_censored_at_the_threshold_warns_as_slow_after_a_run():
     # check after the run sees a pair censored at t = 10^4.
     replicates = synthetic([2, -1], [0.0], m=10, max_iter=10_000)._replicates
     with pytest.warns(ConvergenceWarning, match="replicate 1 has not met after 10000"):
-        _SlowPairs(lag=1, m=10, kind="replicate", fitted=False).after(replicates)
+        _SlowPairs(lag=1, m=10, kind="replicate", remedy=GENERIC).after(replicates)
 
 
 def test_tuning_chains_in_separate_modes_warn():
@@ -691,6 +702,23 @@ def test_a_fitted_start_outside_the_support_is_not_blamed_on_the_initial_distrib
     assert "draw the initial distribution" not in outside[0]
 
 
+@pytest.mark.parametrize(
+    ("strategy", "kernel", "advice"),
+    [
+        (None, RandomWalk(), GENERIC),
+        ("random_walk", RandomWalk(), GENERIC),
+        ("unimodal", MALA(), "give lower and upper"),
+        # A loaded result holds the kernel's description, and a run with lower and upper
+        # already holds the bounds' Pullback.
+        ("unimodal", "Mixture([MALA()])", "give lower and upper"),
+        ("multimodal", "Pullback(Mixture([MALA()]), BoxWarp())", "do not describe: name a kernel"),
+    ],
+)
+def test_the_support_advice_names_the_start_the_pairs_came_from(strategy, kernel, advice):
+    report = tuning.TuningReport(np.zeros(1), np.eye(1), strategy=strategy)
+    assert advice in diagnostics._support_remedy(report, kernel)
+
+
 def test_choose_k_failure_names_zero_density_starts():
     # From -50 a random-walk chain on the half-normal never proposes a point of positive
     # density, so the pairs that start there never meet within the pilot's cap.
@@ -751,7 +779,7 @@ def slow_pair_from_zero_density_after_a_run(slow):
 )
 def test_a_slow_pair_that_started_at_zero_density_says_so(seen):
     with pytest.warns(ConvergenceWarning, match="replicate 1 .* it started where the target"):
-        seen(_SlowPairs(lag=1, m=10, kind="replicate", fitted=False))
+        seen(_SlowPairs(lag=1, m=10, kind="replicate", remedy=GENERIC))
 
 
 def test_a_run_that_would_store_gigabytes_warns():

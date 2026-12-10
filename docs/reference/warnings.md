@@ -50,7 +50,7 @@ its first run. When {term}`censored pairs <censored pair>` started where the tar
 says how many and advises an initial distribution inside the support first: such a pair
 may never meet, so a run without a cap could wait forever. When the pairs started from
 the automatic mode's fitted initial distribution, it advises `lower` and `upper` or a
-kernel named explicitly instead
+kernel named explicitly instead, or only the kernel when the bounds are already given
 ([The automatic mode](../guide/kernels.md#the-automatic-mode)).
 
 ### Late pairs (`late`)
