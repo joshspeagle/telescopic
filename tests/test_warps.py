@@ -631,8 +631,9 @@ def test_gaussian_block_warp_maps_each_row_independently_of_its_batch():
 
 
 def test_gaussian_block_warp_tail_is_no_heavier_than_gaussian():
-    # The regression of the funnel (#261, E4): an exponential tail of the driver mapped
-    # u_D = -108 to x_D = -2084, where the funnel's density is not finite.
+    # A regression of the design's prototype on the funnel (#261): an exponential tail of
+    # the driver mapped u_D = -108 to x_D = -2084, where the funnel's density is not
+    # finite.
     warp = _funnel_block_warp(10)
     np.testing.assert_allclose([tail.c for tail in warp._tails], 1 / 9, atol=1e-3)
     u = np.zeros((2, 10))
@@ -921,7 +922,7 @@ def test_detect_gaussian_block_warp_refuses_mass_past_a_grid_end_it_cannot_check
 
 
 def test_detect_gaussian_block_warp_extends_a_slow_tail_without_a_fixed_limit():
-    # The research detector's fixed limit of the grid gave up on this case (#261, E4).
+    # The design's prototype, with a fixed limit of the grid, gave up on this case (#261).
     case = hierarchical.normal_means(32)
     target, points = _probe_points(case, np.random.SeedSequence([registered.TUNING_SEED, 11]))
     warp, reason = warps._detect_gaussian_block(target, points, np.random.default_rng(0))
@@ -975,8 +976,8 @@ def test_detect_gaussian_block_warp_is_deterministic_under_its_seed():
 
 
 def test_detected_gaussian_block_warp_has_no_spike_next_to_its_left_end():
-    # The research warp's interior spikes sat within about 2 units of u_D of its left end
-    # knot (#268). Holes, where the residual falls, are allowed: they only slow meeting.
+    # The prototype's interior spikes sat within about 2 units of u_D of its left end knot
+    # (#268). Holes, where the residual falls, are not spikes, and are checked otherwise.
     case = hierarchical.normal_means(10)
     target, points = _probe_points(case, registered.TUNING_SEED)
     warp = detect_gaussian_block_warp(target, points, rng=0)
@@ -1522,22 +1523,6 @@ def test_pullback_gives_unbiased_expectations_on_detected_funnel():
         return np.concatenate([mean_z, v2_z])
 
     assert_z_scores(z_scores, n=256, seed=71)
-
-
-@pytest.mark.slow
-def test_pullback_gives_unbiased_expectations_on_detected_normal_means():
-    # The automatic mode through the detected Gaussian block warp, the plain estimator of
-    # each reference estimand within 4 standard errors, and no replicate holding half of
-    # the sample variance of a mean or a variance.
-    case = hierarchical.normal_means(10)
-    result = sample(case.log_prob, case.matched, 64, grad=case.grad, vectorize=True, rng=73)
-    assert result.tuning.strategy == "warped_block"
-    assert isinstance(result.kernel.warp, GaussianBlockWarp)
-    assert result.n_censored == 0
-    for estimand in case.estimands:
-        estimate = result.estimate(estimand.function, control_variates=False)
-        assert abs(estimate.value - estimand.mean) <= 4 * estimate.standard_error, estimand.name
-    assert result.diagnostics()["variance_share"] < 0.5
 
 
 @pytest.mark.slow

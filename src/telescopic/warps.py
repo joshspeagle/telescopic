@@ -61,8 +61,8 @@ _QUADRATIC_TOL = 1e-6
 _HESSIAN_TOL = 1e-6
 # The most numbers in one batch of the Hessian test, 32 MB; the most of the driver's mass,
 # by the fitted marginal, beyond the refined cells of the grid on either side.
-_UNVERIFIED_MASS = 1e-6
 _BATCH_NUMBERS = 2**22
+_UNVERIFIED_MASS = 1e-6
 _ACCURACY_TOL = 1e-6
 _DROP_NATS = 30.0
 _STEP_NATS = 2.0
@@ -1269,9 +1269,9 @@ def detect_gaussian_block_warp(
        the mean of the points' block and :math:`L_p = \operatorname{diag}(1 / s_R)`, and
        must all be accurate. Each side then grows one node at a time from its end, at the
        step :math:`\min(\max(2 / \lvert \ell' \rvert, s_D / 2), 2 h, h_{\max})`, with
-       :math:`\ell'` the slope of the last two nodes and :math:`h` the last step; a node
-       that is not accurate is tried again at half the step, which then caps the side's
-       steps, and ends the side at :math:`s_D / 2`. A side ends 30 nats below the
+       :math:`\ell'` the slope of the last two nodes, :math:`h` the last step and
+       :math:`h_{\max}` the last halved step, infinite until then: a node that is not
+       accurate is tried again at half the step, and ends the side at :math:`s_D / 2`. A side ends 30 nats below the
        maximum of :math:`\ell`, and the detector gives up after 60 nodes in one extension
        of a side. A side whose end slope of :math:`\ell` points outward grows once more,
        by 30 nats.
@@ -1305,7 +1305,7 @@ def detect_gaussian_block_warp(
         Finite representative points, :math:`n \ge 2`, such as draws of the initial
         distribution.
     rng : None, int, numpy.random.SeedSequence or numpy.random.Generator
-        Seed of the spike check's draws.
+        Seed of the screen's vector in step 3 and of the spike check's draws.
 
     Returns
     -------
@@ -1316,8 +1316,10 @@ def detect_gaussian_block_warp(
     Notes
     -----
     Cost: :math:`n(2d + 1)` gradient evaluations for step 2, :math:`2(d + 1)` for the
-    screen of step 3 and, when it finds a change, :math:`(d + 1)(r + 1)` for each test, :math:`r + 1` per node, and 960 log-density evaluations for the spike
-    check; a grid had 50 to 2,000 nodes on the funnels and hierarchical models measured.
+    screen of step 3 and, when it finds a change, :math:`(d + 1)(q + 1)` for each test,
+    with :math:`q` the number of quadratic coordinates, at most :math:`(d + 1)^2`;
+    :math:`r + 1` per node, and 960 log-density evaluations for the spike check; a grid
+    had 50 to 2,000 nodes on the funnels and hierarchical models measured.
 
     Examples
     --------
@@ -1353,9 +1355,9 @@ def _detect_gaussian_block(
 ) -> tuple[GaussianBlockWarp | None, str]:
     # The warp of detect_gaussian_block_warp, or None, with the reason: the found warp's
     # description or why there is none.
-    n, d = points.shape
-    if n < 2 or d < 2:
-        return None, f"{n} points in {d} dimensions: it needs 2 points and 2 dimensions"
+    d = points.shape[1]
+    if d < 2:
+        return None, "one dimension: it needs a driver and a block"
     grads = target.n_grad
     scales = points.std(axis=0)
     if not np.all(scales > 0):
@@ -1395,7 +1397,7 @@ def _detect_gaussian_block(
     for side in (-1, 1):
         ends[side] = grid.extend(side)
         if ends[side] != "guard" and grid.outward(side):
-            # E2's rule: a side whose end slope points outward grows by 30 nats more, once.
+            # A side whose end slope points outward grows by 30 nats more, once.
             ends[side] = grid.extend(side, grid.end(side) - _DROP_NATS)
         if ends[side] == "guard":
             return None, f"the log marginal does not fall {_DROP_NATS:g} nats on the {_SIDE[side]}"
