@@ -598,6 +598,7 @@ def test_gaussian_block_warp_fused_paths_equal_its_public_methods():
     case, warp = _normal_means_warp()
     u = np.random.default_rng(83).standard_normal((50, 10))
     u[0, 1] = warp._u[0] - 2.0
+    u[1, 1] = warp._u[40]
     x, log_det, pull = warp._forward(u)
     grad_x = case.grad(x)
     np.testing.assert_array_equal(x, warp.u_to_x(u))
@@ -611,6 +612,21 @@ def test_gaussian_block_warp_fused_paths_equal_its_public_methods():
     np.testing.assert_allclose(grad_u, pull(grad_x), rtol=1e-11, atol=1e-11)
 
 
+def test_gaussian_block_warp_maps_each_row_independently_of_its_batch():
+    # A coupled kernel needs a state's bits not to depend on the batch it is mapped in;
+    # einsum summed a batch of one differently (#270).
+    case, warp = _normal_means_warp()
+    u = np.random.default_rng(91).standard_normal((16, 10))
+    x = warp.u_to_x(u)
+    grad_x = case.grad(x)
+    grad_u = warp.grad_x_to_grad_u(x, grad_x)
+    for i in range(16):
+        np.testing.assert_array_equal(warp.u_to_x(u[i : i + 1])[0], x[i])
+        np.testing.assert_array_equal(
+            warp.grad_x_to_grad_u(x[i : i + 1], grad_x[i : i + 1])[0], grad_u[i]
+        )
+
+
 def test_gaussian_block_warp_tail_is_no_heavier_than_gaussian():
     # The regression of the funnel (#261, E4): an exponential tail of the driver mapped
     # u_D = -108 to x_D = -2084, where the funnel's density is not finite.
@@ -621,6 +637,21 @@ def test_gaussian_block_warp_tail_is_no_heavier_than_gaussian():
     np.testing.assert_allclose(warp.u_to_x(u)[:, 0], 3 * u[:, 0], rtol=1e-2)
     # The left tail of log tau in normal_means is exponential.
     assert _normal_means_warp()[1]._tails[0].c == 0.0
+
+
+@pytest.mark.parametrize(("slope", "curvature"), [(84.0, 1.0), (85.0, 0.0)])
+def test_gaussian_block_warp_tail_turns_exponential_past_100_standard_deviations(slope, curvature):
+    # The right tail continues ell = l0 - b t - t^2 / 2 with b = 99 and 100.14: Gaussian
+    # up to b / sqrt(c) = 100, exponential past it, and finite either way.
+    v = np.linspace(-3.0, 3.0, 7)
+    log_marginal = np.where(v < 0, -0.5 * v**2, -0.5 * v**2 - slope * v)
+    warp = GaussianBlockWarp(**_block_arguments(log_marginal=log_marginal))
+    assert warp._tails[1].c == curvature
+    u = np.zeros((2, 3))
+    u[:, 0] = warp._u[-1] + np.array([1.0, 5.0])
+    x = warp.u_to_x(u)[:, 0]
+    assert np.all(np.isfinite(x))
+    assert np.all(np.diff(np.r_[v[-1], x]) > 0)
 
 
 def test_gaussian_block_warp_is_exact_on_normal_means():
@@ -650,6 +681,10 @@ def test_gaussian_block_warp_pickles_its_nodes_and_rebuilds_the_same_map():
     u = np.random.default_rng(85).standard_normal((20, 4))
     np.testing.assert_array_equal(copy.u_to_x(u), warp.u_to_x(u))
     assert repr(copy) == repr(warp) == "GaussianBlockWarp(driver=2, ndim=4, nodes=25)"
+
+
+# Two nodes one float apart: the cell between them has too little mass for its quantiles.
+_CRAMPED_NODES = np.array([-3.0, -2.0, -1.0, 1.0, np.nextafter(1.0, 2.0), 2.0, 3.0])
 
 
 def _block_arguments(**changes):
@@ -687,10 +722,32 @@ def _block_arguments(**changes):
             {"log_marginal": np.linspace(0.0, 1.0, 7)},
             "must increase at the first node and decrease",
         ),
+        (
+            {
+                "nodes": _CRAMPED_NODES,
+                "log_marginal": -0.5 * _CRAMPED_NODES**2,
+            },
+            "between nodes 3 and 4 too little mass",
+        ),
     ],
 )
 def test_gaussian_block_warp_rejects_invalid_inputs(changes, match):
     with pytest.raises(ValueError, match=match):
+        GaussianBlockWarp(**_block_arguments(**changes))
+
+
+@pytest.mark.parametrize(
+    ("changes", "match"),
+    [
+        ({"driver": 1.5}, "driver must be an integer"),
+        ({"nodes": "abc"}, "nodes must be real numbers"),
+        ({"modes": [["a", "b"]] * 7}, "modes must be real numbers"),
+        ({"factors": "abc"}, "factors must be real numbers"),
+        ({"log_marginal": "abc"}, "log_marginal must be real numbers"),
+    ],
+)
+def test_gaussian_block_warp_rejects_inputs_of_the_wrong_type(changes, match):
+    with pytest.raises(TypeError, match=match):
         GaussianBlockWarp(**_block_arguments(**changes))
 
 
@@ -700,10 +757,15 @@ def test_gaussian_block_warp_leaves_its_inputs_unmodified():
     warp = GaussianBlockWarp(**arguments)
     u = np.ones((3, 3))
     x = warp.u_to_x(u)
-    warp.grad_x_to_grad_u(x, np.ones((3, 3)))
+    x_saved = x.copy()
+    grad_x = np.ones((3, 3))
+    warp.grad_x_to_grad_u(x, grad_x)
+    warp.x_to_u(x)
     for name, value in arguments.items():
         np.testing.assert_array_equal(value, saved[name])
     np.testing.assert_array_equal(u, 1.0)
+    np.testing.assert_array_equal(x, x_saved)
+    np.testing.assert_array_equal(grad_x, 1.0)
 
 
 def test_detect_gaussian_block_warp_recovers_normal_means_and_the_funnel():
@@ -740,10 +802,13 @@ def _logistic():
 @pytest.mark.parametrize(
     ("make", "reason"),
     [
-        (lambda: (examples.banana().log_prob, examples.banana().grad, 2), "0 drivers"),
+        (
+            lambda: (examples.banana().log_prob, examples.banana().grad, 2),
+            "no coordinate changes the curvature",
+        ),
         (
             lambda: (examples.gaussian(4).log_prob, examples.gaussian(4).grad, 4),
-            "every coordinate is in the block",
+            "no coordinate changes the curvature",
         ),
         (lambda: (_student_t, _student_t_grad, 3), "no coordinate enters quadratically"),
         (_logistic, "no coordinate enters quadratically"),
@@ -756,7 +821,100 @@ def test_detect_gaussian_block_warp_finds_nothing_where_no_block_is_gaussian(mak
     warp, found = warps._detect_gaussian_block(target, points, np.random.default_rng(0))
     assert warp is None
     assert reason in found, found
-    assert target.n_grad <= 16 * (2 * d + 1) + (d + 1) ** 2
+    # Without a block, only the quadratic test and the screen: no (d + 1)^2 Hessian test.
+    assert target.n_grad <= 16 * (2 * d + 1) + 2 * (d + 1)
+
+
+def test_detect_gaussian_block_warp_leaves_a_nearly_quadratic_coordinate_out_of_the_block():
+    # A funnel whose last coordinate has a quartic term of 1e-3: it is not in the block,
+    # and outside it beside the driver.
+    funnel = examples.funnel(3)
+
+    def grad(x):
+        g = funnel.grad(x)
+        g[..., 2] -= 4e-3 * x[..., 2] ** 3
+        return g
+
+    target = Target(
+        lambda x: funnel.log_prob(x) - 1e-3 * x[..., 2] ** 4, grad=grad, vectorize=True
+    )
+    points = np.random.default_rng(86).standard_normal((16, 3))
+    warp, reason = warps._detect_gaussian_block(target, points, np.random.default_rng(0))
+    assert warp is None
+    assert "1 coordinates outside the block that are not drivers" in reason, reason
+
+
+def test_detect_gaussian_block_warp_takes_the_driver_out_of_a_block_of_every_coordinate():
+    # Both coordinates enter quadratically, and each changes the other's curvature: one
+    # leaves the block as the driver, and the target in u is the standard Gaussian.
+    def log_prob(x):
+        return -0.5 * x[..., 0] ** 2 - 0.5 * x[..., 1] ** 2 * (1 + x[..., 0] ** 2)
+
+    def grad(x):
+        return np.stack([-x[..., 0] * (1 + x[..., 1] ** 2), -x[..., 1] * (1 + x[..., 0] ** 2)], -1)
+
+    target = Target(log_prob, grad=grad, vectorize=True)
+    points = np.random.default_rng(88).standard_normal((16, 2))
+    warp, reason = warps._detect_gaussian_block(target, points, np.random.default_rng(0))
+    assert warp is not None, reason
+    u = np.random.default_rng(89).standard_normal((200, 2))
+    residual = log_prob(warp.u_to_x(u)) + warp.log_det_jacobian(u) + 0.5 * np.sum(u**2, axis=1)
+    assert np.ptp(residual) <= 1e-2
+
+
+def test_detect_gaussian_block_warp_refuses_a_driver_whose_spread_float64_cannot_resolve():
+    # At 1e16 the floats are 2 apart, too coarse for the grid of a driver of spread 3,
+    # whose midpoints would round onto their cells' ends.
+    funnel = examples.funnel(3)
+    shift = np.array([1e16, 0.0, 0.0])
+    target = Target(
+        lambda x: funnel.log_prob(x - shift), grad=lambda x: funnel.grad(x - shift), vectorize=True
+    )
+    points = np.random.default_rng(90).standard_normal((16, 3)) * [3.0, 1.0, 1.0] + shift
+    warp, reason = warps._detect_gaussian_block(target, points, np.random.default_rng(0))
+    assert warp is None
+    assert "too small for its values in float64" in reason, reason
+
+
+def test_detect_gaussian_block_warp_never_probes_from_a_node_too_narrow_to_invert():
+    # A Student-t(3) prior on the funnel's v: the grid grows to |v| ~ 1400, where L
+    # underflows and its inverse is not finite. Probing from it evaluated the target at
+    # NaN, which raised.
+    funnel = examples.funnel(4)
+
+    def log_prob(x):
+        v = x[..., 0]
+        return funnel.log_prob(x) + v**2 / 18 - 2 * np.log1p(v**2 / 27)
+
+    def grad(x):
+        g = funnel.grad(x)
+        g[..., 0] += x[..., 0] / 9 - 4 * x[..., 0] / (27 + x[..., 0] ** 2)
+        return g
+
+    target = Target(log_prob, grad=grad, vectorize=True)
+    points = np.random.default_rng(0).standard_normal((16, 4)) * 3
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        warps._detect_gaussian_block(target, points, np.random.default_rng(0))
+
+
+def test_detect_gaussian_block_warp_refuses_mass_past_a_grid_end_it_cannot_check():
+    # A prior on tau of tau^-0.9 times a half-normal: below log tau = -21 the block is no
+    # longer Gaussian to working precision, yet 4% to 8% of the mass lies there, which
+    # the extrapolated warp walled off in every run (#270).
+    case = hierarchical.normal_means(10)
+
+    def grad(x):
+        g = case.grad(x)
+        g[..., 1] -= 0.9
+        return g
+
+    target = Target(lambda x: case.log_prob(x) - 0.9 * x[..., 1], grad=grad, vectorize=True)
+    draws = np.random.default_rng(87)
+    points = np.array([case.matched.rvs(random_state=draws) for _ in range(16)])
+    warp, reason = warps._detect_gaussian_block(target, points, np.random.default_rng(0))
+    assert warp is None
+    assert "of the driver's mass lies beyond the grid's refined cells" in reason, reason
 
 
 def test_detect_gaussian_block_warp_extends_a_slow_tail_without_a_fixed_limit():
@@ -806,6 +964,11 @@ def test_detect_gaussian_block_warp_is_deterministic_under_its_seed():
     second = detect_gaussian_block_warp(target, points, rng=np.random.SeedSequence(5))
     u = np.random.default_rng(88).standard_normal((10, 4))
     np.testing.assert_array_equal(first.u_to_x(u), second.u_to_x(u))
+    # The screen and the spike check draw from the generator given.
+    generator = np.random.default_rng(5)
+    before = generator.bit_generator.state
+    detect_gaussian_block_warp(target, points, rng=generator)
+    assert generator.bit_generator.state != before
 
 
 def test_detected_gaussian_block_warp_has_no_spike_next_to_its_left_end():

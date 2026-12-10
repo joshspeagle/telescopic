@@ -165,9 +165,11 @@ class Auto(Kernel):
     -----
     The choice costs the draws of :math:`\pi_0`, ``min(16, max(8, 2d))`` of them, and
     for a target with a gradient: :math:`n(2d + 1)` gradient evaluations at the
-    :math:`n` draws for the block detector, and when it finds a block, :math:`(d + 1)^2`
-    per test of the block, :math:`d` per node of the driver's grid, which has a few hundred
-    to a thousand nodes, and 960 log-density evaluations for its spike check;
+    :math:`n` draws and :math:`2(d + 1)` for the block detector, and when the
+    curvature of the quadratic coordinates changes, :math:`(d + 1)^2` per test of the
+    block, and when it finds one, :math:`d` per node of the driver's grid, which had 50
+    to 2,000 nodes on the targets measured, and 960 log-density evaluations for its
+    spike check;
     :math:`3d` gradient evaluations per candidate driver of the exponential warp,
     the L-BFGS-B searches of :func:`~telescopic.tuning.find_modes`
     from these draws, :math:`2d` per mode given, the shear probe's at one mode, and

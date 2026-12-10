@@ -463,7 +463,9 @@ $x$ bit for bit; a warp that fits badly makes pairs meet later.
   1 nat above its median. They are heuristics: call them
   before the run, on initial or pilot draws, or a mode and its negative Hessian, found
   with random numbers of their own. The estimates are then unbiased whatever they
-  return.
+  return, except that in floating point a Gaussian block warp's fields, extrapolated
+  past its grid, can wall off the mass beyond it; its detector returns `None` when more than
+  $10^{-6}$ of the driver's mass lies beyond the part of the grid it checked.
 - `tune` tunes the wrapped kernel in $u$, so the mean and covariance in its report are
   those of $u$.
 - Start the chains where the warp makes the target close to Gaussian. On Neal's funnel,

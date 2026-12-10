@@ -53,12 +53,16 @@ _LEGENDRE_NODES, _LEGENDRE_WEIGHTS = np.polynomial.legendre.leggauss(8)
 _LOG_SQRT_2PI = 0.5 * math.log(2 * math.pi)
 # Its detector: the tests of quadratic dependence, of a joint block and of the accuracy
 # of a node, ||A - A^T|| / lambda_min(sym A); a side of the driver's grid ends 30 nats below
-# the maximum of the log marginal, extended in steps of about 2 nats, at most 60 nodes;
+# the maximum of the log marginal, extended in steps of about 2 nats, at most 60 nodes a time;
 # the refinement checks the cells within 20 nats of the maximum to a whitened tolerance of
-# 1e-2, down to widths of s_D / 2^8; at most 4 coordinates are removed from a block; the
+# 1e-2, down to widths of s_D / 2^8; at most 1 coordinate is removed from a block; the
 # spike check draws 64 points at 7 values of u_D per side, and a spike is 1 nat.
 _QUADRATIC_TOL = 1e-6
 _HESSIAN_TOL = 1e-6
+# The most numbers in one batch of the Hessian test, 32 MB; the most of the driver's mass,
+# by the fitted marginal, beyond the refined cells of the grid on either side.
+_UNVERIFIED_MASS = 1e-6
+_BATCH_NUMBERS = 2**22
 _ACCURACY_TOL = 1e-6
 _DROP_NATS = 30.0
 _STEP_NATS = 2.0
@@ -66,7 +70,6 @@ _EXTENSION_NODES = int(4 * _DROP_NATS / _STEP_NATS)
 _ZONE_NATS = 20.0
 _REFINE_TOL = 1e-2
 _REFINE_HALVINGS = 8
-_MAX_REMOVALS = 4
 _SPIKE_VALUES = 7
 _SPIKE_DRAWS = 64
 _SPIKE_NATS = 1.0
@@ -655,9 +658,11 @@ class GaussianBlockWarp(Warp):
     :math:`c > 0` and :math:`b / \sqrt c \le 100`, an exponential one (:math:`c = 0`)
     otherwise, each inverted in closed form.
 
-    Any node values give a bijection of :math:`\mathbb R^d` with this exact log
-    determinant and score, so the pullback is exact whatever the fit; a poor fit changes
-    how fast the chains meet, never what they sample. With the exact conditional modes,
+    In exact arithmetic, any node values give a bijection of :math:`\mathbb R^d` with
+    this exact log determinant and score, so the pullback is exact whatever the fit and a
+    poor fit changes only how fast the chains meet. In floating point, fields
+    extrapolated far past the end nodes can make the pulled-back density round to a wall
+    the chains do not cross, which cuts off the mass beyond it. With the exact conditional modes,
     factors and marginal of a conditionally Gaussian target, the pullback is
     :math:`\mathcal N(0, I)` to within the interpolation error.
 
@@ -914,12 +919,12 @@ class GaussianBlockWarp(Warp):
         g_block = grad_x[:, self.block]
         a = _solve_lower(chol, g_block)
         w = x[:, self.block] - mode
-        bend = np.einsum("ni,ni->n", w, np.matmul(dchol, a[:, :, None])[:, :, 0])
+        bend = (w * np.matmul(dchol, a[:, :, None])[:, :, 0]).sum(axis=1)
         grad_u = np.empty_like(grad_x)
         grad_u[:, self.block] = a
         grad_u[:, self.driver] = (
             np.exp(log_g)
-            * (grad_x[:, self.driver] + np.einsum("ni,ni->n", g_block, dmode) - bend - dlog_det_l)
+            * (grad_x[:, self.driver] + (g_block * dmode).sum(axis=1) - bend - dlog_det_l)
             + dlog_g
         )
         return grad_u
@@ -1052,10 +1057,11 @@ def _field_columns(modes: FloatArray, factors: FloatArray) -> FloatArray:
 
 def _solve_lower(chol: FloatArray, b: FloatArray) -> FloatArray:
     # L^-1 b at each row by forward substitution, a loop over the r rows batched over the
-    # points.
+    # points. Products are summed row by row, so that a row's bits do not depend on the
+    # batch, as einsum's do for a batch of one.
     out = np.empty_like(b)
     for i in range(b.shape[1]):
-        out[:, i] = (b[:, i] - np.einsum("nk,nk->n", chol[:, i, :i], out[:, :i])) / chol[:, i, i]
+        out[:, i] = (b[:, i] - (chol[:, i, :i] * out[:, :i]).sum(axis=1)) / chol[:, i, i]
     return out
 
 
@@ -1064,9 +1070,9 @@ def _solve_upper(chol: FloatArray, b: FloatArray) -> FloatArray:
     upper = np.ascontiguousarray(chol.transpose(0, 2, 1))
     out = np.empty_like(b)
     for i in range(b.shape[1] - 1, -1, -1):
-        out[:, i] = (
-            b[:, i] - np.einsum("nk,nk->n", upper[:, i, i + 1 :], out[:, i + 1 :])
-        ) / upper[:, i, i]
+        out[:, i] = (b[:, i] - (upper[:, i, i + 1 :] * out[:, i + 1 :]).sum(axis=1)) / upper[
+            :, i, i
+        ]
     return out
 
 
@@ -1238,9 +1244,12 @@ def detect_gaussian_block_warp(
        \le 10^{-6} \max\lvert g_j(x + s_j e_j) - g_j(x - s_j e_j)\rvert`, with
        :math:`g = \nabla \log \pi`.
     3. At the mean of the points, :math:`-\nabla^2_{RR} \log \pi` of these coordinates
-       is differenced along each coordinate; while moving one of them by its scale
-       changes it by more than :math:`10^{-6}` of its largest entry, the one that changes
-       it most leaves the block, at most 4 times. A coordinate outside the block that
+       times one Gaussian vector :math:`w` is differenced along each coordinate, and
+       without a coordinate that changes it by more than :math:`10^{-6}` of its largest
+       entry there is no driver. Otherwise :math:`-\nabla^2_{RR} \log \pi` itself is
+       differenced along each coordinate; while moving one of them by its scale
+       changes it by more than :math:`10^{-6}` of its largest entry and every coordinate
+       is in the block, the one that changes it most leaves it, once. A coordinate outside the block that
        changes it is a driver. There must be one, :math:`D`, and no other coordinate
        outside :math:`R`.
     4. The nodes of the driver's grid. At a value :math:`v` of :math:`x_D`, from a
@@ -1263,8 +1272,9 @@ def detect_gaussian_block_warp(
        :math:`\ell'` the slope of the last two nodes and :math:`h` the last step; a node
        that is not accurate is tried again at half the step, which then caps the side's
        steps, and ends the side at :math:`s_D / 2`. A side ends 30 nats below the
-       maximum of :math:`\ell`, and the detector gives up after 60 nodes on a side. A
-       side whose end slope of :math:`\ell` points outward grows once more, by 30 nats.
+       maximum of :math:`\ell`, and the detector gives up after 60 nodes in one extension
+       of a side. A side whose end slope of :math:`\ell` points outward grows once more,
+       by 30 nats.
     5. Refinement: in rounds, the midpoint of each cell within 20 nats of the maximum of
        :math:`\ell` is computed from its node nearer that maximum, and becomes a node if
        accurate. Its cell is split, and both halves checked in the next round, when the
@@ -1277,11 +1287,15 @@ def detect_gaussian_block_warp(
        for an exact fit, at 64 draws of :math:`u_R \sim \mathcal N(0, I)` at each of 7
        values of :math:`u_D` per side, from 3 past the end knot to the edge of the
        refined cells (at least 2 inside the end knot), must not exceed its median over
-       64 draws of :math:`u \sim \mathcal N(0, I)` by more than 1 nat.
+       64 draws of :math:`u \sim \mathcal N(0, I)` by more than 1 nat. Before it, the
+       fitted marginal must leave at most :math:`10^{-6}` of the driver's mass on each
+       side beyond the refined cells, :math:`\Phi(u_i)` or :math:`\Phi(-u_j)` at their
+       end knots :math:`i` and :math:`j`: past them the fields are not checked.
 
-    The detected warp only changes how fast a :class:`Pullback` kernel mixes, never what
-    it samples, but it must be fixed before the run: ``points`` and ``rng`` must be
-    independent of the run's random numbers.
+    The warp must be fixed before the run: ``points`` and ``rng`` must be independent
+    of the run's random numbers. It then changes how fast a :class:`Pullback` kernel
+    mixes and not what it samples, except where its extrapolation walls off mass in
+    floating point, which step 6 guards against.
 
     Parameters
     ----------
@@ -1297,13 +1311,13 @@ def detect_gaussian_block_warp(
     -------
     GaussianBlockWarp or None
         The warp, or ``None`` if no block is Gaussian given one driver to working
-        precision, or if its grid or spike check fails.
+        precision, or if its grid, the mass beyond it or the spike check fails.
 
     Notes
     -----
-    Cost: :math:`n(2d + 1)` gradient evaluations for step 2, :math:`(d + 1)(r + 1)` for each
-    test of step 3, :math:`r + 1` per node, and 960 log-density evaluations for the spike
-    check; a grid has a few hundred nodes on the targets measured.
+    Cost: :math:`n(2d + 1)` gradient evaluations for step 2, :math:`2(d + 1)` for the
+    screen of step 3 and, when it finds a change, :math:`(d + 1)(r + 1)` for each test, :math:`r + 1` per node, and 960 log-density evaluations for the spike
+    check; a grid had 50 to 2,000 nodes on the funnels and hierarchical models measured.
 
     Examples
     --------
@@ -1350,15 +1364,19 @@ def _detect_gaussian_block(
     if not len(block):
         return None, "no coordinate enters quadratically"
     center = points.mean(axis=0)
-    for removed in range(_MAX_REMOVALS + 1):
-        if not len(block):
-            return None, "no jointly quadratic block"
-        change = _hessian_changes(target, center, block, scales)
-        if change[block].max() <= _HESSIAN_TOL:
-            break
-        if removed == _MAX_REMOVALS:
-            return None, f"no jointly quadratic block after removing {_MAX_REMOVALS} coordinates"
+    # A screen of 2(d + 1) gradients: a block with a driver changes -H_RR w along it, for
+    # a random w almost surely.
+    screen = (rng.standard_normal(len(block)) * scales[block])[None]
+    if np.all(_hessian_changes(target, center, block, scales, screen) <= _HESSIAN_TOL):
+        return None, "no coordinate changes the curvature of the quadratic coordinates"
+    change = _hessian_changes(target, center, block, scales, np.diag(scales[block]))
+    if change[block].max() > _HESSIAN_TOL and len(block) == d:
+        # The driver can enter quadratically itself; a removed coordinate stays outside
+        # the block, so only a block of every coordinate can lose one.
         block = np.delete(block, np.argmax(change[block]))
+        change = _hessian_changes(target, center, block, scales, np.diag(scales[block]))
+    if change[block].max() > _HESSIAN_TOL:
+        return None, "no block whose curvature changes only with one coordinate outside it"
     outside = np.setdiff1d(np.arange(d), block)
     drivers = outside[change[outside] > _HESSIAN_TOL]
     if len(outside) == 0:
@@ -1368,6 +1386,8 @@ def _detect_gaussian_block(
     if len(outside) > 1:
         return None, f"{len(outside) - 1} coordinates outside the block that are not drivers"
     driver = int(drivers[0])
+    if scales[driver] / 2 ** (_REFINE_HALVINGS + 1) <= np.spacing(points[:, driver]).max():
+        return None, f"the spread of coordinate {driver} is too small for its values in float64"
     grid = _BlockGrid(target, block, driver, scales[driver])
     if not grid.start(points, scales[block]):
         return None, "the block is not Gaussian to working precision over the points' range"
@@ -1386,6 +1406,16 @@ def _detect_gaussian_block(
         warp = GaussianBlockWarp(driver, grid.v, grid.m, grid.chol, grid.ell)
     except ValueError as error:
         return None, str(error)
+    edges = np.flatnonzero(zone)[[0, -1]]
+    for side, end_u in ((-1, warp._u[edges[0]]), (1, -warp._u[edges[1]])):
+        beyond = np.exp(log_ndtr(end_u))
+        if beyond > _UNVERIFIED_MASS:
+            # Past the refined cells the fields are interpolated or extrapolated unchecked;
+            # in floating point they can wall off this mass, which the chains then miss.
+            return None, (
+                f"{beyond:.2g} of the driver's mass lies beyond the grid's refined cells on "
+                f"the {_SIDE[side]}, where the warp is unchecked"
+            )
     spike = _spike(target, warp, grid.v[zone], rng)
     if spike:
         return None, spike
@@ -1424,19 +1454,23 @@ def _quadratic_coordinates(target: Target, points: FloatArray, scales: FloatArra
 
 
 def _hessian_changes(
-    target: Target, center: FloatArray, block: IndexArray, scales: FloatArray
+    target: Target, center: FloatArray, block: IndexArray, scales: FloatArray, moves: FloatArray
 ) -> FloatArray:
-    # For each coordinate k, the largest change of -H_RR when center moves by s_k along k,
-    # relative to the largest entry of -H_RR at center: (d + 1)(r + 1) gradients in one
-    # call. -H_RR is differenced with steps s_R along R.
-    d, r = len(center), len(block)
+    # For each coordinate k, the largest change of -H_RR moves^T / |moves| when center moves
+    # by s_k along k, relative to its largest entry at center: (d + 1)(m + 1) gradients for
+    # m moves, in calls of at most _BATCH_NUMBERS numbers. H_RR moves^T is differenced
+    # exactly, since the gradient is linear along R.
+    d = len(center)
     bases = np.repeat(center[None], d + 1, axis=0)
     bases[1:] += np.eye(d) * scales
-    moved = np.repeat(bases[:, None], r + 1, axis=1)
-    moved[:, np.arange(1, r + 1), block] += scales[block]
-    _, g = target.log_prob_and_grad(moved.reshape(-1, d))
-    g = g.reshape(d + 1, r + 1, d)[:, :, block]
-    neg_hessian = -(g[:, 1:] - g[:, :1]) / scales[block][:, None]
+    moved = np.repeat(bases[:, None], len(moves) + 1, axis=1)
+    moved[:, 1:, block] += moves
+    flat = moved.reshape(-1, d)
+    chunks = np.array_split(flat, -(-flat.size // _BATCH_NUMBERS))
+    g = np.concatenate([target.log_prob_and_grad(chunk)[1] for chunk in chunks])
+    g = g.reshape(d + 1, len(moves) + 1, d)[:, :, block]
+    lengths = np.linalg.norm(moves, axis=1)[:, None]
+    neg_hessian = -(g[:, 1:] - g[:, :1]) / lengths
     with np.errstate(invalid="ignore", divide="ignore"):
         change = (
             np.abs(neg_hessian[1:] - neg_hessian[0]).max(axis=(1, 2))
@@ -1541,7 +1575,13 @@ class _BlockGrid:
                     ]
                 )
             self._insert(mid[ok], m[ok], chol[ok], ell[ok])
-            split = ok & ~(miss <= _REFINE_TOL) & (high - low >= 2 * least)
+            split = (
+                ok
+                & ~(miss <= _REFINE_TOL)
+                & (high - low >= 2 * least)
+                & (low < mid)
+                & (mid < high)
+            )
             low, high = (
                 np.concatenate([low[split], mid[split]]),
                 np.concatenate([mid[split], high[split]]),
@@ -1556,7 +1596,12 @@ class _BlockGrid:
         # whether each is accurate: r + 1 gradients per node, in one call.
         k, r = len(v), len(self.block)
         d = r + 1
-        inverse = np.linalg.inv(parent)
+        with np.errstate(over="ignore", invalid="ignore"):
+            inverse = np.linalg.inv(parent)
+        # A parent too degenerate to invert gives no node, and no probe at a NaN point.
+        usable = np.isfinite(inverse).all(axis=(1, 2)) & np.isfinite(base).all(axis=1)
+        inverse[~usable] = np.eye(r)
+        base = np.where(usable[:, None], base, 0.0)
         moved = np.empty((k, r + 1, d))
         moved[:, :, self.driver] = v[:, None]
         moved[:, :, self.block] = base[:, None]
@@ -1564,7 +1609,9 @@ class _BlockGrid:
         lp, g = self.target.log_prob_and_grad(moved.reshape(-1, d))
         g = g.reshape(k, r + 1, d)[:, :, self.block]
         a = -inverse @ (g[:, 1:] - g[:, :1]).transpose(0, 2, 1)
-        finite = np.isfinite(a).all(axis=(1, 2)) & (lp.reshape(k, r + 1) > -np.inf).all(axis=1)
+        finite = (
+            usable & np.isfinite(a).all(axis=(1, 2)) & (lp.reshape(k, r + 1) > -np.inf).all(axis=1)
+        )
         a[~finite] = np.eye(r)
         sym = 0.5 * (a + a.transpose(0, 2, 1))
         smallest = np.linalg.eigvalsh(sym)[:, 0]

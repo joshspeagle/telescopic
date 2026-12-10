@@ -4,7 +4,7 @@ import warnings
 import numpy as np
 import pytest
 
-from benchmarks import targets
+from benchmarks import hierarchical, targets
 from references import assert_z_scores
 from telescopic import CoupledSampler, Result, auto, examples, sample
 from telescopic import sampler as sampler_module
@@ -607,6 +607,27 @@ def test_automatic_estimates_are_unbiased(name, make, init, kernel, monkeypatch)
         warnings.simplefilter("always")
         assert_z_scores(z_scores, 400, 21)
     assert not [w for w in caught if issubclass(w.category, InputWarning)]
+
+
+@pytest.mark.slow
+def test_automatic_estimates_on_a_hierarchical_model_are_unbiased():
+    # The block warp on a model whose effects are Gaussian given log tau: the means of
+    # log tau and of the first effect, exact by quadrature, under the tolerance rule.
+    case = hierarchical.normal_means(10)
+
+    def z_scores(n, rng):
+        z = []
+        for seed in rng.integers(2**32, size=4):
+            result = sample(
+                case.log_prob, case.matched, n, grad=case.grad, vectorize=True, rng=int(seed)
+            )
+            assert result.tuning.strategy == "warped_block"
+            estimate = result.mean(control_variates=False)
+            exact = [estimand.mean for estimand in case.estimands]
+            z.extend((estimate.value[1:3] - exact) / estimate.standard_error[1:3])
+        return np.array(z)
+
+    assert_z_scores(z_scores, 200, 22)
 
 
 @pytest.mark.slow
