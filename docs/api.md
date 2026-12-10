@@ -90,15 +90,15 @@ and, for `telescopic.plotting`, its three colors, and a table of its classes.
    ~telescopic.warps.Pullback
 ```
 
-## Planning
+## Automatic mode
 
 ```{eval-rst}
 .. autosummary::
    :toctree: api
    :nosignatures:
 
-   telescopic.planning
-   ~telescopic.planning.Planner
+   telescopic.auto
+   ~telescopic.auto.Auto
 ```
 
 ## Diagnostics, plots and checks

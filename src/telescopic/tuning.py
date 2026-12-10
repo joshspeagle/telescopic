@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib
 import warnings
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -92,14 +93,14 @@ class TuningReport:
         How many times wider than the target the initial distribution is, as
         ``initial_width`` of :class:`PilotRun` defines it.
     strategy : str, optional
-        For a kernel that :class:`~telescopic.planning.Planner` chose, the strategy it
+        For a kernel that :class:`~telescopic.auto.Auto` chose, the strategy it
         chose: ``"warped_exponential"``, ``"warped_shear"``, ``"multimodal"``,
-        ``"unimodal"`` or ``"random_walk"``. Not saved with a result.
+        ``"unimodal"`` or ``"random_walk"``.
     notes : tuple of str
-        The planner's notes on what it found and chose, its fallbacks among them; empty
-        for a kernel the planner did not choose. Not saved with a result.
+        The automatic mode's notes on what it found and chose, its fallbacks among them;
+        empty for a kernel it did not choose.
     initial : object, optional
-        The initial distribution that the planner fitted, which replaces the given one
+        The initial distribution that the automatic mode fitted, which replaces the given one
         for the pilot pairs and the replicates; ``None`` when the given one is kept. Not
         saved with a result, whose ``initial`` holds it.
     """
@@ -491,8 +492,8 @@ def choose_k(meeting_times: npt.ArrayLike, quantile: float = 0.99) -> int:
 
 
 def _mode_starts(dist: Any, root: Any, n_starts: int | None = None) -> FloatArray:
-    # The starts of find_modes, min(16, max(8, 2d)) draws by default, which the planner
-    # also probes.
+    # The starts of find_modes, min(16, max(8, 2d)) draws by default, which the automatic
+    # mode also probes.
     generator = replicate_generator(root, TUNING, 0)
     first = draw(dist, generator)
     d = len(first)
@@ -615,6 +616,9 @@ def find_modes(
 
     from scipy.optimize import minimize
 
+    # Imported by name: threadpoolctl ships no type information.
+    threadpool_limits = importlib.import_module("threadpoolctl").threadpool_limits
+
     best: list[Any] = []
 
     def negative(x: FloatArray) -> tuple[float, FloatArray]:
@@ -640,7 +644,9 @@ def find_modes(
         # With both tolerances 0, L-BFGS-B stops at max_iter or where it can make no
         # progress, whatever the units of x or the size of log pi; the decrement decides.
         best[:] = [starts[i], -np.inf, None]
-        with warnings.catch_warnings():
+        # One BLAS thread: L-BFGS-B's products of d-vectors cost far more in threads
+        # than in arithmetic, 40 times the time of the search in 10 dimensions on 4.
+        with warnings.catch_warnings(), threadpool_limits(1):
             # SciPy builds the result's inverse-Hessian product from 1 / (s'y) of its
             # last steps, which overflows where they are tiny near a maximum; the
             # product is not used here.

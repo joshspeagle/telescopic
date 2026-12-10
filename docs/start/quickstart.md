@@ -75,8 +75,10 @@ result = telescopic.sample(
 result.summary()
 ```
 
-Before the replicates, `sample` ran two short pilots: four adaptive chains, which tuned
-the proposal of a random-walk kernel, and 100 pairs, whose {term}`meeting times <meeting time>` chose `k`, the
+With no gradient given, the automatic mode chose a random-walk kernel
+([The automatic mode](../guide/kernels.md#the-automatic-mode)). Before the replicates,
+`sample` ran two short pilots: four adaptive chains, which tuned its proposal, and 100
+pairs, whose {term}`meeting times <meeting time>` chose `k`, the
 lag and `m`. It then ran 100 replicates.
 
 ## Reading the summary

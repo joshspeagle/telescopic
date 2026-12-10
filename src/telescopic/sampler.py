@@ -28,9 +28,9 @@ from telescopic._types import (
     parameter_names,
     real_array,
 )
+from telescopic.auto import Auto
 from telescopic.initial import Empirical, as_initial, draw
 from telescopic.kernels import HMC, MALA, Independence, Kernel, RandomWalk
-from telescopic.planning import Planner
 from telescopic.results import Result
 from telescopic.target import Target
 from telescopic.tuning import TuningReport, choose_k
@@ -39,14 +39,13 @@ from telescopic.warps import BoxWarp, Pullback
 
 __all__ = ["CoupledSampler", "sample"]
 
-# What each kernel string makes. Making the planner the default is replacing "auto"'s.
+# What each kernel string makes.
 KERNELS: dict[str, Callable[[], Kernel]] = {
-    "auto": RandomWalk,
+    "auto": Auto,
     "rwmh": RandomWalk,
     "mala": MALA,
     "hmc": HMC,
     "independence": Independence,
-    "plan": Planner,
 }
 PILOT_REPLICATES = 100
 # The default of check_grad on CoupledSampler and sample (DECISIONS #159).
@@ -95,7 +94,7 @@ class CoupledSampler:
         Extra keyword arguments of these functions.
     grad : callable, optional
         :math:`\nabla\log\pi` with the signature of ``log_prob``. Only the kernels that
-        need it, MALA and HMC, evaluate it; ``"auto"`` is random-walk Metropolis.
+        need it, the automatic mode, MALA and HMC, evaluate it.
     log_prob_and_grad : callable, optional
         In place of ``grad``: the pair :math:`(\log\pi, \nabla\log\pi)` from one call
         with the signature of ``log_prob``, as JAX's ``value_and_grad`` gives, which
@@ -110,12 +109,11 @@ class CoupledSampler:
         output, and the estimates agree within their error bars (Reproducibility, in
         :doc:`/guide/parallel`).
     kernel : Kernel or str
-        A kernel, or one of ``"auto"`` and ``"rwmh"`` (random-walk Metropolis with the
-        reflection-maximal coupling), ``"mala"`` and ``"hmc"`` (which need ``grad`` or
-        ``log_prob_and_grad``), ``"independence"`` and ``"plan"``, a
-        :class:`~telescopic.planning.Planner`. A planner chooses the kernel and a new
-        initial distribution, which replaces ``init`` for the pilot pairs and the
-        replicates, when the kernel is tuned.
+        A kernel, or one of ``"auto"``, the automatic mode
+        (:class:`~telescopic.auto.Auto` with its defaults), ``"rwmh"`` (random-walk
+        Metropolis with the reflection-maximal coupling), ``"mala"`` and ``"hmc"``
+        (which need ``grad`` or ``log_prob_and_grad``) and ``"independence"``. The
+        automatic mode chooses the kernel and the initial distribution when tuned.
     lower, upper : float or array_like of shape (d,), optional
         Bounds that contain the support, ``-inf`` or ``inf`` for a coordinate without
         one; bounds narrower than the support truncate the target to them. Given
@@ -124,8 +122,8 @@ class CoupledSampler:
         upper))``, so its proposals never leave the bounds; the estimates are of the
         target itself. A kernel already wrapped in that Pullback, as a result's is, is
         kept; one holding another Pullback, or a Gibbs component, raises. The initial
-        distribution must draw inside the bounds. A planner then plans on the unbounded
-        scale, its modes mapped there, without looking for warps.
+        distribution must draw inside the bounds. The automatic mode then chooses on the
+        unbounded scale, its modes mapped there, without looking for warps.
     names : sequence of str, optional
         Parameter names for summaries.
     pool : None, int, executor or pool
@@ -172,12 +170,12 @@ class CoupledSampler:
     Attributes
     ----------
     kernel : Kernel
-        The kernel, replaced by its tuned copy when tuned, or a planner's choice; with
-        ``lower`` or ``upper``, a :class:`~telescopic.warps.Pullback` through a
+        The kernel, replaced by its tuned copy when tuned, or the automatic mode's
+        choice; with ``lower`` or ``upper``, a :class:`~telescopic.warps.Pullback` through a
         :class:`~telescopic.warps.BoxWarp`.
     initial : object
         The initial distribution, with ``rvs(random_state=generator)``: ``init``, or the
-        one a planner fitted once the kernel is tuned.
+        one the automatic mode fitted once the kernel is tuned.
     gradient_check : telescopic.diagnostics.GradientCheck or None
         What the gradient check compared; ``None`` when it did not run.
     tuning : TuningReport or None
@@ -252,7 +250,7 @@ class CoupledSampler:
         self._replicates: engine.Replicates | None = None
         # From its own stream, before any tuning, so that it changes no result.
         self.gradient_check: diagnostics.GradientCheck | None = None
-        uses_grad = self.kernel.needs_grad or (_plans(self.kernel) and self.target.has_grad)
+        uses_grad = self.kernel.needs_grad or (_is_auto(self.kernel) and self.target.has_grad)
         if check_grad and uses_grad:
             self.gradient_check = check_gradient(
                 cast(Callable[..., Any], log_prob),
@@ -290,10 +288,11 @@ class CoupledSampler:
         a different target or kernel goes unnoticed and mixes replicates of two runs. Pass
         ``result.kernel`` when it is a kernel. A loaded result holds only the kernel's
         description: pass the kernel as it was built, untuned, and ``resume`` tunes it
-        again from the result's seed. A planner plans again from that seed, with the
-        ``init`` of the run, and its fitted initial distribution replaces ``init``; or
-        pass ``result.kernel`` and ``result.initial``. It warns when the kernel's tuning
-        or description, or a planner's initial distribution, differs from the result's;
+        again from the result's seed. The automatic mode chooses again from that seed,
+        with the ``init`` of the run, and its fitted initial distribution replaces
+        ``init``; or pass ``result.kernel`` and ``result.initial``. It warns when the
+        kernel's tuning or description, or the automatic mode's initial distribution,
+        differs from the result's;
         everything is adopted before any warning.
 
         Parameters
@@ -328,8 +327,8 @@ class CoupledSampler:
         # start with the class's name; a description without one (an object's default
         # repr) is not compared.
         ran = None if record.kernel is None else str(record.kernel)
-        # A planner's kernel is known once it plans, in _adopt, which compares it.
-        if ran is not None and "(" in ran and not _plans(self.kernel):
+        # The automatic mode's kernel is known once it is tuned, in _adopt, which compares it.
+        if ran is not None and "(" in ran and not _is_auto(self.kernel):
             ran, mine = ran.split("(", 1)[0], str(self.kernel).split("(", 1)[0]
             if ran != mine:
                 raise ValueError(
@@ -353,7 +352,7 @@ class CoupledSampler:
         # names, tuning an untuned kernel again; source names it in the warning.
         replicates = record.replicates
         seed, kernel, report = root_seed(replicates.seed), self.kernel, record.tuning
-        initial, planned = self.initial, False
+        initial, fitted = self.initial, False
         ran = None if record.kernel is None else str(record.kernel)
         if not kernel.is_tuned:
             # From the tuning namespace of the run's seed, as the run tuned it (spec
@@ -361,14 +360,16 @@ class CoupledSampler:
             with tuning(self.progress):
                 kernel, report = kernel.tune(self.target, self.initial, seed)
             if report is not None and report.initial is not None:
-                initial, planned = report.initial, True
-            # A planner's choice is compared here, by the classes its description names, so
-            # that a plan of another kind raises as another kernel does in resume.
-            if _plans(self.kernel) and ran is not None and "(" in ran:
+                initial, fitted = report.initial, True
+            # The automatic mode's choice is compared here, by the classes its description
+            # names, so that a choice of another kind raises as another kernel does in resume.
+            if _is_auto(self.kernel) and ran is not None and "(" in ran:
                 classes = re.findall(r"\b[A-Z]\w*(?=\()", ran)
                 if classes != re.findall(r"\b[A-Z]\w*(?=\()", str(kernel)):
                     raise ValueError(
-                        f"{source} was run with {ran}, but the planner chose {kernel}"
+                        f"{source} was run with {ran}, but the automatic mode chose {kernel}; "
+                        'pass the kernel it was run with, such as kernel="rwmh" for a run '
+                        "of the random walk"
                     )
         # Everything is adopted at once, before any warning, so that a tuning that raises,
         # or a warning made an error, leaves the sampler either as it was or resumed.
@@ -384,16 +385,16 @@ class CoupledSampler:
             differs = not (
                 np.array_equal(new.mean, kept.mean) and np.array_equal(new.cov, kept.cov)
             )
-        if planned and record.initial is not None:
+        if fitted and record.initial is not None:
             differs |= str(initial) != str(record.initial)
         elif report is record.tuning and report is not None and report.initial is not None:
-            # A planned run resumed with its kernel: its start is the planner's.
+            # An automatic run resumed with its kernel: its start is the fitted one.
             differs |= str(initial) != str(report.initial)
         if differs or (ran is not None and str(kernel) != ran):
             warn(
                 f"the sampler's kernel differs from that of {source}: the target, the "
                 "initial distribution or the kernel differ from the run's, or the kernel was "
-                "tuned or planned again on another machine, library version or number of "
+                "tuned or chosen again on another machine, library version or number of "
                 "BLAS threads; the run keeps the sampler's kernel and initial distribution",
                 InputWarning,
             )
@@ -419,7 +420,7 @@ class CoupledSampler:
             with tuning(progress):
                 self.kernel, self.tuning = self.kernel.tune(self.target, self.initial, self.seed)
             if self.tuning is not None and self.tuning.initial is not None:
-                self.initial = self.tuning.initial  # a planner's start
+                self.initial = self.tuning.initial  # the automatic mode's start
             _warn_tuning(self.tuning)
         return self.tuning
 
@@ -1065,7 +1066,7 @@ def sample(
         Extra keyword arguments of these functions.
     grad : callable, optional
         :math:`\nabla\log\pi` with the signature of ``log_prob``. Only the kernels that
-        need it, MALA and HMC, evaluate it; ``"auto"`` is random-walk Metropolis.
+        need it, the automatic mode, MALA and HMC, evaluate it.
     log_prob_and_grad : callable, optional
         In place of ``grad``: the pair :math:`(\log\pi, \nabla\log\pi)` from one call;
         see :class:`CoupledSampler`.
@@ -1078,10 +1079,8 @@ def sample(
         output, and the estimates agree within their error bars (Reproducibility, in
         :doc:`/guide/parallel`).
     kernel : Kernel or str
-        A kernel, or one of ``"auto"`` and ``"rwmh"`` (random-walk Metropolis with the
-        reflection-maximal coupling), ``"mala"`` and ``"hmc"`` (which need ``grad`` or
-        ``log_prob_and_grad``), ``"independence"`` and ``"plan"``, a
-        :class:`~telescopic.planning.Planner`, as for :class:`CoupledSampler`.
+        A kernel, or one of ``"auto"`` (the automatic mode), ``"rwmh"``, ``"mala"``,
+        ``"hmc"`` and ``"independence"``, as for :class:`CoupledSampler`.
     lower, upper : float or array_like of shape (d,), optional
         Bounds of the support, ``-inf`` or ``inf`` for none; given either, the kernel
         runs on the unbounded scale of a :class:`~telescopic.warps.BoxWarp`. See
@@ -1306,9 +1305,9 @@ class _ZeroedGradients:
             )
 
 
-def _plans(kernel: Kernel) -> bool:
-    # Whether the kernel is a planner, alone or through the BoxWarp of declared bounds.
-    return isinstance(kernel.kernel if isinstance(kernel, Pullback) else kernel, Planner)
+def _is_auto(kernel: Kernel) -> bool:
+    # Whether the kernel is the automatic mode, alone or through the BoxWarp of bounds.
+    return isinstance(kernel.kernel if isinstance(kernel, Pullback) else kernel, Auto)
 
 
 def _warn_tuning(report: TuningReport | None) -> None:
@@ -1391,20 +1390,20 @@ def _bounded(
         raise ValueError(f"{error}: the initial distribution must draw inside them") from None
     if isinstance(kernel, Pullback) and repr(kernel.warp) == repr(warp):
         inner = kernel.kernel
-        if isinstance(inner, Planner) and inner.detect_warps:
-            return Pullback(Planner(inner.modes, inner.max_modes, detect_warps=False), warp)
+        if isinstance(inner, Auto) and inner.detect_warps:
+            return Pullback(Auto(inner.modes, inner.max_modes, detect_warps=False), warp)
         return kernel  # already run through these bounds, as a result's kernel is
-    if isinstance(kernel, Planner):
-        # Planned on the unbounded scale, where a warp would nest a second Pullback.
+    if isinstance(kernel, Auto):
+        # Chosen on the unbounded scale, where a warp would nest a second Pullback.
         modes = kernel.modes
         if modes is not None:
             try:
                 modes = warp.x_to_u(modes)
             except ValueError as error:
                 raise ValueError(
-                    f"the planner's modes must lie inside the bounds: {error}"
+                    f"the modes of Auto must lie inside the bounds: {error}"
                 ) from None
-        return Pullback(Planner(modes, kernel.max_modes, detect_warps=False), warp)
+        return Pullback(Auto(modes, kernel.max_modes, detect_warps=False), warp)
     if "Pullback(" in repr(kernel):
         raise ValueError(
             "lower and upper run the kernel through a BoxWarp, but the kernel already holds "

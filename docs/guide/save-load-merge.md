@@ -113,11 +113,12 @@ sampler.run(200).n_replicates
 sampler, which must give the result's seed. It cannot check that the target, the initial
 distribution and the kernel's parameters are the run's: a sampler built with others
 continues the indices of the result and mixes replicates of two different runs without a
-warning. A sampler with `kernel="plan"` plans again from the result's seed, raises if the
-planner chooses other classes of kernel than the run's, and replaces `init` with the
-planner's fitted initial distribution
-([The planner](kernels.md#the-planner)). A result merged from runs made apart continues above the highest index any of
-them requested, so the gaps between them stay free for other runs. Replicates that a cap
+warning. A sampler with `kernel="auto"` chooses again from the result's seed, raises if
+it chooses other classes of kernel than the run's, and replaces `init` with the
+initial distribution it fits ([The automatic mode](kernels.md#the-automatic-mode)). A
+run of telescopic 0.1.0's default kernel, the random walk, resumes with
+`kernel="rwmh"`. A result merged from runs made apart continues above the highest index
+any of them requested, so the gaps between them stay free for other runs. Replicates that a cap
 censored are kept and never rerun.
 
 With a log-density evaluated point by point, a resumed run's replicates are bitwise

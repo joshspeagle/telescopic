@@ -245,10 +245,11 @@ density, gradients taken as 0 because they were not finite where the log-density
 the log-density when a sampler is built, or a check of it that could compare nothing
 ([Checking the gradient](../guide/log-density.md#checking-the-gradient)), a run that, with its
 first estimates, would take more than 1 GB ([Settings](../guide/settings.md#memory-and-thinning)),
-a resumed result whose kernel, given or tuned again, or whose planned initial
+a resumed result whose kernel, given or tuned again, or whose fitted initial
 distribution, differs from the result's
-([Continuing a run](../guide/save-load-merge.md#continuing-a-run)), a planner that falls
-back from a strategy that failed ([The planner](../guide/kernels.md#the-planner)), and control variates
+([Continuing a run](../guide/save-load-merge.md#continuing-a-run)), the automatic mode
+falling back from a strategy that failed
+([The automatic mode](../guide/kernels.md#the-automatic-mode)), and control variates
 that cannot be used, and return the plain estimate, or that leave some replicates
 unadjusted or give a wider interval than the plain one
 ([Control variates](../guide/estimates.md#control-variates)).

@@ -671,7 +671,7 @@ class Result:
             "max_iter": self.max_iter,
             "kernel": str(self.kernel),
             "strategy": None if self.tuning is None else self.tuning.strategy,
-            "planner_notes": [] if self.tuning is None else list(self.tuning.notes),
+            "auto_notes": [] if self.tuning is None else list(self.tuning.notes),
             **self.diagnostics(),
             "interrupted": self.interrupted,
             "abandoned": len(self.abandoned),
@@ -1044,8 +1044,8 @@ class Summary:
     ``repr`` gives the table, then the footer as lines of at most 80 characters (a word
     longer than that keeps its line), with the kernel on a line of its own and its
     floats to 4 significant figures, followed for a kernel that
-    :class:`~telescopic.planning.Planner` chose by its strategy and notes. A notebook shows the summary as an HTML table and
-    the footer as a list, one warning per item.
+    :class:`~telescopic.auto.Auto` chose by its strategy and notes. A notebook shows
+    the summary as an HTML table and the footer as a list, one warning per item.
 
     Attributes
     ----------
@@ -1055,8 +1055,8 @@ class Summary:
         each with one entry per parameter.
     footer : dict
         The configuration and diagnostics of the run, and the warnings that apply;
-        ``strategy`` and ``planner_notes`` hold the planner's strategy and notes, ``None``
-        and empty for a kernel it did not choose or a loaded result.
+        ``strategy`` and ``auto_notes`` hold the automatic mode's strategy and notes,
+        ``None`` and empty for a kernel it did not choose.
     """
 
     names: list[str]
@@ -1151,8 +1151,8 @@ class Summary:
             )
         lines.append(f"kernel: {kernel}")
         if footer["strategy"] is not None:
-            lines.append(f"planner: the {footer['strategy']} strategy")
-            lines += [f"planner: {note}" for note in footer["planner_notes"]]
+            lines.append(f"auto: the {footer['strategy']} strategy")
+            lines += [f"auto: {note}" for note in footer["auto_notes"]]
         lines.append(
             f"meeting times: median {times[0]}, 90% {times[1]}, 99% {times[2]}, max "
             f"{times[3]}; censored {footer['censored']}"
