@@ -63,6 +63,13 @@ All notable changes to this project are documented here. The format follows
   from the initial distribution that the automatic mode fits, unless it falls back to
   the random walk, and the given one serves to inspect the target. A run of 0.1.0's
   default given a gradient resumes with `kernel="rwmh"` (#235, #256).
+- The automatic mode's `multimodal` and `unimodal` strategies no longer run the adaptive
+  Metropolis tuning chains, $\max(2000, 200d, 10d^2)$ steps on 4 chains: MALA keeps the
+  Laplace covariance and tunes only its step size, from draws of the fitted initial
+  distribution. Their `TuningReport` holds the mode and its Laplace covariance as
+  `mean` and `cov`, leaves `acceptance`, `rhat`, `n_steps` and `initial_width` as
+  `None`, and the warnings of disagreeing tuning chains and of a wide start do not run
+  for them. Kernels named or given, and the other strategies, keep the chains (#257).
 - Results are saved in schema 3, which adds `n_outside_support` to the counts; files of
   schema 2 load with a count of 0, and telescopic 0.1.0 refuses files of schema 3 with
   a message to upgrade.

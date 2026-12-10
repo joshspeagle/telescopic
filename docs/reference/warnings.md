@@ -110,7 +110,9 @@ several modes, unless the initial distribution already covers every mode, one th
 ([Initial distributions](../guide/initial-distribution.md#choosing-one)); for a NaN, a target written in
 coordinates centered near 0, or the kernel's parameters given instead of tuned
 ([Kernels](../guide/kernels.md)). Chains that agree can still all sit in one mode, and the
-warning is then silent ([Tuning](../guide/kernels.md#tuning)).
+warning is then silent ([Tuning](../guide/kernels.md#tuning)). The automatic mode's
+`multimodal` and `unimodal` strategies run no adaptive chains, so their `rhat` is `None`
+and the warning does not run ([The automatic mode](../guide/kernels.md#the-automatic-mode)).
 
 ### A start far wider than the target (`wide`)
 
@@ -123,7 +125,9 @@ or the first {meth}`~telescopic.CoupledSampler.run`. {func}`telescopic.diagnosti
 and {meth}`telescopic.Result.check` list it unless the run's `k` is larger than the `k`
 that the meeting-time pilot's rule gave when the run's settings were fixed, or no such
 pilot had run then: a larger `k` is its remedy. A kernel given with every parameter has
-no tuning pilot, and the warning is then silent. **Meaning:** the
+no tuning pilot, and the automatic mode's `multimodal` and `unimodal` strategies run no
+adaptive chains and start the pairs from their own fit, so their `initial_width` is
+`None`: the warning is then silent. **Meaning:** the
 automatic `k`, the 99% quantile of the pilot's meeting times, leaves about one pair in a
 hundred meeting while its chain is still on its way to the target; from a start this
 wide, those replicates can dominate the variance of the estimates

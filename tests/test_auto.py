@@ -19,6 +19,7 @@ from telescopic.kernels import (
     MultivariateT,
     RandomWalk,
 )
+from telescopic.kernels import base as kernels_base
 from telescopic.target import Target
 from telescopic.warnings import ConvergenceWarning, InputWarning
 from telescopic.warps import (
@@ -71,6 +72,66 @@ def test_auto_uses_mala_alone_above_8_dimensions():
     sampler = auto_sampler(examples.gaussian(9))
     assert sampler.tuning.strategy == "unimodal"
     assert isinstance(sampler.kernel, MALA)
+
+
+@pytest.mark.parametrize("strategy", ["unimodal", "multimodal"])
+def test_the_laplace_strategies_tune_without_pilot_chains(monkeypatch, strategy):
+    def no_pilot(*args, **kwargs):
+        raise AssertionError("the adaptive Metropolis pilot ran")
+
+    monkeypatch.setattr(kernels_base, "adaptive_metropolis", no_pilot)
+    if strategy == "unimodal":
+        sampler = auto_sampler(examples.gaussian(2))
+    else:
+        sampler = auto_sampler(
+            examples.mixture(), init=Normal([10.0], [[1.0]]), kernel=Auto(modes=[[-4.0]])
+        )
+    report = sampler.tuning
+    assert report.strategy == strategy
+    # Only the pilot chains give these; the report keeps the Laplace fit of MALA.
+    unset = ("acceptance", "rhat", "n_steps", "initial_width")
+    assert all(getattr(report, name) is None for name in unset)
+    np.testing.assert_array_equal(report.cov, sampler.kernel.kernels[0].cov)
+
+
+SHIFT = np.array([10.0, 0.0])
+
+
+def two_mode_parts(x):
+    # The log-densities of the two halves of N(-SHIFT, I) + N(SHIFT, I), up to a constant.
+    return np.stack([-0.5 * np.sum((x - SHIFT) ** 2, -1), -0.5 * np.sum((x + SHIFT) ** 2, -1)], -1)
+
+
+def two_mode_density(x):
+    return np.logaddexp.reduce(two_mode_parts(x), axis=-1)
+
+
+def two_mode_gradient(x):
+    share = np.exp(two_mode_parts(x) - two_mode_density(x)[..., None])
+    return -(share[..., :1] * (x - SHIFT) + share[..., 1:] * (x + SHIFT))
+
+
+def test_no_tuning_warning_fires_for_the_laplace_strategies():
+    # The pilot chains, started in both modes from the fitted start over them, stayed
+    # there and warned that they disagree, advising a start that covers every mode.
+    sampler = CoupledSampler(
+        two_mode_density,
+        Normal(np.zeros(2), 100 * np.eye(2)),
+        grad=two_mode_gradient,
+        vectorize=True,
+        rng=0,
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", ConvergenceWarning)
+        sampler.tune()
+    assert sampler.tuning.strategy == "multimodal"
+
+
+def test_a_kernel_the_user_chooses_still_tunes_on_pilot_chains():
+    example = examples.gaussian(2)
+    sampler = auto_sampler(example, kernel=MALA(cov=example.cov))
+    report = sampler.tuning
+    assert (report.n_steps, report.acceptance.shape, report.rhat.shape) == (2000, (4,), (2,))
 
 
 def test_auto_chooses_multimodal_with_a_start_over_the_modes():

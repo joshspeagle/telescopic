@@ -99,7 +99,12 @@ def write(path: str | os.PathLike[str] | IO[bytes], record: Record) -> None:
     arrays = {f"replicates.{name}": getattr(replicates, name) for name in COMMON_ARRAYS}
     arrays |= {f"{FAMILY}.{name}": getattr(replicates, name) for name in COUPLED_ARRAYS}
     if tuning is not None:
-        arrays |= {f"tuning.{name}": getattr(tuning, name) for name in TUNING_ARRAYS}
+        # A report without pilot chains has no acceptance and no R-hat.
+        arrays |= {
+            f"tuning.{name}": getattr(tuning, name)
+            for name in TUNING_ARRAYS
+            if getattr(tuning, name) is not None
+        }
     if record.pilot is not None:
         arrays["pilot"] = record.pilot
     metadata = {
@@ -189,7 +194,7 @@ def read(path: str | os.PathLike[str] | IO[bytes]) -> Record:
             # Files written before the notes were saved lack them, and the strategy.
             tuning["notes"] = tuple(tuning.get("notes", ()))
             tuning = TuningReport(
-                **{name: data[f"tuning.{name}"] for name in TUNING_ARRAYS}, **tuning
+                **{name: data.get(f"tuning.{name}") for name in TUNING_ARRAYS}, **tuning
             )
         return Record(
             replicates,

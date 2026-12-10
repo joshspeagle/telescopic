@@ -163,7 +163,9 @@ tuning pilot
   ([Choose a kernel](../guide/kernels.md)). The `tuning` warning checks their $\hat R$,
   the `wide` warning their spread against that of the initial distribution's draws,
   and `result.tuning` holds their report
-  ([The automatic pipeline](../guide/settings.md#the-automatic-pipeline)).
+  ([The automatic pipeline](../guide/settings.md#the-automatic-pipeline)). The automatic
+  mode's `multimodal` and `unimodal` strategies run no adaptive chains, only the tuning
+  of MALA's `step_size` ([The automatic mode](../guide/kernels.md#the-automatic-mode)).
 
 unbiased
   Of an estimate: its expected value equals the quantity it estimates. The estimates of

@@ -73,25 +73,34 @@ MAX_DECREMENT = 0.5
 class TuningReport:
     r"""What a tuning pilot found.
 
+    The automatic mode's ``"unimodal"`` and ``"multimodal"`` strategies tune without the
+    adaptive Metropolis pilot chains (:class:`~telescopic.auto.Auto`), so their report
+    leaves the fields that only those chains give unset: ``acceptance``, ``rhat``,
+    ``n_steps`` and ``initial_width`` are ``None``, and the warnings that read them, of
+    chains that disagree and of a start far wider than the target, do not run.
+
     Attributes
     ----------
     mean, cov : ndarray, shapes (d,) and (d, d)
-        Mean and covariance of the pilot chains' second halves, pooled.
-    acceptance : ndarray, shape (4,)
-        Acceptance rates of the chains' second halves.
-    rhat : ndarray, shape (d,)
+        Mean and covariance of the pilot chains' second halves, pooled. Without pilot
+        chains, the mode of largest Laplace mass and its Laplace covariance, which is
+        MALA's covariance.
+    acceptance : ndarray, shape (4,), optional
+        Acceptance rates of the chains' second halves; ``None`` without pilot chains.
+    rhat : ndarray, shape (d,), optional
         Gelman-Rubin :math:`\hat R` of the second halves; well above 1 when the chains
         disagree, because they sit in different modes or have not converged. A value
         near 1 does not show that the chains found every mode: on a target with
-        well-separated modes, the chains can settle in the same one.
-    n_steps : int
-        Steps per chain.
+        well-separated modes, the chains can settle in the same one. ``None`` without
+        pilot chains.
+    n_steps : int, optional
+        Steps per chain; ``None`` without pilot chains.
     max_weight_ratio : float, optional
         For an independence kernel, the largest weight :math:`\pi/q` of the pilot's draws
         relative to their median: large values announce heavy-tailed meeting times.
     initial_width : float, optional
         How many times wider than the target the initial distribution is, as
-        ``initial_width`` of :class:`PilotRun` defines it.
+        ``initial_width`` of :class:`PilotRun` defines it; ``None`` without pilot chains.
     strategy : str, optional
         For a kernel that :class:`~telescopic.auto.Auto` chose, the strategy it
         chose: ``"warped_exponential"``, ``"warped_shear"``, ``"multimodal"``,
@@ -107,9 +116,9 @@ class TuningReport:
 
     mean: FloatArray
     cov: FloatArray
-    acceptance: FloatArray
-    rhat: FloatArray
-    n_steps: int
+    acceptance: FloatArray | None
+    rhat: FloatArray | None
+    n_steps: int | None
     max_weight_ratio: float | None = None
     initial_width: float | None = None
     strategy: str | None = None
@@ -425,6 +434,21 @@ def dual_averaging(
     """
     target_acceptance = real("target_acceptance", target_acceptance, 0, 1)
     step_size = real("step_size", step_size, 0, np.inf)
+    return _dual_averaging(
+        kernel_at, target, pilot.samples[:, -1], rng, target_acceptance, step_size
+    )
+
+
+def _dual_averaging(
+    kernel_at: Callable[[float], Kernel],
+    target: Target,
+    starts: FloatArray,
+    rng: Seed,
+    target_acceptance: float,
+    step_size: float,
+) -> float:
+    # dual_averaging from the 4 rows of starts, which the automatic mode draws from its
+    # fitted start in place of a pilot's last states.
     root = root_seed(rng)
     draws = tuning_draws(root, N_CHAINS, N_CHAINS)
     # Not init_state, which raises at a gradient that is not finite where the density is:
@@ -432,7 +456,7 @@ def dual_averaging(
     # them, so such a gradient is taken as 0 there too (DECISIONS #113).
     from telescopic.kernels.base import evaluate
 
-    kernel, starts = kernel_at(step_size), pilot.samples[:, -1]
+    kernel = kernel_at(step_size)
     kernel.check_ndim(starts.shape[1])
     kernel.check_target(target)
     state = evaluate(target, starts, kernel.needs_grad)

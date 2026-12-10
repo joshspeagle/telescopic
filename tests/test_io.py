@@ -202,6 +202,17 @@ def test_a_file_without_the_newer_tuning_fields_loads_their_defaults(result):
         assert loaded.tuning.notes == ()
 
 
+def test_a_tuning_report_without_pilot_chains_round_trips_with_those_fields_unset():
+    # The automatic mode's unimodal strategy tunes without pilot chains.
+    example = telescopic.examples.gaussian(2)
+    result = telescopic.sample(
+        example.log_prob, example.initial, 5, grad=example.grad, vectorize=True, rng=0
+    )
+    loaded = reloaded(result).tuning
+    assert (loaded.acceptance, loaded.rhat, loaded.n_steps) == (None, None, None)
+    np.testing.assert_array_equal(loaded.cov, result.tuning.cov)
+
+
 def test_a_file_of_an_unknown_family_raises_naming_it(result):
     buffer = io.BytesIO()
     result.save(buffer)
