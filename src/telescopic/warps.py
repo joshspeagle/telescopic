@@ -5,16 +5,26 @@ from __future__ import annotations
 import math
 from abc import ABC, abstractmethod
 from collections import deque
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import replace
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import numpy.typing as npt
-from scipy.special import expit, log_expit
+from scipy.special import erfcx, expit, log_expit, log_ndtr, logsumexp, ndtri_exp
 
-from telescopic._random import Draws
-from telescopic._types import FloatArray, Seed, instance, integer, real, real_array, vector
+from telescopic._random import Draws, root_seed
+from telescopic._types import (
+    BoolArray,
+    FloatArray,
+    IndexArray,
+    Seed,
+    instance,
+    integer,
+    real,
+    real_array,
+    vector,
+)
 from telescopic.initial import as_initial, draw
 from telescopic.kernels.base import Kernel, State, evaluate
 from telescopic.kernels.mixture import Mixture
@@ -24,15 +34,43 @@ from telescopic.tuning import PilotRun, TuningReport
 __all__ = [
     "BoxWarp",
     "ExponentialScaleWarp",
+    "GaussianBlockWarp",
     "PolynomialShearWarp",
     "Pullback",
     "Warp",
     "detect_exponential_warp",
+    "detect_gaussian_block_warp",
     "detect_polynomial_shear",
 ]
 
 # Grid multipliers in coordinate standard deviations used to probe quadratic curvature.
 _SHEAR_GRID = np.array([-1.8, -1.0, -0.4, 0.4, 1.0, 1.8], dtype=np.float64)
+
+# The Gaussian block warp (#261, #268). A driver tail is Gaussian when |b| / sqrt(c) is at
+# most _TAIL_Z, exponential otherwise; the mass of a cell is integrated by Gauss-Legendre.
+_TAIL_Z = 100.0
+_LEGENDRE_NODES, _LEGENDRE_WEIGHTS = np.polynomial.legendre.leggauss(8)
+_LOG_SQRT_2PI = 0.5 * math.log(2 * math.pi)
+# Its detector: the tests of quadratic dependence, of a joint block and of the accuracy
+# of a node, ||A - A^T|| / lambda_min(sym A); a side of the driver's grid ends 30 nats below
+# the maximum of the log marginal, extended in steps of about 2 nats, at most 60 nodes;
+# the refinement checks the cells within 20 nats of the maximum to a whitened tolerance of
+# 1e-2, down to widths of s_D / 2^8; at most 4 coordinates are removed from a block; the
+# spike check draws 64 points at 7 values of u_D per side, and a spike is 1 nat.
+_QUADRATIC_TOL = 1e-6
+_HESSIAN_TOL = 1e-6
+_ACCURACY_TOL = 1e-6
+_DROP_NATS = 30.0
+_STEP_NATS = 2.0
+_EXTENSION_NODES = int(4 * _DROP_NATS / _STEP_NATS)
+_ZONE_NATS = 20.0
+_REFINE_TOL = 1e-2
+_REFINE_HALVINGS = 8
+_MAX_REMOVALS = 4
+_SPIKE_VALUES = 7
+_SPIKE_DRAWS = 64
+_SPIKE_NATS = 1.0
+_SPIKE_PAST = 3.0
 
 
 class Warp(ABC):
@@ -128,6 +166,29 @@ class Warp(ABC):
         ndarray, shape (n, d)
             Pulled-back gradients :math:`J_T(u)^\top \nabla_x \log \pi(x) + \nabla_u \log \lvert \det J_T(u) \rvert`.
         """
+
+    def _forward(self, u: FloatArray) -> tuple[FloatArray, FloatArray, _Pull]:
+        # x = T(u), log|det J_T(u)| and pull(grad_x, rows), the pulled-back gradient at
+        # the given rows of x: what Pullback needs at proposals, which a warp may compute
+        # together.
+        x = self.u_to_x(u)
+
+        def pull(grad_x: FloatArray, rows: Any = slice(None)) -> FloatArray:
+            return self.grad_x_to_grad_u(x[rows], grad_x)
+
+        return x, self.log_det_jacobian(u), pull
+
+    def _inverse(
+        self, x: FloatArray, grad_x: FloatArray | None = None
+    ) -> tuple[FloatArray, FloatArray, FloatArray | None]:
+        # u = T^-1(x), log|det J_T(u)| and, given grad_x, the pulled-back gradient: what
+        # Pullback needs at states.
+        u = self.x_to_u(x)
+        grad_u = None if grad_x is None else self.grad_x_to_grad_u(x, grad_x)
+        return u, self.log_det_jacobian(u), grad_u
+
+
+_Pull = Callable[..., FloatArray]
 
 
 class BoxWarp(Warp):
@@ -549,6 +610,463 @@ class PolynomialShearWarp(Warp):
         return f"PolynomialShearWarp(ndim={self._ndim}, n_edges={n_edges})"
 
 
+class GaussianBlockWarp(Warp):
+    r"""Conditionally Gaussian block warp: a block of coordinates standardized by its conditional mode and precision given one driver.
+
+    The block :math:`R` is every coordinate other than the driver :math:`D`. Given
+    :math:`x_D = v`, the block is Gaussian with mode :math:`m(v)` and precision
+    :math:`L(v) L(v)^\top = -\nabla^2_{RR} \log \pi(x_R, v)`, :math:`L(v)` lower triangular,
+    and :math:`x_D` has the marginal density :math:`p_D(v) \propto e^{\ell(v)}`. The warp
+    standardizes both:
+
+    .. math::
+
+        x_D = G(u_D), \qquad x_R = m(x_D) + L(x_D)^{-\top} u_R,
+
+    where :math:`G = F^{-1} \circ \Phi` is the quantile transform of the driver, with
+    :math:`F` the distribution function of :math:`p_D` and :math:`\Phi` the standard
+    normal one, so that the pulled-back density is :math:`\mathcal N(0, I)` when the fit
+    is exact. The Jacobian is block triangular:
+
+    .. math::
+
+        \log \lvert \det J_T(u) \rvert = \log G'(u_D) - \sum_{i \in R} \log L_{ii}(x_D),
+
+    and, with :math:`a = L^{-1} \nabla_R \log \pi` and :math:`w = x_R - m(v)`, the
+    pulled-back score is
+
+    .. math::
+
+        \nabla_{u_R} \log \tilde\pi = a, \qquad
+        \partial_{u_D} \log \tilde\pi = G'(u_D) \Big(\partial_D \log \pi
+        + \nabla_R \log \pi^\top m'(v) - a^\top L'(v)^\top w
+        - \sum_{i \in R} (\log L_{ii})'(v)\Big) + (\log G')'(u_D).
+
+    The fields are interpolated between the nodes :math:`v_k` by cubic splines of
+    :math:`m`, :math:`\log L_{ii}`, :math:`L_{ij}` (:math:`i > j`) and :math:`\ell`, and
+    continued linearly past the end nodes, :math:`\log L_{ii}` included. :math:`F` comes
+    from the spline of :math:`\ell`, integrated by 8-point Gauss-Legendre quadrature per
+    cell. Between the knots :math:`(u_k, v_k)`, :math:`u_k = \Phi^{-1}(F(v_k))`, :math:`G` is
+    the monotone rational-quadratic spline of Gregory & Delbourgo (1982) with the slopes
+    :math:`G'(u_k) = \varphi(u_k) / p_D(v_k)`, which has a closed-form inverse. Past an end
+    node, :math:`\ell` continues as :math:`\ell_0 + b t - \tfrac{c}{2} t^2` in the distance
+    :math:`t` past it, with :math:`b` the spline's end slope and :math:`c` minus twice the
+    second divided difference of :math:`\ell` at the three end nodes: a Gaussian tail when
+    :math:`c > 0` and :math:`b / \sqrt c \le 100`, an exponential one (:math:`c = 0`)
+    otherwise, each inverted in closed form.
+
+    Any node values give a bijection of :math:`\mathbb R^d` with this exact log
+    determinant and score, so the pullback is exact whatever the fit; a poor fit changes
+    how fast the chains meet, never what they sample. With the exact conditional modes,
+    factors and marginal of a conditionally Gaussian target, the pullback is
+    :math:`\mathcal N(0, I)` to within the interpolation error.
+
+    Parameters
+    ----------
+    driver : int
+        Index :math:`D \in \{0, \dots, d - 1\}` of the driver, :math:`d = r + 1`.
+    nodes : array_like, shape (N,)
+        Strictly increasing finite values :math:`v_k` of :math:`x_D`, :math:`N \ge 3`.
+    modes : array_like, shape (N, r)
+        The conditional modes :math:`m(v_k)` of :math:`x_R`, in increasing order of the
+        coordinates of :math:`R`.
+    factors : array_like, shape (N, r, r)
+        Lower Cholesky factors :math:`L(v_k)` of the conditional precisions, with
+        positive diagonals and zeros above them.
+    log_marginal : array_like, shape (N,)
+        :math:`\ell(v_k) = \log p_D(v_k)` up to a constant; increasing at the first node
+        and decreasing at the last, as the spline's end slopes, since the tails need it.
+
+    Attributes
+    ----------
+    driver : int
+    block : ndarray, shape (r,)
+        The coordinates of :math:`R`.
+    nodes : ndarray, shape (N,)
+
+    Raises
+    ------
+    TypeError
+        If an argument is not real numbers, or ``driver`` is not an integer.
+    ValueError
+        If ``driver`` is outside :math:`[0, d)`; if ``nodes`` are not finite, not
+        strictly increasing or fewer than 3; if the shapes are not :math:`(N, r)`,
+        :math:`(N, r, r)` and :math:`(N,)`; if ``modes`` are not finite; if ``factors``
+        are not finite, not lower triangular or have a diagonal entry
+        :math:`\le 0`; if ``log_marginal`` is not finite or its end slopes do not point
+        inward; or if it gives a cell between two nodes too little mass for
+        :math:`u_k` to increase in floating point.
+
+    Notes
+    -----
+    Cost: per point, about :math:`13 r^2` flops and :math:`4 r^2` coefficients read for
+    each of :meth:`u_to_x` with its gradient and :meth:`x_to_u` with its gradient; the
+    coefficients take :math:`32 N (r^2 + r + 1)` bytes.
+
+    Examples
+    --------
+    A funnel, :math:`x_0 \sim \mathcal N(0, 9)` and :math:`x_j \mid x_0 \sim \mathcal N(0,
+    e^{x_0})`, has the mode 0, the factor :math:`e^{-x_0/2} I` and the log marginal
+    :math:`-x_0^2/18` given :math:`x_0`; from these at the nodes, the warp maps
+    :math:`u_0` to :math:`3 u_0`:
+
+    >>> import numpy as np
+    >>> from telescopic.warps import GaussianBlockWarp
+    >>> v = np.linspace(-15.0, 15.0, 61)
+    >>> factors = np.exp(-v / 2)[:, None, None] * np.eye(2)
+    >>> warp = GaussianBlockWarp(0, v, np.zeros((61, 2)), factors, -v**2 / 18)
+    >>> u = np.array([[1.0, 0.5, -0.5], [-2.0, 0.3, 0.1]])
+    >>> bool(np.allclose(warp.x_to_u(warp.u_to_x(u)), u))
+    True
+    >>> bool(np.allclose(warp.u_to_x(u)[:, 0], 3 * u[:, 0], atol=1e-4))
+    True
+    """
+
+    def __init__(
+        self,
+        driver: int,
+        nodes: npt.ArrayLike,
+        modes: npt.ArrayLike,
+        factors: npt.ArrayLike,
+        log_marginal: npt.ArrayLike,
+    ) -> None:
+        v = vector("nodes", nodes)
+        if len(v) < 3 or not np.all(np.diff(v) > 0):
+            raise ValueError(
+                f"nodes must be at least 3 strictly increasing values, not {v.tolist()}"
+            )
+        n = len(v)
+        mode_arr = real_array("modes", modes, "real numbers of shape (N, r)")
+        if mode_arr.ndim != 2 or mode_arr.shape[0] != n or mode_arr.shape[1] == 0:
+            raise ValueError(f"modes must have shape ({n}, r) with r >= 1, not {mode_arr.shape}")
+        if not np.all(np.isfinite(mode_arr)):
+            raise ValueError("modes must be finite")
+        r = mode_arr.shape[1]
+        factor_arr = real_array("factors", factors, f"real numbers of shape ({n}, {r}, {r})")
+        if factor_arr.shape != (n, r, r):
+            raise ValueError(f"factors must have shape ({n}, {r}, {r}), not {factor_arr.shape}")
+        if not np.all(np.isfinite(factor_arr)):
+            raise ValueError("factors must be finite")
+        if np.any(np.triu(factor_arr, 1)):
+            raise ValueError("factors must be lower triangular, with zeros above the diagonal")
+        diagonal = np.diagonal(factor_arr, axis1=1, axis2=2)
+        if not np.all(diagonal > 0):
+            node, i = np.argwhere(~(diagonal > 0))[0]
+            raise ValueError(
+                f"factors must have a positive diagonal, not factors[{node}, {i}, {i}] = "
+                f"{diagonal[node, i]}"
+            )
+        ell = vector("log_marginal", log_marginal, n)
+        d = r + 1
+        drv = integer("driver", driver, minimum=0)
+        if drv >= d:
+            raise ValueError(f"driver must be in [0, {d}), not {drv}")
+        self.driver = drv
+        self.block = np.delete(np.arange(d), drv)
+        self.nodes = v
+        self._modes, self._factors, self._log_marginal = mode_arr, factor_arr, ell
+        self._build()
+
+    def _build(self) -> None:
+        from scipy.interpolate import CubicSpline  # it imports scipy.optimize, which is slow
+
+        v, ell = self.nodes, self._log_marginal
+        n, r = len(v), len(self.block)
+        marginal = CubicSpline(v, ell)
+        b_left, b_right = marginal(v[[0, -1]], 1) * [1.0, -1.0]
+        if not (b_left > 0 and b_right > 0):
+            raise ValueError(
+                "log_marginal must increase at the first node and decrease at the last, as "
+                f"the tails need, but its spline's end slopes are {b_left} and {-b_right}"
+            )
+        # The log mass of each cell, then the log distribution and survival functions at
+        # the nodes, so that u_k keeps its precision in both tails.
+        half = 0.5 * np.diff(v)
+        points = (v[:-1] + half)[:, None] + half[:, None] * _LEGENDRE_NODES
+        log_cells = logsumexp(marginal(points), axis=1, b=_LEGENDRE_WEIGHTS) + np.log(half)
+        left = _Tail(v[0], 1.0, ell[0], b_left, -2 * _second_difference(v[:3], ell[:3]))
+        right = _Tail(v[-1], -1.0, ell[-1], b_right, -2 * _second_difference(v[-3:], ell[-3:]))
+        log_cdf = np.logaddexp.accumulate(np.concatenate([[left.log_mass], log_cells]))
+        log_sf = np.logaddexp.accumulate(np.concatenate([[right.log_mass], log_cells[::-1]]))
+        log_total = np.logaddexp(log_cdf[-1], right.log_mass)
+        log_cdf, log_sf = log_cdf - log_total, log_sf[::-1] - log_total
+        u = np.where(log_cdf < -math.log(2), ndtri_exp(log_cdf), -ndtri_exp(log_sf))
+        if not np.all(np.diff(u) > 0):
+            k = int(np.argmin(np.diff(u) > 0))
+            raise ValueError(
+                f"log_marginal gives the cell between nodes {k} and {k + 1} too little mass "
+                "for the driver's quantiles to increase in floating point: remove a node"
+            )
+        left.normalize(log_total)
+        right.normalize(log_total)
+        self._tails = (left, right)
+        self._u = u
+        self._slope = np.exp(-0.5 * u**2 - _LOG_SQRT_2PI - ell + log_total)
+        self._width, self._height = np.diff(u), np.diff(v)
+        self._secant = self._height / self._width
+        # The fields: per cell, cubic coefficients in v - origin, highest power first;
+        # cell 0 and cell N are the linear continuations past the end nodes.
+        columns = _field_columns(self._modes, self._factors)
+        spline = CubicSpline(v, columns, axis=0)
+        ends = spline(v[[0, -1]], 1)
+        coef = np.zeros((n + 1, 4, columns.shape[1]))
+        coef[1:n] = spline.c.transpose(1, 0, 2)
+        coef[0, 2], coef[0, 3] = ends[0], columns[0]
+        coef[n, 2], coef[n, 3] = ends[1], columns[-1]
+        self._coef = coef
+        self._origin = np.concatenate([v[:1], v])
+        self._diagonal = np.arange(r)
+
+    @property
+    def ndim(self) -> int:
+        return len(self.block) + 1
+
+    def u_to_x(self, u: npt.ArrayLike) -> FloatArray:
+        return self._forward(_points("u", u, self.ndim))[0]
+
+    def x_to_u(self, x: npt.ArrayLike) -> FloatArray:
+        return self._inverse(_points("x", x, self.ndim))[0]
+
+    def log_det_jacobian(self, u: npt.ArrayLike) -> FloatArray:
+        return self._forward(_points("u", u, self.ndim))[1]
+
+    def grad_x_to_grad_u(self, x: npt.ArrayLike, grad_x: npt.ArrayLike) -> FloatArray:
+        grad_u = self._inverse(*_points_and_gradients(x, grad_x, self.ndim))[2]
+        return cast(FloatArray, grad_u)
+
+    def _forward(self, u: FloatArray) -> tuple[FloatArray, FloatArray, _Pull]:
+        # Far in a tail, x or log|J| is not finite, which the pullback reads as density 0.
+        with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
+            v, log_g, dlog_g = self._driver_forward(u[:, self.driver])
+            fields = self._fields(v)
+            x = np.empty_like(u)
+            x[:, self.driver] = v
+            x[:, self.block] = fields[2] + _solve_upper(fields[4], u[:, self.block])
+
+        def pull(grad_x: FloatArray, rows: Any = slice(None)) -> FloatArray:
+            return self._pull(
+                x[rows], grad_x, log_g[rows], dlog_g[rows], *(f[rows] for f in fields)
+            )
+
+        return x, log_g - fields[0], pull
+
+    def _inverse(
+        self, x: FloatArray, grad_x: FloatArray | None = None
+    ) -> tuple[FloatArray, FloatArray, FloatArray | None]:
+        with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
+            v = x[:, self.driver]
+            u_d, log_g, dlog_g = self._driver_inverse(v)
+            fields = self._fields(v)
+            u = np.empty_like(x)
+            u[:, self.driver] = u_d
+            # u_R = L^T (x_R - m)
+            u[:, self.block] = np.matmul((x[:, self.block] - fields[2])[:, None, :], fields[4])[
+                :, 0
+            ]
+            grad_u = None if grad_x is None else self._pull(x, grad_x, log_g, dlog_g, *fields)
+        return u, log_g - fields[0], grad_u
+
+    def _fields(self, v: FloatArray) -> tuple[FloatArray, ...]:
+        # sum_i log L_ii, its derivative, m, m', L and L' at v: one gather of the cells'
+        # coefficients and one batched product with the power basis of values and
+        # derivatives.
+        cell = np.searchsorted(self.nodes, v, side="right")
+        t = v - self._origin[cell]
+        basis = np.zeros((len(v), 2, 4))
+        basis[:, 0, 2] = t
+        basis[:, 0, 1] = t * t
+        basis[:, 0, 0] = basis[:, 0, 1] * t
+        basis[:, 0, 3] = 1.0
+        basis[:, 1, 0] = 3 * basis[:, 0, 1]
+        basis[:, 1, 1] = 2 * t
+        basis[:, 1, 2] = 1.0
+        values = np.matmul(basis, self._coef[cell])
+        r = len(self.block)
+        chol = values[:, 0, 1 + r :].reshape(-1, r, r)
+        dchol = values[:, 1, 1 + r :].reshape(-1, r, r)
+        i = self._diagonal
+        diagonal = np.exp(chol[:, i, i])
+        dchol[:, i, i] *= diagonal
+        chol[:, i, i] = diagonal
+        return (
+            values[:, 0, 0],
+            values[:, 1, 0],
+            values[:, 0, 1 : 1 + r],
+            values[:, 1, 1 : 1 + r],
+            chol,
+            dchol,
+        )
+
+    def _pull(
+        self,
+        x: FloatArray,
+        grad_x: FloatArray,
+        log_g: FloatArray,
+        dlog_g: FloatArray,
+        log_det_l: FloatArray,
+        dlog_det_l: FloatArray,
+        mode: FloatArray,
+        dmode: FloatArray,
+        chol: FloatArray,
+        dchol: FloatArray,
+    ) -> FloatArray:
+        # The score in u from the fields at x_D (the class docstring's equation).
+        g_block = grad_x[:, self.block]
+        a = _solve_lower(chol, g_block)
+        w = x[:, self.block] - mode
+        bend = np.einsum("ni,ni->n", w, np.matmul(dchol, a[:, :, None])[:, :, 0])
+        grad_u = np.empty_like(grad_x)
+        grad_u[:, self.block] = a
+        grad_u[:, self.driver] = (
+            np.exp(log_g)
+            * (grad_x[:, self.driver] + np.einsum("ni,ni->n", g_block, dmode) - bend - dlog_det_l)
+            + dlog_g
+        )
+        return grad_u
+
+    def _driver_forward(self, u: FloatArray) -> tuple[FloatArray, FloatArray, FloatArray]:
+        # v = G(u), log G'(u) and (log G')'(u): the rational-quadratic spline in its bin,
+        # the tails past the end knots.
+        k = np.searchsorted(self._u, u, side="right")
+        b = np.clip(k - 1, 0, len(self._width) - 1)
+        xi = (u - self._u[b]) / self._width[b]
+        log_g, dlog_g, denominator = self._rational(b, xi)
+        s, d0 = self._secant[b], self._slope[b]
+        v = self.nodes[b] + self._height[b] * (s * xi * xi + d0 * xi * (1 - xi)) / denominator
+        for tail, past in zip(self._tails, (k == 0, k == len(self._u)), strict=True):
+            if past.any():
+                v[past], log_g[past], dlog_g[past] = tail.forward(u[past])
+        return v, log_g, dlog_g
+
+    def _driver_inverse(self, v: FloatArray) -> tuple[FloatArray, FloatArray, FloatArray]:
+        # u = G^-1(v), log G'(u) and (log G')'(u); in a bin, xi is the stable root of the
+        # quadratic of Durkan et al. (2019, eq. 29).
+        k = np.searchsorted(self.nodes, v, side="right")
+        b = np.clip(k - 1, 0, len(self._width) - 1)
+        s, d0, d1, h = self._secant[b], self._slope[b], self._slope[b + 1], self._height[b]
+        y = v - self.nodes[b]
+        e = d1 + d0 - 2 * s
+        qa = h * (s - d0) + y * e
+        qb = h * d0 - y * e
+        qc = -s * y
+        xi = 2 * qc / (-qb - np.sqrt(qb * qb - 4 * qa * qc))
+        log_g, dlog_g, _ = self._rational(b, xi)
+        u = self._u[b] + xi * self._width[b]
+        for tail, past in zip(self._tails, (k == 0, k == len(self._u)), strict=True):
+            if past.any():
+                u[past], log_g[past], dlog_g[past] = tail.inverse(v[past])
+        return u, log_g, dlog_g
+
+    def _rational(
+        self, b: IndexArray, xi: FloatArray
+    ) -> tuple[FloatArray, FloatArray, FloatArray]:
+        # log G', (log G')' and the denominator of G in bin b at xi (Durkan et al. 2019,
+        # eqs. 4 to 6).
+        s, d0, d1 = self._secant[b], self._slope[b], self._slope[b + 1]
+        e = d1 + d0 - 2 * s
+        both = xi * (1 - xi)
+        denominator = s + e * both
+        numerator = d1 * xi * xi + 2 * s * both + d0 * (1 - xi) ** 2
+        log_g = 2 * np.log(s) + np.log(numerator) - 2 * np.log(denominator)
+        slope = 2 * d1 * xi + 2 * s * (1 - 2 * xi) - 2 * d0 * (1 - xi)
+        dlog_g = (slope / numerator - 2 * e * (1 - 2 * xi) / denominator) / self._width[b]
+        return log_g, dlog_g, denominator
+
+    def __reduce__(self) -> tuple[type, tuple[Any, ...]]:
+        # A pickle holds the node values; the coefficients are rebuilt on load.
+        return (
+            GaussianBlockWarp,
+            (self.driver, self.nodes, self._modes, self._factors, self._log_marginal),
+        )
+
+    def __repr__(self) -> str:
+        return (
+            f"GaussianBlockWarp(driver={self.driver}, ndim={self.ndim}, nodes={len(self.nodes)})"
+        )
+
+
+class _Tail:
+    # The driver past an end node: at the distance t <= 0 outward of it (t = v - v_0 on
+    # the left, v_N - v on the right, sign +1 and -1), log p_D = l0 + b t - c t^2 / 2 with
+    # b > 0; Gaussian when c > 0 and b / sqrt(c) <= _TAIL_Z, exponential (c = 0)
+    # otherwise. The mirrored u, sign * u, has Phi(sign * u) = F(t), the mass beyond t.
+    def __init__(self, end: float, sign: float, l0: float, b: float, c: float) -> None:
+        self.end, self.sign, self.l0, self.b = end, sign, l0, b
+        self.c = c if c > 0 and b / math.sqrt(c) <= _TAIL_Z else 0.0
+        self.log_mass = l0 + float(self._log_excess(np.zeros(1))[0])
+
+    def normalize(self, log_total: float) -> None:
+        self.l0 -= log_total
+        self.log_mass -= log_total
+
+    def _log_excess(self, t: FloatArray) -> FloatArray:
+        # log of the integral of exp(b s - c s^2 / 2) over s < t, minus b t - c t^2 / 2;
+        # erfcx keeps it free of cancellation for any c.
+        if self.c == 0.0:
+            return np.full_like(t, -math.log(self.b))
+        root = math.sqrt(2 * self.c)
+        return 0.5 * math.log(math.pi / (2 * self.c)) + np.log(erfcx((self.b - self.c * t) / root))
+
+    def forward(self, u: FloatArray) -> tuple[FloatArray, FloatArray, FloatArray]:
+        mirrored = self.sign * u
+        log_phi = log_ndtr(mirrored)
+        if self.c == 0.0:
+            t = (log_phi - self.l0 + math.log(self.b)) / self.b
+        else:
+            z = self.b / math.sqrt(self.c)
+            level = log_phi - self.l0 + 0.5 * math.log(self.c / (2 * math.pi)) - 0.5 * z * z
+            t = (ndtri_exp(level) + z) / math.sqrt(self.c)
+        return (self.end + self.sign * t, *self._slopes(mirrored, t))
+
+    def inverse(self, v: FloatArray) -> tuple[FloatArray, FloatArray, FloatArray]:
+        t = self.sign * (v - self.end)
+        mirrored = ndtri_exp(self.l0 + self.b * t - 0.5 * self.c * t * t + self._log_excess(t))
+        return (self.sign * mirrored, *self._slopes(mirrored, t))
+
+    def _slopes(self, mirrored: FloatArray, t: FloatArray) -> tuple[FloatArray, FloatArray]:
+        # log G' = log phi(u) - log p_D(v) and its derivative in u, -u - G' dl/dv.
+        log_g = -0.5 * mirrored**2 - _LOG_SQRT_2PI - (self.l0 + self.b * t - 0.5 * self.c * t * t)
+        return log_g, self.sign * (-mirrored - np.exp(log_g) * (self.b - self.c * t))
+
+
+def _second_difference(v: FloatArray, values: FloatArray) -> float:
+    # The second divided difference of values at three points v.
+    first = np.diff(values) / np.diff(v)
+    return float((first[1] - first[0]) / (v[2] - v[0]))
+
+
+def _field_columns(modes: FloatArray, factors: FloatArray) -> FloatArray:
+    # The interpolated columns at the nodes: sum_i log L_ii, m, and L row by row with
+    # log L_ii on its diagonal.
+    r = modes.shape[1]
+    log_diagonal = np.log(np.diagonal(factors, axis1=1, axis2=2))
+    dense = factors.copy()
+    dense[:, np.arange(r), np.arange(r)] = log_diagonal
+    return np.hstack(
+        [log_diagonal.sum(axis=1, keepdims=True), modes, dense.reshape(len(modes), -1)]
+    )
+
+
+def _solve_lower(chol: FloatArray, b: FloatArray) -> FloatArray:
+    # L^-1 b at each row by forward substitution, a loop over the r rows batched over the
+    # points.
+    out = np.empty_like(b)
+    for i in range(b.shape[1]):
+        out[:, i] = (b[:, i] - np.einsum("nk,nk->n", chol[:, i, :i], out[:, :i])) / chol[:, i, i]
+    return out
+
+
+def _solve_upper(chol: FloatArray, b: FloatArray) -> FloatArray:
+    # L^-T b at each row by back substitution on a contiguous copy of L^T.
+    upper = np.ascontiguousarray(chol.transpose(0, 2, 1))
+    out = np.empty_like(b)
+    for i in range(b.shape[1] - 1, -1, -1):
+        out[:, i] = (
+            b[:, i] - np.einsum("nk,nk->n", upper[:, i, i + 1 :], out[:, i + 1 :])
+        ) / upper[:, i, i]
+    return out
+
+
 def detect_exponential_warp(
     target: Target,
     points: npt.ArrayLike,
@@ -701,6 +1219,411 @@ def detect_exponential_warp(
     if best_driver >= 0 and best_score >= min_fraction:
         return ExponentialScaleWarp(driver=best_driver, gamma=best_gamma, shifts=best_shifts)
     return None
+
+
+def detect_gaussian_block_warp(
+    target: Target, points: npt.ArrayLike, rng: Seed = None
+) -> GaussianBlockWarp | None:
+    r"""Detect a block of coordinates that is jointly Gaussian given one driver, and build its warp from gradient evaluations.
+
+    The steps, each from gradient evaluations batched into one call of the target per
+    step or round:
+
+    1. The scales :math:`s_j` are the standard deviations of ``points``.
+    2. A coordinate :math:`j` enters quadratically when, over the points,
+       :math:`\max\lvert g_j(x + s_j e_j) - 2 g_j(x) + g_j(x - s_j e_j)\rvert
+       \le 10^{-6} \max\lvert g_j(x + s_j e_j) - g_j(x - s_j e_j)\rvert`, with
+       :math:`g = \nabla \log \pi`.
+    3. At the mean of the points, :math:`-\nabla^2_{RR} \log \pi` of these coordinates
+       is differenced along each coordinate; while moving one of them by its scale
+       changes it by more than :math:`10^{-6}` of its largest entry, the one that changes
+       it most leaves the block, at most 4 times. A coordinate outside the block that
+       changes it is a driver. There must be one, :math:`D`, and no other coordinate
+       outside :math:`R`.
+    4. The nodes of the driver's grid. At a value :math:`v` of :math:`x_D`, from a
+       neighboring node :math:`(m_p, L_p)`, the whitened difference at
+       :math:`x = (m_p, v)` is
+
+       .. math::
+
+           A = -L_p^{-1} \big[\, g_R(x + L_p^{-\top} e_k) - g_R(x) \,\big]_k, \qquad
+           L = L_p \operatorname{chol}(\operatorname{sym} A),
+
+       with :math:`m = m_p + L^{-\top} L^{-1} g_R(x)` and
+       :math:`\ell = \log \pi(x) + \tfrac12 \lVert L^{-1} g_R(x)\rVert^2 - \sum_i \log L_{ii}`,
+       exact for a Gaussian block: :math:`r + 1` gradient evaluations per node. A node
+       is accurate when :math:`\lVert A - A^\top\rVert_2 / \lambda_{\min}(\operatorname{sym}
+       A) \le 10^{-6}`. The nodes over the range of the points, :math:`s_D / 2` apart, use
+       the mean of the points' block and :math:`L_p = \operatorname{diag}(1 / s_R)`, and
+       must all be accurate. Each side then grows one node at a time from its end, at the
+       step :math:`\min(\max(2 / \lvert \ell' \rvert, s_D / 2), 2 h, h_{\max})`, with
+       :math:`\ell'` the slope of the last two nodes and :math:`h` the last step; a node
+       that is not accurate is tried again at half the step, which then caps the side's
+       steps, and ends the side at :math:`s_D / 2`. A side ends 30 nats below the
+       maximum of :math:`\ell`, and the detector gives up after 60 nodes on a side. A
+       side whose end slope of :math:`\ell` points outward grows once more, by 30 nats.
+    5. Refinement: in rounds, the midpoint of each cell within 20 nats of the maximum of
+       :math:`\ell` is computed from its node nearer that maximum, and becomes a node if
+       accurate. Its cell is split, and both halves checked in the next round, when the
+       splines of the nodes before the round miss it by more than :math:`10^{-2}` in
+       :math:`\max\lvert L^\top(m_{\text{spline}} - m)\rvert`,
+       :math:`\max\lvert (L^{-1} L_{\text{spline}} - I)_{ij}\rvert` or :math:`\ell` in
+       nats, unless a half is narrower than :math:`s_D / 2^8`.
+    6. The spike check: the residual
+       :math:`\log\pi(T(u)) + \log\lvert\det J_T(u)\rvert + \lvert u\rvert^2 / 2`, constant
+       for an exact fit, at 64 draws of :math:`u_R \sim \mathcal N(0, I)` at each of 7
+       values of :math:`u_D` per side, from 3 past the end knot to the edge of the
+       refined cells (at least 2 inside the end knot), must not exceed its median over
+       64 draws of :math:`u \sim \mathcal N(0, I)` by more than 1 nat.
+
+    The detected warp only changes how fast a :class:`Pullback` kernel mixes, never what
+    it samples, but it must be fixed before the run: ``points`` and ``rng`` must be
+    independent of the run's random numbers.
+
+    Parameters
+    ----------
+    target : Target
+        Target with a gradient (``target.has_grad`` must be true).
+    points : array_like, shape (n, d)
+        Finite representative points, :math:`n \ge 2`, such as draws of the initial
+        distribution.
+    rng : None, int, numpy.random.SeedSequence or numpy.random.Generator
+        Seed of the spike check's draws.
+
+    Returns
+    -------
+    GaussianBlockWarp or None
+        The warp, or ``None`` if no block is Gaussian given one driver to working
+        precision, or if its grid or spike check fails.
+
+    Notes
+    -----
+    Cost: :math:`n(2d + 1)` gradient evaluations for step 2, :math:`(d + 1)(r + 1)` for each
+    test of step 3, :math:`r + 1` per node, and 960 log-density evaluations for the spike
+    check; a grid has a few hundred nodes on the targets measured.
+
+    Examples
+    --------
+    In Neal's funnel the coordinates other than the first are Gaussian given it:
+
+    >>> import numpy as np
+    >>> from telescopic import Target, examples
+    >>> from telescopic.warps import detect_gaussian_block_warp
+    >>> example = examples.funnel(4)
+    >>> target = Target(example.log_prob, grad=example.grad, vectorize=True)
+    >>> rng = np.random.default_rng(0)
+    >>> pts = np.array([example.initial.rvs(random_state=rng) for _ in range(16)])
+    >>> warp = detect_gaussian_block_warp(target, pts, rng=1)
+    >>> warp is not None and warp.driver == 0
+    True
+    """
+    instance("target", target, Target)
+    if not target.has_grad:
+        raise ValueError("detect_gaussian_block_warp requires a target with a gradient")
+    pts = real_array("points", points, "real numbers of shape (n, d)")
+    if pts.ndim != 2 or len(pts) < 2 or pts.shape[1] == 0:
+        raise ValueError(f"points must have shape (n, d) with n >= 2, d >= 1, not {pts.shape}")
+    if not np.all(np.isfinite(pts)):
+        raise ValueError("points must be finite")
+    generator = (
+        rng if isinstance(rng, np.random.Generator) else np.random.default_rng(root_seed(rng))
+    )
+    return _detect_gaussian_block(target, pts, generator)[0]
+
+
+def _detect_gaussian_block(
+    target: Target, points: FloatArray, rng: np.random.Generator
+) -> tuple[GaussianBlockWarp | None, str]:
+    # The warp of detect_gaussian_block_warp, or None, with the reason: the found warp's
+    # description or why there is none.
+    n, d = points.shape
+    if n < 2 or d < 2:
+        return None, f"{n} points in {d} dimensions: it needs 2 points and 2 dimensions"
+    grads = target.n_grad
+    scales = points.std(axis=0)
+    if not np.all(scales > 0):
+        return None, f"coordinate {int(np.argmin(scales > 0))} of the points has no spread"
+    block = _quadratic_coordinates(target, points, scales)
+    if not len(block):
+        return None, "no coordinate enters quadratically"
+    center = points.mean(axis=0)
+    for removed in range(_MAX_REMOVALS + 1):
+        if not len(block):
+            return None, "no jointly quadratic block"
+        change = _hessian_changes(target, center, block, scales)
+        if change[block].max() <= _HESSIAN_TOL:
+            break
+        if removed == _MAX_REMOVALS:
+            return None, f"no jointly quadratic block after removing {_MAX_REMOVALS} coordinates"
+        block = np.delete(block, np.argmax(change[block]))
+    outside = np.setdiff1d(np.arange(d), block)
+    drivers = outside[change[outside] > _HESSIAN_TOL]
+    if len(outside) == 0:
+        return None, "every coordinate is in the block, which has no driver"
+    if len(drivers) != 1:
+        return None, f"{len(drivers)} drivers"
+    if len(outside) > 1:
+        return None, f"{len(outside) - 1} coordinates outside the block that are not drivers"
+    driver = int(drivers[0])
+    grid = _BlockGrid(target, block, driver, scales[driver])
+    if not grid.start(points, scales[block]):
+        return None, "the block is not Gaussian to working precision over the points' range"
+    ends = {}
+    for side in (-1, 1):
+        ends[side] = grid.extend(side)
+        if ends[side] != "guard" and grid.outward(side):
+            # E2's rule: a side whose end slope points outward grows by 30 nats more, once.
+            ends[side] = grid.extend(side, grid.end(side) - _DROP_NATS)
+        if ends[side] == "guard":
+            return None, f"the log marginal does not fall {_DROP_NATS:g} nats on the {_SIDE[side]}"
+        if grid.outward(side):
+            return None, f"the log marginal's end slope on the {_SIDE[side]} points outward"
+    zone = grid.refine()
+    try:
+        warp = GaussianBlockWarp(driver, grid.v, grid.m, grid.chol, grid.ell)
+    except ValueError as error:
+        return None, str(error)
+    spike = _spike(target, warp, grid.v[zone], rng)
+    if spike:
+        return None, spike
+    how = {"accuracy": "by the accuracy rule", "drop": f"{_DROP_NATS:g} nats below the maximum"}
+    return warp, (
+        f"{len(block)} coordinates jointly Gaussian given coordinate {driver}; driver grid "
+        f"[{grid.v[0]:.4g}, {grid.v[-1]:.4g}] (u_D [{warp._u[0]:.2f}, {warp._u[-1]:.2f}]); "
+        f"left end {how[ends[-1]]}, right end {how[ends[1]]}; "
+        f"{target.n_grad - grads:,} gradient evaluations"
+    )
+
+
+_SIDE = {-1: "left", 1: "right"}
+
+
+def _quadratic_coordinates(target: Target, points: FloatArray, scales: FloatArray) -> IndexArray:
+    # The coordinates j whose gradient g_j is linear in x_j at every point to 1e-6.
+    n, d = points.shape
+    moves = np.eye(d) * scales
+    batch = np.concatenate(
+        [
+            points,
+            (points[:, None] + moves).reshape(-1, d),
+            (points[:, None] - moves).reshape(-1, d),
+        ]
+    )
+    lp, g = target.log_prob_and_grad(batch)
+    diagonal = np.arange(d)
+    g0 = g[:n, diagonal]
+    plus = g[n : n + n * d].reshape(n, d, d)[:, diagonal, diagonal]
+    minus = g[n + n * d :].reshape(n, d, d)[:, diagonal, diagonal]
+    inside = (lp[n:].reshape(2, n, d) > -np.inf).all(axis=(0, 1)) & (lp[:n] > -np.inf).all()
+    second = np.abs(plus - 2 * g0 + minus).max(axis=0)
+    first = np.abs(plus - minus).max(axis=0)
+    return np.flatnonzero(inside & (first > 0) & (second <= _QUADRATIC_TOL * first))
+
+
+def _hessian_changes(
+    target: Target, center: FloatArray, block: IndexArray, scales: FloatArray
+) -> FloatArray:
+    # For each coordinate k, the largest change of -H_RR when center moves by s_k along k,
+    # relative to the largest entry of -H_RR at center: (d + 1)(r + 1) gradients in one
+    # call. -H_RR is differenced with steps s_R along R.
+    d, r = len(center), len(block)
+    bases = np.repeat(center[None], d + 1, axis=0)
+    bases[1:] += np.eye(d) * scales
+    moved = np.repeat(bases[:, None], r + 1, axis=1)
+    moved[:, np.arange(1, r + 1), block] += scales[block]
+    _, g = target.log_prob_and_grad(moved.reshape(-1, d))
+    g = g.reshape(d + 1, r + 1, d)[:, :, block]
+    neg_hessian = -(g[:, 1:] - g[:, :1]) / scales[block][:, None]
+    with np.errstate(invalid="ignore", divide="ignore"):
+        change = (
+            np.abs(neg_hessian[1:] - neg_hessian[0]).max(axis=(1, 2))
+            / np.abs(neg_hessian[0]).max()
+        )
+    return np.where(np.isnan(change), np.inf, change)
+
+
+class _BlockGrid:
+    # The nodes of the driver's grid, kept sorted: values v, modes m, factors chol and the
+    # log marginal ell.
+    def __init__(self, target: Target, block: IndexArray, driver: int, scale: float) -> None:
+        self.target, self.block, self.driver, self.scale = target, block, driver, scale
+        r = len(block)
+        self.v, self.ell = np.zeros(0), np.zeros(0)
+        self.m, self.chol = np.zeros((0, r)), np.zeros((0, r, r))
+        self.stopped = {-1: False, 1: False}
+
+    def start(self, points: FloatArray, block_scales: FloatArray) -> bool:
+        # The nodes s_D / 2 apart over the points' range of x_D, at the mean of their block,
+        # whitened by the scales; whether all are accurate.
+        lo, hi = points[:, self.driver].min(), points[:, self.driver].max()
+        v = lo + 0.5 * self.scale * np.arange(int(np.ceil(2 * (hi - lo) / self.scale)) + 1)
+        base = np.broadcast_to(points[:, self.block].mean(axis=0), (len(v), len(self.block)))
+        parent = np.broadcast_to(np.diag(1 / block_scales), (len(v), *self.chol.shape[1:]))
+        m, chol, ell, ok = self._nodes(v, base, parent)
+        self._insert(v, m, chol, ell)
+        return bool(ok.all())
+
+    def end(self, side: int) -> float:
+        return float(self.ell[0] if side < 0 else self.ell[-1])
+
+    def outward(self, side: int) -> bool:
+        # Whether the spline's end slope of ell on this side fails to point inward.
+        from scipy.interpolate import CubicSpline
+
+        slope = CubicSpline(self.v, self.ell)(self.v[0 if side < 0 else -1], 1)
+        return not side * slope < 0
+
+    def extend(self, side: int, floor: float | None = None) -> str:
+        # Grow one node per call from the end of a side until ell there is 30 nats below its
+        # maximum, or floor: "drop"; until a node at s_D / 2 is not accurate: "accuracy"; or
+        # give up after _EXTENSION_NODES nodes: "guard".
+        if self.stopped[side]:
+            return "accuracy"
+        least = 0.5 * self.scale
+        last, cap = 0.5 * least, np.inf
+        for _ in range(_EXTENSION_NODES):
+            if self.end(side) <= (self.ell.max() - _DROP_NATS if floor is None else floor):
+                return "drop"
+            e, f = (0, 1) if side < 0 else (-1, -2)
+            slope = abs(self.ell[e] - self.ell[f]) / abs(self.v[e] - self.v[f])
+            step = min(max(_STEP_NATS / slope if slope else np.inf, least), 2 * last, cap)
+            while True:
+                v = np.array([self.v[e] + side * step])
+                m, chol, ell, ok = self._nodes(v, self.m[[e]], self.chol[[e]])
+                if ok[0]:
+                    break
+                if step <= least:
+                    self.stopped[side] = True
+                    return "accuracy"
+                step = cap = max(0.5 * step, least)
+            self._insert(v, m, chol, ell)
+            last = step
+        if self.end(side) <= (self.ell.max() - _DROP_NATS if floor is None else floor):
+            return "drop"
+        return "guard"
+
+    def refine(self) -> BoolArray:
+        # Split the cells within _ZONE_NATS of the maximum of ell until the splines of the
+        # nodes predict their midpoints to _REFINE_TOL; the mask of the nodes at the
+        # refined cells' ends.
+        from scipy.interpolate import CubicSpline
+
+        r = len(self.block)
+        floor = self.ell.max() - _ZONE_NATS
+        zone = np.maximum(self.ell[:-1], self.ell[1:]) >= floor
+        low, high = self.v[:-1][zone], self.v[1:][zone]
+        edges = self.v[[np.argmax(zone), len(zone) - np.argmax(zone[::-1])]]
+        least = self.scale / 2**_REFINE_HALVINGS
+        while len(low):
+            spline = CubicSpline(
+                self.v, np.hstack([_field_columns(self.m, self.chol), self.ell[:, None]]), axis=0
+            )
+            mid = 0.5 * (low + high)
+            top = self.v[np.argmax(self.ell)]
+            parent = np.searchsorted(
+                self.v, np.where(abs(low - top) <= abs(high - top), low, high)
+            )
+            m, chol, ell, ok = self._nodes(mid, self.m[parent], self.chol[parent])
+            predicted = spline(mid)
+            chol_s = predicted[:, 1 + r : 1 + r + r * r].reshape(-1, r, r)
+            chol_s[:, np.arange(r), np.arange(r)] = np.exp(chol_s[:, np.arange(r), np.arange(r)])
+            with np.errstate(invalid="ignore"):
+                miss = np.maximum.reduce(
+                    [
+                        np.abs(np.einsum("nji,nj->ni", chol, predicted[:, 1 : 1 + r] - m)).max(
+                            axis=1
+                        ),
+                        np.abs(np.linalg.solve(chol, chol_s) - np.eye(r)).max(axis=(1, 2)),
+                        np.abs(predicted[:, -1] - ell),
+                    ]
+                )
+            self._insert(mid[ok], m[ok], chol[ok], ell[ok])
+            split = ok & ~(miss <= _REFINE_TOL) & (high - low >= 2 * least)
+            low, high = (
+                np.concatenate([low[split], mid[split]]),
+                np.concatenate([mid[split], high[split]]),
+            )
+        inside: BoolArray = (self.v >= edges[0]) & (self.v <= edges[1])
+        return inside
+
+    def _nodes(
+        self, v: FloatArray, base: FloatArray, parent: FloatArray
+    ) -> tuple[FloatArray, FloatArray, FloatArray, BoolArray]:
+        # Nodes at v by whitened differencing at (base, v) along the rows of parent^-1, and
+        # whether each is accurate: r + 1 gradients per node, in one call.
+        k, r = len(v), len(self.block)
+        d = r + 1
+        inverse = np.linalg.inv(parent)
+        moved = np.empty((k, r + 1, d))
+        moved[:, :, self.driver] = v[:, None]
+        moved[:, :, self.block] = base[:, None]
+        moved[:, 1:, self.block] += inverse
+        lp, g = self.target.log_prob_and_grad(moved.reshape(-1, d))
+        g = g.reshape(k, r + 1, d)[:, :, self.block]
+        a = -inverse @ (g[:, 1:] - g[:, :1]).transpose(0, 2, 1)
+        finite = np.isfinite(a).all(axis=(1, 2)) & (lp.reshape(k, r + 1) > -np.inf).all(axis=1)
+        a[~finite] = np.eye(r)
+        sym = 0.5 * (a + a.transpose(0, 2, 1))
+        smallest = np.linalg.eigvalsh(sym)[:, 0]
+        asymmetry = np.linalg.norm(a - a.transpose(0, 2, 1), ord=2, axis=(1, 2))
+        with np.errstate(divide="ignore", invalid="ignore"):
+            ok = finite & (smallest > 0) & (asymmetry / smallest <= _ACCURACY_TOL)
+        sym[~ok] = np.eye(r)
+        try:
+            root = np.linalg.cholesky(sym)
+        except np.linalg.LinAlgError:
+            root = np.tile(np.eye(r), (k, 1, 1))
+            for i in np.flatnonzero(ok):
+                try:
+                    root[i] = np.linalg.cholesky(sym[i])
+                except np.linalg.LinAlgError:
+                    ok[i] = False
+        chol = parent @ root
+        whitened = np.linalg.solve(chol, g[:, 0, :, None])
+        m = base + np.linalg.solve(chol.transpose(0, 2, 1), whitened)[:, :, 0]
+        ell = (
+            lp[:: r + 1]
+            + 0.5 * np.sum(whitened[:, :, 0] ** 2, axis=1)
+            - np.log(np.diagonal(chol, axis1=1, axis2=2)).sum(axis=1)
+        )
+        ok &= np.isfinite(ell) & np.isfinite(m).all(axis=1)
+        return m, chol, ell, ok
+
+    def _insert(self, v: FloatArray, m: FloatArray, chol: FloatArray, ell: FloatArray) -> None:
+        order = np.argsort(np.concatenate([self.v, v]), kind="stable")
+        self.v = np.concatenate([self.v, v])[order]
+        self.m = np.concatenate([self.m, m])[order]
+        self.chol = np.concatenate([self.chol, chol])[order]
+        self.ell = np.concatenate([self.ell, ell])[order]
+
+
+def _spike(
+    target: Target, warp: GaussianBlockWarp, zone: FloatArray, rng: np.random.Generator
+) -> str:
+    # The spike check of step 6: a description of the largest spike, or "" for none.
+    d, end_u = warp.ndim, warp._u[[0, -1]]
+    zone_u = warp.x_to_u(np.insert(np.zeros((2, d - 1)), warp.driver, zone[[0, -1]], axis=1))
+    inner = [max(zone_u[0, warp.driver], end_u[0] + 2), min(zone_u[1, warp.driver], end_u[1] - 2)]
+    values = np.concatenate(
+        [
+            np.linspace(end_u[0] - _SPIKE_PAST, inner[0], _SPIKE_VALUES),
+            np.linspace(end_u[1] + _SPIKE_PAST, inner[1], _SPIKE_VALUES),
+        ]
+    )
+    u = rng.standard_normal((len(values) + 1, _SPIKE_DRAWS, d))
+    u[1:, :, warp.driver] = values[:, None]
+    flat = u.reshape(-1, d)
+    with np.errstate(invalid="ignore", over="ignore"):
+        residual = _PullbackTarget(target, warp, cache=False).log_prob(flat) + 0.5 * np.sum(
+            flat**2, axis=1
+        )
+    residual = np.where(np.isnan(residual), -np.inf, residual).reshape(len(values) + 1, -1)
+    excess = residual[1:].max(axis=1) - np.median(residual[0])
+    worst = int(np.argmax(excess))
+    if excess[worst] <= _SPIKE_NATS:
+        return ""
+    side = "left" if worst < _SPIKE_VALUES else "right"
+    return f"a spike of +{excess[worst]:.3g} nats at u_D = {values[worst]:.3g}, at the {side} end"
 
 
 def detect_polynomial_shear(
@@ -1040,23 +1963,12 @@ class Pullback(Kernel):
         return new_x, new_y
 
     def _to_u_state(self, state_x: State) -> State:
-        u = self.warp.x_to_u(state_x.x)
-        log_det = self.warp.log_det_jacobian(u)
+        u, log_det, grad_u = self.warp._inverse(state_x.x, state_x.grad)
         inside = state_x.log_prob > -np.inf
         with np.errstate(over="ignore", invalid="ignore"):
             log_prob_u: FloatArray = np.where(inside, state_x.log_prob + log_det, -np.inf)
-        grad_u: FloatArray | None = None
-        if state_x.grad is not None:
-            grad_u = np.zeros_like(u)
-            if inside.all():
-                grad_u = self.warp.grad_x_to_grad_u(state_x.x, state_x.grad)
-            elif inside.any():
-                grad_u[inside] = self.warp.grad_x_to_grad_u(
-                    state_x.x[inside], state_x.grad[inside]
-                )
-            finite_g = np.isfinite(grad_u)
-            if not finite_g.all():
-                grad_u[~finite_g.all(axis=1)] = 0.0
+        if grad_u is not None:
+            grad_u[~(inside & np.isfinite(grad_u).all(axis=1))] = 0.0
         return State(u, log_prob_u, grad_u, state_x.extra)
 
     def _from_u_state(
@@ -1103,8 +2015,8 @@ class Pullback(Kernel):
     def _warp_pilot(self, pilot: PilotRun) -> PilotRun:
         shape = pilot.samples.shape
         flat_x = pilot.samples.reshape(-1, shape[2])
-        flat_u = self.warp.x_to_u(flat_x)
-        log_det = self.warp.log_det_jacobian(flat_u).reshape(pilot.log_prob.shape)
+        flat_u, flat_log_det, _ = self.warp._inverse(flat_x)
+        log_det = flat_log_det.reshape(pilot.log_prob.shape)
         u_samples = flat_u.reshape(shape)
         u_log_prob = np.where(pilot.log_prob > -np.inf, pilot.log_prob + log_det, -np.inf)
         u_var = np.maximum(np.var(flat_u, axis=0), 1e-12)
@@ -1153,8 +2065,7 @@ class _PullbackTarget(Target):
         u = x
         if not len(u):
             return np.zeros(0, dtype=np.float64)
-        x_pts = self._warp.u_to_x(u)
-        log_det = self._warp.log_det_jacobian(u)
+        x_pts, log_det, _ = self._warp._forward(u)
         finite = np.isfinite(x_pts).all(axis=1) & np.isfinite(log_det)
         lp_x = np.full(len(u), -np.inf, dtype=np.float64)
         if finite.all():
@@ -1177,8 +2088,7 @@ class _PullbackTarget(Target):
         u = x
         if not len(u):
             return np.zeros(0, dtype=np.float64), np.zeros((0, self._warp.ndim), dtype=np.float64)
-        x_pts = self._warp.u_to_x(u)
-        log_det = self._warp.log_det_jacobian(u)
+        x_pts, log_det, pull = self._warp._forward(u)
         finite = np.isfinite(x_pts).all(axis=1) & np.isfinite(log_det)
         lp_x = np.full(len(u), -np.inf, dtype=np.float64)
         grad_x = np.zeros_like(x_pts)
@@ -1194,9 +2104,9 @@ class _PullbackTarget(Target):
             lp_u: FloatArray = np.where(inside, lp_x + log_det, -np.inf)
         grad_u = np.zeros_like(u)
         if inside.all():
-            grad_u = self._warp.grad_x_to_grad_u(x_pts, grad_x)
+            grad_u = pull(grad_x)
         elif inside.any():
-            grad_u[inside] = self._warp.grad_x_to_grad_u(x_pts[inside], grad_x[inside])
+            grad_u[inside] = pull(grad_x[inside], inside)
         finite_g = np.isfinite(grad_u)
         if not finite_g.all():
             bad = ~finite_g.all(axis=1)

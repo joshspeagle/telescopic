@@ -145,6 +145,14 @@ Kernel-specific tests:
 - **Sampler:** `lower` and `upper` wrap the kernel, broadcast a scalar, leave a kernel already wrapped in the same box unchanged, and raise for a wrong shape, a non-number, `lower >= upper`, a mixture with a Gibbs component, a kernel holding another Pullback, an initial draw below or above the bounds and an `Empirical` point on or outside them.
 - **Unbiased (slow):** RandomWalk, MALA and HMC with declared bounds estimate the means and second moments of a product of Gamma(1.5), $2 - $Gamma(2) and Beta(2, 5) under the tolerance rule.
 
+### 2.4c `tests/test_warps.py` (R-KER-WARP, the Gaussian block warp, #268)
+
+- **Map:** `GaussianBlockWarp` round-trips $u \to x \to u$ to within $r\,\epsilon\,\operatorname{cond}(L)(1 + \lVert u_R\rVert)$ in the block and $10^{-13}$ in the driver, on the exact nodes of `normal_means(10)` and on random nodes; its log-Jacobian and pulled-back score match finite differences inside the grid, at a knot and in both kinds of tail; the private fused paths equal its public methods bit for bit; it pickles as its constructor's arguments; invalid inputs raise naming the argument, and inputs are not modified.
+- **Exact:** from the exact nodes of `normal_means(10)` the residual $\log\tilde\pi - \log\varphi$ is constant to $10^{-4}$ and $G$ equals the exact quantile map of the marginal to $10^{-5}$; on the funnel's nodes the tails are Gaussian with $c = 1/9$, and on `normal_means(10)`'s left the tail is exponential.
+- **Detector:** recovers the driver, modes and whitened factors of `normal_means(10)` and of the funnel to $10^{-6}$; finds nothing on the banana, a Gaussian, a Student-$t$ and the logistic regression, with the reason, within its stated probe cost; extends a slow left tail on `normal_means(32)` by 30 nats; rejects a target whose driver marginal has a bump past the grid as a spike at that end; is deterministic under its seed; on the warp found for `normal_means(10)`, the residual across the cells next to the left end knot stays within 0.1 nat of its median; validates its inputs.
+- **Pullback:** the step matches the direct $u$-space oracle, `check_coupling` passes for RandomWalk, MALA, Independence and their mixture from inside the grid and from 1 and 2 units past its last knot, equal states stay equal, and a row's transition does not depend on its batch, through the funnel's block warp.
+- **Unbiased (slow):** the automatic mode on `normal_means(10)` chooses `warped_block`, and its estimates of the mean of $\log\tau$ and of the first effect are within 4 standard errors of the references, with no replicate holding half of a variance.
+
 ### 2.5 `tests/test_estimators.py` (R-EST-4–8)
 
 **Algebraic identities (Hypothesis).** Paths are synthetic: random arrays $X_{0..T}$ and $Y_{0..T-L}$ with a forced meeting time $\tau$, and random $0 \le k \le m$, $L \ge 1$, `thin` $\ge 1$. On them:
@@ -262,7 +270,7 @@ Kernel-specific tests:
 
 ### 2.9b `tests/test_auto.py` (R-TUNE-5)
 
-- **Strategies:** each on a target built to trigger it, with its kernel and fitted start: `unimodal` on `gaussian(3)` (MALA at the exact covariance, the $t_4$ component, the start at $1.3\Sigma$) and MALA alone at $d = 9$; `multimodal` on `mixture()` from $\mathcal N(10, 1)$ with the mode at $-4$ given (the weights, the proposal over both modes, the Gaussian-mixture start); `warped_shear` on `banana()` and `warped_exponential` on `funnel(4)` (the warp, the warmup start of 640 points); `random_walk` without a gradient, which keeps $\pi_0$; no warp with `detect_warps=False`.
+- **Strategies:** each on a target built to trigger it, with its kernel and fitted start: `unimodal` on `gaussian(3)` (MALA at the exact covariance, the $t_4$ component, the start at $1.3\Sigma$) and MALA alone at $d = 9$; `multimodal` on `mixture()` from $\mathcal N(10, 1)$ with the mode at $-4$ given (the weights, the proposal over both modes, the Gaussian-mixture start); `warped_shear` on `banana()`, `warped_block` on `funnel(4)` and `warped_exponential` on `funnel(4)` with the block detector finding nothing (the warp, the warmup start of 640 points); the notes say whether a block warp was found, and why not; `random_walk` without a gradient, which keeps $\pi_0$; no warp with `detect_warps=False`.
 - **Modes:** from $\mathcal N(10, 1)$ the search misses the mode at $-4$ and the notes say a missed mode can go without a warning; a given mode next to a found one is merged with it.
 - **Fallbacks:** a mode search that finds no mode (the exponential density, whose maximum is on the edge of its support) warns and falls back to `random_walk`; a warp that maps a draw to a non-finite point warns and falls back to the modes; the funnel's neck, found without warps, and the mode of $e^{-x^4}$, of near-zero curvature, are dropped with a warning and the automatic mode falls back to `random_walk`; an error in tuning the warped kernel raises; an automatic run whose pilot pairs cannot meet raises (#228); the automatic mode's default estimate of the mean of Exp(1) declared positive is within 4 standard errors (#232).
 - **Determinism and resume:** the same seed chooses the same kernel and start; a loaded run resumed with `kernel="auto"` chooses the same kernel and start and continues bitwise; an automatic mode that chooses another kernel on resume warns, and one that chooses another kind of kernel raises.
@@ -342,7 +350,7 @@ Kernel-specific tests:
 | R-EST-8 (derived estimators) | 2.5; 2.7 |
 | R-THEORY-1 | docs review; 2.12 coverage and failure-mode runs |
 | R-CPL-1–3 | 2.2 |
-| R-KER-* | 2.4 (with batch invariance and draw counts); 2.4b (R-KER-BOX); 2.12 |
+| R-KER-* | 2.4 (with batch invariance and draw counts); 2.4b (R-KER-BOX); 2.4c (R-KER-WARP); 2.12 |
 | R-INPUT-1–3 | 2.3 |
 | R-EXEC-1–2 (streams, invariance) | 2.1; 2.6; 2.10 |
 | R-EXEC-3–4 (engine, censoring) | 2.6 |

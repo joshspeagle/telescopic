@@ -26,6 +26,7 @@ from telescopic.warnings import ConvergenceWarning, InputWarning
 from telescopic.warps import (
     BoxWarp,
     ExponentialScaleWarp,
+    GaussianBlockWarp,
     PolynomialShearWarp,
     Pullback,
 )
@@ -227,12 +228,33 @@ def test_auto_finds_the_shear_of_the_banana():
     assert len(np.unique(points, axis=0)) > 32
 
 
-def test_auto_finds_the_exponential_warp_of_the_funnel():
+def no_block(monkeypatch):
+    # The Gaussian block detector finding nothing, which leaves the exponential warp.
+    monkeypatch.setattr(auto, "_detect_gaussian_block", lambda *args: (None, "switched off"))
+
+
+def test_auto_finds_the_gaussian_block_warp_of_the_funnel():
+    sampler = auto_sampler(examples.funnel(4))
+    assert sampler.tuning.strategy == "warped_block"
+    assert isinstance(sampler.kernel.warp, GaussianBlockWarp)
+    assert sampler.kernel.warp.driver == 0
+    assert isinstance(sampler.initial, Empirical)
+    assert sampler.tuning.notes[0].startswith("found GaussianBlockWarp(driver=0, ndim=4")
+
+
+def test_auto_notes_why_it_finds_no_gaussian_block_warp():
+    sampler = auto_sampler(examples.banana())
+    assert sampler.tuning.notes[0].startswith("no Gaussian block warp: ")
+
+
+def test_auto_finds_the_exponential_warp_of_the_funnel_without_a_block(monkeypatch):
+    no_block(monkeypatch)
     sampler = auto_sampler(examples.funnel(4))
     assert sampler.tuning.strategy == "warped_exponential"
     assert isinstance(sampler.kernel.warp, ExponentialScaleWarp)
     assert sampler.kernel.warp.driver == 0
     assert isinstance(sampler.initial, Empirical)
+    assert sampler.tuning.notes[0] == "no Gaussian block warp: switched off"
 
 
 def test_auto_looks_for_no_warp_when_told_not_to():
@@ -549,12 +571,15 @@ def test_auto_cannot_step_or_share_a_mixtures_pilot():
         ("unimodal", lambda: examples.gaussian(4), None, "auto"),
         ("multimodal", examples.mixture, Normal([10.0], [[1.0]]), Auto([[-4.0], [4.0]])),
         ("warped_shear", examples.banana, None, "auto"),
+        ("warped_block", lambda: examples.funnel(4), None, "auto"),
         ("warped_exponential", lambda: examples.funnel(4), None, "auto"),
     ],
 )
-def test_automatic_estimates_are_unbiased(name, make, init, kernel):
+def test_automatic_estimates_are_unbiased(name, make, init, kernel, monkeypatch):
     # The mean of the first coordinate, whose exact value the example gives; seeded z-scores
     # under the test plan's tolerance rule, the choice made again for each run.
+    if name == "warped_exponential":
+        no_block(monkeypatch)
     example = make()
 
     def z_scores(n, rng):
