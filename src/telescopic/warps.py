@@ -11,7 +11,7 @@ from typing import Any, cast
 
 import numpy as np
 import numpy.typing as npt
-from scipy.special import erfcx, expit, log_expit, log_ndtr, logsumexp, ndtri_exp
+from scipy.special import erfcx, expit, log_expit, log_ndtr, logsumexp, ndtri, ndtri_exp
 
 from telescopic._random import Draws, root_seed
 from telescopic._types import (
@@ -65,6 +65,8 @@ _HESSIAN_TOL = 1e-6
 _BATCH_NUMBERS = 2**22
 _UNVERIFIED_MASS = 1e-6
 _ACCURACY_TOL = 1e-6
+# The driver's probabilities at which the detector reports its fitted marginal.
+_MARGINAL_P = np.array([0.05, 0.25, 0.5])
 _DROP_NATS = 30.0
 _STEP_NATS = 2.0
 _EXTENSION_NODES = int(4 * _DROP_NATS / _STEP_NATS)
@@ -1501,25 +1503,26 @@ def detect_gaussian_block_warp(
 
 def _detect_gaussian_block(
     target: Target, points: FloatArray, rng: np.random.Generator
-) -> tuple[GaussianBlockWarp | None, str]:
+) -> tuple[GaussianBlockWarp | None, str, tuple[int, FloatArray, FloatArray] | None]:
     # The warp of detect_gaussian_block_warp, or None, with the reason: the found warp's
-    # description or why there is none.
+    # description or why there is none; and, once a grid was built and fitted, even if
+    # refused, its marginal of the driver as (driver, quantiles, _MARGINAL_P).
     d = points.shape[1]
     if d < 2:
-        return None, "one dimension: it needs a driver and a block"
+        return None, "one dimension: it needs a driver and a block", None
     grads = target.n_grad
     scales = points.std(axis=0)
     if not np.all(scales > 0):
-        return None, f"coordinate {int(np.argmin(scales > 0))} of the points has no spread"
+        return None, f"coordinate {int(np.argmin(scales > 0))} of the points has no spread", None
     block = _quadratic_coordinates(target, points, scales)
     if not len(block):
-        return None, "no coordinate enters quadratically"
+        return None, "no coordinate enters quadratically", None
     center = points.mean(axis=0)
     # A screen of 2(d + 1) gradients: a block with a driver changes -H_RR w along it, for
     # a random w almost surely.
     screen = (rng.standard_normal(len(block)) * scales[block])[None]
     if np.all(_hessian_changes(target, center, block, scales, screen) <= _HESSIAN_TOL):
-        return None, "no coordinate changes the curvature of the quadratic coordinates"
+        return None, "no coordinate changes the curvature of the quadratic coordinates", None
     change = _hessian_changes(target, center, block, scales, np.diag(scales[block]))
     if change[block].max() > _HESSIAN_TOL and len(block) == d:
         # The driver can enter quadratically itself; a removed coordinate stays outside
@@ -1527,23 +1530,25 @@ def _detect_gaussian_block(
         block = np.delete(block, np.argmax(change[block]))
         change = _hessian_changes(target, center, block, scales, np.diag(scales[block]))
     if change[block].max() > _HESSIAN_TOL:
-        return None, "no block whose curvature changes only with one coordinate outside it"
+        return None, "no block whose curvature changes only with one coordinate outside it", None
     outside = np.setdiff1d(np.arange(d), block)
     if len(outside) == 0:
-        return None, "every coordinate is in the block, which has no driver"
+        return None, "every coordinate is in the block, which has no driver", None
     drivers = outside[change[outside] > _HESSIAN_TOL]
     if len(drivers) != 1:
-        return None, f"{len(drivers)} drivers"
+        return None, f"{len(drivers)} drivers", None
     if len(outside) > 1:
         return (
             None,
             f"{len(outside) - 1} coordinates outside the block that are not drivers",
+            None,
         )
     driver = int(drivers[0])
     if scales[driver] / 2 ** (_REFINE_HALVINGS + 1) <= np.spacing(points[:, driver]).max():
         return (
             None,
             f"the spread of coordinate {driver} is too small for its values in float64",
+            None,
         )
     for sparse in (True, False):
         grid = _BlockGrid(target, block, driver, scales[driver])
@@ -1553,13 +1558,18 @@ def _detect_gaussian_block(
         # A node past the start nodes held an entry outside their pattern: the factors
         # are not sparse over the whole grid, which is grown again dense.
     if isinstance(grown, str):
-        return None, grown
+        return None, grown, None
     ends, zone = grown
     try:
         warp = GaussianBlockWarp(driver, grid.v, grid.m, grid.chol, grid.ell, grid.block)
     except ValueError as error:
-        return None, str(error)
+        return None, str(error), None
     zone_u = warp._u[zone]
+    # The run checks its estimates against this marginal at the quantiles inside the
+    # refined cells, where the fit is checked (#274, experiment 1).
+    u = ndtri(_MARGINAL_P)
+    inside = (zone_u[0] <= u) & (u <= zone_u[1])
+    marginal = (driver, warp._driver_forward(u[inside])[0], _MARGINAL_P[inside])
     for side, end_u in ((-1, zone_u[0]), (1, -zone_u[1])):
         beyond = np.exp(log_ndtr(end_u))
         if beyond > _UNVERIFIED_MASS:
@@ -1578,10 +1588,10 @@ def _detect_gaussian_block(
                 "in at most 10% of runs on every such target measured",
                 ConvergenceWarning,
             )
-            return None, reason
+            return None, reason, marginal
     spike = _spike(target, warp, zone_u, rng)
     if spike:
-        return None, spike
+        return None, spike, marginal
     how = {"accuracy": "by the accuracy rule", "drop": f"{_DROP_NATS:g} nats below the maximum"}
     return (
         warp,
@@ -1591,6 +1601,7 @@ def _detect_gaussian_block(
             f"{warp._u[-1]:.2f}]); left end {how[ends[-1]]}, right end {how[ends[1]]}; "
             f"{target.n_grad - grads:,} gradient evaluations"
         ),
+        marginal,
     )
 
 

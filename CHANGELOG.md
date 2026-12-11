@@ -18,7 +18,10 @@ All notable changes to this project are documented here. The format follows
 - `TuningReport.marginal`, a reference marginal of one coordinate as quantiles and their
   probabilities, saved with a result, and the `marginal` `ConvergenceWarning`, which a
   run emits when it ends if its estimates of those probabilities plainly miss the
-  reference, at no cost in evaluations of the target (#281).
+  reference, at no cost in evaluations of the target. The automatic mode fills it with
+  the Gaussian block detector's fitted marginal of the driver whenever the detector
+  fitted a warp, accepted or refused, so that a run which falls back from a refused
+  warp and misses the driver's tail warns (#281).
 - `lower` and `upper` on `sample` and `CoupledSampler`, which declare the bounds of the
   support: the kernel then runs on an unbounded scale through
   `telescopic.warps.BoxWarp`, a softplus for one bound and a scaled logistic function

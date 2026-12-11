@@ -143,7 +143,10 @@ class Auto(Kernel):
     than :math:`10^{-6}` of the driver's mass lies beyond its grid's refined cells warns
     too, with a :class:`~telescopic.warnings.ConvergenceWarning` from
     :func:`~telescopic.warps.detect_gaussian_block_warp`: the strategies after it gave
-    invalid intervals for the driver on such targets. An error in tuning the chosen
+    invalid intervals for the driver on such targets. Whenever the detector fitted a
+    warp, accepted or not, the report's ``marginal`` holds its marginal of the driver at
+    up to three quantiles, and the run warns when its estimates miss it
+    (:func:`~telescopic.diagnostics.issues`). An error in tuning the chosen
     kernel raises, as it does for that kernel given directly.
 
     It draws only from the tuning namespace of the seed, so the estimates stay
@@ -285,9 +288,12 @@ class Auto(Kernel):
         counts = target.n_log_prob, target.n_grad
         notes: list[str] = []
         fallbacks: list[str] = []
+        marginal: list[tuple[int, FloatArray, FloatArray]] = []
         planned: tuple[Kernel, TuningReport | None, Distribution | None, str] | None
         if target.has_grad:
-            planned = self._gradient_plan(target, dist, root, plan_root, notes, fallbacks)
+            planned = self._gradient_plan(
+                target, dist, root, plan_root, notes, fallbacks, marginal
+            )
         else:
             planned = None
             notes.append("the target has no gradient")
@@ -306,7 +312,13 @@ class Auto(Kernel):
         )
         # Every strategy's kernel has a parameter to tune, so it has a report.
         report = cast(TuningReport, report)
-        return tuned, replace(report, strategy=strategy, notes=tuple(notes), initial=start)
+        return tuned, replace(
+            report,
+            strategy=strategy,
+            notes=tuple(notes),
+            initial=start,
+            marginal=marginal[0] if marginal else None,
+        )
 
     def _gradient_plan(
         self,
@@ -316,6 +328,7 @@ class Auto(Kernel):
         plan_root: Any,
         notes: list[str],
         fallbacks: list[str],
+        marginal: list[tuple[int, FloatArray, FloatArray]],
     ) -> tuple[Kernel, TuningReport | None, Distribution, str] | None:
         # The tuned kernel, its report, the start and the strategy for a target with a
         # gradient; None to fall back to the random walk.
@@ -324,7 +337,11 @@ class Auto(Kernel):
         self.check_ndim(d)
         if self.detect_warps and self.modes is None and d >= 2:
             generator = replicate_generator(plan_root, TUNING, BLOCK_STREAM)
-            block, reason = _detect_gaussian_block(target, points, generator)
+            block, reason, fitted = _detect_gaussian_block(target, points, generator)
+            if fitted is not None:
+                # The run checks its estimates against the driver's fitted marginal,
+                # refused or not (#274, experiment 1).
+                marginal.append(fitted)
             if block is None:
                 notes.append(f"no Gaussian block warp: {reason}")
             else:

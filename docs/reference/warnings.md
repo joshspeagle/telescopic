@@ -160,7 +160,9 @@ kernel and the initial distribution. In the {term}`meeting-time pilot`, whose ow
 ### A missed reference marginal (`marginal`)
 
 **Trigger:** the tuning report holds a reference marginal of one coordinate,
-`result.tuning.marginal`, a tuple `(D, q, p)` of the coordinate's index, quantiles $q_k$
+`result.tuning.marginal`, which the automatic mode sets to the Gaussian block detector's
+fitted marginal of the driver whenever the detector fitted a warp, accepted or refused
+([Warps](../guide/kernels.md#warps)), a tuple `(D, q, p)` of the coordinate's index, quantiles $q_k$
 and their probabilities $p_k$ under the reference, and the run's plain estimate of
 $P(x_D < q_k)$, without control variates, is more than 4 standard errors from $p_k$ for
 some $k$. When the $R$ kept replicates' estimates are all 0, whose standard error is 0,

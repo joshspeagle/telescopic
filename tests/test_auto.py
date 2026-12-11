@@ -3,6 +3,7 @@ import warnings
 
 import numpy as np
 import pytest
+from scipy import special
 
 from benchmarks import hierarchical, targets
 from references import assert_z_scores
@@ -230,7 +231,7 @@ def test_auto_finds_the_shear_of_the_banana():
 
 def no_block(monkeypatch):
     # The Gaussian block detector finding nothing, which leaves the exponential warp.
-    monkeypatch.setattr(auto, "_detect_gaussian_block", lambda *args: (None, "switched off"))
+    monkeypatch.setattr(auto, "_detect_gaussian_block", lambda *args: (None, "switched off", None))
 
 
 def test_auto_finds_the_gaussian_block_warp_of_the_funnel():
@@ -240,6 +241,37 @@ def test_auto_finds_the_gaussian_block_warp_of_the_funnel():
     assert sampler.kernel.warp.driver == 0
     assert isinstance(sampler.initial, Empirical)
     assert sampler.tuning.notes[0].startswith("found GaussianBlockWarp(driver=0, ndim=4")
+    # The run's reference: the fitted marginal of v ~ N(0, 9) at three quantiles (#281).
+    driver, q, p = sampler.tuning.marginal
+    assert driver == 0
+    np.testing.assert_array_equal(p, [0.05, 0.25, 0.5])
+    np.testing.assert_allclose(q, 3 * special.ndtri(p), atol=1e-2)
+
+
+def test_auto_warns_after_a_run_that_misses_the_block_drivers_fitted_marginal():
+    # #274's target: a scale prior of tau^-0.9 puts 8% of log tau where the block warp is
+    # refused, and the random walk it falls back to never reaches the fitted grid's lower
+    # quartile, whose estimate is 0 in every replicate.
+    case = hierarchical.normal_means(10)
+
+    def grad(x):
+        g = case.grad(x)
+        g[..., 1] -= 0.9
+        return g
+
+    sampler = CoupledSampler(
+        lambda x: case.log_prob(x) - 0.9 * x[..., 1],
+        case.matched,
+        grad=grad,
+        vectorize=True,
+        rng=0,
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", InputWarning)
+        warnings.filterwarnings("ignore", "find_modes|no Gaussian block warp", ConvergenceWarning)
+        with pytest.warns(ConvergenceWarning, match="reference marginal of coordinate 1"):
+            sampler.run(50)
+    assert sampler.tuning.strategy == "random_walk"
 
 
 def test_auto_starts_the_block_warp_without_a_laplace_fit(monkeypatch):
