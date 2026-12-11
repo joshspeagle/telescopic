@@ -73,6 +73,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- A `Pullback` keeps each chain's state in the unwarped coordinates in the state's
+  `extra`, so a step no longer inverts the warp for the states it returned: a coupled
+  step through the Gaussian block warp on a 32-dimensional hierarchical model takes
+  about a fifth less time. A run at a given seed gives other numbers, since u is no
+  longer recomputed from x at each step; what is sampled is unchanged (#276).
 - The `variance` warning, one replicate holding most of the variance of an estimate,
   is checked from 14 replicates instead of 100. Below 161 it needs a share above
   $160/(R + 159)$ rather than one half, since with few replicates light tails alone often

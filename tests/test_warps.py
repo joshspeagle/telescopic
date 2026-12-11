@@ -21,6 +21,7 @@ from telescopic.kernels import (
     RandomWalk,
     State,
 )
+from telescopic.kernels.base import evaluate
 from telescopic.testing import check_coupling, fixed_draws, random_draws
 from telescopic.warnings import ConvergenceWarning
 from telescopic.warps import (
@@ -1285,6 +1286,61 @@ def test_pullback_chains_that_both_stay_keep_their_own_x_when_they_share_a_u():
     )
     np.testing.assert_array_equal(new_x.x, x)
     np.testing.assert_array_equal(new_y.x, y)
+
+
+class _Moves(Kernel):
+    # Applies the next of ``moves`` to the u of both chains of each coupled step.
+    def __init__(self, *moves) -> None:
+        self.moves = iter(moves)
+
+    def step(self, target, state, draws):
+        return state, np.zeros(len(state))
+
+    def coupled_step(self, target, state_x, state_y, draws):
+        move = next(self.moves)
+        return tuple(
+            State(move(s.x), s.log_prob.copy(), None, s.extra) for s in (state_x, state_y)
+        )
+
+
+def test_pullback_pair_equal_in_x_stays_equal_when_its_u_differ():
+    # Near u_0 = -92 the warp scales u_1 - 1 by exp(-46) = 1e-20, so the different u_1 of
+    # the two chains round to the same x_1 = 1; moving u_0 back to 0 would separate the
+    # pair again if each chain kept its own u.
+    target = Target(lambda x: -0.5 * np.sum(x**2, axis=1), vectorize=True)
+    warp = ExponentialScaleWarp(driver=0, gamma=[0.0, 0.5], shifts=[0.0, 1.0])
+    ends = np.array([[-92.0, 1.5]]), np.array([[-92.0, 0.5]])
+    kernel = Pullback(
+        _Moves(lambda u: ends[0] if u[0, 1] < 0 else ends[1], lambda u: u + np.array([92.0, 0.0])),
+        warp,
+    )
+    pair = (
+        kernel.init_state(target, np.array([[0.0, -1.0]])),
+        kernel.init_state(target, np.array([[0.0, 2.0]])),
+    )
+    pair = kernel.coupled_step(target, *pair, random_draws(1, 0))
+    np.testing.assert_array_equal(pair[0].x, pair[1].x)
+    pair = kernel.coupled_step(target, *pair, random_draws(1, 1))
+    np.testing.assert_array_equal(pair[0].x, pair[1].x)
+
+
+@pytest.mark.parametrize("kernel_kind", ["rw", "mala"])
+def test_pullback_recomputes_u_where_a_chain_moved_outside_it(kernel_kind):
+    # A state whose x another kernel changed, as a mixture's other component does, keeps
+    # the cache of its old x; Pullback must recompute u there, as for a state without one.
+    _, target, warp, cov_u = _funnel_setup(3)
+    inner = RandomWalk(cov_u, scale=0.8) if kernel_kind == "rw" else MALA(0.7, cov=cov_u)
+    kernel = Pullback(inner, warp)
+    rng = np.random.default_rng(21)
+    state = kernel.init_state(target, warp.u_to_x(rng.standard_normal((4, 3))))
+    moved = evaluate(target, warp.u_to_x(rng.standard_normal((1, 3))), kernel.needs_grad)
+    state.put([2], moved)
+    bare = state._with_extra({})
+    draws = rng.standard_normal((4, 8)), rng.random((4, 3))
+    new, accept = kernel.step(target, state, fixed_draws(*draws))
+    new_bare, accept_bare = kernel.step(target, bare, fixed_draws(*draws))
+    np.testing.assert_array_equal(new.x, new_bare.x)
+    np.testing.assert_array_equal(accept, accept_bare)
 
 
 def test_pullback_counts_a_pulled_back_gradient_that_overflows():

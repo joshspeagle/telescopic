@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import itertools
 import math
+import os
 from abc import ABC, abstractmethod
 from collections import deque
 from collections.abc import Callable, Mapping
@@ -67,6 +69,7 @@ _ACCURACY_TOL = 1e-6
 _DROP_NATS = 30.0
 _STEP_NATS = 2.0
 _EXTENSION_NODES = int(4 * _DROP_NATS / _STEP_NATS)
+_PULLBACKS = itertools.count()
 _ZONE_NATS = 20.0
 _REFINE_TOL = 1e-2
 _REFINE_HALVINGS = 8
@@ -2079,7 +2082,8 @@ class Pullback(Kernel):
     and maps states back to :math:`x`-space. Rejected chains keep their exact original
     target coordinates, and a chain that moves onto the :math:`u` of a chain that stayed
     takes that chain's target coordinates, so chains that meet in :math:`u` meet in
-    :math:`x` bit for bit.
+    :math:`x` bit for bit. Each state caches its :math:`u`, so a step inverts the warp
+    only for a state that another kernel returned.
 
     Parameters
     ----------
@@ -2125,6 +2129,11 @@ class Pullback(Kernel):
             )
         self.kernel = kernel
         self.warp = warp
+        # The fields of each chain's cached state in u, named for this object as
+        # Independence names its own: the position x it belongs to, then u, the
+        # pulled-back log-density and its gradient.
+        key = f"pullback.{os.getpid()}.{next(_PULLBACKS)}"
+        self._fields = tuple(f"{key}.{name}" for name in ("point", "u", "log_prob", "grad"))
 
     @property
     def needs_grad(self) -> bool:
@@ -2157,7 +2166,8 @@ class Pullback(Kernel):
         self.kernel.check_ndim(ndim)
 
     def init_extra(self, state: State) -> dict[str, npt.NDArray[Any]]:
-        return self.kernel.init_extra(self._to_u_state(state))
+        state_u = self._to_u_state(state)
+        return self.kernel.init_extra(state_u) | self._cache(state.x, state_u)
 
     def tune(
         self,
@@ -2238,9 +2248,41 @@ class Pullback(Kernel):
             stayed_y = np.all(new_uy.x == state_uy.x, axis=1)
             _copy_rows(new_x, new_y, met_u & stayed_y & ~stayed_x)
             _copy_rows(new_y, new_x, met_u & stayed_x & ~stayed_y)
+        # Where the warp compresses, two u can round to one x, and the engine compares x:
+        # a pair equal in x drops its caches, so that both chains recompute u from x and
+        # are equal in u too. A NaN point matches no position.
+        same = np.all(new_x.x == new_y.x, axis=1)
+        if np.any(same):
+            for state in (new_x, new_y):
+                point = state.extra[self._fields[0]].copy()
+                point[same] = np.nan
+                state.extra[self._fields[0]] = point
         return new_x, new_y
 
+    def _cache(self, x: FloatArray, state_u: State) -> dict[str, npt.NDArray[Any]]:
+        # The point is a copy: a state's x can change in place, as State.put changes it.
+        values = (x.copy(), state_u.x, state_u.log_prob, state_u.grad)
+        return {name: v for name, v in zip(self._fields, values, strict=True) if v is not None}
+
     def _to_u_state(self, state_x: State) -> State:
+        # The state in u, read from the cache in the rows whose cached position is x bit
+        # for bit, as Independence reads its own, and computed in the others.
+        point, *names = self._fields
+        if point not in state_x.extra:
+            return self._pulled(state_x)
+        stale = (state_x.extra[point].view(np.uint64) != state_x.x.view(np.uint64)).any(axis=1)
+        if state_x.grad is None:
+            names = names[:2]
+        values = [state_x.extra[name] for name in names]
+        if stale.any():
+            fresh = self._pulled(state_x.take(stale))
+            values = [value.copy() for value in values]
+            for value, new in zip(values, (fresh.x, fresh.log_prob, fresh.grad), strict=False):
+                value[stale] = new
+        u, log_prob, *grad = values
+        return State(u, log_prob, grad[0] if grad else None, state_x.extra)
+
+    def _pulled(self, state_x: State) -> State:
         u, log_det, grad_u = self.warp._inverse(state_x.x, state_x.grad)
         inside = state_x.log_prob > -np.inf
         with np.errstate(over="ignore", invalid="ignore"):
@@ -2288,7 +2330,9 @@ class Pullback(Kernel):
             if out_grad is not None and evaluated.grad is not None:
                 out_grad[idx] = evaluated.grad
 
-        return State(out_x, out_lp, out_grad, new_u.extra) if n else old_x.take(slice(0, 0))
+        if not n:
+            return old_x.take(slice(0, 0))
+        return State(out_x, out_lp, out_grad, new_u.extra | self._cache(out_x, new_u))
 
     def _warp_pilot(self, pilot: PilotRun) -> PilotRun:
         shape = pilot.samples.shape
