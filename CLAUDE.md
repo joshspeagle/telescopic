@@ -6,8 +6,9 @@ Rhee (2014) and Jacob, O'Leary & Atchadé (2020).
 
 ## Start here
 
-- Read the tracking issue of the current phase on GitHub, now #162 (the phase after the
-  tune-up of #65; this line is updated when a new phase opens its issue): the State table
+- Read the tracking issue of the current phase on GitHub, now #215 (the integration of
+  the AlphaEvolve pull requests, closed with release 0.5.0; this line is updated when a
+  new phase opens its issue): the State table
   in its body is the current position, and its last log comments say what the latest
   sessions did. Then read its open questions. `notes/` is no longer tracked (#241): its
   decisions, questions, experiments and the closed record of the first draft are in
