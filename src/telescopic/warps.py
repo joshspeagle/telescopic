@@ -616,11 +616,11 @@ class PolynomialShearWarp(Warp):
 class GaussianBlockWarp(Warp):
     r"""Conditionally Gaussian block warp: a block of coordinates standardized by its conditional mode and precision given one driver.
 
-    The block :math:`R` is every coordinate other than the driver :math:`D`. Given
-    :math:`x_D = v`, the block is Gaussian with mode :math:`m(v)` and precision
-    :math:`L(v) L(v)^\top = -\nabla^2_{RR} \log \pi(x_R, v)`, :math:`L(v)` lower triangular,
-    and :math:`x_D` has the marginal density :math:`p_D(v) \propto e^{\ell(v)}`. The warp
-    standardizes both:
+    The block :math:`R` is every coordinate other than the driver :math:`D`, in a given
+    order. Given :math:`x_D = v`, the block is Gaussian with mode :math:`m(v)` and
+    precision :math:`L(v) L(v)^\top = -\nabla^2_{RR} \log \pi(x_R, v)`, :math:`L(v)` lower
+    triangular in that order, and :math:`x_D` has the marginal density
+    :math:`p_D(v) \propto e^{\ell(v)}`. The warp standardizes both:
 
     .. math::
 
@@ -647,7 +647,9 @@ class GaussianBlockWarp(Warp):
 
     The fields are interpolated between the nodes :math:`v_k` by cubic splines of
     :math:`m`, :math:`\log L_{ii}`, :math:`L_{ij}` (:math:`i > j`) and :math:`\ell`, and
-    continued linearly past the end nodes, :math:`\log L_{ii}` included. :math:`F` comes
+    continued linearly past the end nodes, :math:`\log L_{ii}` included. An entry
+    :math:`L_{ij}` that is zero at every node is zero everywhere, and is neither stored
+    nor used, so a sparse factor costs in proportion to its entries. :math:`F` comes
     from the spline of :math:`\ell`, integrated by 8-point Gauss-Legendre quadrature per
     cell. Between the knots :math:`(u_k, v_k)`, :math:`u_k = \Phi^{-1}(F(v_k))`, :math:`G` is
     the monotone rational-quadratic spline of Gregory & Delbourgo (1982) with the slopes
@@ -673,29 +675,34 @@ class GaussianBlockWarp(Warp):
     nodes : array_like, shape (N,)
         Strictly increasing finite values :math:`v_k` of :math:`x_D`, :math:`N \ge 3`.
     modes : array_like, shape (N, r)
-        The conditional modes :math:`m(v_k)` of :math:`x_R`, in increasing order of the
-        coordinates of :math:`R`.
+        The conditional modes :math:`m(v_k)` of :math:`x_R`, in the order of ``block``.
     factors : array_like, shape (N, r, r)
-        Lower Cholesky factors :math:`L(v_k)` of the conditional precisions, with
-        positive diagonals and zeros above them.
+        Lower Cholesky factors :math:`L(v_k)` of the conditional precisions, in the order
+        of ``block``, with positive diagonals and zeros above them.
     log_marginal : array_like, shape (N,)
         :math:`\ell(v_k) = \log p_D(v_k)` up to a constant; increasing at the first node
         and decreasing at the last, as the spline's end slopes, since the tails need it.
+    block : array_like of int, shape (r,), optional
+        The coordinates of :math:`R`, in the order of the rows of ``modes`` and
+        ``factors``: every coordinate other than ``driver``, once; by default, in
+        increasing order. An order that eliminates the coordinates of a sparse precision
+        with little fill keeps its factors sparse.
 
     Attributes
     ----------
     driver : int
     block : ndarray, shape (r,)
-        The coordinates of :math:`R`.
+        The coordinates of :math:`R`, in the order of the factors.
     nodes : ndarray, shape (N,)
 
     Raises
     ------
     TypeError
-        If an argument is not real numbers, or ``driver`` is not an integer.
+        If an argument is not real numbers, or ``driver`` or ``block`` is not integers.
     ValueError
-        If ``driver`` is outside :math:`[0, d)`; if ``nodes`` are not finite, not
-        strictly increasing or fewer than 3; if the shapes are not :math:`(N, r)`,
+        If ``driver`` is outside :math:`[0, d)`; if ``block`` is not every other
+        coordinate once; if ``nodes`` are not finite, not strictly increasing or fewer
+        than 3; if the shapes are not :math:`(N, r)`,
         :math:`(N, r, r)` and :math:`(N,)`; if ``modes`` are not finite; if ``factors``
         are not finite, not lower triangular or have a diagonal entry
         :math:`\le 0`; if ``log_marginal`` is not finite or its end slopes do not point
@@ -704,9 +711,13 @@ class GaussianBlockWarp(Warp):
 
     Notes
     -----
-    Cost: per point, about :math:`13 r^2` flops and :math:`4 r^2` coefficients read for
-    each of :meth:`u_to_x` with its gradient and :meth:`x_to_u` with its gradient; the
-    coefficients take :math:`32 N (r^2 + r + 1)` bytes.
+    Cost: with :math:`s` the number of entries of :math:`L` below the diagonal that are not
+    zero at every node, the warp stores :math:`c = 1 + 2r + s` interpolated columns, or
+    :math:`c = 1 + r + r^2` when :math:`3 s > r (r - 1)`, for which it stores :math:`L`
+    whole and runs dense substitutions, the faster there. Per point, each of
+    :meth:`u_to_x` with its gradient and :meth:`x_to_u` with its gradient reads
+    :math:`4 c` coefficients and takes about :math:`20 c` flops; the coefficients take
+    :math:`32 N c` bytes.
 
     Examples
     --------
@@ -734,6 +745,7 @@ class GaussianBlockWarp(Warp):
         modes: npt.ArrayLike,
         factors: npt.ArrayLike,
         log_marginal: npt.ArrayLike,
+        block: npt.ArrayLike | None = None,
     ) -> None:
         v = vector("nodes", nodes)
         if len(v) < 3 or not np.all(np.diff(v) > 0):
@@ -766,8 +778,17 @@ class GaussianBlockWarp(Warp):
         drv = integer("driver", driver, minimum=0)
         if drv >= d:
             raise ValueError(f"driver must be in [0, {d}), not {drv}")
+        others = np.delete(np.arange(d), drv)
+        order = others if block is None else real_array("block", block, "integers", dtype=None)
+        if order.shape == (r,) and order.dtype.kind == "f":
+            raise TypeError(f"block must be integers, not {order.dtype}")
+        if order.shape != (r,) or not np.array_equal(np.sort(order), others):
+            raise ValueError(
+                f"block must be every coordinate other than driver {drv} once, "
+                f"{others.tolist()} in any order, not {order.tolist()}"
+            )
         self.driver = drv
-        self.block = np.delete(np.arange(d), drv)
+        self.block = order.astype(np.intp)
         self.nodes = v
         self._modes, self._factors, self._log_marginal = mode_arr, factor_arr, ell
         self._build()
@@ -811,7 +832,19 @@ class GaussianBlockWarp(Warp):
         self._secant = self._height / self._width
         # The fields: per cell, cubic coefficients in v - origin, highest power first;
         # cell 0 and cell N are the linear continuations past the end nodes.
-        columns = _field_columns(self._modes, self._factors)
+        rows, cols = _entries(self._factors)
+        self._pattern = _Pattern(r, rows, cols)
+        if self._pattern.dense:
+            # The whole of L row by row, its log diagonal on the diagonal, so that L at a
+            # batch is a view of the fields' values.
+            whole = self._factors.copy()
+            i = np.arange(r)
+            whole[:, i, i] = np.log(whole[:, i, i])
+            columns = np.hstack(
+                [whole[:, i, i].sum(axis=1, keepdims=True), self._modes, whole.reshape(len(v), -1)]
+            )
+        else:
+            columns = _field_columns(self._modes, self._factors, rows, cols)
         spline = CubicSpline(v, columns, axis=0)
         ends = spline(v[[0, -1]], 1)
         coef = np.zeros((n + 1, 4, columns.shape[1]))
@@ -820,7 +853,6 @@ class GaussianBlockWarp(Warp):
         coef[n, 2], coef[n, 3] = ends[1], columns[-1]
         self._coef = coef
         self._origin = np.concatenate([v[:1], v])
-        self._diagonal = np.arange(r)
 
     @property
     def ndim(self) -> int:
@@ -846,7 +878,7 @@ class GaussianBlockWarp(Warp):
             fields = self._fields(v)
             x = np.empty_like(u)
             x[:, self.driver] = v
-            x[:, self.block] = fields[2] + _solve_upper(fields[4], u[:, self.block])
+            x[:, self.block] = fields[2] + self._pattern.solve_upper(fields[4], u[:, self.block])
 
         def pull(grad_x: FloatArray, rows: Any = slice(None)) -> FloatArray:
             return self._pull(
@@ -864,17 +896,14 @@ class GaussianBlockWarp(Warp):
             fields = self._fields(v)
             u = np.empty_like(x)
             u[:, self.driver] = u_d
-            # u_R = L^T (x_R - m)
-            u[:, self.block] = np.matmul((x[:, self.block] - fields[2])[:, None, :], fields[4])[
-                :, 0
-            ]
+            u[:, self.block] = self._pattern.times_upper(fields[4], x[:, self.block] - fields[2])
             grad_u = None if grad_x is None else self._pull(x, grad_x, log_g, dlog_g, *fields)
         return u, log_g - fields[0], grad_u
 
     def _fields(self, v: FloatArray) -> tuple[FloatArray, ...]:
-        # sum_i log L_ii, its derivative, m, m', L and L' at v: one gather of the cells'
-        # coefficients and one batched product with the power basis of values and
-        # derivatives.
+        # sum_i log L_ii, its derivative, m, m', and L and L' at v, in the layout of
+        # self._pattern: one gather of the cells' coefficients and one batched product
+        # with the power basis of values and derivatives.
         cell = np.searchsorted(self.nodes, v, side="right")
         t = v - self._origin[cell]
         basis = np.zeros((len(v), 2, 4))
@@ -887,19 +916,20 @@ class GaussianBlockWarp(Warp):
         basis[:, 1, 2] = 1.0
         values = np.matmul(basis, self._coef[cell])
         r = len(self.block)
-        chol = values[:, 0, 1 + r :].reshape(-1, r, r)
-        dchol = values[:, 1, 1 + r :].reshape(-1, r, r)
-        i = self._diagonal
-        diagonal = np.exp(chol[:, i, i])
-        dchol[:, i, i] *= diagonal
-        chol[:, i, i] = diagonal
+        factor, dfactor = values[:, 0, 1 + r :], values[:, 1, 1 + r :]
+        i = self._pattern.diagonal
+        diagonal = np.exp(factor[:, i])
+        dfactor[:, i] *= diagonal
+        factor[:, i] = diagonal
+        if self._pattern.dense:
+            factor, dfactor = factor.reshape(-1, r, r), dfactor.reshape(-1, r, r)
         return (
             values[:, 0, 0],
             values[:, 1, 0],
             values[:, 0, 1 : 1 + r],
             values[:, 1, 1 : 1 + r],
-            chol,
-            dchol,
+            factor,
+            dfactor,
         )
 
     def _pull(
@@ -912,14 +942,14 @@ class GaussianBlockWarp(Warp):
         dlog_det_l: FloatArray,
         mode: FloatArray,
         dmode: FloatArray,
-        chol: FloatArray,
-        dchol: FloatArray,
+        factor: FloatArray,
+        dfactor: FloatArray,
     ) -> FloatArray:
         # The score in u from the fields at x_D (the class docstring's equation).
         g_block = grad_x[:, self.block]
-        a = _solve_lower(chol, g_block)
+        a = self._pattern.solve_lower(factor, g_block)
         w = x[:, self.block] - mode
-        bend = (w * np.matmul(dchol, a[:, :, None])[:, :, 0]).sum(axis=1)
+        bend = _dot(a, self._pattern.times_upper(dfactor, w))  # w^T L' a
         grad_u = np.empty_like(grad_x)
         grad_u[:, self.block] = a
         grad_u[:, self.driver] = (
@@ -983,7 +1013,7 @@ class GaussianBlockWarp(Warp):
         # A pickle holds the node values; the coefficients are rebuilt on load.
         return (
             GaussianBlockWarp,
-            (self.driver, self.nodes, self._modes, self._factors, self._log_marginal),
+            (self.driver, self.nodes, self._modes, self._factors, self._log_marginal, self.block),
         )
 
     def __repr__(self) -> str:
@@ -1042,36 +1072,132 @@ def _second_difference(v: FloatArray, values: FloatArray) -> float:
     return float((first[1] - first[0]) / (v[2] - v[0]))
 
 
-def _field_columns(modes: FloatArray, factors: FloatArray) -> FloatArray:
-    # The interpolated columns at the nodes: sum_i log L_ii, m, and L row by row with
-    # log L_ii on its diagonal.
-    r = modes.shape[1]
+def _entries(factors: FloatArray) -> tuple[IndexArray, IndexArray]:
+    # The rows and columns of the entries below the diagonal that are not zero at every
+    # node, sorted by column.
+    cols, rows = np.nonzero(np.triu(np.any(factors != 0, axis=0).T, 1))
+    return rows, cols
+
+
+def _field_columns(
+    modes: FloatArray, factors: FloatArray, rows: IndexArray, cols: IndexArray
+) -> FloatArray:
+    # The interpolated columns at the nodes: sum_i log L_ii, m, log L_ii, and the entries
+    # (rows, cols) of L below its diagonal.
     log_diagonal = np.log(np.diagonal(factors, axis1=1, axis2=2))
-    dense = factors.copy()
-    dense[:, np.arange(r), np.arange(r)] = log_diagonal
     return np.hstack(
-        [log_diagonal.sum(axis=1, keepdims=True), modes, dense.reshape(len(modes), -1)]
+        [log_diagonal.sum(axis=1, keepdims=True), modes, log_diagonal, factors[:, rows, cols]]
     )
 
 
-def _solve_lower(chol: FloatArray, b: FloatArray) -> FloatArray:
-    # L^-1 b at each row by forward substitution, a loop over the r rows batched over the
-    # points. Products are summed row by row, so that a row's bits do not depend on the
-    # batch, as einsum's do for a batch of one.
-    out = np.empty_like(b)
-    for i in range(b.shape[1]):
-        out[:, i] = (b[:, i] - (chol[:, i, :i] * out[:, :i]).sum(axis=1)) / chol[:, i, i]
-    return out
-
-
-def _solve_upper(chol: FloatArray, b: FloatArray) -> FloatArray:
-    # L^-T b at each row by back substitution on a contiguous copy of L^T.
-    upper = np.ascontiguousarray(chol.transpose(0, 2, 1))
-    out = np.empty_like(b)
-    for i in range(b.shape[1] - 1, -1, -1):
-        out[:, i] = (b[:, i] - (upper[:, i, i + 1 :] * out[:, i + 1 :]).sum(axis=1)) / upper[
-            :, i, i
+class _Pattern:
+    # The entries (rows, cols) of a lower triangular L below its diagonal, sorted by
+    # column, and the products and substitutions with L at a batch of points. A sparse L
+    # comes as its diagonal then those entries, (n, r + s); a dense one whole, (n, r, r).
+    # A sparse substitution solves its unknowns in levels, each the unknowns whose inputs
+    # are known, at once: two levels for an arrow whose hub is last. A dense one, whose r
+    # levels would each gather, goes row by row on slices; past two thirds of the entries
+    # (s > r (r - 1) / 3) it is the faster, about where the two cross at r = 9 to 63. The
+    # products of each unknown are summed along an axis of their own, or in a fixed order,
+    # so that a row's bits do not depend on the batch, as einsum's do for a batch of one.
+    def __init__(self, r: int, rows: IndexArray, cols: IndexArray) -> None:
+        self.r = r
+        self.dense = 3 * len(rows) > r * (r - 1)
+        # The columns of L's diagonal in its layout.
+        self.diagonal = np.arange(r) * (r + 1) if self.dense else slice(0, r)
+        self._lower = _levels(r, rows, cols, range(r))
+        self._upper = _levels(r, cols, rows, range(r - 1, -1, -1))
+        # L^T w by the k-th entries of the columns that have them, k = 0, 1, ...: the
+        # columns, the entries' columns in the layout, and their rows.
+        counts = np.bincount(cols, minlength=r)
+        first = np.cumsum(counts) - counts
+        self._ranks = [
+            (np.flatnonzero(counts > k), r + first[counts > k] + k, rows[first[counts > k] + k])
+            for k in range(counts.max(initial=0))
         ]
+
+    def solve_lower(self, factor: FloatArray, b: FloatArray) -> FloatArray:
+        # L^-1 b, by forward substitution.
+        if not self.dense:
+            return self._solve(self._lower, factor, b)
+        out = np.empty_like(b)
+        for i in range(self.r):
+            out[:, i] = (b[:, i] - (factor[:, i, :i] * out[:, :i]).sum(axis=1)) / factor[:, i, i]
+        return out
+
+    def solve_upper(self, factor: FloatArray, b: FloatArray) -> FloatArray:
+        # L^-T b, by back substitution, on a contiguous copy of L^T.
+        if not self.dense:
+            return self._solve(self._upper, factor, b)
+        upper = np.ascontiguousarray(factor.transpose(0, 2, 1))
+        out = np.empty_like(b)
+        for i in range(self.r - 1, -1, -1):
+            out[:, i] = (b[:, i] - (upper[:, i, i + 1 :] * out[:, i + 1 :]).sum(axis=1)) / upper[
+                :, i, i
+            ]
+        return out
+
+    def times_upper(self, factor: FloatArray, w: FloatArray) -> FloatArray:
+        # L^T w.
+        if self.dense:
+            product: FloatArray = np.matmul(w[:, None, :], factor)
+            return product[:, 0]
+        out = factor[:, : self.r] * w
+        for held, entry, row in self._ranks:
+            out[:, held] += factor[:, entry] * w[:, row]
+        return out
+
+    def _solve(
+        self,
+        levels: list[tuple[IndexArray, IndexArray, IndexArray]],
+        factor: FloatArray,
+        b: FloatArray,
+    ) -> FloatArray:
+        # The entries with a zero column appended, which the padding of the gathers reads.
+        padded = np.concatenate([factor[:, self.r :], np.zeros((len(factor), 1))], axis=1)
+        out = np.zeros((len(b), self.r + 1))
+        for unknown, entry, source in levels:
+            # A level whose unknowns need one entry each has no sum to take.
+            known = (
+                padded[:, entry] * out[:, source]
+                if entry.ndim == 1
+                else _dot(padded[:, entry], out[:, source])
+            )
+            out[:, unknown] = (b[:, unknown] - known) / factor[:, unknown]
+        return out[:, : self.r]
+
+
+def _dot(a: FloatArray, b: FloatArray) -> FloatArray:
+    # The sums of a * b along the last axis, of a product in C order: the sums of a
+    # gather's product in its own order depend on the batch.
+    return np.multiply(a, b, order="C").sum(axis=-1)
+
+
+def _levels(
+    r: int, unknowns: IndexArray, inputs: IndexArray, order: range
+) -> list[tuple[IndexArray, IndexArray, IndexArray]]:
+    # The levels of a substitution in which entry k makes unknown unknowns[k] need
+    # inputs[k], with order listing the unknowns each after its inputs: per level, its
+    # unknowns, and for each the entries it needs and their inputs, padded to a common
+    # width with the indices of the zero columns of _Pattern._solve, past the last entry
+    # and r; a level of width one comes as vectors.
+    level = np.zeros(r, dtype=np.intp)
+    for i in order:
+        needed = inputs[unknowns == i]
+        level[i] = level[needed].max() + 1 if len(needed) else 0
+    out = []
+    for k in range(level.max() + 1):
+        unknown = np.flatnonzero(level == k)
+        entries = [np.flatnonzero(unknowns == i) for i in unknown]
+        width = max(len(e) for e in entries)
+        entry = np.full((len(unknown), width), len(unknowns), dtype=np.intp)
+        source = np.full((len(unknown), width), r, dtype=np.intp)
+        for row, e in enumerate(entries):
+            entry[row, : len(e)] = e
+            source[row, : len(e)] = inputs[e]
+        out.append(
+            (unknown, entry[:, 0], source[:, 0]) if width == 1 else (unknown, entry, source)
+        )
     return out
 
 
@@ -1266,7 +1392,19 @@ def detect_gaussian_block_warp(
        is accurate when :math:`\lVert A - A^\top\rVert_2 / \lambda_{\min}(\operatorname{sym}
        A) \le 10^{-6}`. The nodes over the range of the points, :math:`s_D / 2` apart, use
        the mean of the points' block and :math:`L_p = \operatorname{diag}(1 / s_R)`, and
-       must all be accurate. Each side then grows one node at a time from its end, at the
+       must all be accurate. An entry of the precision :math:`Q = L L^\top` with
+       :math:`\lvert Q_{ij}\rvert \le 10^{-6} \sqrt{Q_{ii} Q_{jj}}` at all of them is
+       taken as zero. If the factors of the other entries' graph would not be dense, the
+       block takes its minimum-degree order, which eliminates first a coordinate with the
+       fewest neighbors, the lowest on ties, these nodes are computed again in that order,
+       and every node then keeps only the entries of the factors' pattern in it: the
+       entries outside are set to zero, and the node is not accurate when one exceeds
+       :math:`10^{-2}` in :math:`L^{-1}` times them. If the nodes in the new order are
+       not all accurate, the block keeps its increasing order and dense factors; if a
+       later node, accurate otherwise, is not accurate for its entries outside the
+       pattern, steps 4 and 5 are run again with dense factors.
+
+       Each side then grows one node at a time from its end, at the
        step :math:`\min(\max(2 / \lvert \ell' \rvert, s_D / 2), 2 h, h_{\max})`, with
        :math:`\ell'` the slope of the last two nodes, :math:`h` the last step and
        :math:`h_{\max}` the last halved step, infinite until then: a node that is not
@@ -1389,22 +1527,18 @@ def _detect_gaussian_block(
     driver = int(drivers[0])
     if scales[driver] / 2 ** (_REFINE_HALVINGS + 1) <= np.spacing(points[:, driver]).max():
         return None, f"the spread of coordinate {driver} is too small for its values in float64"
-    grid = _BlockGrid(target, block, driver, scales[driver])
-    if not grid.start(points, scales[block]):
-        return None, "the block is not Gaussian to working precision over the points' range"
-    ends = {}
-    for side in (-1, 1):
-        ends[side] = grid.extend(side)
-        if ends[side] != "guard" and grid.outward(side):
-            # A side whose end slope points outward grows by 30 nats more, once.
-            ends[side] = grid.extend(side, grid.end(side) - _DROP_NATS)
-        if ends[side] == "guard":
-            return None, f"the log marginal does not fall {_DROP_NATS:g} nats on the {_SIDE[side]}"
-        if grid.outward(side):
-            return None, f"the log marginal's end slope on the {_SIDE[side]} points outward"
-    zone = grid.refine()
+    for sparse in (True, False):
+        grid = _BlockGrid(target, block, driver, scales[driver])
+        grown = _grow(grid, points, scales[block], sparse)
+        if not grid.departed:
+            break
+        # A node past the start nodes held an entry outside their pattern: the factors
+        # are not sparse over the whole grid, which is grown again dense.
+    if isinstance(grown, str):
+        return None, grown
+    ends, zone = grown
     try:
-        warp = GaussianBlockWarp(driver, grid.v, grid.m, grid.chol, grid.ell)
+        warp = GaussianBlockWarp(driver, grid.v, grid.m, grid.chol, grid.ell, grid.block)
     except ValueError as error:
         return None, str(error)
     zone_u = warp._u[zone]
@@ -1430,6 +1564,26 @@ def _detect_gaussian_block(
 
 
 _SIDE = {-1: "left", 1: "right"}
+
+
+def _grow(
+    grid: _BlockGrid, points: FloatArray, block_scales: FloatArray, sparse: bool
+) -> str | tuple[dict[int, str], IndexArray]:
+    # Steps 4 and 5 of detect_gaussian_block_warp on grid: how each side ended and the
+    # refined zone, or why there is no warp.
+    if not grid.start(points, block_scales, sparse):
+        return "the block is not Gaussian to working precision over the points' range"
+    ends = {}
+    for side in (-1, 1):
+        ends[side] = grid.extend(side)
+        if ends[side] != "guard" and grid.outward(side):
+            # A side whose end slope points outward grows by 30 nats more, once.
+            ends[side] = grid.extend(side, grid.end(side) - _DROP_NATS)
+        if ends[side] == "guard":
+            return f"the log marginal does not fall {_DROP_NATS:g} nats on the {_SIDE[side]}"
+        if grid.outward(side):
+            return f"the log marginal's end slope on the {_SIDE[side]} points outward"
+    return ends, grid.refine()
 
 
 def _quadratic_coordinates(target: Target, points: FloatArray, scales: FloatArray) -> IndexArray:
@@ -1482,24 +1636,48 @@ def _hessian_changes(
 
 class _BlockGrid:
     # The nodes of the driver's grid, kept sorted: values v, modes m, factors chol and the
-    # log marginal ell.
+    # log marginal ell, in the order of block; pattern, None or the entries that the
+    # factors may hold, which all nodes after the first ones keep; departed, whether a
+    # later node was refused only for an entry outside it.
     def __init__(self, target: Target, block: IndexArray, driver: int, scale: float) -> None:
         self.target, self.block, self.driver, self.scale = target, block, driver, scale
         r = len(block)
         self.v, self.ell = np.zeros(0), np.zeros(0)
         self.m, self.chol = np.zeros((0, r)), np.zeros((0, r, r))
+        self.pattern: BoolArray | None = None
+        self.departed = False
         self.stopped = {-1: False, 1: False}
 
-    def start(self, points: FloatArray, block_scales: FloatArray) -> bool:
+    def start(self, points: FloatArray, block_scales: FloatArray, sparse: bool) -> bool:
         # The nodes s_D / 2 apart over the points' range of x_D, at the mean of their block,
-        # whitened by the scales; whether all are accurate.
+        # whitened by the scales; whether all are accurate. When sparse and the precisions
+        # there are sparse, the block takes a fill-reducing order and the factors its
+        # pattern, if the nodes stay accurate in it.
         lo, hi = points[:, self.driver].min(), points[:, self.driver].max()
         v = lo + 0.5 * self.scale * np.arange(int(np.ceil(2 * (hi - lo) / self.scale)) + 1)
+        m, chol, ell, ok = self._start_nodes(v, points, block_scales)
+        if not ok.all():
+            return False
+        found = _sparse_order(chol) if sparse else None
+        if found is not None:
+            block = self.block
+            order, self.pattern = found
+            self.block = block[order]
+            *trial, ok = self._start_nodes(v, points, block_scales[order])
+            if ok.all():
+                m, chol, ell = trial
+            else:
+                self.block, self.pattern = block, None
+            self.departed = False
+        self._insert(v, m, chol, ell)
+        return True
+
+    def _start_nodes(
+        self, v: FloatArray, points: FloatArray, block_scales: FloatArray
+    ) -> tuple[FloatArray, FloatArray, FloatArray, BoolArray]:
         base = np.broadcast_to(points[:, self.block].mean(axis=0), (len(v), len(self.block)))
         parent = np.broadcast_to(np.diag(1 / block_scales), (len(v), *self.chol.shape[1:]))
-        m, chol, ell, ok = self._nodes(v, base, parent)
-        self._insert(v, m, chol, ell)
-        return bool(ok.all())
+        return self._nodes(v, base, parent)
 
     def end(self, side: int) -> float:
         return float(self.ell[0] if side < 0 else self.ell[-1])
@@ -1547,6 +1725,7 @@ class _BlockGrid:
         from scipy.interpolate import CubicSpline
 
         r = len(self.block)
+        rows, cols = _entries(self.chol)
         floor = self.ell.max() - _ZONE_NATS
         zone = np.maximum(self.ell[:-1], self.ell[1:]) >= floor
         low, high = self.v[:-1][zone], self.v[1:][zone]
@@ -1554,7 +1733,9 @@ class _BlockGrid:
         least = self.scale / 2**_REFINE_HALVINGS
         while len(low):
             spline = CubicSpline(
-                self.v, np.hstack([_field_columns(self.m, self.chol), self.ell[:, None]]), axis=0
+                self.v,
+                np.hstack([_field_columns(self.m, self.chol, rows, cols), self.ell[:, None]]),
+                axis=0,
             )
             mid = 0.5 * (low + high)
             top = self.v[np.argmax(self.ell)]
@@ -1563,8 +1744,9 @@ class _BlockGrid:
             )
             m, chol, ell, ok = self._nodes(mid, self.m[parent], self.chol[parent])
             predicted = spline(mid)
-            chol_s = predicted[:, 1 + r : 1 + r + r * r].reshape(-1, r, r)
-            chol_s[:, np.arange(r), np.arange(r)] = np.exp(chol_s[:, np.arange(r), np.arange(r)])
+            chol_s = np.zeros((len(mid), r, r))
+            chol_s[:, np.arange(r), np.arange(r)] = np.exp(predicted[:, 1 + r : 1 + 2 * r])
+            chol_s[:, rows, cols] = predicted[:, 1 + 2 * r : -1]
             with np.errstate(invalid="ignore"):
                 miss = np.maximum.reduce(
                     [
@@ -1630,6 +1812,18 @@ class _BlockGrid:
                 except np.linalg.LinAlgError:
                     ok[i] = False
         chol = parent @ root
+        if self.pattern is not None:
+            # The entries outside the pattern are the differencing's noise, up to 4e-5 of
+            # the whitened factor deep in normal_means' neck (#273); they are dropped when
+            # below the tolerance of the refinement, which only the meeting times depend
+            # on. Through parent, which holds the scale, the factor keeps its precision
+            # where the precision is ill conditioned, as one refactored from L L^T would not.
+            outside = np.where(self.pattern, 0.0, chol)
+            with np.errstate(over="ignore", invalid="ignore"):
+                drop = np.abs(np.linalg.solve(chol, outside)).max(axis=(1, 2))
+            self.departed |= bool((ok & ~(drop <= _REFINE_TOL)).any())
+            ok &= drop <= _REFINE_TOL
+            chol = np.where(self.pattern, chol, 0.0)
         whitened = np.linalg.solve(chol, g[:, 0, :, None])
         m = base + np.linalg.solve(chol.transpose(0, 2, 1), whitened)[:, :, 0]
         ell = (
@@ -1647,6 +1841,38 @@ class _BlockGrid:
         self.m = np.concatenate([self.m, m])[order]
         self.chol = np.concatenate([self.chol, chol])[order]
         self.ell = np.concatenate([self.ell, ell])[order]
+
+
+def _sparse_order(chol: FloatArray) -> tuple[IndexArray, BoolArray] | None:
+    # From the factors of the first nodes, over the points' range, where the precision is
+    # well conditioned: a fill-reducing order of the block for the pattern of entries of
+    # the precision that pass the accuracy tolerance as correlations at some node, and the
+    # pattern of the factors in that order; None when the factors would be dense.
+    precision = chol @ chol.transpose(0, 2, 1)
+    scale = np.sqrt(np.diagonal(precision, axis1=1, axis2=2))
+    bound = _ACCURACY_TOL * scale[:, :, None] * scale[:, None, :]
+    order, filled = _minimum_degree((np.abs(precision) > bound).any(axis=0))
+    pattern = np.tril(filled)
+    if pattern.all(where=np.tri(len(pattern), dtype=bool)):
+        return None
+    return order, pattern
+
+
+def _minimum_degree(graph: BoolArray) -> tuple[IndexArray, BoolArray]:
+    # A fill-reducing order of the vertices of a symmetric graph: eliminate a vertex of
+    # least degree, the lowest on ties, and join its neighbors. The order, and the filled
+    # graph in that order, whose lower triangle is the pattern of the Cholesky factor of a
+    # matrix with that graph.
+    filled = graph | np.eye(len(graph), dtype=bool)
+    left = np.ones(len(graph), dtype=bool)
+    order = np.empty(len(graph), dtype=np.intp)
+    for k in range(len(graph)):
+        degree = np.where(left, (filled & left).sum(axis=1), len(graph) + 1)
+        order[k] = np.argmin(degree)
+        left[order[k]] = False
+        neighbors = np.flatnonzero(filled[order[k]] & left)
+        filled[np.ix_(neighbors, neighbors)] = True
+    return order, filled[np.ix_(order, order)]
 
 
 def _spike(

@@ -54,19 +54,22 @@ All notable changes to this project are documented here. The format follows
   accepts known modes, and records its strategy and notes in
   `TuningReport.strategy` and `TuningReport.notes`, which the summary prints and a saved
   result keeps. Rebuilt from the planner of #220 by biprateep (#225, #256).
-- `telescopic.warps.GaussianBlockWarp(driver, nodes, modes, factors, log_marginal)`, a
-  warp for a target whose coordinates other than one driver are jointly Gaussian given
+- `telescopic.warps.GaussianBlockWarp(driver, nodes, modes, factors, log_marginal,
+  block=None)`, a warp for a target whose coordinates other than one driver are jointly Gaussian given
   it, as the effects of a hierarchical model given its scale: it standardizes them by
   their conditional mode and Cholesky factor of the conditional precision, and maps a
   standard Gaussian onto the driver's marginal by a monotone rational-quadratic spline,
   all interpolated between nodes on a grid of the driver; on such a target the target
   in $u$ is the standard Gaussian to within the interpolation error, checked by the
-  detector when it builds the warp. `telescopic.warps.detect_gaussian_block_warp(target,
-  points, rng=None)` finds the block and its driver from gradient evaluations, builds
-  the warp on a refined grid and returns it, or `None`. The automatic mode tries it
+  detector when it builds the warp. A factor entry that is zero at every node is neither
+  stored nor used, so a sparse factor costs in proportion to its entries; `block` gives
+  the order of the block's coordinates. `telescopic.warps.detect_gaussian_block_warp(target,
+  points, rng=None)` finds the block and its driver from gradient evaluations, orders a
+  block whose precision is sparse to keep its factors sparse, builds the warp on a
+  refined grid and returns it, or `None`. The automatic mode tries it
   first, as the strategy `warped_block`, before the exponential warp, so on Neal's
   funnel with a gradient it now chooses `warped_block`; its notes say whether it found
-  a block, and why not (#261, #268).
+  a block, and why not (#261, #268, #273).
 
 ### Changed
 
