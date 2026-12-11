@@ -509,3 +509,20 @@ def test_tuning_does_not_raise_at_a_pilot_state_with_a_nan_gradient(kernel):
     tuned, _ = kernel.tune(target, Normal([-1.0], [0.01]), 0, pilot=pilot)
     step_size = (tuned.kernels[0] if isinstance(tuned, HMC) else tuned).step_size
     assert 0 < step_size < np.inf
+
+
+@pytest.mark.parametrize(
+    ("marginal", "match"),
+    [
+        ((2, [0.0], [0.5]), r"D must be a coordinate index in \[0, 2\), got 2"),
+        ((0.0, [0.0], [0.5]), "D must be a coordinate index"),
+        ((True, [0.0], [0.5]), "D must be a coordinate index"),
+        ((0, [0.0, 1.0], [0.5]), r"one length at least 1, got shapes \(2,\) and \(1,\)"),
+        ((0, [], []), "one length at least 1"),
+        ((0, [np.nan], [0.5]), "q must be finite"),
+        ((0, [0.0], [1.0]), "p strictly between 0 and 1"),
+    ],
+)
+def test_a_tuning_report_refuses_a_malformed_reference_marginal(marginal, match):
+    with pytest.raises(ValueError, match=f"^marginal: .*{match}"):
+        tuning.TuningReport(np.zeros(2), np.eye(2), marginal=marginal)

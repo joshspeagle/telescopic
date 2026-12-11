@@ -1,4 +1,5 @@
 import pickle
+import types
 import warnings
 
 import numpy as np
@@ -1051,7 +1052,7 @@ def test_detect_gaussian_block_warp_finds_nothing_where_no_block_is_gaussian(mak
     log_prob, grad, d = make()
     target = Target(log_prob, grad=grad, vectorize=True)
     points = np.random.default_rng(86).standard_normal((16, d))
-    warp, found = warps._detect_gaussian_block(target, points, np.random.default_rng(0))
+    warp, found, _ = warps._detect_gaussian_block(target, points, np.random.default_rng(0))
     assert warp is None
     assert reason in found, found
     # Without a block, only the quadratic test and the screen: no (d + 1)^2 Hessian test.
@@ -1072,7 +1073,7 @@ def test_detect_gaussian_block_warp_leaves_a_nearly_quadratic_coordinate_out_of_
         lambda x: funnel.log_prob(x) - 1e-3 * x[..., 2] ** 4, grad=grad, vectorize=True
     )
     points = np.random.default_rng(86).standard_normal((16, 3))
-    warp, reason = warps._detect_gaussian_block(target, points, np.random.default_rng(0))
+    warp, reason, _ = warps._detect_gaussian_block(target, points, np.random.default_rng(0))
     assert warp is None
     assert "1 coordinates outside the block that are not drivers" in reason, reason
 
@@ -1088,7 +1089,7 @@ def test_detect_gaussian_block_warp_takes_the_driver_out_of_a_block_of_every_coo
 
     target = Target(log_prob, grad=grad, vectorize=True)
     points = np.random.default_rng(88).standard_normal((16, 2))
-    warp, reason = warps._detect_gaussian_block(target, points, np.random.default_rng(0))
+    warp, reason, _ = warps._detect_gaussian_block(target, points, np.random.default_rng(0))
     assert warp is not None, reason
     u = np.random.default_rng(89).standard_normal((200, 2))
     residual = log_prob(warp.u_to_x(u)) + warp.log_det_jacobian(u) + 0.5 * np.sum(u**2, axis=1)
@@ -1104,7 +1105,7 @@ def test_detect_gaussian_block_warp_refuses_a_driver_whose_spread_float64_cannot
         lambda x: funnel.log_prob(x - shift), grad=lambda x: funnel.grad(x - shift), vectorize=True
     )
     points = np.random.default_rng(90).standard_normal((16, 3)) * [3.0, 1.0, 1.0] + shift
-    warp, reason = warps._detect_gaussian_block(target, points, np.random.default_rng(0))
+    warp, reason, _ = warps._detect_gaussian_block(target, points, np.random.default_rng(0))
     assert warp is None
     assert "too small for its values in float64" in reason, reason
 
@@ -1146,12 +1147,65 @@ def test_detect_gaussian_block_warp_refuses_mass_past_a_grid_end_it_cannot_check
     draws = np.random.default_rng(87)
     points = np.array([case.matched.rvs(random_state=draws) for _ in range(16)])
     with pytest.warns(ConvergenceWarning, match="covered in at most 10% of runs"):
-        warp, reason = warps._detect_gaussian_block(target, points, np.random.default_rng(0))
+        warp, reason, marginal = warps._detect_gaussian_block(
+            target, points, np.random.default_rng(0)
+        )
     assert warp is None
     assert "of the driver's mass lies beyond the grid's refined cells" in reason, reason
     # The accuracy rule ended this side where the block's spread is about 1e6 float64
     # spacings of its values, past which the detector cannot check it (#274).
     assert "cannot check the block's fields" in reason, reason
+    # The run's reference comes from the grid, whose exponential left tail holds the mass
+    # past it to 0.002, where the warp's Gaussian tail was off by up to 0.064 (#283). The
+    # exact marginal of log tau collapses the mean and the effects, which are Gaussian.
+    driver, q, p = marginal
+    assert driver == 1
+    np.testing.assert_array_equal(p, [0.25, 0.5])
+    sigma2 = np.linspace(0.7, 2.0, 8) ** 2
+    y = 1 + np.sqrt(4 + sigma2) * np.random.default_rng(hierarchical.DATA_SEED).standard_normal(8)
+    v = np.linspace(-500.0, 6.0, 500001)
+    precision = 1 / (np.exp(2 * v)[:, None] + sigma2)
+    mean_variance = 1 / (1 / hierarchical.MEAN_SCALE**2 + precision.sum(1))
+    shift = mean_variance * (precision * y).sum(1)
+    log_marginal = (
+        0.5 * np.log(precision).sum(1)
+        + 0.5 * np.log(mean_variance)
+        - 0.5 * (y**2 * precision).sum(1)
+        + 0.5 * shift**2 / mean_variance
+        + 0.1 * v
+        - 0.5 * np.exp(2 * v) / hierarchical.GROUP_SCALE**2
+    )
+    cdf = integrate.cumulative_trapezoid(np.exp(log_marginal - log_marginal.max()), v, initial=0)
+    np.testing.assert_allclose(np.interp(q, v, cdf / cdf[-1]), p, atol=2e-3)
+
+
+@pytest.mark.parametrize(
+    ("ell", "quantiles"),
+    [
+        # Laplace, e^-|v|: P(v < q) = e^q / 2 below 0.
+        (lambda v: -np.abs(v), np.log([0.1, 0.5, 1.0])),
+        # Flat on [-1, 1], falling with slope 1 outside, of mass 4: e^(q + 1) / 4 below -1.
+        (lambda v: -np.maximum(np.abs(v) - 1, 0), [np.log(0.2) - 1, -1.0, 0.0]),
+    ],
+)
+def test_the_grid_marginal_is_exact_on_a_piecewise_linear_log_density(ell, quantiles):
+    # Its log-linear cells and exponential tails hold such a density exactly, here past
+    # both ends of nodes on [-3, 3], and in a cell of zero slope.
+    v = np.linspace(-3.0, 3.0, 13)
+    grid = types.SimpleNamespace(v=v, ell=ell(v), driver=3)
+    driver, q, p = warps._grid_marginal(grid, np.array([0, 12]))
+    assert driver == 3
+    np.testing.assert_array_equal(p, [0.05, 0.25, 0.5])
+    np.testing.assert_allclose(q, quantiles, rtol=0, atol=1e-12)
+    # A quantile outside the refined cells is left out, and none inside gives None.
+    np.testing.assert_array_equal(warps._grid_marginal(grid, np.array([5, 12]))[2], [0.5])
+    assert warps._grid_marginal(grid, np.array([9, 12])) is None
+
+
+def test_the_grid_marginal_needs_end_cells_that_fall_outward():
+    v = np.linspace(-2.0, 2.0, 9)
+    grid = types.SimpleNamespace(v=v, ell=-np.abs(v - 2), driver=0)
+    assert warps._grid_marginal(grid, np.array([0, 8])) is None
 
 
 def test_detect_gaussian_block_warp_blames_no_rounding_where_a_support_boundary_ends_its_grid():
@@ -1180,7 +1234,7 @@ def test_detect_gaussian_block_warp_blames_no_rounding_where_a_support_boundary_
     s = np.abs(1.5 + draws.standard_normal(16))
     points = np.column_stack([s, 1 + s[:, None] * draws.multivariate_normal(np.zeros(3), cov, 16)])
     with pytest.warns(ConvergenceWarning, match="no Gaussian block warp"):
-        warp, reason = warps._detect_gaussian_block(target, points, np.random.default_rng(0))
+        warp, reason, _ = warps._detect_gaussian_block(target, points, np.random.default_rng(0))
     assert warp is None
     assert "of the driver's mass lies beyond the grid's refined cells" in reason, reason
     assert "float64 spacings" not in reason, reason
@@ -1190,7 +1244,7 @@ def test_detect_gaussian_block_warp_extends_a_slow_tail_without_a_fixed_limit():
     # The design's prototype, with a fixed limit of the grid, gave up on this case (#261).
     case = hierarchical.normal_means(32)
     target, points = _probe_points(case, np.random.SeedSequence([registered.TUNING_SEED, 11]))
-    warp, reason = warps._detect_gaussian_block(target, points, np.random.default_rng(0))
+    warp, reason, _ = warps._detect_gaussian_block(target, points, np.random.default_rng(0))
     assert warp is not None, reason
     assert "30 nats below the maximum" in reason
     assert warp._u[0] < -6.5
@@ -1220,10 +1274,16 @@ def test_detect_gaussian_block_warp_rejects_a_spike():
 
     target = Target(log_prob, grad=grad, vectorize=True)
     points = np.random.default_rng(87).standard_normal((16, 3))
-    warp, reason = warps._detect_gaussian_block(target, points, np.random.default_rng(0))
+    warp, reason, marginal = warps._detect_gaussian_block(target, points, np.random.default_rng(0))
     assert warp is None
     assert reason.startswith("a spike of +"), reason
     assert "at the left end" in reason, reason
+    # A grid refused for a spike, past the refined cells, still gives the run the warp's
+    # marginal of v, N(0, 1) there.
+    driver, q, p = marginal
+    assert driver == 0
+    np.testing.assert_array_equal(p, [0.05, 0.25, 0.5])
+    np.testing.assert_allclose(special.ndtr(q), p, atol=1e-6)
 
 
 def test_detect_gaussian_block_warp_is_deterministic_under_its_seed():

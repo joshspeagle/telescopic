@@ -131,6 +131,8 @@ def write(path: str | os.PathLike[str] | IO[bytes], record: Record) -> None:
             "initial_width": tuning.initial_width,
             "strategy": tuning.strategy,
             "notes": list(tuning.notes),
+            # The reference marginal only when set; the report rebuilds its arrays.
+            **({} if tuning.marginal is None else {"marginal": tuning.marginal}),
         },
         "version": record.version,
         "tuned": record.tuned,

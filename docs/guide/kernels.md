@@ -478,7 +478,10 @@ $x$ bit for bit; a warp that fits badly makes pairs meet later.
   check the block to its tolerance, as for a hierarchical model's group effects when its
   scale has a heavy left tail in $\log\tau$, the warning says so and suggests writing
   the model non-centered, with the block as a location plus a scale times standard
-  coordinates.
+  coordinates. Whenever the detector grew a grid, accepted or not, the automatic mode
+  keeps its marginal of the driver in the report's `marginal`, and a run whose estimates
+  miss it warns when it ends
+  ([A missed reference marginal](../reference/warnings.md#a-missed-reference-marginal-marginal)).
 - `tune` tunes the wrapped kernel in $u$, so the mean and covariance in its report are
   those of $u$.
 - Start the chains where the warp makes the target close to Gaussian. On Neal's funnel,

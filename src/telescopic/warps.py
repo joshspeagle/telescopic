@@ -11,7 +11,7 @@ from typing import Any, cast
 
 import numpy as np
 import numpy.typing as npt
-from scipy.special import erfcx, expit, log_expit, log_ndtr, logsumexp, ndtri_exp
+from scipy.special import erfcx, expit, log_expit, log_ndtr, logsumexp, ndtri, ndtri_exp
 
 from telescopic._random import Draws, root_seed
 from telescopic._types import (
@@ -65,6 +65,8 @@ _HESSIAN_TOL = 1e-6
 _BATCH_NUMBERS = 2**22
 _UNVERIFIED_MASS = 1e-6
 _ACCURACY_TOL = 1e-6
+# The driver's probabilities at which the detector reports its grid's marginal.
+_MARGINAL_P = np.array([0.05, 0.25, 0.5])
 _DROP_NATS = 30.0
 _STEP_NATS = 2.0
 _EXTENSION_NODES = int(4 * _DROP_NATS / _STEP_NATS)
@@ -1501,25 +1503,27 @@ def detect_gaussian_block_warp(
 
 def _detect_gaussian_block(
     target: Target, points: FloatArray, rng: np.random.Generator
-) -> tuple[GaussianBlockWarp | None, str]:
+) -> tuple[GaussianBlockWarp | None, str, tuple[int, FloatArray, FloatArray] | None]:
     # The warp of detect_gaussian_block_warp, or None, with the reason: the found warp's
-    # description or why there is none.
+    # description or why there is none; and, once a grid was grown, accepted or not, the
+    # driver's marginal at the probabilities of _MARGINAL_P whose quantiles lie inside its
+    # refined cells, as (driver, quantiles, probabilities), or None.
     d = points.shape[1]
     if d < 2:
-        return None, "one dimension: it needs a driver and a block"
+        return None, "one dimension: it needs a driver and a block", None
     grads = target.n_grad
     scales = points.std(axis=0)
     if not np.all(scales > 0):
-        return None, f"coordinate {int(np.argmin(scales > 0))} of the points has no spread"
+        return None, f"coordinate {int(np.argmin(scales > 0))} of the points has no spread", None
     block = _quadratic_coordinates(target, points, scales)
     if not len(block):
-        return None, "no coordinate enters quadratically"
+        return None, "no coordinate enters quadratically", None
     center = points.mean(axis=0)
     # A screen of 2(d + 1) gradients: a block with a driver changes -H_RR w along it, for
     # a random w almost surely.
     screen = (rng.standard_normal(len(block)) * scales[block])[None]
     if np.all(_hessian_changes(target, center, block, scales, screen) <= _HESSIAN_TOL):
-        return None, "no coordinate changes the curvature of the quadratic coordinates"
+        return None, "no coordinate changes the curvature of the quadratic coordinates", None
     change = _hessian_changes(target, center, block, scales, np.diag(scales[block]))
     if change[block].max() > _HESSIAN_TOL and len(block) == d:
         # The driver can enter quadratically itself; a removed coordinate stays outside
@@ -1527,23 +1531,25 @@ def _detect_gaussian_block(
         block = np.delete(block, np.argmax(change[block]))
         change = _hessian_changes(target, center, block, scales, np.diag(scales[block]))
     if change[block].max() > _HESSIAN_TOL:
-        return None, "no block whose curvature changes only with one coordinate outside it"
+        return None, "no block whose curvature changes only with one coordinate outside it", None
     outside = np.setdiff1d(np.arange(d), block)
     if len(outside) == 0:
-        return None, "every coordinate is in the block, which has no driver"
+        return None, "every coordinate is in the block, which has no driver", None
     drivers = outside[change[outside] > _HESSIAN_TOL]
     if len(drivers) != 1:
-        return None, f"{len(drivers)} drivers"
+        return None, f"{len(drivers)} drivers", None
     if len(outside) > 1:
         return (
             None,
             f"{len(outside) - 1} coordinates outside the block that are not drivers",
+            None,
         )
     driver = int(drivers[0])
     if scales[driver] / 2 ** (_REFINE_HALVINGS + 1) <= np.spacing(points[:, driver]).max():
         return (
             None,
             f"the spread of coordinate {driver} is too small for its values in float64",
+            None,
         )
     for sparse in (True, False):
         grid = _BlockGrid(target, block, driver, scales[driver])
@@ -1553,12 +1559,12 @@ def _detect_gaussian_block(
         # A node past the start nodes held an entry outside their pattern: the factors
         # are not sparse over the whole grid, which is grown again dense.
     if isinstance(grown, str):
-        return None, grown
+        return None, grown, None
     ends, zone = grown
     try:
         warp = GaussianBlockWarp(driver, grid.v, grid.m, grid.chol, grid.ell, grid.block)
     except ValueError as error:
-        return None, str(error)
+        return None, str(error), _grid_marginal(grid, zone)
     zone_u = warp._u[zone]
     for side, end_u in ((-1, zone_u[0]), (1, -zone_u[1])):
         beyond = np.exp(log_ndtr(end_u))
@@ -1578,10 +1584,14 @@ def _detect_gaussian_block(
                 "in at most 10% of runs on every such target measured",
                 ConvergenceWarning,
             )
-            return None, reason
+            return None, reason, _grid_marginal(grid, zone)
+    # With at most _UNVERIFIED_MASS past each end of the refined cells, they span u_D in
+    # [ndtri(1e-6), -ndtri(1e-6)] = [-4.75, 4.75], which holds every quantile of _MARGINAL_P,
+    # and the warp's own quantile map is the marginal: closer than the grid's there (#283).
+    marginal = (driver, warp._driver_forward(ndtri(_MARGINAL_P))[0], _MARGINAL_P)
     spike = _spike(target, warp, zone_u, rng)
     if spike:
-        return None, spike
+        return None, spike, marginal
     how = {"accuracy": "by the accuracy rule", "drop": f"{_DROP_NATS:g} nats below the maximum"}
     return (
         warp,
@@ -1591,10 +1601,43 @@ def _detect_gaussian_block(
             f"{warp._u[-1]:.2f}]); left end {how[ends[-1]]}, right end {how[ends[1]]}; "
             f"{target.n_grad - grads:,} gradient evaluations"
         ),
+        marginal,
     )
 
 
 _SIDE = {-1: "left", 1: "right"}
+
+
+def _grid_marginal(
+    grid: _BlockGrid, zone: IndexArray
+) -> tuple[int, FloatArray, FloatArray] | None:
+    # The driver's marginal exp(ell), log-linear between the nodes and continued past the
+    # ends by exponentials with the end cells' slopes, at the probabilities of _MARGINAL_P
+    # whose quantiles lie inside the refined cells; None for none, or for an end cell
+    # whose slope does not point inward. For a grid refused for the mass past its refined
+    # cells, where the warp's Gaussian tails put too little mass past a heavy tail's end
+    # node, off by up to 0.064 in probability on #274's target; this was within 0.002
+    # (#274, experiment 1; #283).
+    ell = grid.ell - grid.ell.max()
+    width = np.diff(grid.v)
+    slope = np.diff(ell) / width
+    if not (slope[0] > 0 and slope[-1] < 0):
+        return None
+    rise = slope * width
+    with np.errstate(divide="ignore", invalid="ignore"):
+        cells = np.exp(ell[:-1]) * width * np.where(rise == 0, 1.0, np.expm1(rise) / rise)
+    cumulative = np.exp(ell[0]) / slope[0] + np.concatenate([[0.0], np.cumsum(cells)])
+    mass = _MARGINAL_P * (cumulative[-1] + np.exp(ell[-1]) / -slope[-1])
+    cell = np.clip(np.searchsorted(cumulative, mass) - 1, 0, len(width) - 1)
+    rest = (mass - cumulative[cell]) / np.exp(ell[cell])
+    with np.errstate(divide="ignore", invalid="ignore"):
+        offset = np.where(rise[cell] == 0, rest, np.log1p(slope[cell] * rest) / slope[cell])
+    q = grid.v[cell] + offset
+    lo, hi = grid.v[zone]
+    inside = (lo <= q) & (q <= hi)
+    if not inside.any():
+        return None
+    return grid.driver, q[inside], _MARGINAL_P[inside]
 
 
 def _unchecked(grid: _BlockGrid, side: int) -> str:
@@ -2246,7 +2289,8 @@ class Pullback(Kernel):
             The wrapped kernel's report, in unwarped coordinates, except its ``initial``:
             an initial distribution fitted in :math:`u`, as by a
             :class:`~telescopic.auto.Auto`, becomes the distribution of
-            :math:`T(u)`. ``None`` when there is nothing to tune.
+            :math:`T(u)`; and its ``marginal``, a coordinate of :math:`u`, becomes
+            ``None``. ``None`` when there is nothing to tune.
         """
         if self.is_tuned:
             return self, None
@@ -2262,9 +2306,11 @@ class Pullback(Kernel):
 
         u_pilot = None if pilot is None else self._warp_pilot(pilot)
         tuned_inner, report = self.kernel.tune(u_target, initial_u, rng, pilot=u_pilot)
-        if report is not None and report.initial is not None:
-            # A start fitted in u, as Auto's, is drawn there and mapped to x.
-            report = replace(report, initial=_Pushforward(report.initial, self.warp))
+        if report is not None:
+            # A start fitted in u, as Auto's, is drawn there and mapped to x; a reference
+            # marginal of a coordinate of u has none in x to check the run against.
+            initial = None if report.initial is None else _Pushforward(report.initial, self.warp)
+            report = replace(report, initial=initial, marginal=None)
         return Pullback(tuned_inner, self.warp), report
 
     def step(self, target: Target, state: State, draws: Draws) -> tuple[State, FloatArray]:

@@ -731,6 +731,23 @@ def test_choose_k_failure_names_zero_density_starts():
         sampler.run(2)
 
 
+def test_a_run_warns_of_a_missed_reference_marginal_without_evaluating_the_target():
+    # The automatic estimate would take control variates, whose gradients this kernel
+    # did not keep; the check estimates without them.
+    grad = Counted(lambda x: -x)
+    sampler = CoupledSampler(
+        log_prob, INIT, grad=grad, vectorize=True, kernel=KERNEL, check_grad=False, rng=0
+    )
+    p = np.array([0.1, 0.5, 0.9])
+    # Coordinate 1 is standard normal; the reference puts it about 3.
+    sampler.tuning = tuning.TuningReport(np.zeros(2), np.eye(2), marginal=(1, 3 + p, p))
+    with pytest.warns(ConvergenceWarning, match="reference marginal of coordinate 1 \\(x1\\)"):
+        result = sampler.run(50, k=20, m=100, lag=20)
+    assert grad.points == 0
+    result.estimate(lambda x: x[:, 1])
+    assert grad.points > 0
+
+
 def tuned_sampler(kernel):
     sampler = CoupledSampler(
         log_prob, INIT, grad=lambda x: -x, kernel=kernel, check_grad=False, rng=0
