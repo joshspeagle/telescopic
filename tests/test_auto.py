@@ -241,12 +241,12 @@ def test_auto_finds_the_gaussian_block_warp_of_the_funnel():
     assert sampler.kernel.warp.driver == 0
     assert isinstance(sampler.initial, Empirical)
     assert sampler.tuning.notes[0].startswith("found GaussianBlockWarp(driver=0, ndim=4")
-    # The run's reference: the grid's marginal of v ~ N(0, 9), log-linear between nodes
-    # spaced 3 / 2 and finer, which puts 0.0017 too much mass below each quantile (#281).
+    # The run's reference: the warp's marginal of v ~ N(0, 9) at three quantiles, exact
+    # on the funnel's grid to rounding (#281).
     driver, q, p = sampler.tuning.marginal
     assert driver == 0
     np.testing.assert_array_equal(p, [0.05, 0.25, 0.5])
-    np.testing.assert_allclose(special.ndtr(q / 3), p, atol=2e-3)
+    np.testing.assert_allclose(q, 3 * special.ndtri(p), rtol=0, atol=1e-10)
 
 
 def test_auto_warns_after_a_run_that_misses_the_block_drivers_fitted_marginal():

@@ -1146,12 +1146,36 @@ def test_detect_gaussian_block_warp_refuses_mass_past_a_grid_end_it_cannot_check
     draws = np.random.default_rng(87)
     points = np.array([case.matched.rvs(random_state=draws) for _ in range(16)])
     with pytest.warns(ConvergenceWarning, match="covered in at most 10% of runs"):
-        warp, reason, _ = warps._detect_gaussian_block(target, points, np.random.default_rng(0))
+        warp, reason, marginal = warps._detect_gaussian_block(
+            target, points, np.random.default_rng(0)
+        )
     assert warp is None
     assert "of the driver's mass lies beyond the grid's refined cells" in reason, reason
     # The accuracy rule ended this side where the block's spread is about 1e6 float64
     # spacings of its values, past which the detector cannot check it (#274).
     assert "cannot check the block's fields" in reason, reason
+    # The run's reference comes from the grid, whose exponential left tail holds the mass
+    # past it to 0.002, where the warp's Gaussian tail was off by up to 0.064 (#283). The
+    # exact marginal of log tau collapses the mean and the effects, which are Gaussian.
+    driver, q, p = marginal
+    assert driver == 1
+    np.testing.assert_array_equal(p, [0.25, 0.5])
+    sigma2 = np.linspace(0.7, 2.0, 8) ** 2
+    y = 1 + np.sqrt(4 + sigma2) * np.random.default_rng(hierarchical.DATA_SEED).standard_normal(8)
+    v = np.linspace(-500.0, 6.0, 500001)
+    precision = 1 / (np.exp(2 * v)[:, None] + sigma2)
+    mean_variance = 1 / (1 / hierarchical.MEAN_SCALE**2 + precision.sum(1))
+    shift = mean_variance * (precision * y).sum(1)
+    log_marginal = (
+        0.5 * np.log(precision).sum(1)
+        + 0.5 * np.log(mean_variance)
+        - 0.5 * (y**2 * precision).sum(1)
+        + 0.5 * shift**2 / mean_variance
+        + 0.1 * v
+        - 0.5 * np.exp(2 * v) / hierarchical.GROUP_SCALE**2
+    )
+    cdf = integrate.cumulative_trapezoid(np.exp(log_marginal - log_marginal.max()), v, initial=0)
+    np.testing.assert_allclose(np.interp(q, v, cdf / cdf[-1]), p, atol=2e-3)
 
 
 def test_detect_gaussian_block_warp_blames_no_rounding_where_a_support_boundary_ends_its_grid():
@@ -1224,11 +1248,12 @@ def test_detect_gaussian_block_warp_rejects_a_spike():
     assert warp is None
     assert reason.startswith("a spike of +"), reason
     assert "at the left end" in reason, reason
-    # A refused grid still gives the run its marginal of v, here N(0, 1) to 0.002.
+    # A grid refused for a spike, past the refined cells, still gives the run the warp's
+    # marginal of v, N(0, 1) there.
     driver, q, p = marginal
     assert driver == 0
     np.testing.assert_array_equal(p, [0.05, 0.25, 0.5])
-    np.testing.assert_allclose(special.ndtr(q), p, atol=2e-3)
+    np.testing.assert_allclose(special.ndtr(q), p, atol=1e-6)
 
 
 def test_detect_gaussian_block_warp_is_deterministic_under_its_seed():

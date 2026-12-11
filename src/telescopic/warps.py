@@ -11,7 +11,7 @@ from typing import Any, cast
 
 import numpy as np
 import numpy.typing as npt
-from scipy.special import erfcx, expit, log_expit, log_ndtr, logsumexp, ndtri_exp
+from scipy.special import erfcx, expit, log_expit, log_ndtr, logsumexp, ndtri, ndtri_exp
 
 from telescopic._random import Draws, root_seed
 from telescopic._types import (
@@ -1506,8 +1506,8 @@ def _detect_gaussian_block(
 ) -> tuple[GaussianBlockWarp | None, str, tuple[int, FloatArray, FloatArray] | None]:
     # The warp of detect_gaussian_block_warp, or None, with the reason: the found warp's
     # description or why there is none; and, once a grid was grown, accepted or not, the
-    # driver's marginal on it at the probabilities of _MARGINAL_P inside its refined cells,
-    # as (driver, quantiles, probabilities), or None.
+    # driver's marginal at the probabilities of _MARGINAL_P whose quantiles lie inside its
+    # refined cells, as (driver, quantiles, probabilities), or None.
     d = points.shape[1]
     if d < 2:
         return None, "one dimension: it needs a driver and a block", None
@@ -1561,11 +1561,10 @@ def _detect_gaussian_block(
     if isinstance(grown, str):
         return None, grown, None
     ends, zone = grown
-    marginal = _grid_marginal(grid, zone)
     try:
         warp = GaussianBlockWarp(driver, grid.v, grid.m, grid.chol, grid.ell, grid.block)
     except ValueError as error:
-        return None, str(error), marginal
+        return None, str(error), _grid_marginal(grid, zone)
     zone_u = warp._u[zone]
     for side, end_u in ((-1, zone_u[0]), (1, -zone_u[1])):
         beyond = np.exp(log_ndtr(end_u))
@@ -1585,7 +1584,14 @@ def _detect_gaussian_block(
                 "in at most 10% of runs on every such target measured",
                 ConvergenceWarning,
             )
-            return None, reason, marginal
+            return None, reason, _grid_marginal(grid, zone)
+    # With at most _UNVERIFIED_MASS past the refined cells, the warp's own quantile map is
+    # the marginal there, to 2e-5 on #283's targets, where the grid's was off by 0.008.
+    u = ndtri(_MARGINAL_P)
+    inside = (zone_u[0] <= u) & (u <= zone_u[1])
+    marginal = (
+        (driver, warp._driver_forward(u[inside])[0], _MARGINAL_P[inside]) if inside.any() else None
+    )
     spike = _spike(target, warp, zone_u, rng)
     if spike:
         return None, spike, marginal
@@ -1611,9 +1617,10 @@ def _grid_marginal(
     # The driver's marginal exp(ell), log-linear between the nodes and continued past the
     # ends by exponentials with the end cells' slopes, at the probabilities of _MARGINAL_P
     # whose quantiles lie inside the refined cells; None for none, or for an end cell
-    # whose slope does not point inward. Not the warp's own map: its Gaussian tails put too
-    # little mass past a heavy tail's end node, off by up to 0.064 in probability on #274's
-    # target, where this one was within 0.002 (#274, experiment 1; #283).
+    # whose slope does not point inward. For a grid refused for the mass past its refined
+    # cells, where the warp's Gaussian tails put too little mass past a heavy tail's end
+    # node, off by up to 0.064 in probability on #274's target; this was within 0.002
+    # (#274, experiment 1; #283).
     ell = grid.ell - grid.ell.max()
     width = np.diff(grid.v)
     slope = np.diff(ell) / width
