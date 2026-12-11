@@ -241,11 +241,12 @@ def test_auto_finds_the_gaussian_block_warp_of_the_funnel():
     assert sampler.kernel.warp.driver == 0
     assert isinstance(sampler.initial, Empirical)
     assert sampler.tuning.notes[0].startswith("found GaussianBlockWarp(driver=0, ndim=4")
-    # The run's reference: the fitted marginal of v ~ N(0, 9) at three quantiles (#281).
+    # The run's reference: the grid's marginal of v ~ N(0, 9), log-linear between nodes
+    # spaced 3 / 2 and finer, which puts 0.0017 too much mass below each quantile (#281).
     driver, q, p = sampler.tuning.marginal
     assert driver == 0
     np.testing.assert_array_equal(p, [0.05, 0.25, 0.5])
-    np.testing.assert_allclose(q, 3 * special.ndtri(p), atol=1e-2)
+    np.testing.assert_allclose(special.ndtr(q / 3), p, atol=2e-3)
 
 
 def test_auto_warns_after_a_run_that_misses_the_block_drivers_fitted_marginal():
@@ -272,6 +273,24 @@ def test_auto_warns_after_a_run_that_misses_the_block_drivers_fitted_marginal():
         with pytest.warns(ConvergenceWarning, match="reference marginal of coordinate 1"):
             sampler.run(50)
     assert sampler.tuning.strategy == "random_walk"
+
+
+def test_auto_reports_no_reference_marginal_through_a_pullback():
+    # A Pullback tunes Auto in u, whose driver's quantiles there, near 48 for v ~ N(0, 9)
+    # under a lower bound of -50, are not those of x: checked in x, every run warned.
+    funnel = examples.funnel(4)
+    warp = BoxWarp(lower=[-50.0, -np.inf, -np.inf, -np.inf])
+    sampler = CoupledSampler(
+        funnel.log_prob,
+        funnel.initial,
+        grad=funnel.grad,
+        kernel=Pullback(Auto(), warp),
+        vectorize=True,
+        rng=0,
+    )
+    sampler.tune()
+    assert sampler.tuning.strategy == "warped_block"
+    assert sampler.tuning.marginal is None
 
 
 def test_auto_starts_the_block_warp_without_a_laplace_fit(monkeypatch):

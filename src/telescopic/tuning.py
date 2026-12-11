@@ -116,6 +116,13 @@ class TuningReport:
         :math:`p_k = P(x_D < q_k)` of shape ``(n,)`` under the reference. After a run, the
         ``marginal`` warning compares the run's estimates of :math:`P(x_D < q_k)` with
         them (:func:`~telescopic.diagnostics.issues`). ``None`` when there is none.
+
+    Raises
+    ------
+    ValueError
+        If ``marginal`` is given with ``D`` outside ``[0, d)`` for the dimension ``d`` of
+        ``mean``, ``q`` and ``p`` not 1-D of one nonzero length, a non-finite ``q``, or a
+        ``p`` outside :math:`(0, 1)`.
     """
 
     mean: FloatArray
@@ -129,6 +136,23 @@ class TuningReport:
     notes: tuple[str, ...] = ()
     initial: Any = None
     marginal: tuple[int, FloatArray, FloatArray] | None = None
+
+    def __post_init__(self) -> None:
+        if self.marginal is None:
+            return
+        column, q, p = self.marginal
+        q, p = np.asarray(q, dtype=float), np.asarray(p, dtype=float)
+        d = np.shape(self.mean)[-1]
+        if not (isinstance(column, (int, np.integer)) and 0 <= column < d):
+            raise ValueError(f"marginal: D must be a coordinate index in [0, {d}), got {column!r}")
+        if not (q.ndim == p.ndim == 1 and len(q) == len(p) > 0):
+            raise ValueError(
+                f"marginal: q and p must be 1-D of one length at least 1, got shapes "
+                f"{q.shape} and {p.shape}"
+            )
+        if not (np.all(np.isfinite(q)) and np.all((p > 0) & (p < 1))):
+            raise ValueError("marginal: q must be finite and p strictly between 0 and 1")
+        object.__setattr__(self, "marginal", (int(column), q, p))
 
 
 @dataclass(frozen=True, eq=False)

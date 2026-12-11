@@ -33,15 +33,13 @@ __all__ = [
 # target, which reached 21.5; above it on most starts 100 times wider (DECISIONS #259).
 WIDE_START = 30.0
 
-# The marginal warning: an estimate of P(x_D < q) more than MARGINAL_Z standard errors
-# from the reference's p, or R equal replicates, all 0 or all 1, whose probability under p
-# is below 2 Phi(-MARGINAL_Z), the two-sided tail of the same deviation. On #274's target
-# it flagged 999 of 999 runs that missed part of a coordinate's distribution and 2 of 787
-# clean runs, mostly from replicates that were all 0. Replicates within ROUNDING of 0 or 1
-# count as equal to it: each replicate's weights sum to 1 only up to rounding.
-MARGINAL_Z = 4.0
-MARGINAL_EQUAL = math.erfc(MARGINAL_Z / math.sqrt(2))
-ROUNDING = 1e-9
+# The marginal warning flags a deviation whose two-sided chance under the reference is
+# below 2 Phi(-4): of an estimate from the reference's p, by the t distribution with R - 1
+# degrees of freedom that the estimates' intervals use; or of R equal replicates, all 0 or
+# all 1, by their binomial bound. Replicates within _ROUNDING of 0 or 1 count as equal to
+# it: each replicate's weights sum to 1 only up to rounding.
+_MARGINAL_CHANCE = math.erfc(4 / math.sqrt(2))
+_ROUNDING = 1e-9
 
 
 # Spec section 3.6.
@@ -479,24 +477,27 @@ def issues(result: Result) -> list[Issue]:
 def _marginal_miss(result: Result) -> str | None:
     # The plain estimates of P(x_D < q_k) against the tuning report's reference marginal;
     # without control variates, they cost no evaluation of the target.
+    from scipy import stats
+
     tuning = result.tuning
     if tuning is None or tuning.marginal is None or result.n_kept < 2:
         return None
     column, q, p = tuning.marginal
     estimate = result.estimate(lambda x: x[:, column, None] < q, control_variates=False)
     n, name = result.n_kept, result.names[column]
+    cutoff = stats.t.isf(_MARGINAL_CHANCE / 2, n - 1)
     misses = []
     for q_k, p_k, value, error, values in zip(
         q, p, estimate.value, estimate.standard_error, estimate.replicates.T, strict=True
     ):
-        equal = next((e for e in (0, 1) if np.all(np.abs(values - e) <= ROUNDING)), None)
+        equal = next((e for e in (0, 1) if np.all(np.abs(values - e) <= _ROUNDING)), None)
         if equal is not None:
             # R equal replicates: the standard error is 0, so their binomial chance decides.
-            if (p_k if equal else 1 - p_k) ** n < MARGINAL_EQUAL:
+            if (p_k if equal else 1 - p_k) ** n < _MARGINAL_CHANCE:
                 misses.append(
                     f"P({name} < {q_k:.4g}) is {equal} in all {n} replicates, against {p_k:.3g}"
                 )
-        elif error > 0 and abs(value - p_k) > MARGINAL_Z * error:
+        elif error > 0 and abs(value - p_k) > cutoff * error:
             misses.append(
                 f"P({name} < {q_k:.4g}) is {value:.3g} ± {error:.2g} against {p_k:.3g}, "
                 f"{abs(value - p_k) / error:.1f} standard errors away"
@@ -506,9 +507,8 @@ def _marginal_miss(result: Result) -> str | None:
     return (
         f"the run's estimates miss the tuning step's reference marginal of coordinate "
         f"{column} ({name}): {'; '.join(misses)}; the run likely missed part of the "
-        f"distribution of {name} that the tuning step's reference marginal puts there; look "
-        "for a region or mode that the replicates did not reach, and at the kernel and the "
-        "initial distribution"
+        f"distribution of {name}; look for a region that the replicates did not reach, and "
+        "at the kernel and the initial distribution"
     )
 
 

@@ -181,7 +181,8 @@ def test_schema_1_files_load_with_the_times_a_new_run_records(result):
 
 def test_a_file_without_the_newer_tuning_fields_loads_their_defaults(result):
     # Files written before the warning about a wide start, or before the automatic mode's
-    # strategy and notes or the reference marginal were saved, lack those fields.
+    # strategy and notes were saved, lack those fields, as every file without a reference
+    # marginal lacks that one.
     buffer = io.BytesIO()
     result.save(buffer)
     buffer.seek(0)
@@ -190,7 +191,7 @@ def test_a_file_without_the_newer_tuning_fields_loads_their_defaults(result):
     metadata = json.loads(str(arrays["metadata"]))
     del metadata["k_rule"]
     if metadata["tuning"] is not None:
-        for name in ("initial_width", "strategy", "notes", "marginal"):
+        for name in ("initial_width", "strategy", "notes"):
             del metadata["tuning"][name]
     arrays["metadata"] = np.array(json.dumps(metadata))
     old = io.BytesIO()
@@ -222,6 +223,7 @@ def test_the_reference_marginal_round_trips_bitwise():
     loaded = reloaded(synthetic([2, 3], np.eye(2), tuning=report)).tuning
     column, loaded_q, loaded_p = loaded.marginal
     assert column == 1
+    assert loaded_q.dtype == loaded_p.dtype == np.float64
     np.testing.assert_array_equal(loaded_q, q)
     np.testing.assert_array_equal(loaded_p, p)
 

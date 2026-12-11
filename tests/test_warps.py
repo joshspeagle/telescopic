@@ -1220,10 +1220,15 @@ def test_detect_gaussian_block_warp_rejects_a_spike():
 
     target = Target(log_prob, grad=grad, vectorize=True)
     points = np.random.default_rng(87).standard_normal((16, 3))
-    warp, reason, _ = warps._detect_gaussian_block(target, points, np.random.default_rng(0))
+    warp, reason, marginal = warps._detect_gaussian_block(target, points, np.random.default_rng(0))
     assert warp is None
     assert reason.startswith("a spike of +"), reason
     assert "at the left end" in reason, reason
+    # A refused grid still gives the run its marginal of v, here N(0, 1) to 0.002.
+    driver, q, p = marginal
+    assert driver == 0
+    np.testing.assert_array_equal(p, [0.05, 0.25, 0.5])
+    np.testing.assert_allclose(special.ndtr(q), p, atol=2e-3)
 
 
 def test_detect_gaussian_block_warp_is_deterministic_under_its_seed():

@@ -3,6 +3,7 @@ import pytest
 from scipy.special import ndtri
 
 from references import gaussian_log_prob, synthetic
+from telescopic._random import root_seed
 from telescopic.diagnostics import (
     _lagged_tail,
     hill,
@@ -14,7 +15,7 @@ from telescopic.diagnostics import (
     w1_bound,
     wide_start,
 )
-from telescopic.engine import run
+from telescopic.engine import Replicates, Settings, run
 from telescopic.initial import Normal
 from telescopic.kernels import RandomWalk
 from telescopic.results import Result
@@ -493,12 +494,48 @@ def marginal_report(q, p):
     return TuningReport(np.zeros(1), np.eye(1), marginal=(0, np.atleast_1d(q), np.atleast_1d(p)))
 
 
-@pytest.mark.parametrize(("p", "kinds"), [(0.31, []), (0.29, ["marginal"])])
-def test_the_marginal_warning_fires_beyond_four_standard_errors(p, kinds):
+@pytest.mark.parametrize(("p", "kinds"), [(0.30, []), (0.28, ["marginal"])])
+def test_the_marginal_warning_fires_beyond_the_t_cutoff(p, kinds):
     # Half of 100 replicates below q: the estimate 0.5 has the standard error
-    # sqrt(100 / 396) / 10 = 0.0503, so 0.31 is 3.78 of them away and 0.29 is 4.18.
+    # sqrt(100 / 396) / 10 = 0.0503, so 0.30 is 3.98 of them away and 0.28 is 4.38, about
+    # the cutoff 4.18 of the t distribution with 99 degrees of freedom.
     result = synthetic([2] * 100, np.repeat([-1.0, 1.0], 50), k=5, tuning=marginal_report(0, p))
     assert [issue.kind for issue in issues(result)] == kinds
+
+
+def test_the_marginal_warning_widens_its_cutoff_for_few_replicates():
+    # 8 of 10 replicates below q: 0.8 has the standard error 0.133, 4.5 of them from 0.2,
+    # inside the cutoff 7.0 of the t distribution with 9 degrees of freedom; four normal
+    # standard errors warned on valid runs of 2 to 5 replicates.
+    values = np.array([-1.0] * 8 + [1.0] * 2)
+    assert issues(synthetic([2] * 10, values, k=5, tuning=marginal_report(0, 0.2))) == []
+
+
+def test_the_marginal_warning_stays_silent_on_equal_replicates_strictly_inside_0_and_1():
+    # Each of 20 replicates holds two atoms of weight 1/2, one each side of q: every
+    # estimate is 1/2, the standard error is 0, and no binomial bound applies.
+    replicates = Replicates(
+        seed=root_seed(0),
+        settings=Settings(5, 5, 1),
+        index=np.arange(20),
+        meeting_time=np.full(20, 2.0),
+        atoms=np.tile([[-1.0], [1.0]], (20, 1)),
+        weights=np.full(40, 0.5),
+        owner=np.repeat(np.arange(20), 2),
+        distance_owner=np.zeros(0, dtype=np.int64),
+        distance_time=np.zeros(0, dtype=np.int64),
+        distance=np.zeros(0),
+        zero_density=np.zeros(0, dtype=np.int64),
+        requested=np.arange(20),
+    )
+    assert issues(Result(replicates, tuning=marginal_report(0, 0.1))) == []
+
+
+def test_the_marginal_warning_needs_two_replicates():
+    # One replicate below q has the binomial chance 1e-5 under p = 1e-5, yet one replicate
+    # has no spread to judge it by.
+    result = synthetic([2], [-1.0], k=5, tuning=marginal_report(0, 1e-5))
+    assert [issue.kind for issue in issues(result)] == []
 
 
 @pytest.mark.parametrize(
@@ -535,3 +572,9 @@ def test_the_marginal_warning_names_what_a_run_on_a_shifted_reference_misses():
     assert "reference marginal of coordinate 0 (x0)" in issue.message
     assert "P(x0 < 1.718) is 0.953 ± 0.004 against 0.1" in issue.message
     assert "the run likely missed part of the distribution of x0" in issue.message
+    # Every replicate is 1 at q = 50 only to within rounding, about 1e-15 with a standard
+    # error near 1e-17: they count as all 1, whose chance is 0.9999^100 under 0.9999 and
+    # 0.5^100 under 0.5.
+    assert issues(Result(replicates, tuning=marginal_report(50.0, 0.9999))) == []
+    (issue,) = issues(Result(replicates, tuning=marginal_report(50.0, 0.5)))
+    assert "P(x0 < 50) is 1 in all 100 replicates, against 0.5" in issue.message

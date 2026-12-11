@@ -143,8 +143,8 @@ class Auto(Kernel):
     than :math:`10^{-6}` of the driver's mass lies beyond its grid's refined cells warns
     too, with a :class:`~telescopic.warnings.ConvergenceWarning` from
     :func:`~telescopic.warps.detect_gaussian_block_warp`: the strategies after it gave
-    invalid intervals for the driver on such targets. Whenever the detector fitted a
-    warp, accepted or not, the report's ``marginal`` holds its marginal of the driver at
+    invalid intervals for the driver on such targets. Whenever the detector grew a
+    grid, accepted or not, the report's ``marginal`` holds the driver's marginal on it at
     up to three quantiles, and the run warns when its estimates miss it
     (:func:`~telescopic.diagnostics.issues`). An error in tuning the chosen
     kernel raises, as it does for that kernel given directly.
@@ -339,8 +339,6 @@ class Auto(Kernel):
             generator = replicate_generator(plan_root, TUNING, BLOCK_STREAM)
             block, reason, fitted = _detect_gaussian_block(target, points, generator)
             if fitted is not None:
-                # The run checks its estimates against the driver's fitted marginal,
-                # refused or not (#274, experiment 1).
                 marginal.append(fitted)
             if block is None:
                 notes.append(f"no Gaussian block warp: {reason}")
