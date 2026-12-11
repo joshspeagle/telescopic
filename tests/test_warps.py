@@ -30,6 +30,8 @@ from telescopic.warps import (
     PolynomialShearWarp,
     Pullback,
     Warp,
+    _BlockGrid,
+    _minimum_degree,
     _PullbackTarget,
     detect_exponential_warp,
     detect_gaussian_block_warp,
@@ -459,11 +461,12 @@ def test_detect_polynomial_shear_returns_none_when_the_target_zeroes_a_probe_gra
 # The Gaussian block warp and its detector.
 
 
-def _exact_block_nodes(example, d, driver, v):
+def _exact_block_nodes(example, d, driver, v, block=None):
     # The modes, factors and log marginal at v of a target in d dimensions whose gradient
-    # is linear in every coordinate but driver: its gradient at x_R = 0 and at unit steps
-    # gives -H_RR and the mode to rounding, and ell = log pi(m, v) - sum_i log L_ii.
-    block = np.delete(np.arange(d), driver)
+    # is linear in every coordinate but driver, in the order of block: its gradient at
+    # x_R = 0 and at unit steps gives -H_RR and the mode to rounding, and
+    # ell = log pi(m, v) - sum_i log L_ii.
+    block = np.delete(np.arange(d), driver) if block is None else block
     x = np.zeros((len(v), d, d))
     x[:, :, driver] = v[:, None]
     x[:, 1:, block] += np.eye(d - 1)
@@ -494,14 +497,14 @@ def _funnel_block_warp(d):
     return GaussianBlockWarp(0, v, np.zeros((61, d - 1)), factors, -(v**2) / 18)
 
 
-def _random_block_warp():
+def _random_block_warp(block=None):
     # A warp on random node values: no target is behind them.
     rng = np.random.default_rng(80)
     v = np.linspace(-3.0, 3.0, 25)
     factors = np.tril(0.3 * rng.standard_normal((25, 3, 3)), -1)
     factors[:, np.arange(3), np.arange(3)] = np.exp(0.3 * rng.standard_normal((25, 3)))
     log_marginal = -0.5 * v**2 + 0.1 * rng.standard_normal(25)
-    return GaussianBlockWarp(2, v, rng.standard_normal((25, 3)), factors, log_marginal)
+    return GaussianBlockWarp(2, v, rng.standard_normal((25, 3)), factors, log_marginal, block)
 
 
 def _probe_points(case, seed):
@@ -624,8 +627,10 @@ def test_gaussian_block_warp_maps_each_row_independently_of_its_batch():
     x = warp.u_to_x(u)
     grad_x = case.grad(x)
     grad_u = warp.grad_x_to_grad_u(x, grad_x)
+    u_back = warp.x_to_u(x)
     for i in range(16):
         np.testing.assert_array_equal(warp.u_to_x(u[i : i + 1])[0], x[i])
+        np.testing.assert_array_equal(warp.x_to_u(x[i : i + 1])[0], u_back[i])
         np.testing.assert_array_equal(
             warp.grad_x_to_grad_u(x[i : i + 1], grad_x[i : i + 1])[0], grad_u[i]
         )
@@ -680,10 +685,41 @@ def test_gaussian_block_warp_is_exact_on_normal_means():
     )
 
 
+def test_gaussian_block_warp_with_a_sparse_factor_is_the_map_of_its_dense_factor():
+    # normal_means:10 with its block in the order of an arrow whose hub, mu, is last: the
+    # factors' entries between two thetas are zero. Filled with 1e-300, the same factors
+    # take the dense path and must give the same map to rounding.
+    case = hierarchical.normal_means(10)
+    nodes = np.linspace(-8.0, 4.0, 241)
+    block = np.r_[2:10, 0]
+    modes, factors, log_marginal = _exact_block_nodes(case, 10, 1, nodes, block)
+    sparse = GaussianBlockWarp(1, nodes, modes, factors, log_marginal, block)
+    filled = np.where(np.tri(9, dtype=bool) & (factors == 0), 1e-300, factors)
+    dense = GaussianBlockWarp(1, nodes, modes, filled, log_marginal, block)
+    assert len(sparse._pattern.rows) == 8
+    assert dense._pattern.dense
+    rng = np.random.default_rng(86)
+    u = rng.standard_normal((50, 10)) * 3
+    grad_x = rng.standard_normal((50, 10))
+    x = sparse.u_to_x(u)
+    np.testing.assert_allclose(x, dense.u_to_x(u), rtol=1e-13, atol=1e-13)
+    np.testing.assert_allclose(sparse.x_to_u(x), dense.x_to_u(x), rtol=1e-12, atol=1e-12)
+    np.testing.assert_allclose(
+        sparse.log_det_jacobian(u), dense.log_det_jacobian(u), rtol=1e-13, atol=1e-13
+    )
+    np.testing.assert_allclose(
+        sparse.grad_x_to_grad_u(x, grad_x),
+        dense.grad_x_to_grad_u(x, grad_x),
+        rtol=1e-12,
+        atol=1e-12,
+    )
+
+
 def test_gaussian_block_warp_pickles_its_nodes_and_rebuilds_the_same_map():
-    warp = _random_block_warp()
+    warp = _random_block_warp(block=[3, 0, 1])
     copy = pickle.loads(pickle.dumps(warp))
     u = np.random.default_rng(85).standard_normal((20, 4))
+    np.testing.assert_array_equal(copy.block, [3, 0, 1])
     np.testing.assert_array_equal(copy.u_to_x(u), warp.u_to_x(u))
     assert repr(copy) == repr(warp) == "GaussianBlockWarp(driver=2, ndim=4, nodes=25)"
 
@@ -724,6 +760,9 @@ def _block_arguments(**changes):
         ({"factors": np.zeros((7, 2, 2))}, r"positive diagonal, not factors\[0, 0, 0\] = 0.0"),
         ({"log_marginal": np.zeros(6)}, r"log_marginal must have shape \(7,\)"),
         ({"log_marginal": np.full(7, np.inf)}, "log_marginal must be finite"),
+        ({"block": [1, 1]}, "block must be every coordinate other than driver 0 once"),
+        ({"block": [0, 1]}, "block must be every coordinate other than driver 0 once"),
+        ({"block": [2]}, "block must be every coordinate other than driver 0 once"),
         (
             {"log_marginal": np.linspace(0.0, 1.0, 7)},
             "must increase at the first node and decrease",
@@ -750,6 +789,7 @@ def test_gaussian_block_warp_rejects_invalid_inputs(changes, match):
         ({"modes": [["a", "b"]] * 7}, "modes must be real numbers"),
         ({"factors": "abc"}, "factors must be real numbers"),
         ({"log_marginal": "abc"}, "log_marginal must be real numbers"),
+        ({"block": [1.0, 2.0]}, "block must be integers"),
     ],
 )
 def test_gaussian_block_warp_rejects_inputs_of_the_wrong_type(changes, match):
@@ -775,21 +815,58 @@ def test_gaussian_block_warp_leaves_its_inputs_unmodified():
 
 
 def test_detect_gaussian_block_warp_recovers_normal_means_and_the_funnel():
-    for case, driver in ((hierarchical.normal_means(10), 1), (targets.funnel(10), 0)):
+    # normal_means' precision of the block is an arrow whose hub is mu: its thetas come
+    # first, and the factors hold the 8 entries of mu's row below the diagonal and one
+    # fill; the funnel's is diagonal.
+    for case, driver, entries in (
+        (hierarchical.normal_means(10), 1, 8),
+        (targets.funnel(10), 0, 0),
+    ):
         target, points = _probe_points(case, 0)
         saved = points.copy()
         warp = detect_gaussian_block_warp(target, points, rng=1)
         np.testing.assert_array_equal(points, saved)
         assert warp.driver == driver
-        np.testing.assert_array_equal(warp.block, np.delete(np.arange(10), driver))
-        # Where the exact factors are themselves accurate, tau^-2 below e^16.
+        np.testing.assert_array_equal(np.sort(warp.block), np.delete(np.arange(10), driver))
+        assert np.count_nonzero(np.tril(np.any(warp._factors != 0, axis=0), -1)) == entries
+        # Where the exact factors are themselves accurate, tau^-2 below e^16, in the
+        # warp's order of the block.
         keep = warp.nodes > -8.0
         v = warp.nodes[keep]
-        modes, factors, _ = _exact_block_nodes(case, 10, driver, v)
+        modes, factors, _ = _exact_block_nodes(case, 10, driver, v, warp.block)
         error_m = np.einsum("nji,nj->ni", factors, warp._modes[keep] - modes)
         whitened = np.linalg.solve(factors, warp._factors[keep]) - np.eye(9)
         assert np.abs(error_m).max() <= 1e-6
         assert np.abs(whitened).max() <= 1e-6
+
+
+def test_minimum_degree_orders_an_arrow_without_fill():
+    # Eliminating the hub first would join all its neighbors; the leaves first add nothing.
+    graph = np.zeros((5, 5), dtype=bool)
+    graph[0, 1:] = graph[1:, 0] = True
+    order, filled = _minimum_degree(graph)
+    np.testing.assert_array_equal(order, [1, 2, 3, 0, 4])
+    np.testing.assert_array_equal(filled, (graph | np.eye(5, dtype=bool))[np.ix_(order, order)])
+
+
+def test_block_grid_refuses_a_node_whose_factor_leaves_its_pattern():
+    # x_R | v Gaussian at 0 with precision [[1, v / 6], [v / 6, 1]]: at v = 0 the
+    # diagonal pattern holds, at v = 3 its correlation of 0.5 lies outside it.
+    def log_prob(x):
+        v, a, b = x[:, 0], x[:, 1], x[:, 2]
+        return -0.5 * (a * a + v / 3 * a * b + b * b)
+
+    def grad(x):
+        v, a, b = x[:, 0], x[:, 1], x[:, 2]
+        return np.stack([-a * b / 6, -(a + v / 6 * b), -(b + v / 6 * a)], axis=1)
+
+    grid = _BlockGrid(Target(log_prob, grad=grad, vectorize=True), np.array([1, 2]), 0, 1.0)
+    grid.pattern = np.eye(2, dtype=bool)
+    _, chol, _, ok = grid._nodes(
+        np.array([0.0, 3.0]), np.zeros((2, 2)), np.tile(np.eye(2), (2, 1, 1))
+    )
+    np.testing.assert_array_equal(ok, [True, False])
+    np.testing.assert_array_equal(chol[:, 1, 0], 0.0)
 
 
 def _student_t(x):
