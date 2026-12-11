@@ -144,8 +144,8 @@ class Auto(Kernel):
     too, with a :class:`~telescopic.warnings.ConvergenceWarning` from
     :func:`~telescopic.warps.detect_gaussian_block_warp`: the strategies after it gave
     invalid intervals for the driver on such targets. Whenever the detector grew a
-    grid, accepted or not, the report's ``marginal`` holds the driver's marginal on it at
-    up to three quantiles, and the run warns when its estimates miss it
+    grid, accepted or not, the report's ``marginal`` holds the detector's marginal of the
+    driver at up to three quantiles, and the run warns when its estimates miss it
     (:func:`~telescopic.diagnostics.issues`). An error in tuning the chosen
     kernel raises, as it does for that kernel given directly.
 
