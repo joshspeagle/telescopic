@@ -160,23 +160,24 @@ kernel and the initial distribution. In the {term}`meeting-time pilot`, whose ow
 ### A missed reference marginal (`marginal`)
 
 **Trigger:** the tuning report holds a reference marginal of one coordinate,
-`result.tuning.marginal`, which the automatic mode sets to the Gaussian block detector's
-fitted marginal of the driver whenever the detector fitted a warp, accepted or refused
-([Warps](../guide/kernels.md#warps)), a tuple `(D, q, p)` of the coordinate's index, quantiles $q_k$
-and their probabilities $p_k$ under the reference, and the run's plain estimate of
-$P(x_D < q_k)$, without control variates, is more than 4 standard errors from $p_k$ for
-some $k$. When the $R$ kept replicates' estimates are all 0, whose standard error is 0,
-it fires when that outcome is improbable under $p_k$, $(1 - p_k)^R < 2\Phi(-4)$, about
-$6.3 \times 10^{-5}$, the two-sided chance of 4 standard errors; when they are all 1, when
-$p_k^R < 2\Phi(-4)$. The warning names the coordinate, each quantile that misses, its
-reference probability and the run's estimate. It costs no evaluation of the target.
-Without a reference marginal, as for a kernel given directly, it is silent. On a
-target on which tuned runs missed part of a coordinate's distribution, the check fired on
-all 999 runs that missed it and on 2 of 787 clean runs; most detections came from
-replicates that were all 0. **Meaning:** the run likely missed part of the coordinate's distribution that
-the tuning step's reference marginal puts there, as when no replicate reached a region
-or mode of the target; the error bars of an estimate cannot show such a miss.
-**Remedy:** look for the region or mode that the replicates did not reach, and at the
+`result.tuning.marginal`, a tuple `(D, q, p)`: the coordinate's index, quantiles $q_k$
+and their probabilities $p_k = P(x_D < q_k)$ under the reference. The automatic mode sets
+it to the Gaussian block detector's marginal of the driver whenever the detector grew its
+grid, whether it then accepted the warp or not ([Warps](../guide/kernels.md#warps)); a
+kernel given directly has none, and the warning is then silent. It fires when the run's
+plain estimate of $P(x_D < q_k)$, without control variates, lies farther from $p_k$ for
+some $k$ than the cutoff of the $t$ distribution with $R - 1$ degrees of freedom whose
+two-sided tail is $2\Phi(-4) \approx 6.3 \times 10^{-5}$, the same $t$ distribution that
+the estimates' intervals use: 4.38 standard errors at $R = 50$. When the $R$ replicates'
+estimates are all 0, whose standard error is 0, it fires when $(1 - p_k)^R$ is below that
+tail; when they are all 1, when $p_k^R$ is. These are upper bounds on the chance of that
+outcome for a correct run, whose replicates each average many states. A run of all-0
+replicates can therefore fire at $p_k = 0.5$ only from $R = 14$, at 0.25 from $R = 34$
+and at 0.05 from $R = 189$. The warning names the coordinate, each quantile that misses,
+its reference probability and the run's estimate. It costs no evaluation of the target.
+**Meaning:** the run likely missed part of the coordinate's distribution, as when no
+replicate reached a region of the target; the error bars of an estimate cannot show such
+a miss. **Remedy:** look for the region that the replicates did not reach, and at the
 kernel and the initial distribution ([Kernels](../guide/kernels.md),
 [Initial distributions](../guide/initial-distribution.md#choosing-one)).
 
@@ -251,6 +252,20 @@ log-densities, and the first two targets `sample()`'s default settings:
   of 20 runs in 10 dimensions and 18 of 20 in 32. Over these runs and others on the same
   target, with modes 24 apart or other seeds, the tuning warning fired on none of the 191
   runs whose estimate was wrong, only on runs whose estimate was right.
+- The `marginal` warning, on 2,200 runs of `sample(..., 50)` with the automatic mode, on
+  hierarchical normal-means models in 10 dimensions, centered and non-centered, with a
+  half-normal prior on the scale $\tau$ and with that prior times $\tau^{-0.9}$, and on
+  Neal's funnel ({func}`~telescopic.examples.funnel`) in 4 and 10 dimensions. On the
+  centered model with the $\tau^{-0.9}$ factor, where the detector refused the warp for the
+  mass past its grid and every fallback missed the left tail of $\log\tau$, it fired in
+  200 of 200 runs, from replicates that were all 0. On the 1,998 runs that used the
+  Gaussian block warp, it fired once, at 4.7 standard errors from a reference within
+  $2 \times 10^{-5}$ of the exact marginal. The two runs elsewhere that fell back to
+  another strategy missed the exact marginal by 7.7 and 5.9 standard errors, and both
+  fired. The reference was within $5.1 \times 10^{-5}$ in probability of the exact
+  marginal by quadrature where the warp was accepted, and within 0.0018 where it was
+  refused for mass. These runs used telescopic at commit d505432 and NumPy 2.5.3, on the
+  machine below.
 
 Setup of these runs: telescopic at commit d014ac1, Python 3.13.18, NumPy 2.5.4 and SciPy
 1.18.1, `OMP_NUM_THREADS=1`, on an Intel Xeon processor at 2.10 GHz with 4 logical cores.
