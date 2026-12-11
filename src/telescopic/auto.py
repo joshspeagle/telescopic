@@ -327,29 +327,17 @@ class Auto(Kernel):
                 notes.append(
                     f"found {block!r} from gradient probes at {len(points)} draws: {reason}"
                 )
-                # The block warp's pullback is N(0, I) to within its checked fit. Its
-                # pointwise Hessian is no better a fit: the driver's spline is only C1, so
-                # the curvature in u_D swings by about 1 within each of its bins, and at
-                # u = 0 it was not positive definite in 13 of 200 seeds of a
-                # non-centered model (#274).
+                # The pullback is N(0, I) to within the detector's checked fit, while the
+                # driver's spline is only C1, so the pointwise Hessian at u = 0 can be
+                # indefinite (#274).
                 warped = _warped(
-                    target,
-                    dist,
-                    block,
-                    np.zeros(d),
-                    root,
-                    plan_root,
-                    points,
-                    fallbacks,
-                    cov=np.eye(d),
+                    target, block, np.zeros(d), root, plan_root, points, fallbacks, cov=np.eye(d)
                 )
                 if warped is not None:
                     return (*warped, "warped_block")
             warp = detect_exponential_warp(target, points)
             if warp is not None:
-                warped = _warped(
-                    target, dist, warp, warp.shifts, root, plan_root, points, fallbacks
-                )
+                warped = _warped(target, warp, warp.shifts, root, plan_root, points, fallbacks)
                 if warped is not None:
                     notes.append(f"found {warp!r} from gradient probes at {len(points)} draws")
                     return (*warped, "warped_exponential")
@@ -361,7 +349,7 @@ class Auto(Kernel):
             shear = detect_polynomial_shear(target, modes[0], np.linalg.inv(covs[0]), covs[0])
             if shear is not None:
                 center = shear.x_to_u(modes[:1])[0]
-                warped = _warped(target, dist, shear, center, root, plan_root, points, fallbacks)
+                warped = _warped(target, shear, center, root, plan_root, points, fallbacks)
                 if warped is not None:
                     notes.append(f"found {shear!r} from gradient probes at the mode")
                     return (*warped, "warped_shear")
@@ -507,7 +495,6 @@ def _laplace(
 
 def _warped(
     target: Target,
-    dist: Distribution,
     warp: Warp,
     center: FloatArray,
     root: Any,
