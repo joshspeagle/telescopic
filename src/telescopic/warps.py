@@ -1585,13 +1585,10 @@ def _detect_gaussian_block(
                 ConvergenceWarning,
             )
             return None, reason, _grid_marginal(grid, zone)
-    # With at most _UNVERIFIED_MASS past the refined cells, the warp's own quantile map is
-    # the marginal there, to 2e-5 on #283's targets, where the grid's was off by 0.008.
-    u = ndtri(_MARGINAL_P)
-    inside = (zone_u[0] <= u) & (u <= zone_u[1])
-    marginal = (
-        (driver, warp._driver_forward(u[inside])[0], _MARGINAL_P[inside]) if inside.any() else None
-    )
+    # With at most _UNVERIFIED_MASS past each end of the refined cells, they span u_D in
+    # [ndtri(1e-6), -ndtri(1e-6)] = [-4.75, 4.75], which holds every quantile of _MARGINAL_P,
+    # and the warp's own quantile map is the marginal: closer than the grid's there (#283).
+    marginal = (driver, warp._driver_forward(ndtri(_MARGINAL_P))[0], _MARGINAL_P)
     spike = _spike(target, warp, zone_u, rng)
     if spike:
         return None, spike, marginal

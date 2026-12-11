@@ -564,7 +564,8 @@ def test_the_marginal_warning_names_what_a_run_on_a_shifted_reference_misses():
     )
     p = np.array([0.1, 0.5, 0.9])
     # The standard normal's own quantiles: each estimate is about normal about p, so the
-    # three exceed four standard errors with chance about 3 * 2 Phi(-4) = 2e-4.
+    # three exceed the t cutoff, 4.18 standard errors at R = 100, with chance about
+    # 3 * 2 Phi(-4) = 2e-4.
     assert issues(Result(replicates, tuning=marginal_report(ndtri(p), p))) == []
     # A reference shifted by 3: P(x < 3 + ndtri(0.1)) is 0.957, not 0.1.
     (issue,) = issues(Result(replicates, tuning=marginal_report(3 + ndtri(p), p)))

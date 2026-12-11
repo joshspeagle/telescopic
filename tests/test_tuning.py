@@ -516,6 +516,7 @@ def test_tuning_does_not_raise_at_a_pilot_state_with_a_nan_gradient(kernel):
     [
         ((2, [0.0], [0.5]), r"D must be a coordinate index in \[0, 2\), got 2"),
         ((0.0, [0.0], [0.5]), "D must be a coordinate index"),
+        ((True, [0.0], [0.5]), "D must be a coordinate index"),
         ((0, [0.0, 1.0], [0.5]), r"one length at least 1, got shapes \(2,\) and \(1,\)"),
         ((0, [], []), "one length at least 1"),
         ((0, [np.nan], [0.5]), "q must be finite"),

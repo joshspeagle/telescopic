@@ -1,4 +1,5 @@
 import pickle
+import types
 import warnings
 
 import numpy as np
@@ -1176,6 +1177,35 @@ def test_detect_gaussian_block_warp_refuses_mass_past_a_grid_end_it_cannot_check
     )
     cdf = integrate.cumulative_trapezoid(np.exp(log_marginal - log_marginal.max()), v, initial=0)
     np.testing.assert_allclose(np.interp(q, v, cdf / cdf[-1]), p, atol=2e-3)
+
+
+@pytest.mark.parametrize(
+    ("ell", "quantiles"),
+    [
+        # Laplace, e^-|v|: P(v < q) = e^q / 2 below 0.
+        (lambda v: -np.abs(v), np.log([0.1, 0.5, 1.0])),
+        # Flat on [-1, 1], falling with slope 1 outside, of mass 4: e^(q + 1) / 4 below -1.
+        (lambda v: -np.maximum(np.abs(v) - 1, 0), [np.log(0.2) - 1, -1.0, 0.0]),
+    ],
+)
+def test_the_grid_marginal_is_exact_on_a_piecewise_linear_log_density(ell, quantiles):
+    # Its log-linear cells and exponential tails hold such a density exactly, here past
+    # both ends of nodes on [-3, 3], and in a cell of zero slope.
+    v = np.linspace(-3.0, 3.0, 13)
+    grid = types.SimpleNamespace(v=v, ell=ell(v), driver=3)
+    driver, q, p = warps._grid_marginal(grid, np.array([0, 12]))
+    assert driver == 3
+    np.testing.assert_array_equal(p, [0.05, 0.25, 0.5])
+    np.testing.assert_allclose(q, quantiles, rtol=0, atol=1e-12)
+    # A quantile outside the refined cells is left out, and none inside gives None.
+    np.testing.assert_array_equal(warps._grid_marginal(grid, np.array([5, 12]))[2], [0.5])
+    assert warps._grid_marginal(grid, np.array([9, 12])) is None
+
+
+def test_the_grid_marginal_needs_end_cells_that_fall_outward():
+    v = np.linspace(-2.0, 2.0, 9)
+    grid = types.SimpleNamespace(v=v, ell=-np.abs(v - 2), driver=0)
+    assert warps._grid_marginal(grid, np.array([0, 8])) is None
 
 
 def test_detect_gaussian_block_warp_blames_no_rounding_where_a_support_boundary_ends_its_grid():

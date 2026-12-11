@@ -143,7 +143,9 @@ class TuningReport:
         column, q, p = self.marginal
         q, p = np.asarray(q, dtype=float), np.asarray(p, dtype=float)
         d = np.shape(self.mean)[-1]
-        if not (isinstance(column, (int, np.integer)) and 0 <= column < d):
+        if isinstance(column, bool) or not (
+            isinstance(column, (int, np.integer)) and 0 <= column < d
+        ):
             raise ValueError(f"marginal: D must be a coordinate index in [0, {d}), got {column!r}")
         if not (q.ndim == p.ndim == 1 and len(q) == len(p) > 0):
             raise ValueError(
