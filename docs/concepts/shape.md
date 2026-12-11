@@ -11,7 +11,7 @@ the meeting times. It uses the notation of
 ## Why shape sets the meeting time
 
 Two chains meet when their coupled moves land them on the same point
-([Two chains that meet](two-chains.md)). For random-walk Metropolis, MALA and HMC, that
+([Coupled MCMC](two-chains.md)). For random-walk Metropolis, MALA and HMC, that
 takes two things: the chains must come close enough for their proposal distributions to
 overlap, and both must accept the shared proposal. A coupling cannot speed up either
 chain: each moves exactly as the uncoupled kernel would, so a pair meets no sooner than

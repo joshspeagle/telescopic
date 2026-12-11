@@ -26,12 +26,12 @@
   <a href="https://joshspeagle.com/telescopic/citing.html">Citing</a>
 </p>
 
-telescopic runs pairs of coupled Markov chains until they meet, and turns each pair into
-an exactly unbiased estimate of expectations under the target distribution (Glynn & Rhee
-2014; Jacob, O'Leary & Atchadé 2020). Averages over independent pairs come with error
-bars that are valid as the number of pairs grows, not as the chains grow, and the pairs
-run in parallel without communication. Their meeting times also bound the distance of
-the chains from stationarity.
+telescopic estimates expectations under a target distribution, such as a posterior mean or
+a probability. It draws the moves of two Markov chains jointly so they can meet at exactly
+the same state. Differences before meeting correct for initialization bias under the
+conditions below. Independent pairs can run in parallel, and their variation gives a Monte
+Carlo standard error. [Coupled MCMC](https://joshspeagle.com/telescopic/concepts/two-chains.html)
+explains the construction.
 
 telescopic is written in Python on NumPy and SciPy. It is in development; version 0.1 is
 a first draft.

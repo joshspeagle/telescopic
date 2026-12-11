@@ -9,7 +9,7 @@ kernelspec:
 The {term}`meeting times <meeting time>` of the {term}`pairs <pair>` bound the distance of the chains from the target and set
 the cost of a run. [Meeting times and distance to stationarity](../concepts/meeting-times.md)
 explains the bound. The examples use the run of
-[Estimate anything from a result](estimates.md):
+[Estimate posterior summaries](estimates.md):
 
 ```{code-cell} python
 import telescopic

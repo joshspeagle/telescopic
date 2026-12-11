@@ -384,7 +384,7 @@ def two_chains() -> str:
         ),
         text(float(t(m)) - 6, band_top + 17, "averaged", "end"),
         text(float(t(k + lag)) + 4, band_top - 8, "bias correction"),
-        text(20, band_top - 8, rich(("X", "t"), " and ", ("Y", f"t{MINUS}L")), "start", MUTED),
+        text(20, band_top - 8, "Chain state", color=MUTED),
     ]
     # The target's density on its side, at the right edge, on the vertical scale of the
     # chains.

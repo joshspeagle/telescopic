@@ -13,7 +13,7 @@ what the {term}`meeting times <meeting time>` and the warnings say, and then rem
 difficulty by changing the coordinates of the target, first by hand and then by the
 automatic mode.
 [Warnings and errors](../reference/warnings.md) explains each warning, and
-[Troubleshoot chains that do not meet](../guide/troubleshooting.md) is indexed by what a
+[Troubleshoot a run](../guide/troubleshooting.md) is indexed by what a
 run shows.
 
 ```{code-cell} python
@@ -79,7 +79,7 @@ def pilot(log_prob, grad, initial, kernel, n, cap):
 
 
 # The kernel, the number of pairs and the cap of each pilot.
-funnel_pilots = {"random walk": ("rwmh", 200, 20_000), "HMC": ("hmc", 50, 2_000)}
+funnel_pilots = {"random walk": ("rwmh", 200, 20_000), "HMC": ("hmc", 100, 2_000)}
 funnel_tau = {
     name: pilot(funnel.log_prob, funnel.grad, funnel.initial, *settings)
     for name, settings in funnel_pilots.items()
@@ -109,7 +109,7 @@ glue("hmc_unmet", int(np.isinf(hmc_tau).sum()), display=False)
 
 {glue:md}`walk_text` A pair slow to meet emits the `slow` warning as it runs
 ([Slow pairs](../reference/warnings.md#slow-pairs-slow)). HMC, with the step size that its
-tuning chose, left {glue:text}`hmc_unmet` of 50 pairs unmet at the cap. Its step was
+tuning chose, left {glue:text}`hmc_unmet` of 100 pairs unmet at the cap. Its step was
 tuned toward an acceptance rate on chains in the bulk of the target, which is no
 guarantee that coupled chains come together
 ([When the automatic step fails](../guide/step-size.md#when-the-automatic-step-fails)).

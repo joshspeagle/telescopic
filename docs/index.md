@@ -8,32 +8,32 @@ kernelspec:
 # telescopic
 
 :::{container} lede
-**Unbiased Markov chain Monte Carlo from pairs of coupled chains.**
+**Estimate posterior expectations with coupled MCMC.**
 
-telescopic runs pairs of Markov chains under a coupling that makes the two chains meet,
-and turns each pair into an unbiased estimate of expectations under the target. Averages
-over independent pairs have error bars that are valid as the number of pairs grows, not
-as the chains grow. [Theory](theory.md#guarantees-and-their-limits) states the conditions
-and the limits.
+A finite MCMC run can retain some influence from where the chains started.
+telescopic uses pairs of chains that can meet exactly to correct for that bias.
+Independent pairs let you estimate the Monte Carlo standard error of a posterior
+mean or probability. [What telescopic does](start/what-it-does.md) explains the
+outputs and assumptions.
+:::
+
+:::{container} routes
+- [**Run your first estimate**](start/quickstart.md)
+
+  Fit a line and read the posterior summaries and Monte Carlo standard errors.
+- [**Understand coupled MCMC**](concepts/two-chains.md)
+
+  See how two chains can meet exactly while each follows its usual transition rule.
+- [**Troubleshoot a run**](guide/troubleshooting.md)
+
+  Interpret slow meetings, warnings, and unexpected estimates.
 :::
 
 ```{hero}
-One coupled pair run by telescopic on a standard normal target with random-walk
-Metropolis, drawn against time: *X*{sub}`t` in magenta and *Y*{sub}`t-1` in teal, as the
-estimator pairs them with a lag of 1. The lines join at the meeting time, and one chain continues.
+Time runs from left to right. The solid chain $X$ has a one-step head start, so
+the dashed chain $Y$ is shifted one step to align the states being compared.
+The dot marks where those states first agree and the chains continue together.
 ```
-
-:::{container} routes
-- [**I use emcee and want error bars I can trust**](start/coming-from-emcee.md)
-
-  The same line fit with emcee and with telescopic, side by side.
-- [**How can MCMC be unbiased?**](tutorials/how-it-works.md)
-
-  One run taken apart: pairs that meet, and the correction that removes the bias.
-- [**My chains do not meet**](guide/troubleshooting.md)
-
-  Find the error or warning you see, its cause and what to change.
-:::
 
 This example estimates the mean of a correlated Gaussian, (0, 0), and the mean of the
 product of its coordinates, 0.9.
@@ -59,9 +59,9 @@ print(result.estimate(lambda t: t[:, 0] * t[:, 1]))
 :caption: Start
 
 start/what-it-does
-start/is-it-right
 start/install
 start/quickstart
+start/is-it-right
 start/coming-from-emcee
 ```
 

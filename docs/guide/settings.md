@@ -72,10 +72,10 @@ With the defaults, before the replicates run:
    run raises `ValueError`, with a note on the step size when MALA or HMC tuned theirs
    ([When the automatic step fails](step-size.md#when-the-automatic-step-fails)).
 
-With `kernel="auto"`, the default, the {term}`automatic mode` first chooses the kernel
-and an initial distribution that replaces the one given, from draws of the given one;
-the three steps then run with them
-([The automatic mode](kernels.md#the-automatic-mode)).
+With `kernel="auto"`, the default, the {term}`automatic mode` first chooses the kernel.
+It can fit the starting distribution from information about the target. If it chooses
+the random walk, the run uses the supplied initial distribution.
+[The automatic mode](kernels.md#the-automatic-mode) lists the strategies and starts.
 
 A value given explicitly is kept. Given `k`, the {term}`meeting-time pilot` does not run, and an
 automatic `lag` or `m` follows from it: `lag = max(1, k)` and `m = 10k`. The

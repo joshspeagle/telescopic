@@ -190,9 +190,10 @@ log-densities, and the first two targets `sample()`'s default settings:
 - {func}`telescopic.examples.gaussian` in 10 dimensions, from $\mathcal N(0, 4I)$: no
   warning in 100 runs at $R = 100$ and 50 runs at $R = 500$.
 - The banana ({func}`telescopic.examples.banana`) from $U[-5, 5]^2$: at $R = 100$, one
-  replicate held more than half of the variance of an estimate in 37 of 200 runs, whose
-  95% intervals of $E[x_0^2]$ covered the truth in 95% of them against 97% in the other
-  runs; at $R = 500$, the variance warning in 4 of 50 runs and the tail warning in 14.
+  replicate held more than half of the variance of an estimate in 37 of 200 runs.
+  This count uses the historical half-variance threshold. For $E[x_0^2]$, the 95%
+  intervals covered the truth in 95% of those runs and 97% of the other runs. At
+  $R = 500$, the variance warning fired in 4 of 50 runs and the tail warning in 14.
 - The `wide` warning, over 200 tuning seeds of each case, with the random walk's
   tuning pilot. From the default starts of {func}`~telescopic.examples.gaussian` in 1,
   2, 10 and 50 dimensions, {func}`~telescopic.examples.banana`,

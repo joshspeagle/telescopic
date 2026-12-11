@@ -6,7 +6,7 @@ mystnb:
   merge_streams: true
 ---
 
-# Troubleshoot chains that do not meet
+# Troubleshoot a run
 
 This page is indexed by what a run shows: an error or a warning, or a result that looks
 wrong. Each entry gives the cause, a check in code and the fix, and links to the page

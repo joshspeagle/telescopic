@@ -29,7 +29,7 @@ apart, such as runs of {func}`telescopic.engine.run` on separate ranges of repli
 indices, on one machine or several. The runs must have the same root seed, settings and dimension, and no replicate
 index in common, which `merge` checks. They must also share the target, the kernel and the
 initial distribution, which it cannot check. Here the replicates 1000 to 1199 extend the
-run of [Estimate anything from a result](estimates.md), 1000 replicates of
+run of [Estimate posterior summaries](estimates.md), 1000 replicates of
 {func}`telescopic.examples.gaussian` in two dimensions:
 
 ```{code-cell} python

@@ -38,7 +38,7 @@ $1/|S|$ of an ordinary average after a {term}`burn-in`. A pair that meets later 
 correction, its atoms on $X$ with positive weights and its atoms on $Y$ with negative
 weights together. The correction as a whole has expected value equal to minus the bias
 that the average after a burn-in of $k$ steps leaves
-([Why burn-in biases MCMC](burn-in-bias.md)), so it removes that bias on average; no
+([How initialization can bias MCMC](burn-in-bias.md)), so it removes that bias on average; no
 part of it does so alone.
 
 ```{diagram} signed-measure
@@ -60,7 +60,7 @@ lies within two standard errors of it.
 
 Averaged over replicates, the weighted sum of any $h$ at the atoms has expectation
 $\pi(h)$, and three kinds of results follow from the atoms and their weights
-([Estimate anything from a result](../guide/estimates.md)).
+([Estimate posterior summaries](../guide/estimates.md)).
 
 - **Expectations** of any function, such as means, probabilities and covariances, are
   {term}`unbiased`, with error bars from the replicates

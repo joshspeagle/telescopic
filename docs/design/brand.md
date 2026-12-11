@@ -193,8 +193,8 @@ set by MathJax, not by these faces, and other scripts fall back to the system fo
 
 The hero of the landing page follows these rules. It is one pair of chains run by
 telescopic itself (`docs/_scripts/hero_pair.py` saves its coordinates, with the seed and
-the package's commit, in `hero_pair.json`), drawn in the Focus composition: $X_t$ and,
-as the estimator pairs them, $Y_{t-1}$ against time, joined at the actual meeting time,
+the package's commit, in `hero_pair.json`). The solid $X_t$ and dashed $Y_{t-1}$
+are aligned as the estimator pairs them and join at the actual meeting time,
 after which one line continues. Its vertical scale is one for both chains. Without
 JavaScript, and for a reader who prefers reduced motion, it is a still image; otherwise it
 draws the pair over a few seconds, repeats, and has a pause button.
@@ -227,7 +227,8 @@ extension `docs/_ext/telescopic_theme.py` gives its templates what they need.
 - **Landing page:** the name, a tagline and two sentences, the hero, three cards routed
   by reader, and an executed example with its output, on one screen at 1440 by 900.
 - **Ornament:** two overlapping translucent discs in the chain colors, blended as inks,
-  used once, at the top of the landing page.
+  used once, at the top of the landing page. The homepage trace also includes the
+  logo’s objective lens as a brand element.
 
 ## Accessibility
 

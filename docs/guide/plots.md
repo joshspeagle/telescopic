@@ -64,7 +64,7 @@ leaves out since it needs matplotlib, take the result as their first argument an
 same; {func}`telescopic.plotting.survival` draws the survival function of an array of
 meeting times ([Meeting times](meeting-times.md#meeting-times)), and
 {func}`telescopic.plotting.paths` also draws the coupled paths of a few {term}`replicates <replicate>`
-of an engine run with `keep_paths=True` ([How it works](../tutorials/how-it-works.md)).
+of an engine run with `keep_paths=True` ([Inspect a coupled run](../tutorials/how-it-works.md)).
 
 The {term}`atoms <atom>` are not samples of the target, even when plotted without their weights: the
 atoms of each Y chain carry negative weights. Packages such as corner and ArviZ compute

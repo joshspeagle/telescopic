@@ -42,14 +42,15 @@ the most variance are the regression coefficients of $a$ on $z$, which are not k
 advance. Fitted on the same replicates that they adjust, they depend on each $z_r$, so
 $\mathbb E[z_r \hat b]$ is no longer 0, and the estimate is biased at any fixed number
 of replicates: the kind of finite-sample bias that telescopic exists to avoid
-([Why burn-in biases MCMC](burn-in-bias.md)).
+([How initialization can bias MCMC](burn-in-bias.md)).
 
 Cross-fitting keeps the estimate unbiased. The replicates are split into 4 folds, and
 the replicates of each fold are adjusted with weights fitted on the other three. The
 replicates are independent, so the Stein terms of a fold are independent of the weights
-applied to them, and the adjustment keeps the expectation of every replicate. Weights
-that do not predict the held-out replicates better than their mean does are set to 0,
-so an adjustment that does not help is not made.
+applied to them, and the adjustment keeps the expectation of every replicate. For each quantity being estimated, the fit compares the regression on the Stein
+terms with a mean-only prediction. The comparison uses leave-one-out error within
+the three training folds. If the regression fails to improve on the mean-only
+prediction, the fourth fold receives zero adjustment for that quantity.
 
 ## The error bar
 

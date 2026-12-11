@@ -4,13 +4,11 @@ kernelspec:
   name: python3
 ---
 
-# How it works
+# Inspect a coupled run
 
-The [Quickstart](../start/quickstart.md) describes a run in words. This
-page runs one by hand, on a standard normal target in one dimension with chains started
-far from it: the paths of a few {term}`pairs <pair>` and one {term}`replicate`'s estimate taken apart;
-[Unbiased on average](unbiased-on-average.md) shows the bias that the correction removes
-on average. [Theory](../theory.md) derives each step.
+A standard normal target has mean zero. Start the chains well away from that mean
+and use their simulated paths to reconstruct one replicate's estimate.
+[Coupled MCMC](../concepts/two-chains.md) introduces the pairing and the lag.
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -153,6 +151,10 @@ print(f"MCMC average {mcmc:.6f} + bias correction {correction:.6f} = {mcmc + cor
 print(f"signed measure: {estimate:.6f}")
 ```
 
-One replicate's correction can move its estimate toward the target's mean, 0, or away
-from it: only the average over replicates is {term}`unbiased`. For a pair that meets by $k + L$
-the correction is zero, and the estimate is the MCMC average alone.
+One correction can move an estimate closer to or farther from the true mean of 0.
+Each replicate is {term}`unbiased` under the method's assumptions, and averaging
+independent replicates reduces variance. For a pair that meets by $k + L$,
+the correction is zero and the estimate is the MCMC average.
+
+[Check unbiasedness across runs](unbiased-on-average.md) to compare the corrected
+and uncorrected estimates over many independent replicates.

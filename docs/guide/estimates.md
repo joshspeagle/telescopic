@@ -4,7 +4,7 @@ kernelspec:
   name: python3
 ---
 
-# Estimate anything from a result
+# Estimate posterior summaries
 
 {func}`telescopic.sample` and {meth}`telescopic.CoupledSampler.run` return a
 {class}`telescopic.Result`. It stores each {term}`replicate`'s {term}`signed measure`, {term}`meeting time` and
@@ -202,7 +202,7 @@ The estimates are plain, without a warning, when:
 
 - the run passed no gradient, or the result was loaded from a file and its kernel did
   not keep its Stein terms;
-- there are fewer than $\max(10d, 40)$ replicates: below that, fitting the $2d + 1$
+- the signed measure has fewer than $\max(10d, 40)$ replicates: below that, fitting the $2d + 1$
   coefficients of each quarter costs more accuracy than it gains, and the test that the
   Stein terms average to 0 has little power;
 - the run evaluated a log-density of $-\infty$, so that the density may not vanish at
@@ -212,8 +212,8 @@ The estimates are plain, without a warning, when:
 - a {class}`~telescopic.warps.Pullback` is nested inside another kernel, such as a
   mixture.
 
-Only the first case costs nothing; in the others, a kernel that does not evaluate
-gradients has evaluated them by then. A quarter of the replicates is also left
+For an eligible run whose kernel does not compute gradients, the estimate can
+evaluate gradients at its retained points. A quarter of the replicates is also left
 unadjusted, without a warning, where one of the others, on which its weights are
 fitted, holds more than half the sample variance of a Stein term: a mark of heavy
 tails, where the adjusted interval covers less than the plain one. The choice depends

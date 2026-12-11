@@ -1,12 +1,9 @@
 # Error bars from replicates, and what replaces R-hat and ESS
 
-An MCMC run is usually judged by its trace plots, the Gelman-Rubin $\hat R$, the
-effective sample size and the autocorrelation time: together they say whether the chains
-have converged and how large the error bar of an average is. telescopic answers the same
-two questions in other ways. Its error bars come from independent {term}`replicates <replicate>`, and its
-{term}`meeting times <meeting time>` bound the distance of the chain from the target. This page explains where
-the error bars come from, maps each familiar diagnostic to its counterpart, and lists
-what to report. It uses the notation of [Theory](../theory.md#estimates-from-many-replicates).
+Monte Carlo standard error measures the precision of a numerical estimate. For a
+plain coupled estimate, it comes from the variation across independent
+{term}`replicates <replicate>`. The pairs' {term}`meeting times <meeting time>` provide
+different information about how the underlying chain approaches the target.
 
 ## Where the error bar comes from
 
@@ -29,22 +26,15 @@ enough replicates, the estimates take control variates by default; their replica
 then adjusted by weights fitted on the others, and the error bar is the jackknife's
 ([The error bar](control-variates.md#the-error-bar)).
 
-Two things that an MCMC error bar needs are not part of it:
+The states within each replicate are correlated. Their joint variation contributes
+to the variation of $H_r$ across replicates, which $\hat\sigma$ estimates directly.
+The [telescoping correction](telescoping-correction.md) addresses initialization
+bias under the method's assumptions.
 
-- **No autocorrelation time.** The states of one chain are correlated, so an MCMC error
-  bar divides the variance of the draws by an effective sample size, computed from the
-  integrated autocorrelation time $\tau_{\mathrm{int}}$, which is itself estimated from
-  the same run. Here the correlation within a replicate's chains is inside its estimate
-  $H_r$: it makes the estimates of the replicates vary more, and $\hat\sigma$ measures
-  that variation directly. Different replicates share nothing, so there is no
-  correlation between them to estimate.
-- **No bias outside the error bar.** The error bar of an average after a {term}`burn-in` leaves
-  out the bias of the burn-in ([Why burn-in biases MCMC](burn-in-bias.md)). Each $H_r$
-  is {term}`unbiased`, so the error bar of $\bar H$ describes its whole error.
-
-The error bar still needs a finite variance of the estimates. Meeting times with a heavy
-tail, or one replicate that holds most of the variance, can make it unreliable, and a
-run warns of both ([Warnings and errors](../reference/warnings.md#warnings)). Exact
+The error bar needs estimates with finite variance. Heavy-tailed meeting times or a
+single unusually influential replicate can make it unreliable. The
+[warning checks](../reference/warnings.md#warnings) apply different thresholds and
+minimum replicate counts to these two cases. Exact
 unbiasedness also needs a number of replicates fixed before any result is seen
 ([How many replicates](../guide/settings.md#how-many-replicates)). A run with `keep`
 estimates the means, the variances, the standard deviations and, up to 100 dimensions,
@@ -55,18 +45,17 @@ then takes its degrees of freedom from the replicates behind its estimate: those
 
 ## What replaces a judgment of convergence
 
-$\hat R$ compares chains started from different points: if they disagree, they have not
-forgotten their starts, the burn-in was too short, and their averages are biased. In
-telescopic the burn-in $k$ does not decide the bias, so the estimates need no judgment
-that the chains have converged. Three things take the place of $\hat R$:
+$\hat R$ compares within-chain and between-chain variation. Large values indicate
+that the chains disagree. Coupled estimates use the telescoping correction to
+address initialization bias, with meeting times and tuning diagnostics providing
+information about how the chains explore the target.
 
 - **The meeting times** bound the total variation distance between the law $\pi_k$ of
   the chain after the burn-in and the target. The bound tells how much correction the
   replicates need, which sets their variance and cost
   ([Meeting times and distance to stationarity](meeting-times.md)).
-- **The tuning chains.** When the kernel has parameters to tune, the sampler tunes them
-  from four adaptive chains before any pair runs, and their $\hat R$ is the only one
-  that telescopic computes. Above $\sqrt 2$ in some coordinate, a warning says that the chains may sit
+- **The tuning chains.** For strategies that use the adaptive tuning pilot, telescopic
+  runs four chains and computes their $\hat R$. Above $\sqrt 2$ in some coordinate, a warning says that the chains may sit
   in different modes or may not have converged
   ([Disagreeing tuning chains](../reference/warnings.md#disagreeing-tuning-chains-tuning)).
   Their spread against that of the initial distribution's draws gives another warning

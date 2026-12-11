@@ -515,12 +515,12 @@ the kernel.
 settings. It chooses the kernel and the initial distribution when the sampler tunes,
 from the target's gradient at draws of the initial distribution given, tunes the
 kernel as described below, and then hands it to the pipeline: the meeting-time pilot
-and the choice of `k`. It chooses one of six strategies, in this order, which
-`result.tuning.strategy` records:
+and the choice of `k`. The table lists the possible values of `result.tuning.strategy`. With a gradient,
+Auto first considers the applicable warp and mode-based strategies.
 
 | Strategy | When | Kernel | Initial distribution |
 |---|---|---|---|
-| `random_walk` | the target has no gradient | `RandomWalk` | the one given |
+| `random_walk` | the target has no gradient, or Auto falls back after finding no viable mode | `RandomWalk` | the one given |
 | `warped_block` | in 2 or more dimensions, with no modes given, {func}`~telescopic.warps.detect_gaussian_block_warp` finds every coordinate but one jointly Gaussian given that one | `Pullback` of 0.85 MALA and 0.15 `Independence` | 640 warmup states of the tuned kernel |
 | `warped_exponential` | in 2 or more dimensions, with no modes given, {func}`~telescopic.warps.detect_exponential_warp` finds a funnel | the same, through the exponential warp | 640 warmup states of the tuned kernel |
 | `warped_shear` | in 2 or more dimensions, one mode, and {func}`~telescopic.warps.detect_polynomial_shear` finds a ridge there | the same, through the shear | 640 warmup states of the tuned kernel |
@@ -538,10 +538,12 @@ start far wider than the target, which read those fields, do not run. The warped
 strategies and the random walk tune on the adaptive Metropolis chains, as a kernel named
 or given does.
 
-The initial distribution it fits replaces the one given, which serves only to inspect
-the target: the pilot pairs and the replicates start from the fitted one, and
-`result.initial` holds it. The estimates stay unbiased, since it draws only from the
-seed's tuning streams. On a target with bounded support, the Gaussian start of the
+The pilot and production pairs start from the fitted initial distribution when Auto
+fits one. The random-walk strategy keeps the supplied distribution. In either case,
+`result.initial` holds the distribution used. Tuning uses separate random streams
+from production, so the unbiasedness conditions apply conditional on the tuned kernel
+and initial distribution
+([Theory](../theory.md#guarantees-and-their-limits)). On a target with bounded support, the Gaussian start of the
 `unimodal` and `multimodal` strategies can reach where the density is zero; give `lower`
 and `upper` ([Declared bounds](log-density.md#declared-bounds)), or, for a support that
 is not a box, name a kernel. The modes are those that
@@ -572,19 +574,19 @@ rests on the few replicates whose independence proposals happened to reach the m
 $-4$, and the run warns that one replicate holds most of a variance. The second run
 covers both modes, and its estimate is close to 0 with a small error bar.
 
-When a strategy fails, the automatic mode emits an
-{class}`~telescopic.warnings.InputWarning` that names the strategy it uses instead: a
-warp that maps a draw to a point that is not finite gives way to the strategies after
-it; a mode it finds whose curvature is extreme against the spread of the draws, where
-the draws also show a funnel, is dropped as the funnel's neck; one whose curvature is near zero
-against that spread, as at the mode of $e^{-x^4}$, is dropped, since a start fitted
-there would be far too wide; and a mode search left with no mode, with none given,
-gives way to the random walk. With `lower` or `upper` it works on the unbounded scale
-of the bounds, its modes mapped there, and looks for no warp.
-`result.summary()` prints the strategy and the notes, which say, when it looked for a
-Gaussian block warp, whether it found one, with the detector's reason when it did not,
-and count its evaluations of the target; like tuning's, they are not in
-`result.n_log_prob`. A saved result keeps the strategy and the notes. A sampler that
+Auto continues to the next applicable strategy when it finds no suitable warp.
+It can emit an {class}`~telescopic.warnings.InputWarning` when it falls back or
+discards a mode. It skips a warp that maps a draw to a non-finite point. It also drops
+modes whose curvature is extreme for the spread of the draws in a funnel, or whose
+curvature is so small that fitting a start there would make it too wide. If mode
+search finds no viable mode and none was supplied, Auto falls back to the random walk.
+With `lower` or `upper`, it maps the modes to the unbounded scale and skips the extra
+warp search.
+
+`result.summary()` prints the strategy and tuning notes. When Auto tried the Gaussian
+block detector, the notes include the outcome, the reason for a rejection, and the
+number of detector evaluations. `result.n_log_prob` counts production evaluations.
+A saved result keeps the strategy and the notes. A sampler that
 resumes a run chooses again from its seed, which gives the same kernel; it raises if the kernel's class
 differs from the run's, and warns if only its parameters do, or if it is given the run's
 tuned kernel with another initial distribution than the fitted one.

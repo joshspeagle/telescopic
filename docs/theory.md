@@ -249,8 +249,9 @@ $I = \{r : r \equiv c \pmod 4\}$ for $c = 1, \dots, 4$, and
 $$a_r^{\mathrm{cv}} = a_r - z_r\hat b^{(-I)}, \qquad r \in I,$$
 
 where $\hat b^{(-I)}$ is fitted on the replicates outside $I$: the least-squares
-coefficients of $a$ on $(1, z)$, each column's set to 0 unless it predicts the held-out
-$a_r$ better than their mean does, by exact leave-one-out error. Every choice of the
+coefficients of $a$ on $(1, z)$, with the coefficients of each estimated quantity set to zero unless the regression
+improves on a mean-only prediction in exact leave-one-out evaluation within the
+training replicates. Every choice of the
 fit uses only the replicates outside $I$, which are independent of those in $I$, so
 $\mathbb E[z_r\hat b^{(-I)}] = 0$ and $\mathbb E[a_r^{\mathrm{cv}}] = \mathbb E[a_r]$:
 the mean of the $a_r^{\mathrm{cv}}$ is unbiased whenever $\bar a$ is. The adjusted

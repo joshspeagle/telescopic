@@ -382,11 +382,11 @@ def lockup_svg(theme: int) -> str:
 
 
 def hero_svg() -> str:
-    """The landing page's coupled pair in the Focus composition, colored by the theme's
-    classes. The time axis runs left to right: X_t and, as the estimator pairs them,
-    Y_{t-L} at time t, until the meeting time tau puts both at the focus; from there one
-    line, X_t, continues. One vertical scale, centered on the meeting point, serves both
-    chains."""
+    """Draw the landing page's lagged pair on a shared vertical scale.
+
+    Time runs left to right, pairing X_t with Y_{t-L}. One line continues from the
+    meeting point. The objective lens echoes the logo. The theme gives Y a dashed line.
+    """
     data = json.loads(HERO_DATA.read_text(encoding="utf-8"))
     x, y = np.array(data["x"]), np.array(data["y"])
     tau, lag = data["meeting_time"], data["lag"]
@@ -408,22 +408,17 @@ def hero_svg() -> str:
     def line(p: np.ndarray, cls: str) -> str:
         return f'<path class="{cls}" d="{_path(p)}"/>'
 
-    def shifted(d: str, at: float) -> str:
-        return (
-            f'<path class="hero-lens" transform="translate({_f(at * stretch - at)} 0)" d="{d}"/>'
-        )
-
     label = (
         f"One coupled pair of chains on a standard normal target. Chain X, in magenta, starts "
-        f"at {x[0]:.1f} and chain Y, in teal, at {y[0]:.1f}; they meet at step {tau}, at "
+        f"at {x[0]:.1f} and dashed chain Y, in teal, at {y[0]:.1f}; they meet at step {tau}, at "
         f"{meeting:.2f}, and continue as one line."
     )
     sx, sy = chain_x[0], chain_y[0]
+    lens_offset = _f(62 * (stretch - 1))
     body = (
         f'<clipPath id="hero-reveal"><rect class="hero-reveal" width="{_f(width)}" '
         f'height="{_f(height)}"/></clipPath>'
-        + shifted(LENS, 62)
-        + shifted(EYEPIECE, 216)
+        + f'<path class="hero-lens" transform="translate({lens_offset} 0)" d="{LENS}"/>'
         + '<g clip-path="url(#hero-reveal)" fill="none" stroke-linecap="round" '
         'stroke-linejoin="round">'
         + line(merged, "hero-met")

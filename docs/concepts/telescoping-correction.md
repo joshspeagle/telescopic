@@ -1,17 +1,17 @@
 # The telescoping correction
 
-A {term}`pair` of chains that meet turns the bias of a {term}`burn-in` into a sum that one pair can
-compute. This page explains why the differences between the two chains add up to the
-bias at the burn-in $k$, why one pair has only finitely many nonzero differences, and why
-the result is unbiased for any $k$. It uses the notation of
-[Theory](../theory.md#the-telescoping-sum), where the argument is derived.
+A {term}`pair` of chains estimates the gap between a finite-run expectation and
+its value under the target. The estimator adds that correction to the finite-run
+average, and exact meeting makes the correction computable from a finite set of
+steps. [Theory](../theory.md#the-telescoping-sum) derives the estimator.
 
-## The bias as a sum of steps
+(the-bias-as-a-sum-of-steps)=
+## The correction as a sum of steps
 
 After $k$ steps, the expectation $\mathbb E[h(X_k)]$ of a function $h$ differs from its
 value $\pi(h)$ under the target by the bias of a burn-in of $k$
-([Why burn-in biases MCMC](burn-in-bias.md)). As the chain runs on, the expectation moves
-toward $\pi(h)$, and the bias equals the total of its moves. Counted in steps of the {term}`lag`
+([How initialization can bias MCMC](burn-in-bias.md)). As the chain runs on, the expectation moves
+toward $\pi(h)$. The correction equals the total change in expectation. Counted in steps of the {term}`lag`
 $L$, from $k$ to $k + L$, from $k + L$ to $k + 2L$, and so on:
 
 $$\begin{aligned}
@@ -51,7 +51,7 @@ side of the equation above, $\pi(h)$, under the conditions given below.
 ## Finitely many terms
 
 From the {term}`meeting time` $\tau$ on, the two chains are equal, $X_t = Y_{t-L}$, so
-$\Delta_t = 0$ for every $t \ge \tau$ ([Two chains that meet](two-chains.md)). The sum
+$\Delta_t = 0$ for every $t \ge \tau$ ([Coupled MCMC](two-chains.md)). The sum
 in $H_k$ stops at its last term before $\tau$, and one pair computes $H_k$ in finite
 time: the pair needs to run only until it has met and has reached $k$. A pair that meets
 within $k + L$ steps has no nonzero difference, and $H_k$ is then the ordinary draw
@@ -74,7 +74,7 @@ variance ([Theory](../theory.md#the-time-averaged-estimator)). The weights that 
 average and its correction give to the states of the two chains make a set of weighted
 points, some with negative weights
 ([Signed measures, not samples](signed-measures.md)).
-[How it works](../tutorials/how-it-works.md#one-replicates-estimate) takes one pair's
+[Inspect a coupled run](../tutorials/how-it-works.md#one-replicates-estimate) takes one pair's
 estimate apart into the average after the burn-in and its correction, and
-[Unbiased on average](../tutorials/unbiased-on-average.md) shows the correction removing
+[Check unbiasedness across runs](../tutorials/unbiased-on-average.md) shows the correction removing
 the bias over 4000 pairs.

@@ -9,8 +9,8 @@ kernelspec:
 A planet on an eccentric orbit pulls its star back and forth along the line of sight, and
 the star's radial velocity traces a Keplerian curve. This page fits that curve, with
 seven parameters, to simulated velocities. It follows the steps of
-[Quickstart](../start/quickstart.md): a log-density written as for emcee, a start from
-an optimizer's fit, a run, and the reading of its summary and warnings.
+[Quickstart](../start/quickstart.md): define the log-density, build a starting distribution from an optimizer's fit,
+then run the sampler and read its summary and warnings.
 
 ```{code-cell} python
 :tags: [remove-cell]

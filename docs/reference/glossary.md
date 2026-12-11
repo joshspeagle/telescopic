@@ -22,7 +22,7 @@ burn-in
   from time $k$ to $m$, and adds a bias correction for the pairs that meet after
   $k + L$. In telescopic the burn-in changes the cost and the variance of the
   estimates, not their expected value
-  ([Why burn-in biases MCMC](../concepts/burn-in-bias.md),
+  ([How initialization can bias MCMC](../concepts/burn-in-bias.md),
   [The settings](../guide/settings.md#the-settings)).
 
 censored pair
@@ -56,7 +56,7 @@ coupling
   A way to move two chains together, $\bar P$ in Theory: it draws the random numbers of
   their two moves jointly, while each chain on its own moves exactly by the kernel $P$.
   A coupling can make the two chains equal, which independent chains on a continuous
-  space never are ([Two chains that meet](../concepts/two-chains.md#a-coupling)).
+  space never are ([Coupled MCMC](../concepts/two-chains.md#a-coupling)).
 
 inefficiency
   $\mathbb E[C]\,\mathbb V[H_{k:m}]$, the mean cost of a replicate times the variance of
@@ -92,7 +92,7 @@ meeting time
   $\tau$, the first time $t \ge L$ at which the two chains of a pair are equal,
   $X_t = Y_{t-L}$, compared with `==`. From then on the chains stay equal. A result
   holds one per pair in `result.meeting_times`
-  ([Two chains that meet](../concepts/two-chains.md#equal-and-then-together),
+  ([Coupled MCMC](../concepts/two-chains.md#equal-and-then-together),
   [Meeting times and distance to stationarity](../concepts/meeting-times.md)).
 
 meeting-time pilot
@@ -105,7 +105,7 @@ pair
   The two chains $X$ and $Y$ of a replicate. They start from independent draws of the
   initial distribution, move by the same kernel under a {term}`coupling`, and run
   with $Y$ the {term}`lag` $L$ behind $X$
-  ([Two chains that meet](../concepts/two-chains.md)).
+  ([Coupled MCMC](../concepts/two-chains.md)).
 
 pullback
   The density $\tilde\pi(u) = \pi(T(u))\,\lvert\det J_T(u)\rvert$ of the variable $u$
@@ -120,7 +120,7 @@ reflection-maximal coupling
   $2\Phi(-\delta/2)$ for centers a whitened distance $\delta$ apart, and otherwise gives
   $Y$ the mirror image of $X$'s proposal. Random-walk Metropolis and MALA use it, and
   HMC in its meeting step
-  ([Two chains that meet](../concepts/two-chains.md#a-coupling)).
+  ([Coupled MCMC](../concepts/two-chains.md#a-coupling)).
 
 relative cost
   $\mathbb E[C]/(m - k + 1)$, the mean cost of a replicate per averaged state, which

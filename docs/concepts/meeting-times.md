@@ -9,7 +9,7 @@ estimates do not rely on that bound. It uses the notation of
 ## The survival function of the meeting times
 
 A pair's meeting time $\tau$ is the first time $t$ at which $X_t = Y_{t-L}$
-([Two chains that meet](two-chains.md)). It is random, and it varies from pair to pair.
+([Coupled MCMC](two-chains.md)). It is random, and it varies from pair to pair.
 Its **survival function** $P(\tau > t)$ is the probability that a pair has not yet met
 at time $t$, which a run estimates by the fraction of its pairs that have not. It is 1
 for every $t$ up to the {term}`lag`: the chains are first compared at $t = L$, where $X_L$ and
@@ -25,7 +25,7 @@ a geometric tail
 ## The bound
 
 The law $\pi_t$ of $X_t$ approaches the target $\pi$ as $t$ grows
-([Why burn-in biases MCMC](burn-in-bias.md)), and the **total variation distance**
+([How initialization can bias MCMC](burn-in-bias.md)), and the **total variation distance**
 $d_{TV}(\pi_t, \pi)$ measures how far apart they are: the largest difference between the
 probabilities that the two give to any set. The meeting times bound it at every $t$
 (Biswas, Jacob & Vanetti 2019):

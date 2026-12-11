@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Documentation
+
+- Explain coupled MCMC from the homepage through the estimator, and clarify automatic
+  kernel selection, variance warnings, and control-variate fitting.
+- Connect the first-run and core tutorial pages and distinguish the lagged chain
+  with a dashed line in the homepage trace.
+
 ### Added
 
 - `lower` and `upper` on `sample` and `CoupledSampler`, which declare the bounds of the
