@@ -21,7 +21,7 @@ from telescopic.sampler import CoupledSampler, sample
 from telescopic.target import Target
 from telescopic.warnings import ConvergenceWarning, InputWarning, TelescopicWarning
 
-__version__ = "0.1.0"
+__version__ = "0.5.0"
 
 __all__ = [
     "ConvergenceWarning",
