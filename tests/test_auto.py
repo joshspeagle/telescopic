@@ -230,9 +230,7 @@ def test_auto_finds_the_shear_of_the_banana():
 
 def no_block(monkeypatch):
     # The Gaussian block detector finding nothing, which leaves the exponential warp.
-    monkeypatch.setattr(
-        auto, "_detect_gaussian_block", lambda *args: (None, "switched off", False)
-    )
+    monkeypatch.setattr(auto, "_detect_gaussian_block", lambda *args: (None, "switched off"))
 
 
 def test_auto_finds_the_gaussian_block_warp_of_the_funnel():
@@ -252,30 +250,6 @@ def test_auto_starts_the_block_warp_without_a_laplace_fit(monkeypatch):
 
     monkeypatch.setattr(auto, "laplace_covariance", refuse)
     assert auto_sampler(examples.funnel(4)).tuning.strategy == "warped_block"
-
-
-def test_auto_warns_where_the_block_warp_is_refused_for_mass_beyond_its_grid():
-    # A prior on tau of tau^-0.9 puts 8% of the mass where float64 cannot resolve the
-    # block; every fallback measured on such targets missed it (#274).
-    case = hierarchical.normal_means(10)
-
-    def grad(x):
-        g = case.grad(x)
-        g[..., 1] -= 0.9
-        return g
-
-    sampler = CoupledSampler(
-        lambda x: case.log_prob(x) - 0.9 * x[..., 1],
-        case.matched,
-        grad=grad,
-        vectorize=True,
-        rng=0,
-    )
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", InputWarning)
-        warnings.filterwarnings("ignore", "find_modes", ConvergenceWarning)  # the fallback's
-        with pytest.warns(ConvergenceWarning, match="found a Gaussian block but no warp"):
-            sampler.tune()
 
 
 def test_auto_notes_why_it_finds_no_gaussian_block_warp():

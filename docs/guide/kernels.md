@@ -469,8 +469,16 @@ $x$ bit for bit; a warp that fits badly makes pairs meet later.
   before the run, on initial or pilot draws, or a mode and its negative Hessian, found
   with random numbers of their own. The estimates are then unbiased whatever they
   return, except that in floating point a Gaussian block warp's fields, extrapolated
-  past its grid, can wall off the mass beyond it; its detector returns `None` when more than
-  $10^{-6}$ of the driver's mass lies beyond the part of the grid it checked.
+  past its grid, can wall off the mass beyond it; its detector returns `None`, with a
+  {class}`~telescopic.warnings.ConvergenceWarning`, when more than $10^{-6}$ of the
+  driver's mass lies beyond the part of the grid it checked. On every target refused so
+  that was measured, samplers that fell back from it gave 95% intervals for the driver
+  that covered in at most 10% of runs. Where the grid ended because the block's spread
+  fell to about $10^6$ float64 spacings of its values, past which the detector cannot
+  check the block to its tolerance, as for a hierarchical model's group effects when its
+  scale has a heavy left tail in $\log\tau$, the warning says so and suggests writing
+  the model non-centered, with the block as a location plus a scale times standard
+  coordinates.
 - `tune` tunes the wrapped kernel in $u$, so the mean and covariance in its report are
   those of $u$.
 - Start the chains where the warp makes the target close to Gaussian. On Neal's funnel,
@@ -553,19 +561,7 @@ often without a warning: the pairs then meet within the modes found, and the est
 can be confidently wrong ([Pairs that meet before the chains have explored the whole
 target](troubleshooting.md#pairs-that-meet-before-the-chains-have-explored-the-whole-target)).
 Give the modes you know, in the target's coordinates, as `Auto(modes=...)`; it keeps
-them, adds the ones it finds, and fits a covariance at each from the gradient.
-
-When Auto finds a block that is Gaussian given one driver but no warp, because more than
-$10^{-6}$ of the driver's mass lies beyond the part of the grid it checked, it emits a
-{class}`~telescopic.warnings.ConvergenceWarning` with that mass and still falls back: on
-the targets measured, every strategy it falls back to missed that mass too, and the
-driver's intervals with it. Where the grid ended because float64 cannot resolve the
-block, as for a hierarchical model's group effects when its scale has a heavy left tail
-in $\log\tau$, the warning says so, with the block's smallest conditional standard
-deviation in float64 spacings of its values, and recommends writing the model
-non-centered, with the block as a location plus a scale times standard coordinates.
-
-The run below gives the modes:
+them, adds the ones it finds, and fits a covariance at each from the gradient:
 
 ```{code-cell} python
 from telescopic.auto import Auto

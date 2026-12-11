@@ -1051,7 +1051,7 @@ def test_detect_gaussian_block_warp_finds_nothing_where_no_block_is_gaussian(mak
     log_prob, grad, d = make()
     target = Target(log_prob, grad=grad, vectorize=True)
     points = np.random.default_rng(86).standard_normal((16, d))
-    warp, found, _ = warps._detect_gaussian_block(target, points, np.random.default_rng(0))
+    warp, found = warps._detect_gaussian_block(target, points, np.random.default_rng(0))
     assert warp is None
     assert reason in found, found
     # Without a block, only the quadratic test and the screen: no (d + 1)^2 Hessian test.
@@ -1072,7 +1072,7 @@ def test_detect_gaussian_block_warp_leaves_a_nearly_quadratic_coordinate_out_of_
         lambda x: funnel.log_prob(x) - 1e-3 * x[..., 2] ** 4, grad=grad, vectorize=True
     )
     points = np.random.default_rng(86).standard_normal((16, 3))
-    warp, reason, _ = warps._detect_gaussian_block(target, points, np.random.default_rng(0))
+    warp, reason = warps._detect_gaussian_block(target, points, np.random.default_rng(0))
     assert warp is None
     assert "1 coordinates outside the block that are not drivers" in reason, reason
 
@@ -1088,7 +1088,7 @@ def test_detect_gaussian_block_warp_takes_the_driver_out_of_a_block_of_every_coo
 
     target = Target(log_prob, grad=grad, vectorize=True)
     points = np.random.default_rng(88).standard_normal((16, 2))
-    warp, reason, _ = warps._detect_gaussian_block(target, points, np.random.default_rng(0))
+    warp, reason = warps._detect_gaussian_block(target, points, np.random.default_rng(0))
     assert warp is not None, reason
     u = np.random.default_rng(89).standard_normal((200, 2))
     residual = log_prob(warp.u_to_x(u)) + warp.log_det_jacobian(u) + 0.5 * np.sum(u**2, axis=1)
@@ -1104,7 +1104,7 @@ def test_detect_gaussian_block_warp_refuses_a_driver_whose_spread_float64_cannot
         lambda x: funnel.log_prob(x - shift), grad=lambda x: funnel.grad(x - shift), vectorize=True
     )
     points = np.random.default_rng(90).standard_normal((16, 3)) * [3.0, 1.0, 1.0] + shift
-    warp, reason, _ = warps._detect_gaussian_block(target, points, np.random.default_rng(0))
+    warp, reason = warps._detect_gaussian_block(target, points, np.random.default_rng(0))
     assert warp is None
     assert "too small for its values in float64" in reason, reason
 
@@ -1145,21 +1145,52 @@ def test_detect_gaussian_block_warp_refuses_mass_past_a_grid_end_it_cannot_check
     target = Target(lambda x: case.log_prob(x) - 0.9 * x[..., 1], grad=grad, vectorize=True)
     draws = np.random.default_rng(87)
     points = np.array([case.matched.rvs(random_state=draws) for _ in range(16)])
-    warp, reason, unreachable = warps._detect_gaussian_block(
-        target, points, np.random.default_rng(0)
-    )
+    with pytest.warns(ConvergenceWarning, match="covered in at most 10% of runs"):
+        warp, reason = warps._detect_gaussian_block(target, points, np.random.default_rng(0))
     assert warp is None
-    assert unreachable
     assert "of the driver's mass lies beyond the grid's refined cells" in reason, reason
-    # The accuracy rule ended this side, about 1e6 float64 spacings from the mode (#274).
-    assert "float64 cannot resolve the block" in reason, reason
+    # The accuracy rule ended this side where the block's spread is about 1e6 float64
+    # spacings of its values, past which the detector cannot check it (#274).
+    assert "cannot check the block's fields" in reason, reason
+
+
+def test_detect_gaussian_block_warp_blames_no_rounding_where_a_support_boundary_ends_its_grid():
+    # A scale s > 0 whose density is positive at 0: the accuracy rule ends the grid at the
+    # boundary, where the block's spread is about 1e13 float64 spacings (#282's review).
+    cov = 0.5 * np.eye(3) + 0.5
+    precision = np.linalg.inv(cov)
+
+    def log_prob(x):
+        s, z = x[..., 0], x[..., 1:] - 1
+        with np.errstate(divide="ignore", invalid="ignore"):
+            quadratic = np.einsum("...i,ij,...j->...", z, precision, z) / s**2
+            out = -0.5 * (s - 1.5) ** 2 - 0.5 * quadratic - 3 * np.log(s)
+        return np.where(s > 0, out, -np.inf)
+
+    def grad(x):
+        s, z = x[..., 0], x[..., 1:] - 1
+        with np.errstate(divide="ignore", invalid="ignore"):
+            pz = z @ precision
+            g_s = -(s - 1.5) + np.sum(z * pz, axis=-1) / s**3 - 3 / s
+            g = np.concatenate([g_s[..., None], -pz / s[..., None] ** 2], axis=-1)
+        return np.where((s > 0)[..., None], g, 0.0)
+
+    target = Target(log_prob, grad=grad, vectorize=True)
+    draws = np.random.default_rng(0)
+    s = np.abs(1.5 + draws.standard_normal(16))
+    points = np.column_stack([s, 1 + s[:, None] * draws.multivariate_normal(np.zeros(3), cov, 16)])
+    with pytest.warns(ConvergenceWarning, match="no Gaussian block warp"):
+        warp, reason = warps._detect_gaussian_block(target, points, np.random.default_rng(0))
+    assert warp is None
+    assert "of the driver's mass lies beyond the grid's refined cells" in reason, reason
+    assert "float64 spacings" not in reason, reason
 
 
 def test_detect_gaussian_block_warp_extends_a_slow_tail_without_a_fixed_limit():
     # The design's prototype, with a fixed limit of the grid, gave up on this case (#261).
     case = hierarchical.normal_means(32)
     target, points = _probe_points(case, np.random.SeedSequence([registered.TUNING_SEED, 11]))
-    warp, reason, _ = warps._detect_gaussian_block(target, points, np.random.default_rng(0))
+    warp, reason = warps._detect_gaussian_block(target, points, np.random.default_rng(0))
     assert warp is not None, reason
     assert "30 nats below the maximum" in reason
     assert warp._u[0] < -6.5
@@ -1189,7 +1220,7 @@ def test_detect_gaussian_block_warp_rejects_a_spike():
 
     target = Target(log_prob, grad=grad, vectorize=True)
     points = np.random.default_rng(87).standard_normal((16, 3))
-    warp, reason, _ = warps._detect_gaussian_block(target, points, np.random.default_rng(0))
+    warp, reason = warps._detect_gaussian_block(target, points, np.random.default_rng(0))
     assert warp is None
     assert reason.startswith("a spike of +"), reason
     assert "at the left end" in reason, reason
