@@ -242,6 +242,40 @@ def test_auto_finds_the_gaussian_block_warp_of_the_funnel():
     assert sampler.tuning.notes[0].startswith("found GaussianBlockWarp(driver=0, ndim=4")
 
 
+def test_auto_starts_the_block_warp_where_its_pointwise_hessian_is_not_positive_definite():
+    # A non-centered hierarchical model, theta = mu + e^v z: its block warp pulls it back
+    # to N(0, I), but the driver's spline is only C1, and at this seed the negative
+    # Hessian at u = 0 has an eigenvalue below 0, which a Laplace start refused (#274).
+    groups = 8
+    s2 = np.linspace(0.7, 2.0, groups) ** 2
+    y = 1 + np.sqrt(4 + s2) * np.random.default_rng(hierarchical.DATA_SEED).standard_normal(groups)
+
+    def log_prob(u):
+        mu, v, z = u[..., 0], u[..., 1], u[..., 2:]
+        theta = mu[..., None] + np.exp(v)[..., None] * z
+        return (
+            -0.5 * np.sum((theta - y) ** 2 / s2 + z**2, axis=-1)
+            - 0.5 * (mu**2 + np.exp(2 * v)) / 25
+            + 0.1 * v
+        )
+
+    def grad(u):
+        mu, v, z = u[..., 0], u[..., 1], u[..., 2:]
+        scale = np.exp(v)[..., None]
+        residual = -(mu[..., None] + scale * z - y) / s2
+        out = np.empty_like(u)
+        out[..., 0] = residual.sum(axis=-1) - mu / 25
+        out[..., 1] = np.sum(residual * scale * z, axis=-1) - np.exp(2 * v) / 25 + 0.1
+        out[..., 2:] = residual * scale - z
+        return out
+
+    sampler = CoupledSampler(
+        log_prob, Normal(np.zeros(10), np.eye(10)), grad=grad, vectorize=True, rng=1070692509
+    )
+    sampler.tune()
+    assert sampler.tuning.strategy == "warped_block"
+
+
 def test_auto_notes_why_it_finds_no_gaussian_block_warp():
     sampler = auto_sampler(examples.banana())
     assert sampler.tuning.notes[0].startswith("no Gaussian block warp: ")

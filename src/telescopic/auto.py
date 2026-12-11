@@ -327,8 +327,21 @@ class Auto(Kernel):
                 notes.append(
                     f"found {block!r} from gradient probes at {len(points)} draws: {reason}"
                 )
+                # The block warp's pullback is N(0, I) to within its checked fit. Its
+                # pointwise Hessian is no better a fit: the driver's spline is only C1, so
+                # the curvature in u_D swings by about 1 within each of its bins, and at
+                # u = 0 it was not positive definite in 13 of 200 seeds of a
+                # non-centered model (#274).
                 warped = _warped(
-                    target, dist, block, np.zeros(d), root, plan_root, points, fallbacks
+                    target,
+                    dist,
+                    block,
+                    np.zeros(d),
+                    root,
+                    plan_root,
+                    points,
+                    fallbacks,
+                    cov=np.eye(d),
                 )
                 if warped is not None:
                     return (*warped, "warped_block")
@@ -501,10 +514,12 @@ def _warped(
     plan_root: Any,
     points: FloatArray,
     fallbacks: list[str],
+    cov: FloatArray | None = None,
 ) -> tuple[Kernel, TuningReport | None, Distribution] | None:
-    # The warped strategy: the kernel through the warp, tuned from a Gaussian at the
-    # Laplace fit in u about center mapped to x, its report, and the start of warmup
-    # draws; None, with the fallback recorded, when the warp cannot be used.
+    # The warped strategy: the kernel through the warp, tuned from a Gaussian in u about
+    # center, of covariance cov or else the Laplace fit there, mapped to x, its report,
+    # and the start of warmup draws; None, with the fallback recorded, when the warp
+    # cannot be used.
     u_points = warp.x_to_u(points)
     if not np.isfinite(u_points).all():
         fallbacks.append(
@@ -515,11 +530,12 @@ def _warped(
     pulled = _PullbackTarget(target, warp, cache=False)
     if not pulled.log_prob(center[None, :])[0] > -np.inf:
         center = np.median(u_points, axis=0)
-    try:
-        cov = laplace_covariance(pulled, center)
-    except ValueError as error:
-        fallbacks.append(f"found {warp!r}, but in its unwarped coordinates {error}")
-        return None
+    if cov is None:
+        try:
+            cov = laplace_covariance(pulled, center)
+        except ValueError as error:
+            fallbacks.append(f"found {warp!r}, but in its unwarped coordinates {error}")
+            return None
     generator = replicate_generator(plan_root, TUNING, 1)
     u = (
         center
