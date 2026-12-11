@@ -327,16 +327,17 @@ class Auto(Kernel):
                 notes.append(
                     f"found {block!r} from gradient probes at {len(points)} draws: {reason}"
                 )
+                # The pullback is N(0, I) to within the detector's checked fit, while the
+                # driver's spline is only C1, so the pointwise Hessian at u = 0 can be
+                # indefinite (#274).
                 warped = _warped(
-                    target, dist, block, np.zeros(d), root, plan_root, points, fallbacks
+                    target, block, np.zeros(d), root, plan_root, points, fallbacks, cov=np.eye(d)
                 )
                 if warped is not None:
                     return (*warped, "warped_block")
             warp = detect_exponential_warp(target, points)
             if warp is not None:
-                warped = _warped(
-                    target, dist, warp, warp.shifts, root, plan_root, points, fallbacks
-                )
+                warped = _warped(target, warp, warp.shifts, root, plan_root, points, fallbacks)
                 if warped is not None:
                     notes.append(f"found {warp!r} from gradient probes at {len(points)} draws")
                     return (*warped, "warped_exponential")
@@ -348,7 +349,7 @@ class Auto(Kernel):
             shear = detect_polynomial_shear(target, modes[0], np.linalg.inv(covs[0]), covs[0])
             if shear is not None:
                 center = shear.x_to_u(modes[:1])[0]
-                warped = _warped(target, dist, shear, center, root, plan_root, points, fallbacks)
+                warped = _warped(target, shear, center, root, plan_root, points, fallbacks)
                 if warped is not None:
                     notes.append(f"found {shear!r} from gradient probes at the mode")
                     return (*warped, "warped_shear")
@@ -494,17 +495,18 @@ def _laplace(
 
 def _warped(
     target: Target,
-    dist: Distribution,
     warp: Warp,
     center: FloatArray,
     root: Any,
     plan_root: Any,
     points: FloatArray,
     fallbacks: list[str],
+    cov: FloatArray | None = None,
 ) -> tuple[Kernel, TuningReport | None, Distribution] | None:
-    # The warped strategy: the kernel through the warp, tuned from a Gaussian at the
-    # Laplace fit in u about center mapped to x, its report, and the start of warmup
-    # draws; None, with the fallback recorded, when the warp cannot be used.
+    # The warped strategy: the kernel through the warp, tuned from a Gaussian in u about
+    # center, of covariance cov or else the Laplace fit there, mapped to x, its report,
+    # and the start of warmup draws; None, with the fallback recorded, when the warp
+    # cannot be used.
     u_points = warp.x_to_u(points)
     if not np.isfinite(u_points).all():
         fallbacks.append(
@@ -515,11 +517,12 @@ def _warped(
     pulled = _PullbackTarget(target, warp, cache=False)
     if not pulled.log_prob(center[None, :])[0] > -np.inf:
         center = np.median(u_points, axis=0)
-    try:
-        cov = laplace_covariance(pulled, center)
-    except ValueError as error:
-        fallbacks.append(f"found {warp!r}, but in its unwarped coordinates {error}")
-        return None
+    if cov is None:
+        try:
+            cov = laplace_covariance(pulled, center)
+        except ValueError as error:
+            fallbacks.append(f"found {warp!r}, but in its unwarped coordinates {error}")
+            return None
     generator = replicate_generator(plan_root, TUNING, 1)
     u = (
         center

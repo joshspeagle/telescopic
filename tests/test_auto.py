@@ -242,6 +242,16 @@ def test_auto_finds_the_gaussian_block_warp_of_the_funnel():
     assert sampler.tuning.notes[0].startswith("found GaussianBlockWarp(driver=0, ndim=4")
 
 
+def test_auto_starts_the_block_warp_without_a_laplace_fit(monkeypatch):
+    # The driver's spline is only C1, so a Laplace fit of the pullback at u = 0 can fail
+    # (#274); the block warp starts from covariance I instead and never asks for one.
+    def refuse(*args):
+        raise ValueError("refused")
+
+    monkeypatch.setattr(auto, "laplace_covariance", refuse)
+    assert auto_sampler(examples.funnel(4)).tuning.strategy == "warped_block"
+
+
 def test_auto_notes_why_it_finds_no_gaussian_block_warp():
     sampler = auto_sampler(examples.banana())
     assert sampler.tuning.notes[0].startswith("no Gaussian block warp: ")

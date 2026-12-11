@@ -122,6 +122,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- The automatic mode starts the Gaussian block warp's chains from the standard Gaussian
+  in its unwarped coordinates, which is its pullback to within the detector's checked
+  fit, rather than from a Laplace fit at the origin. That fit reads the curvature at one point of a spline that is only
+  continuously differentiable, and on a non-centered hierarchical model it was not
+  positive definite in 13 of 200 seeds, which fell back to a shear warp whose intervals
+  missed the scale's tail (#274).
 - When the automatic mode's fitted initial distribution starts pairs where the target
   density is zero, the warning about those starts, and the slow-pair, censoring and
   `k` messages that name them, say that the fitted start reaches outside the support and
