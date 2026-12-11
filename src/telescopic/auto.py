@@ -139,7 +139,11 @@ class Auto(Kernel):
     draws exceeds :math:`10^7`, where the gradient probes also find a funnel, is dropped
     as a funnel's neck, and one whose smallest is below :math:`10^{-7}` as too flat for
     its Laplace start; and a mode search left with no mode, with none given, gives way
-    to ``"random_walk"``. An error in tuning the chosen
+    to ``"random_walk"``. A Gaussian block whose warp the detector refuses because more
+    than :math:`10^{-6}` of the driver's mass lies beyond its grid's refined cells warns
+    too, with a :class:`~telescopic.warnings.ConvergenceWarning` from
+    :func:`~telescopic.warps.detect_gaussian_block_warp`: the strategies after it gave
+    invalid intervals for the driver on such targets. An error in tuning the chosen
     kernel raises, as it does for that kernel given directly.
 
     It draws only from the tuning namespace of the seed, so the estimates stay

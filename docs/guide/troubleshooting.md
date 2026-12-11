@@ -260,4 +260,7 @@ the regions, such as a warp for a hierarchical scale. When every parameter other
 than the scale is jointly Gaussian given it, the automatic mode, given the gradient,
 runs through a {class}`~telescopic.warps.GaussianBlockWarp` (the strategy
 `warped_block`); when it does not, its notes say why it found no such block
-([Warps](kernels.md#warps), [The automatic mode](kernels.md#the-automatic-mode)).
+([Warps](kernels.md#warps), [The automatic mode](kernels.md#the-automatic-mode)). When it
+refuses the block because more than $10^{-6}$ of the scale's mass lies beyond the grid it
+checked, it also warns, and where the block's spread there is too small for it to
+check, it suggests writing the model non-centered.

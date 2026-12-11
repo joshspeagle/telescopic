@@ -84,6 +84,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- `detect_gaussian_block_warp`, and the automatic mode through it, emits a
+  `ConvergenceWarning` when it refuses a warp because more than 1e-6 of the driver's mass
+  lies beyond its grid's refined cells: on every target refused so that was measured,
+  the strategy the automatic mode fell back to gave 95% intervals for the driver that
+  covered in at most 10% of runs. Where the grid ended because the block's spread fell
+  to about 1e6 float64 spacings of its values, past which the detector cannot check the
+  block, the warning says so and suggests writing the model non-centered (#280).
 - The `variance` warning, one replicate holding most of the variance of an estimate,
   is checked from 14 replicates instead of 100. Below 161 it needs a share above
   $160/(R + 159)$ rather than one half, since with few replicates light tails alone often

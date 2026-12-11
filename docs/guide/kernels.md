@@ -469,8 +469,16 @@ $x$ bit for bit; a warp that fits badly makes pairs meet later.
   before the run, on initial or pilot draws, or a mode and its negative Hessian, found
   with random numbers of their own. The estimates are then unbiased whatever they
   return, except that in floating point a Gaussian block warp's fields, extrapolated
-  past its grid, can wall off the mass beyond it; its detector returns `None` when more than
-  $10^{-6}$ of the driver's mass lies beyond the part of the grid it checked.
+  past its grid, can wall off the mass beyond it; its detector returns `None`, with a
+  {class}`~telescopic.warnings.ConvergenceWarning`, when more than $10^{-6}$ of the
+  driver's mass lies beyond the part of the grid it checked. On every target refused so
+  that was measured, samplers that fell back from it gave 95% intervals for the driver
+  that covered in at most 10% of runs. Where the grid ended because the block's spread
+  fell to about $10^6$ float64 spacings of its values, past which the detector cannot
+  check the block to its tolerance, as for a hierarchical model's group effects when its
+  scale has a heavy left tail in $\log\tau$, the warning says so and suggests writing
+  the model non-centered, with the block as a location plus a scale times standard
+  coordinates.
 - `tune` tunes the wrapped kernel in $u$, so the mean and covariance in its report are
   those of $u$.
 - Start the chains where the warp makes the target close to Gaussian. On Neal's funnel,
