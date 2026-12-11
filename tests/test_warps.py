@@ -31,8 +31,10 @@ from telescopic.warps import (
     Pullback,
     Warp,
     _BlockGrid,
+    _entries,
     _minimum_degree,
     _PullbackTarget,
+    _sparse_order,
     detect_exponential_warp,
     detect_gaussian_block_warp,
     detect_polynomial_shear,
@@ -479,14 +481,16 @@ def _exact_block_nodes(example, d, driver, v, block=None):
     return modes, factors, log_marginal
 
 
-def _normal_means_warp():
+def _normal_means_warp(block=None):
     # normal_means:10 (benchmarks.hierarchical), driver log tau, from exact node values,
     # from log tau = -8: below, the conditioning of -H_RR, tau^-2 > e^16, leaves rounding
     # of 1e-5 in the reference's slopes, which decides the sign of its end curvature and
-    # so the kind of its left tail by platform.
+    # so the kind of its left tail by platform. In the order of block, whose factors are
+    # sparse when mu, coordinate 0, comes late.
     case = hierarchical.normal_means(10)
     nodes = np.linspace(-8.0, 4.0, 241)
-    return case, GaussianBlockWarp(1, nodes, *_exact_block_nodes(case, 10, 1, nodes))
+    fields = _exact_block_nodes(case, 10, 1, nodes, block)
+    return case, GaussianBlockWarp(1, nodes, *fields, block)
 
 
 def _funnel_block_warp(d):
@@ -619,10 +623,12 @@ def test_gaussian_block_warp_fused_paths_equal_its_public_methods():
     np.testing.assert_allclose(grad_u, pull(grad_x), rtol=1e-11, atol=1e-11)
 
 
-def test_gaussian_block_warp_maps_each_row_independently_of_its_batch():
+@pytest.mark.parametrize("block", [None, np.r_[2:10, 0], np.r_[2:9, 0, 9]])
+def test_gaussian_block_warp_maps_each_row_independently_of_its_batch(block):
     # A coupled kernel needs a state's bits not to depend on the batch it is mapped in;
-    # einsum summed a batch of one differently (#270).
-    case, warp = _normal_means_warp()
+    # einsum summed a batch of one differently (#270). Dense factors, and sparse ones in
+    # two and three levels.
+    case, warp = _normal_means_warp(block)
     u = np.random.default_rng(91).standard_normal((16, 10))
     x = warp.u_to_x(u)
     grad_x = case.grad(x)
@@ -689,14 +695,13 @@ def test_gaussian_block_warp_with_a_sparse_factor_is_the_map_of_its_dense_factor
     # normal_means:10 with its block in the order of an arrow whose hub, mu, is last: the
     # factors' entries between two thetas are zero. Filled with 1e-300, the same factors
     # take the dense path and must give the same map to rounding.
-    case = hierarchical.normal_means(10)
-    nodes = np.linspace(-8.0, 4.0, 241)
-    block = np.r_[2:10, 0]
-    modes, factors, log_marginal = _exact_block_nodes(case, 10, 1, nodes, block)
-    sparse = GaussianBlockWarp(1, nodes, modes, factors, log_marginal, block)
+    _, sparse = _normal_means_warp(np.r_[2:10, 0])
+    factors = sparse._factors
     filled = np.where(np.tri(9, dtype=bool) & (factors == 0), 1e-300, factors)
-    dense = GaussianBlockWarp(1, nodes, modes, filled, log_marginal, block)
-    assert len(sparse._pattern.rows) == 8
+    dense = GaussianBlockWarp(
+        1, sparse.nodes, sparse._modes, filled, sparse._log_marginal, sparse.block
+    )
+    assert len(_entries(sparse._factors)[0]) == 8
     assert dense._pattern.dense
     rng = np.random.default_rng(86)
     u = rng.standard_normal((50, 10)) * 3
@@ -707,6 +712,33 @@ def test_gaussian_block_warp_with_a_sparse_factor_is_the_map_of_its_dense_factor
     np.testing.assert_allclose(
         sparse.log_det_jacobian(u), dense.log_det_jacobian(u), rtol=1e-13, atol=1e-13
     )
+    np.testing.assert_allclose(
+        sparse.grad_x_to_grad_u(x, grad_x),
+        dense.grad_x_to_grad_u(x, grad_x),
+        rtol=1e-12,
+        atol=1e-12,
+    )
+
+
+def test_gaussian_block_warp_with_any_sparse_pattern_is_the_map_of_its_dense_factor():
+    # Entries (2, 1), (3, 0), (4, 2) and (4, 3): sorted by column, not by row, with three
+    # levels in each substitution and a column of two entries.
+    rng = np.random.default_rng(88)
+    v = np.linspace(-2.0, 2.0, 9)
+    mask = np.eye(5, dtype=bool)
+    mask[[2, 3, 4, 4], [1, 0, 2, 3]] = True
+    factors = np.where(mask, 0.5 * rng.standard_normal((9, 5, 5)), 0.0)
+    factors[:, np.arange(5), np.arange(5)] = np.exp(0.3 * rng.standard_normal((9, 5)))
+    modes, ell = rng.standard_normal((9, 5)), -0.5 * v**2
+    sparse = GaussianBlockWarp(0, v, modes, factors, ell)
+    filled = np.where(np.tri(5, dtype=bool) & (factors == 0), 1e-300, factors)
+    dense = GaussianBlockWarp(0, v, modes, filled, ell)
+    assert not sparse._pattern.dense
+    assert dense._pattern.dense
+    u, grad_x = rng.standard_normal((2, 40, 6))
+    x = sparse.u_to_x(u)
+    np.testing.assert_allclose(x, dense.u_to_x(u), rtol=1e-12, atol=1e-12)
+    np.testing.assert_allclose(sparse.x_to_u(x), dense.x_to_u(x), rtol=1e-12, atol=1e-12)
     np.testing.assert_allclose(
         sparse.grad_x_to_grad_u(x, grad_x),
         dense.grad_x_to_grad_u(x, grad_x),
@@ -815,9 +847,9 @@ def test_gaussian_block_warp_leaves_its_inputs_unmodified():
 
 
 def test_detect_gaussian_block_warp_recovers_normal_means_and_the_funnel():
-    # normal_means' precision of the block is an arrow whose hub is mu: its thetas come
-    # first, and the factors hold the 8 entries of mu's row below the diagonal and one
-    # fill; the funnel's is diagonal.
+    # normal_means' precision of the block is an arrow whose hub is mu: minimum degree puts
+    # mu second to last, so the factors hold 7 entries in mu's row and 1 in the last
+    # theta's, with no fill; the funnel's is diagonal.
     for case, driver, entries in (
         (hierarchical.normal_means(10), 1, 8),
         (targets.funnel(10), 0, 0),
@@ -828,7 +860,7 @@ def test_detect_gaussian_block_warp_recovers_normal_means_and_the_funnel():
         np.testing.assert_array_equal(points, saved)
         assert warp.driver == driver
         np.testing.assert_array_equal(np.sort(warp.block), np.delete(np.arange(10), driver))
-        assert np.count_nonzero(np.tril(np.any(warp._factors != 0, axis=0), -1)) == entries
+        assert len(_entries(warp._factors)[0]) == entries
         # Where the exact factors are themselves accurate, tau^-2 below e^16, in the
         # warp's order of the block.
         keep = warp.nodes > -8.0
@@ -849,24 +881,142 @@ def test_minimum_degree_orders_an_arrow_without_fill():
     np.testing.assert_array_equal(filled, (graph | np.eye(5, dtype=bool))[np.ix_(order, order)])
 
 
-def test_block_grid_refuses_a_node_whose_factor_leaves_its_pattern():
-    # x_R | v Gaussian at 0 with precision [[1, v / 6], [v / 6, 1]]: at v = 0 the
-    # diagonal pattern holds, at v = 3 its correlation of 0.5 lies outside it.
+def _correlated(scale):
+    # x_R | v Gaussian at 0 with precision scale * [[1, v / 6], [v / 6, 1]]: correlation 0
+    # at v = 0 and 0.5 at v = 3.
     def log_prob(x):
         v, a, b = x[:, 0], x[:, 1], x[:, 2]
-        return -0.5 * (a * a + v / 3 * a * b + b * b)
+        return -0.5 * scale * (a * a + v / 3 * a * b + b * b)
 
     def grad(x):
         v, a, b = x[:, 0], x[:, 1], x[:, 2]
-        return np.stack([-a * b / 6, -(a + v / 6 * b), -(b + v / 6 * a)], axis=1)
+        return scale * np.stack([-a * b / 6, -(a + v / 6 * b), -(b + v / 6 * a)], axis=1)
 
-    grid = _BlockGrid(Target(log_prob, grad=grad, vectorize=True), np.array([1, 2]), 0, 1.0)
+    return Target(log_prob, grad=grad, vectorize=True)
+
+
+@pytest.mark.parametrize("scale", [1.0, 1e-6])
+def test_block_grid_refuses_a_node_whose_factor_leaves_its_pattern(scale):
+    # The diagonal pattern holds at v = 0, and at v = 3 the entry outside it is 0.5
+    # whitened, 5e-4 unwhitened at the scale 1e-6: the check is in whitened units.
+    grid = _BlockGrid(_correlated(scale), np.array([1, 2]), 0, 1.0)
     grid.pattern = np.eye(2, dtype=bool)
-    _, chol, _, ok = grid._nodes(
-        np.array([0.0, 3.0]), np.zeros((2, 2)), np.tile(np.eye(2), (2, 1, 1))
-    )
+    parent = np.tile(np.sqrt(scale) * np.eye(2), (2, 1, 1))
+    _, chol, _, ok = grid._nodes(np.array([0.0, 3.0]), np.zeros((2, 2)), parent)
     np.testing.assert_array_equal(ok, [True, False])
     np.testing.assert_array_equal(chol[:, 1, 0], 0.0)
+    assert grid.departed
+
+
+def test_block_grid_keeps_the_increasing_order_when_the_sparse_start_fails(monkeypatch):
+    # A diagonal pattern forced on start nodes up to v = 3, where the correlation is 0.5.
+    monkeypatch.setattr(
+        warps, "_sparse_order", lambda chol: (np.array([1, 0]), np.eye(2, dtype=bool))
+    )
+    grid = _BlockGrid(_correlated(1.0), np.array([1, 2]), 0, 1.0)
+    points = np.zeros((5, 3))
+    points[:, 0] = np.linspace(0.0, 3.0, 5)
+    assert grid.start(points, np.ones(2), sparse=True)
+    np.testing.assert_array_equal(grid.block, [1, 2])
+    assert grid.pattern is None
+    assert not grid.departed
+    assert np.count_nonzero(grid.chol[:, 1, 0]) > 0
+
+
+def test_block_grid_refines_each_cell_once_where_the_fields_are_cubic():
+    # L(v) = [[1, 0], [v, 1]], m = 0 and ell = -v^2 / 2 are cubic in v, so the splines of
+    # the start nodes predict every midpoint, and no cell is split twice.
+    def log_prob(x):
+        v, a, b = x[:, 0], x[:, 1], x[:, 2]
+        return -0.5 * v * v - 0.5 * (a * a + 2 * v * a * b + (1 + v * v) * b * b)
+
+    def grad(x):
+        v, a, b = x[:, 0], x[:, 1], x[:, 2]
+        return np.stack([-v - a * b - v * b * b, -(a + v * b), -(v * a + (1 + v * v) * b)], 1)
+
+    grid = _BlockGrid(Target(log_prob, grad=grad, vectorize=True), np.array([1, 2]), 0, 1.0)
+    points = np.zeros((5, 3))
+    points[:, 0] = np.linspace(-4.0, 4.0, 5)
+    assert grid.start(points, np.ones(2), sparse=True)
+    before = len(grid.v)
+    grid.refine()
+    assert len(grid.v) == 2 * before - 1
+
+
+def test_minimum_degree_fills_a_cycle():
+    # Eliminating vertex 0 of the 4-cycle 0-1-2-3-0 joins 1 and 3.
+    graph = np.zeros((4, 4), dtype=bool)
+    for i in range(4):
+        graph[i, (i + 1) % 4] = graph[(i + 1) % 4, i] = True
+    order, filled = _minimum_degree(graph)
+    np.testing.assert_array_equal(order, [0, 1, 2, 3])
+    expected = graph | np.eye(4, dtype=bool)
+    expected[1, 3] = expected[3, 1] = True
+    np.testing.assert_array_equal(filled, expected)
+
+
+def test_sparse_order_covers_the_factor_of_a_cycle():
+    precision = 2.0 * np.eye(4)
+    for i in range(4):
+        precision[i, (i + 1) % 4] = precision[(i + 1) % 4, i] = 0.5
+    order, pattern = _sparse_order(np.linalg.cholesky(precision)[None])
+    factor = np.linalg.cholesky(precision[np.ix_(order, order)])
+    assert np.all(pattern[factor != 0])
+
+
+def test_sparse_order_keeps_a_correlation_above_the_accuracy_tolerance():
+    # A correlation of 1e-4 between coordinates 0 and 1 of three is an entry of the pattern.
+    precision = np.eye(3)
+    precision[0, 1] = precision[1, 0] = 1e-4
+    order, pattern = _sparse_order(np.linalg.cholesky(precision)[None])
+    i, j = sorted(np.argsort(order)[:2], reverse=True)
+    assert pattern[i, j]
+    assert pattern.sum() == 4
+
+
+def test_detect_gaussian_block_warp_grows_dense_factors_where_the_start_pattern_fails():
+    # x_0 ~ N(0, 4) and x_R | x_0 Gaussian at 0 with precision (2 + tanh v) I + rho(v) J,
+    # J = 1 1^T - I, r = 5: diagonal over the points' range, rho(v) = 0.6 expit(5 (v - 9))
+    # equicorrelated past v = 8. The grid must leave the diagonal pattern and fit there.
+    r, ones = 5, np.ones((5, 5)) - np.eye(5)
+
+    def precision(v):
+        rho = 0.6 * special.expit(5 * (v - 9))
+        q = (2 + np.tanh(v))[:, None, None] * np.eye(r) + rho[:, None, None] * ones
+        dq = (1 / np.cosh(v) ** 2)[:, None, None] * np.eye(r) + (5 * rho * (1 - rho / 0.6))[
+            :, None, None
+        ] * ones
+        return q, dq
+
+    def log_prob(x):
+        v, z = x[:, 0], x[:, 1:]
+        q = precision(v)[0]
+        quad = np.einsum("ni,nij,nj->n", z, q, z)
+        return -(v**2) / 8 - 0.5 * quad + 0.5 * np.linalg.slogdet(q)[1]
+
+    def grad(x):
+        v, z = x[:, 0], x[:, 1:]
+        q, dq = precision(v)
+        out = np.empty_like(x)
+        out[:, 1:] = -np.einsum("nij,nj->ni", q, z)
+        out[:, 0] = (
+            -v / 4
+            - 0.5 * np.einsum("ni,nij,nj->n", z, dq, z)
+            + 0.5 * np.einsum("nii->n", np.linalg.solve(q, dq))
+        )
+        return out
+
+    rng = np.random.default_rng(0)
+    v = 2.0 * rng.standard_normal(400)
+    factors = np.linalg.cholesky(precision(v)[0])
+    z = np.linalg.solve(factors.transpose(0, 2, 1), rng.standard_normal((400, r, 1)))[:, :, 0]
+    target = Target(log_prob, grad=grad, vectorize=True)
+    warp = detect_gaussian_block_warp(target, np.column_stack([v, z]), rng=1)
+    assert warp is not None
+    assert warp.nodes[-1] > 10.0
+    exact = np.linalg.cholesky(precision(warp.nodes)[0][:, warp.block - 1][:, :, warp.block - 1])
+    whitened = np.linalg.solve(exact, warp._factors) - np.eye(r)
+    assert np.abs(whitened).max() <= 1e-6
 
 
 def _student_t(x):

@@ -446,10 +446,11 @@ $x$ bit for bit; a warp that fits badly makes pairs meet later.
   between them. On such a target, the target in $u$ is the standard Gaussian to within
   the interpolation error, which the detector checks when it builds the warp. Neal's
   funnel is one, with $m(v) = 0$ and $L(v) = e^{-v/2} I$. An entry of $L$ that is zero
-  at every node is neither stored nor used. When the precision of the block is sparse,
-  as when its effects are independent given its global parameters, the detector orders
-  the block, by minimum degree, so that $L$ stays sparse, and a step then costs in
-  proportion to the entries of $L$ rather than to $r^2$.
+  at every node is neither stored nor used. When the precision of the block is sparse
+  where the detector starts, as when its effects are independent given its global
+  parameters, the detector orders the block by minimum degree so that $L$ stays sparse,
+  and keeps that order if the factors stay in its pattern over the whole grid. A step
+  then costs in proportion to the entries of $L$ rather than to $r^2$.
 - {class}`telescopic.warps.BoxWarp` maps $\mathbb R^d$ onto a box, by a softplus for a
   coordinate with one bound and a logistic function for one with two. The `lower` and
   `upper` arguments of {func}`telescopic.sample` wrap the kernel in it
