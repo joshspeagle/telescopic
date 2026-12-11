@@ -553,7 +553,19 @@ often without a warning: the pairs then meet within the modes found, and the est
 can be confidently wrong ([Pairs that meet before the chains have explored the whole
 target](troubleshooting.md#pairs-that-meet-before-the-chains-have-explored-the-whole-target)).
 Give the modes you know, in the target's coordinates, as `Auto(modes=...)`; it keeps
-them, adds the ones it finds, and fits a covariance at each from the gradient:
+them, adds the ones it finds, and fits a covariance at each from the gradient.
+
+When Auto finds a block that is Gaussian given one driver but no warp, because more than
+$10^{-6}$ of the driver's mass lies beyond the part of the grid it checked, it emits a
+{class}`~telescopic.warnings.ConvergenceWarning` with that mass and still falls back: on
+the targets measured, every strategy it falls back to missed that mass too, and the
+driver's intervals with it. Where the grid ended because float64 cannot resolve the
+block, as for a hierarchical model's group effects when its scale has a heavy left tail
+in $\log\tau$, the warning says so, with the block's smallest conditional standard
+deviation in float64 spacings of its values, and recommends writing the model
+non-centered, with the block as a location plus a scale times standard coordinates.
+
+The run below gives the modes:
 
 ```{code-cell} python
 from telescopic.auto import Auto

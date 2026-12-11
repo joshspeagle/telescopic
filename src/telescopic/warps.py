@@ -1489,25 +1489,26 @@ def detect_gaussian_block_warp(
 
 def _detect_gaussian_block(
     target: Target, points: FloatArray, rng: np.random.Generator
-) -> tuple[GaussianBlockWarp | None, str]:
+) -> tuple[GaussianBlockWarp | None, str, bool]:
     # The warp of detect_gaussian_block_warp, or None, with the reason: the found warp's
-    # description or why there is none.
+    # description or why there is none; and whether it is none for mass beyond the grid,
+    # which no warp of these coordinates reaches.
     d = points.shape[1]
     if d < 2:
-        return None, "one dimension: it needs a driver and a block"
+        return None, "one dimension: it needs a driver and a block", False
     grads = target.n_grad
     scales = points.std(axis=0)
     if not np.all(scales > 0):
-        return None, f"coordinate {int(np.argmin(scales > 0))} of the points has no spread"
+        return None, f"coordinate {int(np.argmin(scales > 0))} of the points has no spread", False
     block = _quadratic_coordinates(target, points, scales)
     if not len(block):
-        return None, "no coordinate enters quadratically"
+        return None, "no coordinate enters quadratically", False
     center = points.mean(axis=0)
     # A screen of 2(d + 1) gradients: a block with a driver changes -H_RR w along it, for
     # a random w almost surely.
     screen = (rng.standard_normal(len(block)) * scales[block])[None]
     if np.all(_hessian_changes(target, center, block, scales, screen) <= _HESSIAN_TOL):
-        return None, "no coordinate changes the curvature of the quadratic coordinates"
+        return None, "no coordinate changes the curvature of the quadratic coordinates", False
     change = _hessian_changes(target, center, block, scales, np.diag(scales[block]))
     if change[block].max() > _HESSIAN_TOL and len(block) == d:
         # The driver can enter quadratically itself; a removed coordinate stays outside
@@ -1515,18 +1516,26 @@ def _detect_gaussian_block(
         block = np.delete(block, np.argmax(change[block]))
         change = _hessian_changes(target, center, block, scales, np.diag(scales[block]))
     if change[block].max() > _HESSIAN_TOL:
-        return None, "no block whose curvature changes only with one coordinate outside it"
+        return None, "no block whose curvature changes only with one coordinate outside it", False
     outside = np.setdiff1d(np.arange(d), block)
     if len(outside) == 0:
-        return None, "every coordinate is in the block, which has no driver"
+        return None, "every coordinate is in the block, which has no driver", False
     drivers = outside[change[outside] > _HESSIAN_TOL]
     if len(drivers) != 1:
-        return None, f"{len(drivers)} drivers"
+        return None, f"{len(drivers)} drivers", False
     if len(outside) > 1:
-        return None, f"{len(outside) - 1} coordinates outside the block that are not drivers"
+        return (
+            None,
+            f"{len(outside) - 1} coordinates outside the block that are not drivers",
+            False,
+        )
     driver = int(drivers[0])
     if scales[driver] / 2 ** (_REFINE_HALVINGS + 1) <= np.spacing(points[:, driver]).max():
-        return None, f"the spread of coordinate {driver} is too small for its values in float64"
+        return (
+            None,
+            f"the spread of coordinate {driver} is too small for its values in float64",
+            False,
+        )
     for sparse in (True, False):
         grid = _BlockGrid(target, block, driver, scales[driver])
         grown = _grow(grid, points, scales[block], sparse)
@@ -1535,35 +1544,59 @@ def _detect_gaussian_block(
         # A node past the start nodes held an entry outside their pattern: the factors
         # are not sparse over the whole grid, which is grown again dense.
     if isinstance(grown, str):
-        return None, grown
+        return None, grown, False
     ends, zone = grown
     try:
         warp = GaussianBlockWarp(driver, grid.v, grid.m, grid.chol, grid.ell, grid.block)
     except ValueError as error:
-        return None, str(error)
+        return None, str(error), False
     zone_u = warp._u[zone]
     for side, end_u in ((-1, zone_u[0]), (1, -zone_u[1])):
         beyond = np.exp(log_ndtr(end_u))
         if beyond > _UNVERIFIED_MASS:
             # Past the refined cells the fields are interpolated or extrapolated unchecked;
             # in floating point they can wall off this mass, which the chains then miss.
-            return None, (
+            reason = (
                 f"{beyond:.2g} of the driver's mass lies beyond the grid's refined cells on "
                 f"the {_SIDE[side]}, where the warp is unchecked"
             )
+            if ends[side] == "accuracy":
+                reason += _unresolved(grid, side)
+            return None, reason, True
     spike = _spike(target, warp, zone_u, rng)
     if spike:
-        return None, spike
+        return None, spike, False
     how = {"accuracy": "by the accuracy rule", "drop": f"{_DROP_NATS:g} nats below the maximum"}
-    return warp, (
-        f"{len(block)} coordinates jointly Gaussian given coordinate {driver}; driver grid "
-        f"[{grid.v[0]:.4g}, {grid.v[-1]:.4g}] (u_D [{warp._u[0]:.2f}, {warp._u[-1]:.2f}]); "
-        f"left end {how[ends[-1]]}, right end {how[ends[1]]}; "
-        f"{target.n_grad - grads:,} gradient evaluations"
+    return (
+        warp,
+        (
+            f"{len(block)} coordinates jointly Gaussian given coordinate {driver}; driver "
+            f"grid [{grid.v[0]:.4g}, {grid.v[-1]:.4g}] (u_D [{warp._u[0]:.2f}, "
+            f"{warp._u[-1]:.2f}]); left end {how[ends[-1]]}, right end {how[ends[1]]}; "
+            f"{target.n_grad - grads:,} gradient evaluations"
+        ),
+        False,
     )
 
 
 _SIDE = {-1: "left", 1: "right"}
+
+
+def _unresolved(grid: _BlockGrid, side: int) -> str:
+    # Why the accuracy rule ended a coupled block's grid on this side: past its end node the
+    # block's smallest conditional standard deviation, 1 / sigma_max(L), nears the float64
+    # spacing of its values, and the rule's asymmetry fails (#274, experiment 4).
+    end = 0 if side < 0 else -1
+    spread = 1 / np.linalg.norm(grid.chol[end], 2)
+    size = np.abs(grid.m[end]).max()
+    return (
+        f"; the grid ends at x_D = {grid.v[end]:.4g}, where the block's smallest conditional "
+        f"standard deviation, {spread:.2g}, is {spread / np.spacing(size):.2g} float64 "
+        f"spacings of its values (about {size:.2g}), so float64 cannot resolve the block "
+        "past there and no warp of these coordinates reaches that mass; writing the model "
+        "non-centered, with the block as a location plus a scale times standard "
+        "coordinates, avoids this"
+    )
 
 
 def _grow(

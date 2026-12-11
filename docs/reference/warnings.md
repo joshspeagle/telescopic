@@ -250,7 +250,9 @@ wrong estimate.
 {class}`telescopic.TelescopicWarning <telescopic.warnings.TelescopicWarning>`, a subclass
 of `UserWarning`, is the base class of telescopic's warnings. A
 {class}`telescopic.ConvergenceWarning <telescopic.warnings.ConvergenceWarning>` says that
-a result may be unreliable: the conditions above. An
+a result may be unreliable: the conditions above, and, among others, the automatic mode
+finding a Gaussian block whose mass beyond its grid no warp reaches
+([The automatic mode](../guide/kernels.md#the-automatic-mode)). An
 {class}`telescopic.InputWarning <telescopic.warnings.InputWarning>` says that an input is
 legal but questionable: replicates or pilot pairs whose initial draws have zero target
 density, gradients taken as 0 because they were not finite where the log-density is

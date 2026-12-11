@@ -122,6 +122,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- When the automatic mode finds a block that is Gaussian given one driver but refuses its
+  warp because more than 1e-6 of the driver's mass lies beyond the grid it checked, it
+  now emits a `ConvergenceWarning` rather than only a note: every strategy it fell back
+  to on such targets missed that mass too. Where float64 could not resolve the block
+  past the grid's end, the warning says so and recommends writing the model
+  non-centered (#280).
 - The automatic mode starts the Gaussian block warp's chains from the standard Gaussian
   in its unwarped coordinates, which is its pullback to within the detector's checked
   fit, rather than from a Laplace fit at the origin. That fit reads the curvature at one point of a spline that is only
