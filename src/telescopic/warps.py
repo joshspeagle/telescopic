@@ -30,6 +30,7 @@ from telescopic.kernels.base import Kernel, State, evaluate
 from telescopic.kernels.mixture import Mixture
 from telescopic.target import Target
 from telescopic.tuning import PilotRun, TuningReport
+from telescopic.warnings import ConvergenceWarning, warn
 
 __all__ = [
     "BoxWarp",
@@ -1427,7 +1428,10 @@ def detect_gaussian_block_warp(
        64 draws of :math:`u \sim \mathcal N(0, I)` by more than 1 nat. Before it, the
        fitted marginal must leave at most :math:`10^{-6}` of the driver's mass on each
        side beyond the refined cells, :math:`\Phi(u_i)` or :math:`\Phi(-u_j)` at their
-       end knots :math:`i` and :math:`j`: past them the fields are not checked.
+       end knots :math:`i` and :math:`j`: past them the fields are not checked. A refusal
+       for this mass warns: on every target refused so that was measured, samplers that
+       fell back from it gave 95% intervals for the driver that covered in at most 10%
+       of runs.
 
     The warp must be fixed before the run: ``points`` and ``rng`` must be independent
     of the run's random numbers. It then changes how fast a :class:`Pullback` kernel
@@ -1449,6 +1453,14 @@ def detect_gaussian_block_warp(
     GaussianBlockWarp or None
         The warp, or ``None`` if no block is Gaussian given one driver to working
         precision, or if its grid, the mass beyond it or the spike check fails.
+
+    Warns
+    -----
+    ConvergenceWarning
+        When it refuses the warp for the mass beyond the refined cells (step 6), with
+        that mass and, where the accuracy rule ended the grid on that side at about
+        :math:`10^6` float64 spacings of the block's spread, past which it cannot check
+        the block, a suggestion to write the model non-centered.
 
     Notes
     -----
@@ -1523,10 +1535,16 @@ def _detect_gaussian_block(
     if len(drivers) != 1:
         return None, f"{len(drivers)} drivers"
     if len(outside) > 1:
-        return None, f"{len(outside) - 1} coordinates outside the block that are not drivers"
+        return (
+            None,
+            f"{len(outside) - 1} coordinates outside the block that are not drivers",
+        )
     driver = int(drivers[0])
     if scales[driver] / 2 ** (_REFINE_HALVINGS + 1) <= np.spacing(points[:, driver]).max():
-        return None, f"the spread of coordinate {driver} is too small for its values in float64"
+        return (
+            None,
+            f"the spread of coordinate {driver} is too small for its values in float64",
+        )
     for sparse in (True, False):
         grid = _BlockGrid(target, block, driver, scales[driver])
         grown = _grow(grid, points, scales[block], sparse)
@@ -1547,23 +1565,58 @@ def _detect_gaussian_block(
         if beyond > _UNVERIFIED_MASS:
             # Past the refined cells the fields are interpolated or extrapolated unchecked;
             # in floating point they can wall off this mass, which the chains then miss.
-            return None, (
+            reason = (
                 f"{beyond:.2g} of the driver's mass lies beyond the grid's refined cells on "
                 f"the {_SIDE[side]}, where the warp is unchecked"
             )
+            if ends[side] == "accuracy":
+                reason += _unchecked(grid, side)
+            # Every fallback measured from such a refusal gave invalid intervals (#274).
+            warn(
+                f"no Gaussian block warp of coordinate {driver}: {reason}. Samplers that fell "
+                "back from this refusal gave 95% intervals for that coordinate that covered "
+                "in at most 10% of runs on every such target measured",
+                ConvergenceWarning,
+            )
+            return None, reason
     spike = _spike(target, warp, zone_u, rng)
     if spike:
         return None, spike
     how = {"accuracy": "by the accuracy rule", "drop": f"{_DROP_NATS:g} nats below the maximum"}
-    return warp, (
-        f"{len(block)} coordinates jointly Gaussian given coordinate {driver}; driver grid "
-        f"[{grid.v[0]:.4g}, {grid.v[-1]:.4g}] (u_D [{warp._u[0]:.2f}, {warp._u[-1]:.2f}]); "
-        f"left end {how[ends[-1]]}, right end {how[ends[1]]}; "
-        f"{target.n_grad - grads:,} gradient evaluations"
+    return (
+        warp,
+        (
+            f"{len(block)} coordinates jointly Gaussian given coordinate {driver}; driver "
+            f"grid [{grid.v[0]:.4g}, {grid.v[-1]:.4g}] (u_D [{warp._u[0]:.2f}, "
+            f"{warp._u[-1]:.2f}]); left end {how[ends[-1]]}, right end {how[ends[1]]}; "
+            f"{target.n_grad - grads:,} gradient evaluations"
+        ),
     )
 
 
 _SIDE = {-1: "left", 1: "right"}
+
+
+def _unchecked(grid: _BlockGrid, side: int) -> str:
+    # Where the accuracy rule ended a side because the block's smallest conditional
+    # standard deviation, 1 / sigma_max(L), nears 1 / _ACCURACY_TOL float64 spacings of
+    # its values, past which the rule's asymmetry is rounding: such ends sat within e^1.3
+    # of that bound (#274, experiment 4). A node refused for another cause, such as a
+    # support boundary, ends far above it and gets no such clause.
+    end = 0 if side < 0 else -1
+    spread = 1 / np.linalg.norm(grid.chol[end], 2)
+    size = np.abs(grid.m[end]).max()
+    spacings = spread / np.spacing(size)
+    if not spacings <= np.exp(1.3) / _ACCURACY_TOL:
+        return ""
+    return (
+        f"; the grid ends at x_D = {grid.v[end]:.4g}, where the block's smallest conditional "
+        f"standard deviation, {spread:.2g}, is {spacings:.2g} float64 spacings of its values "
+        f"(about {size:.2g}): the detector cannot check the block's fields to its tolerance "
+        f"of {_ACCURACY_TOL:g} past there, so it builds no warp that reaches that mass; "
+        "written non-centered, with the block as a location plus a scale times standard "
+        "coordinates, the block's spread no longer shrinks with the driver"
+    )
 
 
 def _grow(
