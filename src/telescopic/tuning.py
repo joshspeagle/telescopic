@@ -110,6 +110,12 @@ class TuningReport:
         The initial distribution that the automatic mode fitted, which replaces the given one
         for the pilot pairs and the replicates; ``None`` when the given one is kept. Not
         saved with a result, whose ``initial`` holds it.
+    marginal : tuple of (int, ndarray, ndarray), optional
+        A reference marginal of one coordinate, ``(D, q, p)``: the index ``D`` of the
+        coordinate, quantiles ``q`` of shape ``(n,)`` and their probabilities
+        :math:`p_k = P(x_D < q_k)` of shape ``(n,)`` under the reference. After a run, the
+        ``marginal`` warning compares the run's estimates of :math:`P(x_D < q_k)` with
+        them (:func:`~telescopic.diagnostics.issues`). ``None`` when there is none.
     """
 
     mean: FloatArray
@@ -122,6 +128,7 @@ class TuningReport:
     strategy: str | None = None
     notes: tuple[str, ...] = ()
     initial: Any = None
+    marginal: tuple[int, FloatArray, FloatArray] | None = None
 
 
 @dataclass(frozen=True, eq=False)

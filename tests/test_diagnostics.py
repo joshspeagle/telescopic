@@ -1,5 +1,6 @@
 import numpy as np
 import pytest
+from scipy.special import ndtri
 
 from references import gaussian_log_prob, synthetic
 from telescopic.diagnostics import (
@@ -486,3 +487,51 @@ def test_slow_pair_threshold_refuses_a_lag_below_1_or_a_negative_m(lag, m, name)
     # slow_pair_threshold(0, -5) returned 10000.
     with pytest.raises(ValueError, match=f"{name} must be at least"):
         slow_pair_threshold(lag, m)
+
+
+def marginal_report(q, p):
+    return TuningReport(np.zeros(1), np.eye(1), marginal=(0, np.atleast_1d(q), np.atleast_1d(p)))
+
+
+@pytest.mark.parametrize(("p", "kinds"), [(0.31, []), (0.29, ["marginal"])])
+def test_the_marginal_warning_fires_beyond_four_standard_errors(p, kinds):
+    # Half of 100 replicates below q: the estimate 0.5 has the standard error
+    # sqrt(100 / 396) / 10 = 0.0503, so 0.31 is 3.78 of them away and 0.29 is 4.18.
+    result = synthetic([2] * 100, np.repeat([-1.0, 1.0], 50), k=5, tuning=marginal_report(0, p))
+    assert [issue.kind for issue in issues(result)] == kinds
+
+
+@pytest.mark.parametrize(
+    ("value", "p", "kinds"),
+    [(1.0, 0.37, []), (1.0, 0.40, ["marginal"]), (-1.0, 0.63, []), (-1.0, 0.60, ["marginal"])],
+)
+def test_equal_replicates_warn_when_their_binomial_chance_is_below_that_of_four_errors(
+    value, p, kinds
+):
+    # 20 replicates all above q, so all 0, have the chance (1 - p)^20 under p, below
+    # 2 Phi(-4) = 6.3e-5 for p above 0.383; all below q, so all 1, p^20, for p below 0.617.
+    result = synthetic([2] * 20, np.full(20, value), k=5, tuning=marginal_report(0, p))
+    assert [issue.kind for issue in issues(result)] == kinds
+
+
+def test_the_marginal_warning_names_what_a_run_on_a_shifted_reference_misses():
+    replicates = run(
+        Target(gaussian_log_prob, vectorize=True),
+        RandomWalk(np.eye(1) * 2.4**2),
+        Normal([1.0], [2.0]),
+        range(100),
+        rng=6,
+        k=20,
+        m=200,
+        lag=20,
+    )
+    p = np.array([0.1, 0.5, 0.9])
+    # The standard normal's own quantiles: each estimate is about normal about p, so the
+    # three exceed four standard errors with chance about 3 * 2 Phi(-4) = 2e-4.
+    assert issues(Result(replicates, tuning=marginal_report(ndtri(p), p))) == []
+    # A reference shifted by 3: P(x < 3 + ndtri(0.1)) is 0.957, not 0.1.
+    (issue,) = issues(Result(replicates, tuning=marginal_report(3 + ndtri(p), p)))
+    assert issue.kind == "marginal"
+    assert "reference marginal of coordinate 0 (x0)" in issue.message
+    assert "P(x0 < 1.718) is 0.953 ± 0.004 against 0.1" in issue.message
+    assert "the run likely missed part of the distribution of x0" in issue.message

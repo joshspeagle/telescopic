@@ -171,13 +171,15 @@ for step in [0.25, 0.5, 1.0]:
 
 ## When the run ends
 
-The warnings `censored`, `late`, `variance` and `tail` apply to the result of all the
-replicates; the summary lists them, and {func}`telescopic.diagnostics.issues` returns
-them, with `slow` and `tuning` when they apply. Each has its entry in Warnings and errors:
+The warnings `censored`, `late`, `variance`, `tail` and `marginal` apply to the result of
+all the replicates; the summary lists them, and {func}`telescopic.diagnostics.issues`
+returns them, with `slow` and `tuning` when they apply. Each has its entry in Warnings and
+errors:
 [`censored`](../reference/warnings.md#censored-pairs-censored),
 [`late`](../reference/warnings.md#late-pairs-late),
-[`variance`](../reference/warnings.md#one-replicate-dominating-the-variance-variance) and
-[`tail`](../reference/warnings.md#heavy-tailed-meeting-times-tail).
+[`variance`](../reference/warnings.md#one-replicate-dominating-the-variance-variance),
+[`tail`](../reference/warnings.md#heavy-tailed-meeting-times-tail) and
+[`marginal`](../reference/warnings.md#a-missed-reference-marginal-marginal).
 
 **Check.** The values behind them are in `result.diagnostics()`
 ([The diagnostics of a run](../reference/result-fields.md#the-diagnostics-of-a-run)), and

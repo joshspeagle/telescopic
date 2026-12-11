@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 
 import telescopic
-from references import gaussian_log_prob
+from references import gaussian_log_prob, synthetic
 from telescopic import _io
 from telescopic.engine import run
 from telescopic.initial import Normal
@@ -181,7 +181,7 @@ def test_schema_1_files_load_with_the_times_a_new_run_records(result):
 
 def test_a_file_without_the_newer_tuning_fields_loads_their_defaults(result):
     # Files written before the warning about a wide start, or before the automatic mode's
-    # strategy and notes were saved, lack those fields.
+    # strategy and notes or the reference marginal were saved, lack those fields.
     buffer = io.BytesIO()
     result.save(buffer)
     buffer.seek(0)
@@ -190,7 +190,7 @@ def test_a_file_without_the_newer_tuning_fields_loads_their_defaults(result):
     metadata = json.loads(str(arrays["metadata"]))
     del metadata["k_rule"]
     if metadata["tuning"] is not None:
-        for name in ("initial_width", "strategy", "notes"):
+        for name in ("initial_width", "strategy", "notes", "marginal"):
             del metadata["tuning"][name]
     arrays["metadata"] = np.array(json.dumps(metadata))
     old = io.BytesIO()
@@ -202,6 +202,7 @@ def test_a_file_without_the_newer_tuning_fields_loads_their_defaults(result):
         assert loaded.tuning.initial_width is None
         assert loaded.tuning.strategy is None
         assert loaded.tuning.notes == ()
+        assert loaded.tuning.marginal is None
 
 
 def test_a_tuning_report_without_pilot_chains_round_trips_with_those_fields_unset():
@@ -213,6 +214,16 @@ def test_a_tuning_report_without_pilot_chains_round_trips_with_those_fields_unse
     loaded = reloaded(result).tuning
     assert (loaded.acceptance, loaded.rhat, loaded.n_steps) == (None, None, None)
     np.testing.assert_array_equal(loaded.cov, result.tuning.cov)
+
+
+def test_the_reference_marginal_round_trips_bitwise():
+    q, p = np.array([-1.0, 0.1 + 0.2, 1.0 / 3.0]), np.array([0.1, 0.5, 0.9])
+    report = telescopic.tuning.TuningReport(np.zeros(2), np.eye(2), marginal=(np.int64(1), q, p))
+    loaded = reloaded(synthetic([2, 3], np.eye(2), tuning=report)).tuning
+    column, loaded_q, loaded_p = loaded.marginal
+    assert column == 1
+    np.testing.assert_array_equal(loaded_q, q)
+    np.testing.assert_array_equal(loaded_p, p)
 
 
 def test_the_tuning_digest_tells_apart_kernels_of_one_report():

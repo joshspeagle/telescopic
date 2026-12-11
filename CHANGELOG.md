@@ -15,6 +15,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `TuningReport.marginal`, a reference marginal of one coordinate as quantiles and their
+  probabilities, saved with a result, and the `marginal` `ConvergenceWarning`, which a
+  run emits when it ends if its estimates of those probabilities plainly miss the
+  reference, at no cost in evaluations of the target (#281).
 - `lower` and `upper` on `sample` and `CoupledSampler`, which declare the bounds of the
   support: the kernel then runs on an unbounded scale through
   `telescopic.warps.BoxWarp`, a softplus for one bound and a scaled logistic function

@@ -131,6 +131,7 @@ def write(path: str | os.PathLike[str] | IO[bytes], record: Record) -> None:
             "initial_width": tuning.initial_width,
             "strategy": tuning.strategy,
             "notes": list(tuning.notes),
+            "marginal": tuning.marginal,
         },
         "version": record.version,
         "tuned": record.tuned,
@@ -204,6 +205,10 @@ def read(path: str | os.PathLike[str] | IO[bytes]) -> Record:
         if tuning is not None:
             # Files written before the notes were saved lack them, and the strategy.
             tuning["notes"] = tuple(tuning.get("notes", ()))
+            # The reference marginal, which older files lack, is saved as JSON lists.
+            if (marginal := tuning.get("marginal")) is not None:
+                column, q, p = marginal
+                tuning["marginal"] = (column, np.array(q), np.array(p))
             tuning = TuningReport(
                 data["tuning.mean"],
                 data["tuning.cov"],

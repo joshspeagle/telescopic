@@ -25,7 +25,7 @@ condition below that applies, at the time this table gives:
 
 | Warning | Emitted |
 |---|---|
-| `censored`, `late`, `variance`, `tail` | when the run ends, about the result of all its {term}`replicates <replicate>` so far |
+| `censored`, `late`, `variance`, `tail`, `marginal` | when the run ends, about the result of all its {term}`replicates <replicate>` so far |
 | `tuning`, `wide` | when the kernel is tuned, before any {term}`pair` runs |
 | `slow` | when a pair passes the [threshold](#slow-pairs-slow) in this process, or when the run ends on a pool |
 
@@ -156,6 +156,27 @@ but lets the pairs in progress finish, this one too, and a second stops the run 
 a result ([Parallel runs](../guide/parallel.md#interrupting-a-run)). **Remedy:** look at the
 kernel and the initial distribution. In the {term}`meeting-time pilot`, whose own cap is on
 [Settings](../guide/settings.md#the-automatic-pipeline), the threshold is $10^4$.
+
+### A missed reference marginal (`marginal`)
+
+**Trigger:** the tuning report holds a reference marginal of one coordinate,
+`result.tuning.marginal`, a tuple `(D, q, p)` of the coordinate's index, quantiles $q_k$
+and their probabilities $p_k$ under the reference, and the run's plain estimate of
+$P(x_D < q_k)$, without control variates, is more than 4 standard errors from $p_k$ for
+some $k$. When the $R$ kept replicates' estimates are all 0, whose standard error is 0,
+it fires when that outcome is improbable under $p_k$, $(1 - p_k)^R < 2\Phi(-4)$, about
+$6.3 \times 10^{-5}$, the two-sided chance of 4 standard errors; when they are all 1, when
+$p_k^R < 2\Phi(-4)$. The warning names the coordinate, each quantile that misses, its
+reference probability and the run's estimate. It costs no evaluation of the target.
+Without a reference marginal, as for a kernel given directly, it is silent. On a
+target on which tuned runs missed part of a coordinate's distribution, the check fired on
+all 999 runs that missed it and on 2 of 787 clean runs; most detections came from
+replicates that were all 0. **Meaning:** the run likely missed part of the coordinate's distribution that
+the tuning step's reference marginal puts there, as when no replicate reached a region
+or mode of the target; the error bars of an estimate cannot show such a miss.
+**Remedy:** look for the region or mode that the replicates did not reach, and at the
+kernel and the initial distribution ([Kernels](../guide/kernels.md),
+[Initial distributions](../guide/initial-distribution.md#choosing-one)).
 
 ## A run that warns
 
