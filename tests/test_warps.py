@@ -347,18 +347,19 @@ def test_detect_polynomial_shear_handles_multi_parent_dag_without_cycles():
     assert "PolynomialShearWarp" in repr(warp)
 
 
-def _scaled_funnel(precision, gammas):
-    # v ~ N(0, 9) and z | v ~ N(0, D precision^-1 D) with D = diag(exp(gammas * v)).
+def _scaled_funnel(precision, gammas, mean=0.0, sigma=3.0, slope=0.0):
+    # v ~ N(0, sigma^2) and z | v ~ N(mean + slope v, D precision^-1 D) with
+    # D = diag(exp(gammas * v)).
     precision = np.asarray(precision, dtype=np.float64)
     gammas = np.asarray(gammas, dtype=np.float64)
 
     def log_prob_and_grad(x):
-        v, z = x[:, 0], x[:, 1:]
+        v, z = x[:, 0], x[:, 1:] - mean - slope * x[:, :1]
         scale = np.exp(-gammas * v[:, None])
         w = z * scale
         pw = w @ precision
-        log_prob = -(v**2) / 18 - 0.5 * np.sum(pw * w, axis=1) - gammas.sum() * v
-        grad_v = -v / 9 - gammas.sum() + np.sum(pw * w * gammas, axis=1)
+        log_prob = -(v**2) / (2 * sigma**2) - 0.5 * np.sum(pw * w, axis=1) - gammas.sum() * v
+        grad_v = -v / sigma**2 - gammas.sum() + np.sum(pw * (w * gammas + slope * scale), axis=1)
         return log_prob, np.column_stack([grad_v, -pw * scale])
 
     return Target(
@@ -903,7 +904,7 @@ def test_block_grid_refuses_a_node_whose_factor_leaves_its_pattern(scale):
     grid = _BlockGrid(_correlated(scale), np.array([1, 2]), 0, 1.0)
     grid.pattern = np.eye(2, dtype=bool)
     parent = np.tile(np.sqrt(scale) * np.eye(2), (2, 1, 1))
-    _, chol, _, ok = grid._nodes(np.array([0.0, 3.0]), np.zeros((2, 2)), parent)
+    _, chol, _, ok, _ = grid._nodes(np.array([0.0, 3.0]), np.zeros((2, 2)), parent)
     np.testing.assert_array_equal(ok, [True, False])
     np.testing.assert_array_equal(chol[:, 1, 0], 0.0)
     assert grid.departed
@@ -917,7 +918,7 @@ def test_block_grid_keeps_the_increasing_order_when_the_sparse_start_fails(monke
     grid = _BlockGrid(_correlated(1.0), np.array([1, 2]), 0, 1.0)
     points = np.zeros((5, 3))
     points[:, 0] = np.linspace(0.0, 3.0, 5)
-    assert grid.start(points, np.ones(2), sparse=True)
+    assert grid.start(points, np.ones(2), sparse=True) == ""
     np.testing.assert_array_equal(grid.block, [1, 2])
     assert grid.pattern is None
     assert not grid.departed
@@ -938,7 +939,7 @@ def test_block_grid_refines_each_cell_once_where_the_fields_are_cubic():
     grid = _BlockGrid(Target(log_prob, grad=grad, vectorize=True), np.array([1, 2]), 0, 1.0)
     points = np.zeros((5, 3))
     points[:, 0] = np.linspace(-4.0, 4.0, 5)
-    assert grid.start(points, np.ones(2), sparse=True)
+    assert grid.start(points, np.ones(2), sparse=True) == ""
     before = len(grid.v)
     grid.refine()
     assert len(grid.v) == 2 * before - 1
@@ -1284,6 +1285,206 @@ def test_detect_gaussian_block_warp_rejects_a_spike():
     assert driver == 0
     np.testing.assert_array_equal(p, [0.05, 0.25, 0.5])
     np.testing.assert_allclose(special.ndtr(q), p, atol=1e-6)
+
+
+def _funnel_block(mean, scale, correlation, sigma):
+    # v ~ N(0, sigma^2) and x_R | v ~ N(mean, e^v S), S of these scales and correlation.
+    mean, scale = np.asarray(mean), np.asarray(scale)
+    r = len(mean)
+    cov = np.outer(scale, scale) * ((1 - correlation) * np.eye(r) + correlation)
+    draws = np.random.default_rng(0)
+    points = np.column_stack(
+        [sigma * draws.standard_normal(16), mean + 9 * scale * draws.standard_normal((16, r))]
+    )
+    return _scaled_funnel(np.linalg.inv(cov), np.full(r, 0.5), mean, sigma), points
+
+
+def _record_grids(monkeypatch):
+    # The grids that the detector grows from here on.
+    grids = []
+    grow = warps._grow
+
+    def recorded(grid, *args):
+        grids.append(grid)
+        return grow(grid, *args)
+
+    monkeypatch.setattr(warps, "_grow", recorded)
+    return grids
+
+
+@pytest.mark.parametrize(
+    ("mean", "correlation"),
+    [
+        # Points down to v = -46, where log pi at their mean is about -1e21 (#284).
+        (1.0, 0.5),
+        # A separable block, whose A stays symmetric however its values round (#274).
+        (100.0, 0.0),
+    ],
+)
+def test_detect_gaussian_block_warp_ends_its_grid_where_float64_stops_resolving_the_block(
+    mean, correlation, monkeypatch
+):
+    target, points = _funnel_block(np.full(3, mean), np.ones(3), correlation, 20.0)
+    grids = _record_grids(monkeypatch)
+    with pytest.warns(ConvergenceWarning, match="no Gaussian block warp of coordinate 0"):
+        warp, reason, _ = warps._detect_gaussian_block(target, points, np.random.default_rng(0))
+    assert warp is None
+    assert "of the driver's mass lies beyond the grid's refined cells on the left" in reason, (
+        reason
+    )
+    assert "cannot check the block's fields" in reason, reason
+    assert warps._rounding(grids[-1].m, grids[-1].chol).max() <= 1e-2
+    # The log marginal of every node it kept is -v^2 / (2 sigma^2) up to a constant.
+    assert np.ptp(grids[-1].ell + grids[-1].v ** 2 / (2 * 20.0**2)) <= 1e-2
+
+
+@pytest.mark.parametrize(("slope", "sigma"), [(3.0, 3.0), (0.1, 8.0)])
+def test_detect_gaussian_block_warp_computes_each_node_from_its_own_mode(
+    slope, sigma, monkeypatch
+):
+    # The mode of x_R | v ~ N(slope v, e^v I) moves by many standard deviations from one
+    # node to the next, which left a rounding error of 400 nats in the log marginal (#284).
+    # In the second case the rounding of the probes' steps, and not of the gradients,
+    # makes that error.
+    grids = _record_grids(monkeypatch)
+    target = _scaled_funnel(np.eye(3), np.full(3, 0.5), sigma=sigma, slope=slope)
+    points = np.random.default_rng(0).standard_normal((16, 4))
+    warp, reason, _ = warps._detect_gaussian_block(target, points, np.random.default_rng(0))
+    assert warp is not None, reason
+    assert np.ptp(grids[-1].ell + grids[-1].v ** 2 / (2 * sigma**2)) <= 1e-2
+
+
+def test_detect_gaussian_block_warp_names_float64_where_one_step_shrinks_the_block_past_it():
+    # x_R | v ~ N(1, e^(4 v) I): a step of the grid shrinks the block by e^30 or so, from
+    # well resolved to not at all.
+    target = _scaled_funnel(np.eye(3), np.full(3, 2.0), mean=1.0, sigma=30.0)
+    points = np.random.default_rng(0).standard_normal((16, 4)) * [30.0, 1.0, 1.0, 1.0]
+    with pytest.warns(ConvergenceWarning, match="float64 spacings"):
+        assert detect_gaussian_block_warp(target, points, rng=0) is None
+
+
+def test_detect_gaussian_block_warp_warns_when_float64_ends_a_grid_that_still_rises():
+    # v ~ N(-60, 25) from points at v = -10: the grid ends at v = -47, short of the mode.
+    base, points = _funnel_block(np.ones(2), np.ones(2), 0.5, 5.0)
+
+    def log_prob(x):
+        return base.log_prob(x) - (x[:, 0] + 60) ** 2 / 50 + x[:, 0] ** 2 / 50
+
+    def grad(x):
+        g = base.log_prob_and_grad(x)[1]
+        g[:, 0] -= 60 / 25
+        return g
+
+    points[:, 0] = points[:, 0] / 5 - 10
+    target = Target(log_prob, grad=grad, vectorize=True)
+    with pytest.warns(ConvergenceWarning, match="end slope on the left points outward; the grid"):
+        assert detect_gaussian_block_warp(target, points, rng=0) is None
+
+
+def _mixture_block(weights, means, sds):
+    # v from a mixture of normals and x_R | v ~ N(0, e^(v / 3) I), of 2 coordinates.
+    weights, means, sds = (np.asarray(a, dtype=np.float64) for a in (weights, means, sds))
+
+    def parts(v):
+        return np.log(weights / sds) - 0.5 * ((v[:, None] - means) / sds) ** 2
+
+    def log_prob(x):
+        energy = 0.5 * np.exp(-x[:, 0] / 3) * np.sum(x[:, 1:] ** 2, axis=1)
+        return special.logsumexp(parts(x[:, 0]), axis=1) - x[:, 0] / 3 - energy
+
+    def grad(x):
+        v, pull = x[:, 0], np.exp(-x[:, :1] / 3) * x[:, 1:]
+        share = special.softmax(parts(v), axis=1)
+        g_v = np.sum(share * (means - v[:, None]) / sds**2, axis=1) - 1 / 3
+        return np.column_stack([g_v + np.sum(x[:, 1:] * pull, axis=1) / 6, -pull])
+
+    return Target(log_prob, grad=grad, vectorize=True)
+
+
+def _mixture_points(center, width, n=16):
+    draws = np.random.default_rng(0)
+    v = center + width * draws.standard_normal(n)
+    return np.column_stack([v, np.exp(v / 6)[:, None] * draws.standard_normal((n, 2))])
+
+
+@pytest.mark.parametrize(
+    ("weights", "means", "sds", "width"),
+    [
+        # Half of the mass past the last probe, which sees its flank alone: a density
+        # there of e^-57, and a probe before it where that mode adds nothing.
+        ([0.5, 0.5], [0.0, 21.5], [1.0, 1.0], 1.0),
+        # A mode narrower than the probes' spacing, seen by its flank at one of them.
+        ([0.6, 0.4], [0.0, 9.4], [1.0, 0.05], 1.0),
+        # A mode seen 3 standard deviations past the first nodes, which reach v = 13, and
+        # not past the grid's end at v = 10.
+        ([0.99, 0.01], [0.0, 21.0], [1.0, 0.5], 8.0),
+        # A mode that raises the density at the outermost probe by 1.6 nats.
+        ([0.99, 0.01], [0.0, 25.1], [1.0, 1.0], 6.0),
+    ],
+)
+def test_detect_gaussian_block_warp_refuses_a_driver_with_mass_past_its_grid(
+    weights, means, sds, width
+):
+    target = _mixture_block(weights, means, sds)
+    points = _mixture_points(0.0, width)
+    warp, reason, _ = warps._detect_gaussian_block(target, points, np.random.default_rng(0))
+    assert warp is None
+    assert reason.startswith("a spike of +"), reason
+
+
+def test_detect_gaussian_block_warp_grows_to_a_mode_whose_flank_its_first_nodes_reach():
+    # The points reach v = 9, where the density starts to rise to the second mode: the
+    # first nodes there are kept, over 30 nats down as they are.
+    target = _mixture_block([0.97, 0.03], [0.0, 22.0], [1.0, 1.6])
+    points = _mixture_points(5.0, 3.0)
+    warp, reason, _ = warps._detect_gaussian_block(target, points, np.random.default_rng(0))
+    assert warp is not None, reason
+    share = special.ndtr(warp.x_to_u(np.array([[11.0, 0.0, 0.0]]))[0, 0])
+    np.testing.assert_allclose(share, 0.97, atol=1e-3)
+
+
+def test_detect_gaussian_block_warp_keeps_both_modes_of_its_driver():
+    # A valley 112 nats deep between them: a grid of one mode would leave out half of the
+    # mass without a warning.
+    target = _mixture_block([0.5, 0.5], [-15.0, 15.0], [1.0, 1.0])
+    points = np.concatenate([_mixture_points(-15.0, 1.0), _mixture_points(15.0, 1.0)])
+    warp, reason, _ = warps._detect_gaussian_block(target, points, np.random.default_rng(0))
+    assert warp is None
+    assert "too little mass for the driver's quantiles" in reason, reason
+
+
+def test_detect_gaussian_block_warp_resolves_each_coordinate_by_its_own_values():
+    # A coordinate of values and spread 1e8 leaves one of values and spread 1 resolved.
+    target, points = _funnel_block([1e8, 1.0], [1e8, 1.0], 0.5, 3.0)
+    warp, reason, _ = warps._detect_gaussian_block(target, points, np.random.default_rng(0))
+    assert warp is not None, reason
+
+
+@pytest.mark.parametrize(("width", "seed"), [(3.0, 0), (10.0, 2), (20.0, 24)])
+def test_detect_gaussian_block_warp_accepts_a_non_centered_model_from_a_wide_start(width, seed):
+    # v ~ N(0, 1), z ~ N(0, I), y | v, z ~ N(e^v z, I). Points far out in v reach nodes and
+    # extrapolated fields hundreds of nats down, which hold no mass; the cases were
+    # refused for a spike there, a cell of too little mass and an end slope (#284). The
+    # last also needs its grid's coarse end cell refined.
+    y = np.array([1.0, -2.0, 0.5])
+
+    def log_prob(x):
+        residual = np.exp(x[:, :1]) * x[:, 1:] - y
+        return -0.5 * np.sum(x**2, axis=1) - 0.5 * np.sum(residual**2, axis=1)
+
+    def grad(x):
+        pull = (np.exp(x[:, :1]) * x[:, 1:] - y) * np.exp(x[:, :1])
+        return -x - np.column_stack([np.sum(pull * x[:, 1:], axis=1), pull])
+
+    draws = np.random.default_rng(seed)
+    points = np.column_stack([width * draws.standard_normal(16), draws.standard_normal((16, 3))])
+    target = Target(log_prob, grad=grad, vectorize=True)
+    warp, reason, _ = warps._detect_gaussian_block(target, points, np.random.default_rng(0))
+    assert warp is not None, reason
+    # Through it the target is the standard Gaussian, up to its fit's tolerance of 1e-2.
+    u = np.random.default_rng(1).standard_normal((1000, 4))
+    residual = _PullbackTarget(target, warp, cache=False).log_prob(u) + 0.5 * np.sum(u**2, axis=1)
+    assert np.std(residual) <= 0.02
 
 
 def test_detect_gaussian_block_warp_is_deterministic_under_its_seed():

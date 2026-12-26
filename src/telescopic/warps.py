@@ -57,7 +57,10 @@ _LOG_SQRT_2PI = 0.5 * math.log(2 * math.pi)
 # the maximum of the log marginal, extended in steps of about 2 nats, at most 60 nodes a time;
 # the refinement checks the cells within 20 nats of the maximum to a whitened tolerance of
 # 1e-2, down to widths of s_D / 2^8; at most 1 coordinate is removed from a block; the
-# spike check draws 64 points at 7 values of u_D per side, and a spike is 1 nat.
+# spike check draws 64 points at 7 values of u_D per side, and a spike is 1 nat; the first
+# nodes past a side's end fall steadily when no cell falls less than 0.99 times as fast as
+# the one inside it, and are left out; a node whose log marginal cancels to an error of
+# more than 1e-3 nats is computed again.
 _QUADRATIC_TOL = 1e-6
 _HESSIAN_TOL = 1e-6
 # The most numbers in one batch of the Hessian test, 32 MB; the most of the driver's mass,
@@ -68,6 +71,8 @@ _ACCURACY_TOL = 1e-6
 # The driver's probabilities at which the detector reports its grid's marginal.
 _MARGINAL_P = np.array([0.05, 0.25, 0.5])
 _DROP_NATS = 30.0
+_STEADY = 0.99
+_CANCEL_TOL = 1e-3
 _STEP_NATS = 2.0
 _EXTENSION_NODES = int(4 * _DROP_NATS / _STEP_NATS)
 _ZONE_NATS = 20.0
@@ -1395,7 +1400,20 @@ def detect_gaussian_block_warp(
        is accurate when :math:`\lVert A - A^\top\rVert_2 / \lambda_{\min}(\operatorname{sym}
        A) \le 10^{-6}`. The nodes over the range of the points, :math:`s_D / 2` apart, use
        the mean of the points' block and :math:`L_p = \operatorname{diag}(1 / s_R)`, and
-       must all be accurate. An entry of the precision :math:`Q = L L^\top` with
+       must all be accurate. A node's rounding :math:`\rho` is the largest ratio of the
+       float64 spacing of a coordinate at the mode to its standard deviation given the
+       others, :math:`1 / \lVert L_{i\cdot}\rVert`. The terms of :math:`\ell` cancel at a
+       node whose mode is :math:`\lvert w\rvert` standard deviations from the start of its
+       probes: while :math:`\lvert w\rvert^2 \max(\epsilon \lvert w\rvert, \rho) > 10^{-3}`,
+       with :math:`\epsilon` the float64 spacing at 1, the node is computed again from its
+       own mode, at most 4 times. A node that float64 does not resolve, because this stays
+       so or :math:`\rho > 10^{-2}`, does not enter the grid, and over the range of the
+       points neither do those beyond it from the highest :math:`\ell`. The outer
+       nodes there past the first one on each side 30 nats below the highest :math:`\ell`
+       are left out too where :math:`\ell` keeps falling through them, in each cell at
+       least 0.99 times as fast as in the one inside it.
+
+       An entry of the precision :math:`Q = L L^\top` with
        :math:`\lvert Q_{ij}\rvert \le 10^{-6} \sqrt{Q_{ii} Q_{jj}}` at all of them is
        taken as zero. If the factors of the other entries' graph would not be dense, the
        block takes its minimum-degree order, which eliminates first a coordinate with the
@@ -1411,29 +1429,33 @@ def detect_gaussian_block_warp(
        step :math:`\min(\max(2 / \lvert \ell' \rvert, s_D / 2), 2 h, h_{\max})`, with
        :math:`\ell'` the slope of the last two nodes, :math:`h` the last step and
        :math:`h_{\max}` the last halved step, infinite until then: a node that is not
-       accurate is tried again at half the step, and ends the side at :math:`s_D / 2`. A side ends 30 nats below the
-       maximum of :math:`\ell`, and the detector gives up after 60 nodes in one extension
-       of a side. A side whose end slope of :math:`\ell` points outward grows once more,
-       by 30 nats.
+       accurate, or that float64 does not resolve, is tried again at half the step, and
+       ends the side at :math:`s_D / 2`. A side ends 30 nats below the maximum of
+       :math:`\ell`, and the detector gives up after 60 nodes in one extension of a side.
+       A side whose end slope of :math:`\ell` points outward grows once more, by 30 nats.
     5. Refinement: in rounds, the midpoint of each cell within 20 nats of the maximum of
-       :math:`\ell` is computed from its node nearer that maximum, and becomes a node if
-       accurate. Its cell is split, and both halves checked in the next round, when the
-       splines of the nodes before the round miss it by more than :math:`10^{-2}` in
+       :math:`\ell`, and of an end cell across which :math:`\ell` falls by more than 30
+       nats from within 30 of it, is computed from its node nearer that maximum, and
+       becomes a node if accurate. Its cell is split, and both halves checked in the next
+       round, when the splines of the nodes before the round miss it by more than :math:`10^{-2}` in
        :math:`\max\lvert L^\top(m_{\text{spline}} - m)\rvert`,
        :math:`\max\lvert (L^{-1} L_{\text{spline}} - I)_{ij}\rvert` or :math:`\ell` in
        nats, unless a half is narrower than :math:`s_D / 2^8`.
     6. The spike check: the residual
        :math:`\log\pi(T(u)) + \log\lvert\det J_T(u)\rvert + \lvert u\rvert^2 / 2`, constant
-       for an exact fit, at 64 draws of :math:`u_R \sim \mathcal N(0, I)` at each of 7
-       values of :math:`u_D` per side, from 3 past the end knot to the edge of the
-       refined cells (at least 2 inside the end knot), must not exceed its median over
-       64 draws of :math:`u \sim \mathcal N(0, I)` by more than 1 nat. Before it, the
-       fitted marginal must leave at most :math:`10^{-6}` of the driver's mass on each
-       side beyond the refined cells, :math:`\Phi(u_i)` or :math:`\Phi(-u_j)` at their
+       for an exact fit, is taken at 64 draws of :math:`u_R \sim \mathcal N(0, I)` at each
+       of 7 values of :math:`u_D` per side, from 3 past the end knot, or past the nodes
+       over the points' range where the grid ends inside them, to the edge of the refined cells (at least 2
+       inside the end knot). The log of the mean of its exponential over the draws, the
+       log ratio of the target's marginal of :math:`u_D` to the standard normal there,
+       must not exceed the residual's median over 64 draws of
+       :math:`u \sim \mathcal N(0, I)` by more than 1 nat. A second mode that raises it at
+       none of the values stays unseen. Before this check, the fitted marginal must leave
+       at most :math:`10^{-6}` of the driver's mass on each side beyond the refined cells, :math:`\Phi(u_i)` or :math:`\Phi(-u_j)` at their
        end knots :math:`i` and :math:`j`: past them the fields are not checked. A refusal
-       for this mass warns: on every target refused so that was measured, samplers that
-       fell back from it gave 95% intervals for the driver that covered in at most 10%
-       of runs.
+       for this mass warns: on every target refused so that was measured whose block's
+       coordinates are correlated given the driver, samplers that fell back from it gave
+       95% intervals for the driver that covered in at most 10% of runs.
 
     The warp must be fixed before the run: ``points`` and ``rng`` must be independent
     of the run's random numbers. It then changes how fast a :class:`Pullback` kernel
@@ -1460,16 +1482,17 @@ def detect_gaussian_block_warp(
     -----
     ConvergenceWarning
         When it refuses the warp for the mass beyond the refined cells (step 6), with
-        that mass and, where the accuracy rule ended the grid on that side at about
-        :math:`10^6` float64 spacings of the block's spread, past which it cannot check
-        the block, a suggestion to write the model non-centered.
+        that mass and, where the grid ended on that side because float64 rounds the
+        block's values by too much of their spread for the detector to check the block
+        past there, a suggestion to write the model non-centered; also when that ends the
+        grid where its log marginal still rises.
 
     Notes
     -----
     Cost: :math:`n(2d + 1)` gradient evaluations for step 2, :math:`2(d + 1)` for the
     screen of step 3 and, when it finds a change, :math:`(d + 1)(q + 1)` for each test,
     with :math:`q` the number of quadratic coordinates, at most :math:`(d + 1)^2`;
-    :math:`r + 1` per node, and 960 log-density evaluations for the spike check; a grid
+    :math:`r + 1` per node, each time it is computed, and 960 log-density evaluations for the spike check; a grid
     had 50 to 2,000 nodes on the funnels and hierarchical models measured.
 
     Examples
@@ -1577,19 +1600,13 @@ def _detect_gaussian_block(
             )
             if ends[side] == "accuracy":
                 reason += _unchecked(grid, side)
-            # Every fallback measured from such a refusal gave invalid intervals (#274).
-            warn(
-                f"no Gaussian block warp of coordinate {driver}: {reason}. Samplers that fell "
-                "back from this refusal gave 95% intervals for that coordinate that covered "
-                "in at most 10% of runs on every such target measured",
-                ConvergenceWarning,
-            )
+            _warn_refusal(driver, reason)
             return None, reason, _grid_marginal(grid, zone)
     # With at most _UNVERIFIED_MASS past each end of the refined cells, they span u_D in
     # [ndtri(1e-6), -ndtri(1e-6)] = [-4.75, 4.75], which holds every quantile of _MARGINAL_P,
     # and the warp's own quantile map is the marginal: closer than the grid's there (#283).
     marginal = (driver, warp._driver_forward(ndtri(_MARGINAL_P))[0], _MARGINAL_P)
-    spike = _spike(target, warp, zone_u, rng)
+    spike = _spike(target, warp, grid.reach, zone_u, rng)
     if spike:
         return None, spike, marginal
     how = {"accuracy": "by the accuracy rule", "drop": f"{_DROP_NATS:g} nats below the maximum"}
@@ -1640,23 +1657,36 @@ def _grid_marginal(
     return grid.driver, q[inside], _MARGINAL_P[inside]
 
 
+def _warn_refusal(driver: int, reason: str) -> None:
+    # Every fallback measured from a refusal for mass past the grid gave invalid intervals
+    # where the block's coordinates were correlated (#274), and most covered where they were
+    # independent given the driver (#284).
+    warn(
+        f"no Gaussian block warp of coordinate {driver}: {reason}. A sampler used in its place "
+        "can miss part of its distribution: on every target measured whose other coordinates "
+        "were correlated given it, its 95% intervals for it covered in at most 10% of runs",
+        ConvergenceWarning,
+    )
+
+
 def _unchecked(grid: _BlockGrid, side: int) -> str:
-    # Where the accuracy rule ended a side because the block's smallest conditional
-    # standard deviation, 1 / sigma_max(L), nears 1 / _ACCURACY_TOL float64 spacings of
-    # its values, past which the rule's asymmetry is rounding: such ends sat within e^1.3
-    # of that bound (#274, experiment 4). A node refused for another cause, such as a
-    # support boundary, ends far above it and gets no such clause.
+    # Where a side ended because float64 rounds a coordinate's values by too much of its
+    # conditional standard deviation: past _REFINE_TOL of it, or, where the asymmetry of A
+    # sees the rounding, near _ACCURACY_TOL of it, to within e^1.3 (#274, experiment 4). A
+    # side ended by another cause, such as a support boundary, gets no such clause.
     end = 0 if side < 0 else -1
-    spread = 1 / np.linalg.norm(grid.chol[end], 2)
-    size = np.abs(grid.m[end]).max()
-    spacings = spread / np.spacing(size)
-    if not spacings <= np.exp(1.3) / _ACCURACY_TOL:
+    rounding = _rounding(grid.m[[end]], grid.chol[[end]])[0]
+    i = int(np.argmax(rounding))
+    size = np.abs(grid.m[end, i])
+    if not grid.rounded[side] and rounding[i] < _ACCURACY_TOL / np.exp(1.3):
         return ""
+    spacings = 1 / rounding[i]
+    spread = spacings * np.spacing(size)
     return (
-        f"; the grid ends at x_D = {grid.v[end]:.4g}, where the block's smallest conditional "
-        f"standard deviation, {spread:.2g}, is {spacings:.2g} float64 spacings of its values "
-        f"(about {size:.2g}): the detector cannot check the block's fields to its tolerance "
-        f"of {_ACCURACY_TOL:g} past there, so it builds no warp that reaches that mass; "
+        f"; the grid ends at x_D = {grid.v[end]:.4g}, where the standard deviation of "
+        f"coordinate {grid.block[i]} given the others, {spread:.2g}, is {spacings:.2g} float64 "
+        f"spacings of its values (about {size:.2g}): a step past there the detector cannot "
+        "check the block's fields, so it builds no warp that reaches that mass; "
         "written non-centered, with the block as a location plus a scale times standard "
         "coordinates, the block's spread no longer shrinks with the driver"
     )
@@ -1667,8 +1697,9 @@ def _grow(
 ) -> str | tuple[dict[int, str], IndexArray]:
     # Steps 4 and 5 of detect_gaussian_block_warp on grid: how each side ended and the
     # refined zone, or why there is no warp.
-    if not grid.start(points, block_scales, sparse):
-        return "the block is not Gaussian to working precision over the points' range"
+    reason = grid.start(points, block_scales, sparse)
+    if reason:
+        return reason
     ends = {}
     for side in (-1, 1):
         ends[side] = grid.extend(side)
@@ -1678,7 +1709,11 @@ def _grow(
         if ends[side] == "guard":
             return f"the log marginal does not fall {_DROP_NATS:g} nats on the {_SIDE[side]}"
         if grid.outward(side):
-            return f"the log marginal's end slope on the {_SIDE[side]} points outward"
+            reason = f"the log marginal's end slope on the {_SIDE[side]} points outward"
+            clause = _unchecked(grid, side) if ends[side] == "accuracy" else ""
+            if clause and not grid.departed:
+                _warn_refusal(grid.driver, reason + clause)
+            return reason + clause
     return ends, grid.refine()
 
 
@@ -1734,7 +1769,9 @@ class _BlockGrid:
     # The nodes of the driver's grid, kept sorted: values v, modes m, factors chol and the
     # log marginal ell, in the order of block; pattern, None or the entries that the
     # factors may hold, which all nodes after the first ones keep; departed, whether a
-    # later node was refused only for an entry outside it.
+    # later node was refused only for an entry outside it; stopped and rounded, whether a
+    # side ended at a node that failed, and that failed for its rounding alone; reach, the
+    # ends of the first nodes that float64 resolves, before _tail left out some.
     def __init__(self, target: Target, block: IndexArray, driver: int, scale: float) -> None:
         self.target, self.block, self.driver, self.scale = target, block, driver, scale
         r = len(block)
@@ -1742,35 +1779,47 @@ class _BlockGrid:
         self.m, self.chol = np.zeros((0, r)), np.zeros((0, r, r))
         self.pattern: BoolArray | None = None
         self.departed = False
+        self.reach = np.zeros(2)
         self.stopped = {-1: False, 1: False}
+        self.rounded = {-1: False, 1: False}
 
-    def start(self, points: FloatArray, block_scales: FloatArray, sparse: bool) -> bool:
+    def start(self, points: FloatArray, block_scales: FloatArray, sparse: bool) -> str:
         # The nodes s_D / 2 apart over the points' range of x_D, at the mean of their block,
-        # whitened by the scales; whether all are accurate. When sparse and the precisions
+        # whitened by the scales; why there are none, or "". When sparse and the precisions
         # there are sparse, the block takes a fill-reducing order and the factors its
-        # pattern, if the nodes stay accurate in it.
+        # pattern, if the nodes stay accurate in it. The nodes that float64 does not
+        # resolve are left out, with those past them from the highest node, and those that
+        # _tail finds superfluous on each side.
         lo, hi = points[:, self.driver].min(), points[:, self.driver].max()
         v = lo + 0.5 * self.scale * np.arange(int(np.ceil(2 * (hi - lo) / self.scale)) + 1)
-        m, chol, ell, ok = self._start_nodes(v, points, block_scales)
+        m, chol, ell, ok, resolved = self._start_nodes(v, points, block_scales)
         if not ok.all():
-            return False
+            return "the block is not Gaussian to working precision over the points' range"
         found = _sparse_order(chol) if sparse else None
         if found is not None:
             block = self.block
             order, self.pattern = found
             self.block = block[order]
-            *trial, ok = self._start_nodes(v, points, block_scales[order])
+            *trial, ok, fine = self._start_nodes(v, points, block_scales[order])
             if ok.all():
-                m, chol, ell = trial
+                (m, chol, ell), resolved = trial, fine
             else:
                 self.block, self.pattern = block, None
             self.departed = False
-        self._insert(v, m, chol, ell)
-        return True
+        top = int(np.argmax(np.where(resolved, ell, -np.inf)))
+        gaps = np.cumsum(~resolved)
+        run = np.flatnonzero(resolved & (gaps == gaps[top]))
+        if len(run) < 2:
+            return "float64 does not resolve the block over the points' range"
+        left, right = _tail(ell[run[0] : top + 1][::-1]), _tail(ell[top : run[-1] + 1])
+        keep = slice(top + 1 - left, top + right)
+        self.reach = v[run[[0, -1]]]
+        self._insert(v[keep], m[keep], chol[keep], ell[keep])
+        return ""
 
     def _start_nodes(
         self, v: FloatArray, points: FloatArray, block_scales: FloatArray
-    ) -> tuple[FloatArray, FloatArray, FloatArray, BoolArray]:
+    ) -> tuple[FloatArray, FloatArray, FloatArray, BoolArray, BoolArray]:
         base = np.broadcast_to(points[:, self.block].mean(axis=0), (len(v), len(self.block)))
         parent = np.broadcast_to(np.diag(1 / block_scales), (len(v), *self.chol.shape[1:]))
         return self._nodes(v, base, parent)
@@ -1801,11 +1850,11 @@ class _BlockGrid:
             step = min(max(_STEP_NATS / slope if slope else np.inf, least), 2 * last, cap)
             while True:
                 v = np.array([self.v[e] + side * step])
-                m, chol, ell, ok = self._nodes(v, self.m[[e]], self.chol[[e]])
-                if ok[0]:
+                m, chol, ell, ok, resolved = self._nodes(v, self.m[[e]], self.chol[[e]])
+                if ok[0] and resolved[0]:
                     break
                 if step <= least:
-                    self.stopped[side] = True
+                    self.stopped[side], self.rounded[side] = True, bool(ok[0])
                     return "accuracy"
                 step = cap = max(0.5 * step, least)
             self._insert(v, m, chol, ell)
@@ -1822,8 +1871,11 @@ class _BlockGrid:
 
         r = len(self.block)
         rows, cols = _entries(self.chol)
-        floor = self.ell.max() - _ZONE_NATS
-        zone = np.maximum(self.ell[:-1], self.ell[1:]) >= floor
+        depth = self.ell.max() - np.maximum(self.ell[:-1], self.ell[1:])
+        zone = depth <= _ZONE_NATS
+        # An end cell that a wide start leaves falling by more than a side's whole depth.
+        steep = (depth <= _DROP_NATS) & (np.abs(np.diff(self.ell)) > _DROP_NATS)
+        zone[[0, -1]] |= steep[[0, -1]]
         low, high = self.v[:-1][zone], self.v[1:][zone]
         edges = self.v[[np.argmax(zone), len(zone) - np.argmax(zone[::-1])]]
         least = self.scale / 2**_REFINE_HALVINGS
@@ -1838,7 +1890,8 @@ class _BlockGrid:
             parent = np.searchsorted(
                 self.v, np.where(abs(low - top) <= abs(high - top), low, high)
             )
-            m, chol, ell, ok = self._nodes(mid, self.m[parent], self.chol[parent])
+            m, chol, ell, ok, resolved = self._nodes(mid, self.m[parent], self.chol[parent])
+            ok &= resolved
             predicted = spline(mid)
             chol_s = np.zeros((len(mid), r, r))
             chol_s[:, np.arange(r), np.arange(r)] = np.exp(predicted[:, 1 + r : 1 + 2 * r])
@@ -1869,10 +1922,11 @@ class _BlockGrid:
         return ends
 
     def _nodes(
-        self, v: FloatArray, base: FloatArray, parent: FloatArray
-    ) -> tuple[FloatArray, FloatArray, FloatArray, BoolArray]:
-        # Nodes at v by whitened differencing at (base, v) along the rows of parent^-1, and
-        # whether each is accurate: r + 1 gradients per node, in one call.
+        self, v: FloatArray, base: FloatArray, parent: FloatArray, again: int = 4
+    ) -> tuple[FloatArray, FloatArray, FloatArray, BoolArray, BoolArray]:
+        # Nodes at v by whitened differencing at (base, v) along the rows of parent^-1,
+        # whether each is accurate and whether float64 resolves it: r + 1 gradients per
+        # node, in one call, and as many for each time one is computed again, at most again.
         k, r = len(v), len(self.block)
         d = r + 1
         with np.errstate(over="ignore", invalid="ignore"):
@@ -1928,7 +1982,25 @@ class _BlockGrid:
             - np.log(np.diagonal(chol, axis1=1, axis2=2)).sum(axis=1)
         )
         ok &= np.isfinite(ell) & np.isfinite(m).all(axis=1)
-        return m, chol, ell, ok
+        rounding = _rounding(m, chol).max(axis=1)
+        resolved = rounding <= _REFINE_TOL
+        # The mode is |whitened| standard deviations from base, and the terms of ell, of size
+        # |whitened|^2, cancel up to the factor's relative error: eps |whitened| from the
+        # gradients, and the rounding of the probes' steps. Deep in a funnel ell was off by
+        # 1e18 nats (#284). Such a node is computed again from its own mode, which each time
+        # leaves a shorter distance.
+        distance = np.linalg.norm(whitened[:, :, 0], axis=1)
+        with np.errstate(over="ignore"):
+            error = distance**2 * np.maximum(np.finfo(np.float64).eps * distance, rounding)
+        far = ok & resolved & (error > _CANCEL_TOL)
+        if not again:
+            resolved &= ~far
+        elif far.any():
+            m[far], chol[far], ell[far], accurate, fine = self._nodes(
+                v[far], m[far], chol[far], again - 1
+            )
+            resolved[far] = accurate & fine
+        return m, chol, ell, ok, resolved
 
     def _insert(self, v: FloatArray, m: FloatArray, chol: FloatArray, ell: FloatArray) -> None:
         values = np.concatenate([self.v, v])
@@ -1937,6 +2009,26 @@ class _BlockGrid:
         self.m = np.concatenate([self.m, m])[order]
         self.chol = np.concatenate([self.chol, chol])[order]
         self.ell = np.concatenate([self.ell, ell])[order]
+
+
+def _tail(ell: FloatArray) -> int:
+    # How many of these evenly spaced nodes to keep, from the highest outward: up to the
+    # first past the last one within 30 nats of it, where those beyond fall steadily, since
+    # a wide start puts nodes thousands of nats down; or all, where the fall slows, as on
+    # the flank of a mode further out.
+    last = int(np.flatnonzero(ell >= ell[0] - _DROP_NATS)[-1])
+    fall = -np.diff(ell[last:])
+    steady = np.all(fall[1:] >= _STEADY * fall[:-1])
+    return min(last + 2, len(ell)) if steady else len(ell)
+
+
+def _rounding(m: FloatArray, chol: FloatArray) -> FloatArray:
+    # The float64 spacing of each block coordinate at the mode in units of its conditional
+    # standard deviation given the others, 1 / |row i of L|: how far rounding moves the
+    # whitened block. The asymmetry of a node's A cannot see it on a separable block (#274).
+    with np.errstate(over="ignore"):
+        rounding: FloatArray = np.linalg.norm(chol, axis=2) * np.spacing(np.abs(m))
+    return rounding
 
 
 def _sparse_order(chol: FloatArray) -> tuple[IndexArray, BoolArray] | None:
@@ -1972,16 +2064,22 @@ def _minimum_degree(graph: BoolArray) -> tuple[IndexArray, BoolArray]:
 
 
 def _spike(
-    target: Target, warp: GaussianBlockWarp, zone_u: FloatArray, rng: np.random.Generator
+    target: Target,
+    warp: GaussianBlockWarp,
+    reach: FloatArray,
+    zone_u: FloatArray,
+    rng: np.random.Generator,
 ) -> str:
-    # The spike check of step 6, with zone_u the knots at the ends of the refined cells: a
-    # description of the largest spike, or "" for none.
+    # The spike check of step 6, with reach the ends of the first nodes and zone_u the knots
+    # at the ends of the refined cells: a description of the largest spike, or "" for none.
     d, end_u = warp.ndim, warp._u[[0, -1]]
     inner = [max(zone_u[0], end_u[0] + 2), min(zone_u[1], end_u[1] - 2)]
+    with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
+        far = warp._driver_inverse(reach)[0]
     values = np.concatenate(
         [
-            np.linspace(end_u[0] - _SPIKE_PAST, inner[0], _SPIKE_VALUES),
-            np.linspace(end_u[1] + _SPIKE_PAST, inner[1], _SPIKE_VALUES),
+            np.linspace(min(end_u[0], far[0]) - _SPIKE_PAST, inner[0], _SPIKE_VALUES),
+            np.linspace(max(end_u[1], far[1]) + _SPIKE_PAST, inner[1], _SPIKE_VALUES),
         ]
     )
     u = rng.standard_normal((len(values) + 1, _SPIKE_DRAWS, d))
@@ -1992,7 +2090,10 @@ def _spike(
             flat**2, axis=1
         )
     residual = np.where(np.isnan(residual), -np.inf, residual).reshape(len(values) + 1, -1)
-    excess = residual[1:].max(axis=1) - np.median(residual[0])
+    # The log ratio of the target's marginal of u_D to the fit's at each probe, by the mean of
+    # the ratio over the draws: a misfit of the block alone, which can raise the ratio at a
+    # few draws and lowers it at the others, moves no mass between values of u_D.
+    excess = logsumexp(residual[1:], axis=1) - math.log(_SPIKE_DRAWS) - np.median(residual[0])
     worst = int(np.argmax(excess))
     if excess[worst] <= _SPIKE_NATS:
         return ""

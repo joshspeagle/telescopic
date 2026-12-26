@@ -463,20 +463,20 @@ $x$ bit for bit; a warp that fits badly makes pairs meet later.
   linear in themselves, then a block of them that is jointly Gaussian given one driver;
   it builds the nodes of the warp from $d$ gradient evaluations each, on a grid of the
   driver refined until the interpolation matches them, and returns the warp, or `None`
-  when no such block exists to working precision, or when the log ratio of the
-  pulled-back target to the standard Gaussian, at draws from its `rng`, rises more than
-  1 nat above its median. They are heuristics: call them
+  when no such block exists to working precision, or when the driver's marginal density
+  exceeds the warp's by more than 1 nat at one of the values it checks, past both ends
+  of the grid and just inside them. They are heuristics: call them
   before the run, on initial or pilot draws, or a mode and its negative Hessian, found
   with random numbers of their own. The estimates are then unbiased whatever they
   return, except that in floating point a Gaussian block warp's fields, extrapolated
   past its grid, can wall off the mass beyond it; its detector returns `None`, with a
   {class}`~telescopic.warnings.ConvergenceWarning`, when more than $10^{-6}$ of the
   driver's mass lies beyond the part of the grid it checked. On every target refused so
-  that was measured, samplers that fell back from it gave 95% intervals for the driver
-  that covered in at most 10% of runs. Where the grid ended because the block's spread
-  fell to about $10^6$ float64 spacings of its values, past which the detector cannot
-  check the block to its tolerance, as for a hierarchical model's group effects when its
-  scale has a heavy left tail in $\log\tau$, the warning says so and suggests writing
+  that was measured whose block is correlated given the driver, samplers that fell back
+  from it gave 95% intervals for the driver that covered in at most 10% of runs. Where
+  the grid ended because the block's spread fell to too few float64 spacings of its
+  values for the detector to check it, as for a hierarchical model's group effects when
+  its scale has a heavy left tail in $\log\tau$, the warning says so and suggests writing
   the model non-centered, with the block as a location plus a scale times standard
   coordinates. Whenever the detector grew a grid, accepted or not, the automatic mode
   keeps its marginal of the driver in the report's `marginal`, and a run whose estimates
