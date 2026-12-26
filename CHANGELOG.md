@@ -17,6 +17,11 @@ All notable changes to this project are documented here. The format follows
   that it refuses a warp for the mass past that end where it is not negligible, and says
   so (#284).
 
+### Documentation
+
+- Say that a run repeats bitwise only on the same type of CPU, and that tuning can amplify
+  a difference in BLAS rounding into another step size (#287).
+
 ## [0.5.0] - 2026-12-11
 
 ### Documentation

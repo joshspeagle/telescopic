@@ -132,12 +132,14 @@ class ShiftWarp(LogWarp):
 @pytest.mark.parametrize(
     ("kernel", "message"),
     [
-        (MALA(), "-inf"),
-        (Pullback(RandomWalk(), ShiftWarp(1)), "-inf"),
-        (Pullback(Pullback(RandomWalk(), LogWarp(1)), ShiftWarp(1)), "below its top"),
+        (MALA(1.0, cov=[[1.5]]), "-inf"),
+        (Pullback(RandomWalk([[1.5]]), ShiftWarp(1)), "-inf"),
+        (Pullback(Pullback(RandomWalk([[1.5]]), LogWarp(1)), ShiftWarp(1)), "below its top"),
     ],
 )
 def test_control_variates_fall_back_to_the_plain_estimate(kernel, message):
+    # The kernels are given their parameters, since tuning amplifies the rounding of the
+    # platform's BLAS into another run, in which one replicate can dominate (#287).
     result = sample(
         gamma_log_prob,
         lambda g: np.exp(g.normal(size=1)) + 1.0,

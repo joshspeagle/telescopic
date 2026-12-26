@@ -182,19 +182,24 @@ index, so its output does not depend on where it runs. With a log-density evalua
 by point (`vectorize=False`, the default), the replicates are bitwise identical in any
 pool, with any number of workers and chunks, on one machine with the same NumPy and SciPy
 versions; generator algorithms, SciPy's samplers and BLAS builds can change between
-versions and machines.
+versions and machines. BLAS and LAPACK also compute a kernel's covariance and its factors,
+for either kind of log-density, and their rounding can differ between types of CPU. Tuning
+can amplify that difference into another step size, which changes the replicates; a job
+given the tuned kernel by pickle does not tune again ([Tuning](#tuning)).
 
 With a vectorized log-density (`vectorize=True`), the kernels also compute their matrix
 products for a batch of chains at once, with BLAS: whole runs of 256 replicates on a
 Gaussian target of 200 dimensions took 2.1 times less processor time with RandomWalk,
-whose pairs all ran to the iteration cap, and 3.4 times less with MALA. BLAS can round a chain's products differently with the other chains
-of its batch and with the number of BLAS threads. A vectorized run is therefore bitwise
-identical when repeated only with the same seed and settings, the same `pool` and
-`n_workers`, which set how the replicates are batched, the same BLAS build and the same
-number of BLAS threads. A vectorized run on a pool can differ from one in this process
-for two reasons: the pool runs the replicates in chunks, which are other batches unless
-it makes a single chunk, and worker processes run BLAS on one thread, which this
-process does only when limited to one, with `threadpoolctl.threadpool_limits(1)`.
+whose pairs all ran to the iteration cap, and 3.4 times less with MALA. BLAS can round a
+chain's products differently with the other chains of its batch, with the number of BLAS
+threads and with the type of CPU, by which a BLAS library can choose its routines. A
+vectorized run is therefore bitwise identical when repeated only with the same seed and
+settings, the same `pool` and `n_workers`, which set how the replicates are batched, the
+same type of CPU, the same BLAS build and the same number of BLAS threads. A vectorized
+run on a pool can differ from one in this process for two reasons: the pool runs the
+replicates in chunks, which are other batches unless it makes a single chunk, and worker
+processes run BLAS on one thread, which this process does only when limited to one, with
+`threadpoolctl.threadpool_limits(1)`.
 Between such runs, as between runs with other numbers of workers or chunks, merged runs
 and a sampler's later calls, a replicate can differ by rounding, and a difference of rounding can change an acceptance or the step at
 which the two chains become equal: the replicate's {term}`meeting time`, and with it its whole
@@ -204,13 +209,14 @@ differed in 17 meeting times, and the estimates of the mean from all 64 by at mo
 standard errors.
 
 A sampler that resumes a result ({meth}`telescopic.CoupledSampler.resume`) adopts its
-seed and indices. With a log-density evaluated point by point, its replicates are
-bitwise those of the same indices in one uninterrupted run, whatever the pool, the
-number of workers or the batches, and with a kernel tuned again from the result's seed
-too. With a vectorized one, a resumed `run(n)` is bitwise the original sampler's next
-`run(n)` under the same `pool`, `n_workers`, BLAS build and number of BLAS threads, since
-both batch the same indices in the same way, and it can differ by rounding from one run
-of all the replicates, with estimates that agree within their error bars.
+seed and indices. With a log-density evaluated point by point, on the same type of CPU
+with the same BLAS and library versions, its replicates are bitwise those of the same
+indices in one uninterrupted run, whatever the pool, the number of workers or the
+batches, and with a kernel tuned again from the result's seed too. With a vectorized
+one, a resumed `run(n)` is bitwise the original sampler's next `run(n)` under the same
+`pool`, `n_workers`, type of CPU, BLAS build and number of BLAS threads, since both
+batch the same indices in the same way, and it can differ by rounding from one run of
+all the replicates, with estimates that agree within their error bars.
 
 Functions of your own that call multithreaded BLAS or LAPACK, such as a SciPy
 multivariate normal of 200 dimensions as the initial distribution, can also differ by
