@@ -100,8 +100,9 @@ describes the failure it prevents.
 ### Is a run reproducible from its seed?
 
 Each replicate draws from a stream of its own, derived from the root seed and its index.
-With a log-density evaluated point by point, the replicates are bitwise identical in any
-pool; with a vectorized one, only with the same pool, workers, BLAS build and threads
+On one type of CPU, with the same BLAS and library versions, the replicates of a
+log-density evaluated point by point are bitwise identical in any pool; those of a
+vectorized one only with the same pool, workers and BLAS threads too
 ([Reproducibility](../guide/parallel.md#reproducibility)).
 
 ## When something goes wrong

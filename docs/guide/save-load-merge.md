@@ -128,10 +128,12 @@ run of telescopic 0.1.0's default kernel, the random walk, resumes with
 any of them requested, so the gaps between them stay free for other runs. Replicates that a cap
 censored are kept and never rerun.
 
-With a log-density evaluated point by point, a resumed run's replicates are bitwise
-those of one uninterrupted run. With a vectorized one, the resumed run is bitwise what
-the original sampler's next `run` would have returned, and agrees with one longer run
-within its error bars (Reproducibility, in [Run in parallel](parallel.md)).
+On the same type of CPU with the same BLAS and library versions, and with a log-density
+evaluated point by point, a resumed run's replicates are bitwise those of one
+uninterrupted run. With a vectorized one, the resumed run is bitwise what the original
+sampler's next `run` would have returned under the same `pool`, `n_workers` and number of
+BLAS threads, and agrees with one longer run within its error bars (Reproducibility, in
+[Run in parallel](parallel.md)).
 
 ## Continuing after an error
 
