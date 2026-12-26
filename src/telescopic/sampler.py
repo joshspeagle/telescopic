@@ -104,10 +104,10 @@ class CoupledSampler:
         Whether ``log_prob``, ``grad`` and ``log_prob_and_grad`` take a batch of points.
         The kernels then also compute their matrix products for a batch of chains at
         once, with BLAS, so a run repeats bitwise only with the same seed and settings,
-        ``pool`` and ``n_workers``, BLAS build and number of BLAS threads. Otherwise a
-        replicate can differ by rounding, which can move its meeting time and its whole
-        output, and the estimates agree within their error bars (Reproducibility, in
-        :doc:`/guide/parallel`).
+        ``pool`` and ``n_workers``, type of CPU, BLAS build and number of BLAS threads.
+        Otherwise a replicate can differ by rounding, which can move its meeting time and
+        its whole output, and the estimates agree within their error bars
+        (Reproducibility, in :doc:`/guide/parallel`).
     kernel : Kernel or str
         A kernel, or one of ``"auto"``, the automatic mode
         (:class:`~telescopic.auto.Auto` with its defaults), ``"rwmh"`` (random-walk
@@ -1081,10 +1081,10 @@ def sample(
         Whether ``log_prob``, ``grad`` and ``log_prob_and_grad`` take a batch of points.
         The kernels then also compute their matrix products for a batch of chains at
         once, with BLAS, so a run repeats bitwise only with the same seed and settings,
-        ``pool`` and ``n_workers``, BLAS build and number of BLAS threads. Otherwise a
-        replicate can differ by rounding, which can move its meeting time and its whole
-        output, and the estimates agree within their error bars (Reproducibility, in
-        :doc:`/guide/parallel`).
+        ``pool`` and ``n_workers``, type of CPU, BLAS build and number of BLAS threads.
+        Otherwise a replicate can differ by rounding, which can move its meeting time and
+        its whole output, and the estimates agree within their error bars
+        (Reproducibility, in :doc:`/guide/parallel`).
     kernel : Kernel or str
         A kernel, or one of ``"auto"`` (the automatic mode), ``"rwmh"``, ``"mala"``,
         ``"hmc"`` and ``"independence"``, as for :class:`CoupledSampler`.

@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Documentation
+
+- Say that a run repeats bitwise only on the same type of CPU, and that tuning can amplify
+  a difference in BLAS rounding into another step size (#287).
+
 ## [0.5.0] - 2026-12-11
 
 ### Documentation

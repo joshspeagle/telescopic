@@ -772,9 +772,9 @@ class Result:
         target, from which the control variates of :meth:`estimate` take gradients, each
         from the first of ``others`` that has one where this result has none. It keeps
         the Stein terms of its replicates only where every result holds them. Its
-        replicates are bitwise those of one run of all of them for a target evaluated
-        point by point, and can differ from them by rounding for a vectorized one
-        (:func:`telescopic.engine.run`).
+        replicates, run on one machine, are bitwise those of one run of all of them for
+        a target evaluated point by point, and can differ from them by rounding for a
+        vectorized one (:func:`telescopic.engine.run`).
 
         Parameters
         ----------
