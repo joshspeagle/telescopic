@@ -4,6 +4,19 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- `telescopic.warps.detect_gaussian_block_warp`, and so the automatic mode, accepts good
+  warps it refused for a misfit far out in the tails, as of a non-centered hierarchical
+  model from a wide start: it now compares the driver's marginal density with the warp's
+  there, and no longer the density at the worst of 64 draws. It computes the driver's log
+  marginal without cancellation where the points reach deep into a funnel's neck, and
+  ends its grid where float64 stops resolving the block, separable blocks included, so
+  that it refuses a warp for the mass past that end where it is not negligible, and says
+  so (#284).
+
 ## [0.5.0] - 2026-12-11
 
 ### Documentation
