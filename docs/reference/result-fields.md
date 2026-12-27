@@ -33,9 +33,9 @@ censored pair as meeting at `max_iter` + 1.
 | `names`, `ndim` | the parameter names and the dimension $d$ |
 | `measure` | the replicates' {term}`signed measures <signed measure>` |
 | `index`, `meeting_times`, `costs` | for every replicate, censored ones included: its index, its {term}`meeting time` (`inf` if censored) and its kernel applications |
-| `n_log_prob`, `n_grad`, `wall_time` | the evaluations of the log-density and of its gradient, and the seconds, of the replicates, without tuning, the {term}`meeting-time pilot`, the gradient check, which runs when the sampler is built, and the evaluations of the control variates at the atoms |
+| `n_log_prob`, `n_grad`, `wall_time` | the evaluations of the log-density and of its gradient, and the seconds, of the replicates, without tuning, the {term}`meeting-time pilot`, the gradient check, which runs when the sampler is built, the 8 evaluations by which a [continued run](../guide/save-load-merge.md#continuing-a-run) recognizes its target, and the evaluations of the control variates at the atoms |
 | `n_grad_zeroed` | the gradients of the replicates taken as 0 because they were not finite where the log-density is; where it is positive, the estimates take no control variates |
-| `n_outside_support` | the log-densities of the replicates that were `-inf`, at the starts and the proposals; where it is positive, the estimates take no control variates |
+| `n_outside_support` | the log-densities of the replicates that were `-inf`, at the starts and the proposals, or [a finite penalty in its place](../guide/log-density.md#special-values); where it is positive, the estimates take no control variates |
 | `kernel`, `initial` | the frozen kernel and the initial distribution |
 | `tuning`, `pilot` | the report of the tuning chains, and the meeting times of the lag-1 pilot pairs that chose `k`; `None` when not run. The report's `marginal`, when set, is the reference marginal of one coordinate that the [`marginal` warning](warnings.md#a-missed-reference-marginal-marginal) checks the run against |
 | `seed` | the root `numpy.random.SeedSequence`, which reproduces the run |
@@ -66,6 +66,10 @@ The columns of the table:
   variance; {term}`consistent`, not unbiased.
 - `q16`, `q50` and `q84`: the 16%, 50% and 84% quantiles of the pooled signed measures;
   consistent, not unbiased.
+
+The mean prints to two significant digits of its standard error and the quantiles to two
+of the standard deviation, with 6 significant digits at least and 15 at most;
+`summary.table` keeps every digit.
 
 The lines below it:
 

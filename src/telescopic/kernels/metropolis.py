@@ -183,14 +183,18 @@ class _GaussianProposal(Proposal):
             )
         if not (np.all(np.isfinite(factor)) and np.all(np.isfinite(inverse))):
             raise ValueError("factor and inverse must be finite")
-        # The residual of a computed inverse is within d u cond(B) of 0 (Higham 2002,
-        # §14.1); a wrong inverse would bias every coupled step without an error.
-        residual = float(np.abs(inverse @ factor - np.eye(len(factor))).max())
+        # X B - I for the inverse X of the factor B, the error of the whitened moves. Its
+        # rounding scales with |X||B| (Higham 2002, §14.1). By norms alone, B's scales would
+        # hide a wrong inverse, which would bias every coupled step without an error, so it is
+        # compared entry by entry too, beyond 1e-6, which other ways to invert B can reach.
+        residual = np.abs(inverse @ factor - np.eye(len(factor)))
         scale = np.linalg.norm(inverse, np.inf) * np.linalg.norm(factor, np.inf)
-        if not residual <= 1e-8 * scale:
+        entries = np.maximum(1e-6, 1e-8 * (np.abs(inverse) @ np.abs(factor)))
+        if not np.all(residual <= np.minimum(1e-8 * scale, entries)):
             raise ValueError(
                 f"inverse must be the inverse of factor, but inverse @ factor differs from "
-                f"the identity by {residual:.3g}"
+                f"the identity by {residual.max():.3g}: compute it from factor, as with "
+                "numpy.linalg.inv(factor)"
             )
         # Copies in the memory order given (order="K"), on which einsum's order of summation
         # and so the last bits of the products depend; real_array's copies are C-ordered.

@@ -88,6 +88,28 @@ def test_check_coupling_flags_a_wrong_marginal():
     assert report.moves[1] < P_MIN < report.moves[0]
 
 
+class StuckCoordinate(RandomWalk):
+    # Where the pair does not meet, Y's second coordinate stays where it was.
+    def coupled_step(self, target, state_x, state_y, draws):
+        new_x, new_y = super().coupled_step(target, state_x, state_y, draws)
+        apart = np.any(new_x.x != new_y.x, axis=1)
+        y = new_y.x.copy()
+        y[apart, 1] = state_y.x[apart, 1]
+        return new_x, State(y, target.log_prob(y))
+
+
+@pytest.mark.parametrize("scale", [1.0, 1e-3, 1e3])
+def test_check_coupling_sees_an_error_in_a_coordinate_of_any_scale(scale):
+    # The moves were projected unscaled, so an error passed from a scale of 0.01 down.
+    scales = np.array([1.0, scale])
+    target = Target(lambda x: gaussian_log_prob(x / scales), vectorize=True)
+    x, y = scales * [1.0, 1.5], scales * [-1.0, -1.0]
+    cov = np.diag(scales**2)
+    assert check_coupling(RandomWalk(cov), target, x, y, rng=3).passed(P_MIN)
+    report = check_coupling(StuckCoordinate(cov), target, x, y, rng=3)
+    assert min(report.moves) < 1e-10, report
+
+
 def test_check_coupling_flags_a_coupling_that_reads_another_rows_state():
     # From copies of one pair, every row held the same state, and the p-values were those
     # of the right coupling; in a run, such a coupling biased E[x] by 6 standard errors.

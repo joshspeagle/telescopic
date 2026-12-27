@@ -14,6 +14,7 @@ import numpy as np
 import numpy.typing as npt
 from numpy.random import SeedSequence
 
+from telescopic._target_check import TargetCheck
 from telescopic._types import FloatArray, IntArray
 from telescopic.engine import COUNTS, Replicates, Settings, _empty, _seed_key, merge
 from telescopic.estimators import averaging_times, correction_coefficients
@@ -24,7 +25,9 @@ from telescopic.warnings import InputWarning, warn
 # The file layout's version; a file of a later version raises on loading. Schema 3 adds
 # n_outside_support to the counts, which reads as 0 from earlier files. The array
 # "replicates.stein" is optional: a file without it loads with no Stein terms, and a
-# version that does not know it ignores it, so it needs no schema of its own.
+# version that does not know it ignores it, so it needs no schema of its own. So are the
+# arrays "check.points" and "check.log_prob" and the metadata "covariances" of the target
+# check.
 SCHEMA = 3
 
 # The estimator family of this package's results, which a file names (spec section 7.1).
@@ -67,7 +70,8 @@ PLAN = "plan.npz"
 
 class Record(NamedTuple):
     # What a file holds: replicates of a run, none or more, and what a result holds beside
-    # them, the kernel and the initial distribution as their descriptions. A checkpoint's
+    # them, the kernel and the initial distribution as their descriptions, and the check
+    # of its target, which a checkpoint's parts and requests leave out. A checkpoint's
     # records also hold the version of telescopic that wrote them and the digest of the
     # tuning report under which their replicates ran.
     replicates: Replicates
@@ -79,6 +83,7 @@ class Record(NamedTuple):
     k_rule: int | None
     version: str | None = None
     tuned: str | None = None
+    check: TargetCheck | None = None
 
 
 def record_of(result: Result) -> Record:
@@ -91,6 +96,7 @@ def record_of(result: Result) -> Record:
         result.tuning,
         result.pilot,
         result._k_rule,
+        check=result._check,
     )
 
 
@@ -113,6 +119,9 @@ def write(path: str | os.PathLike[str] | IO[bytes], record: Record) -> None:
         }
     if record.pilot is not None:
         arrays["pilot"] = record.pilot
+    check = record.check
+    if check is not None:
+        arrays |= {"check.points": check.points, "check.log_prob": check.log_prob}
     metadata = {
         "schema": SCHEMA,
         "family": FAMILY,
@@ -136,6 +145,8 @@ def write(path: str | os.PathLike[str] | IO[bytes], record: Record) -> None:
         },
         "version": record.version,
         "tuned": record.tuned,
+        # Only when recorded, so that a file without it is not compared.
+        **({} if check is None else {"covariances": check.covariances}),
     }
     # NumPy numbers and arrays in the metadata become Python ones, which JSON writes;
     # Python integers keep a seed's entropy of any size exactly.
@@ -161,7 +172,7 @@ def result_of(record: Record, cls: type[Result]) -> Result:
         tuning=record.tuning,
         pilot=record.pilot,
     )
-    result._k_rule = record.k_rule
+    result._k_rule, result._check = record.k_rule, record.check
     return result
 
 
@@ -223,6 +234,11 @@ def read(path: str | os.PathLike[str] | IO[bytes]) -> Record:
             metadata.get("k_rule"),
             metadata.get("version"),
             metadata.get("tuned"),
+            None
+            if "covariances" not in metadata
+            else TargetCheck(
+                data["check.points"], data["check.log_prob"], metadata["covariances"]
+            ),
         )
 
 

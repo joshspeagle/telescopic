@@ -114,7 +114,10 @@ def test_estimates_are_unbiased(name):
     truth = np.concatenate([example.mean, np.diag(example.cov) + example.mean**2])
 
     def z_scores(n, rng):
-        estimate = Result(run_case(case, n, rng)).estimate(moments)
+        # The plain estimator: with control variates the means of a Gaussian are exact, with
+        # errors and standard errors of rounding, whatever law the kernel samples.
+        result = Result(run_case(case, n, rng))
+        estimate = result.estimate(moments, control_variates=False)
         return (estimate.value - truth) / estimate.standard_error
 
     assert_z_scores(z_scores, case.replicates, seed=list(CASES).index(name))

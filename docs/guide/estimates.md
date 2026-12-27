@@ -42,8 +42,9 @@ A few of the {term}`pairs <pair>` met after `k + lag`, so a few replicates carry
 ## Expectations
 
 {meth}`telescopic.Result.estimate` estimates $\pi(h)$ for a function `h` that maps
-points of shape `(n, d)`, a read-only array, to values of shape `(n,)` or `(n, p)`; any
-other shape raises `ValueError`. It returns an {class}`telescopic.Estimate`: the mean of
+points of shape `(n, d)`, a read-only array, to real numbers or booleans of shape `(n,)`
+or `(n, p)`; any other shape raises `ValueError`, and other values, such as `None` or
+complex numbers, `TypeError`. It returns an {class}`telescopic.Estimate`: the mean of
 the replicates' estimates (`value`), its `standard_error`, a confidence `interval` at
 `level` (0.95 by default), an array of shape `(2,)` or `(2, p)` with the lower ends
 first, and the replicates' estimates (`replicates`). The interval is the value plus or
@@ -62,6 +63,9 @@ probabilities. The exact $P(x_i > 1)$ is $1 - \Phi(1)$:
 ```{code-cell} python
 result.estimate(lambda x: x > 1), stats.norm.sf(1)
 ```
+
+An event that occurs at no atom gives 0 ± 0, and one that occurs at every atom 1 ± 0. The
+interval then has no width and does not bound the probability.
 
 {meth}`telescopic.Result.mean` is `estimate(lambda x: x)`. When the run had a gradient,
 both take control variates ([Control variates](#control-variates)). The value is {term}`unbiased` for a
@@ -205,9 +209,10 @@ The estimates are plain, without a warning, when:
 - the signed measure has fewer than $\max(10d, 40)$ replicates: below that, fitting the $2d + 1$
   coefficients of each quarter costs more accuracy than it gains, and the test that the
   Stein terms average to 0 has little power;
-- the run evaluated a log-density of $-\infty$, so that the density may not vanish at
-  the edge of its support, which the Stein terms need; declaring the bounds
-  ([Declared bounds](log-density.md#declared-bounds)) usually avoids this;
+- the run evaluated a log-density of $-\infty$, or
+  [a finite penalty in its place](log-density.md#special-values), so that the density may
+  not vanish at the edge of its support, which the Stein terms need; declaring the
+  bounds ([Declared bounds](log-density.md#declared-bounds)) usually avoids this;
 - the run took a gradient as 0 because it was not finite;
 - a {class}`~telescopic.warps.Pullback` is nested inside another kernel, such as a
   mixture.

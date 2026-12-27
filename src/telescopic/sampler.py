@@ -14,7 +14,7 @@ from typing import Any, cast
 import numpy as np
 import numpy.typing as npt
 
-from telescopic import _io, diagnostics, engine
+from telescopic import _io, _target_check, diagnostics, engine
 from telescopic._gradient_check import check_gradient
 from telescopic._parallel import Interrupt, check_pool, check_workers, execute, opened
 from telescopic._progress import Progress, tuning
@@ -246,6 +246,8 @@ class CoupledSampler:
         self._pilot_zero_density = 0  # pilot pairs started where the density is zero
         # The pilot's k when the settings were fixed, if a pilot had run (DECISIONS #259).
         self._k_rule: int | None = None
+        # The target's log-density at a few points, against which a resumed run is checked.
+        self._check_record: _target_check.TargetCheck | None = None
         self._settings: engine.Settings | None = None
         self._replicates: engine.Replicates | None = None
         # From its own stream, before any tuning, so that it changes no result.
@@ -284,15 +286,17 @@ class CoupledSampler:
         ``lag``, ``thin`` and ``max_iter``, and returns the result of all of them.
 
         The sampler must have been built with the target, the initial distribution and
-        the kernel of that run. Only the dimension and the kernel's class can be checked;
-        a different target or kernel goes unnoticed and mixes replicates of two runs. Pass
-        ``result.kernel`` when it is a kernel. A loaded result holds only the kernel's
+        the kernel of that run. It raises where the log-density differs by more than a
+        constant, beyond rounding, at the 8 points where the run recorded it, or the
+        kernel's class differs. A Gibbs kernel's conditionals are not compared, nor is a
+        file written before runs recorded these values: other ones go unnoticed and mix
+        replicates of two runs. Pass ``result.kernel`` when it is a kernel. A loaded result holds only the kernel's
         description: pass the kernel as it was built, untuned, and ``resume`` tunes it
         again from the result's seed. The automatic mode chooses again from that seed,
         with the ``init`` of the run, and its fitted initial distribution replaces
         ``init``; or pass ``result.kernel`` and ``result.initial``. It warns when the
         kernel's tuning or description, or the automatic mode's initial distribution,
-        differs from the result's;
+        differs from the result's, or the covariance of a given kernel does;
         everything is adopted before any warning.
 
         Parameters
@@ -304,6 +308,7 @@ class CoupledSampler:
             raise TypeError(f"result must be a telescopic.Result, not {type(result).__name__}")
         record = _io.record_of(result)
         self._check_adoption(record, result.ndim, "the result", "resume")
+        _target_check.check(self.target, self.kernel, record.check, "the result")
         self._adopt(record, "the result")
 
     def _check_adoption(self, record: _io.Record, ndim: int, source: str, action: str) -> None:
@@ -375,14 +380,16 @@ class CoupledSampler:
         # or a warning made an error, leaves the sampler either as it was or resumed.
         self.seed, self.kernel, self.tuning, self.initial = seed, kernel, report, initial
         self.names, self.pilot = record.names, record.pilot
-        self._k_rule = record.k_rule
+        self._k_rule, self._check_record = record.k_rule, record.check
         self._settings = replicates.settings
         self._replicates = replicates if len(replicates.index) else None
-        differs = False
+        differs = record.check is not None and (
+            record.check.covariances != _target_check.covariances(kernel)
+        )
         if report is not record.tuning:  # tuned again
             new, kept = cast(TuningReport, report), cast(TuningReport, record.tuning)
             _warn_tuning(new)
-            differs = not (
+            differs |= not (
                 np.array_equal(new.mean, kept.mean) and np.array_equal(new.cov, kept.cov)
             )
         if fitted and record.initial is not None:
@@ -559,6 +566,11 @@ class CoupledSampler:
         finished) and a note; the next call runs the missing replicates first. An error
         in tuning or in the pilot is raised as it is.
 
+        Before its first replicate, the first call evaluates the log-density in this
+        process at 8 draws of the initial distribution, from a stream of their own, against
+        which a checkpoint and :meth:`resume` check the log-density of a later sampler. The
+        result's ``n_log_prob`` does not count them.
+
         Parameters
         ----------
         n_replicates : int
@@ -590,7 +602,8 @@ class CoupledSampler:
             finish: every 256 in this process, each chunk on a pool. A sampler without
             settings adopts the plan the directory holds, as :meth:`resume` adopts a
             result, without a pilot, and settings given must be the plan's; a sampler
-            with settings must have the plan's seed and settings. Without a plan, the
+            with settings must have the plan's seed and settings. A log-density that
+            differs from the plan's raises, as in :meth:`resume`. Without a plan, the
             sampler's is written there once its tuning and pilot have finished, except
             with ``start``, which needs the plan of :meth:`plan`. A plan written by
             another version of telescopic warns. Replicates of this call's indices that
@@ -700,7 +713,7 @@ class CoupledSampler:
             pilot=self.pilot,
         )
         result._k_rule = self._k_rule
-        result._target = self.target
+        result._target, result._check = self.target, self._check_record
         return result
 
     def _fix(
@@ -720,6 +733,7 @@ class CoupledSampler:
         # made with the planned indices. A plan fixes the sampler's settings.
         plan = None if directory is None else _io.read_plan(directory)
         indices = None
+        adopts = plan is not None and self._settings is None
         if plan is not None:
             if plan.version != _io.version():
                 warn(
@@ -729,14 +743,23 @@ class CoupledSampler:
                     InputWarning,
                 )
             _check_planned(plan, planned, directory)
-            if self._settings is None:
+            if adopts:
                 # Every check before the request, and the request before the tuning.
                 source = f"the plan of checkpoint {directory}"
                 self._compare(given, plan.replicates.settings, directory)
                 self._check_adoption(plan, plan.replicates.atoms.shape[1], source, "adopting it")
                 if n is not None:
                     indices = self._next_indices(n, start)
-                    _io.write_request(cast(Path, directory), plan, indices)
+                changed = None
+                try:
+                    changed = _target_check.difference(
+                        self.target, self.kernel, plan.check, source
+                    )
+                finally:  # a log-density that raises there leaves the request too
+                    if indices is not None and not changed:
+                        _io.write_request(cast(Path, directory), plan, indices)
+                if changed:
+                    raise ValueError(changed)
                 self._adopt(plan, source)
         elif directory is not None and start is not None:
             raise ValueError(
@@ -746,6 +769,17 @@ class CoupledSampler:
         elif directory is not None:
             _io.check_links(directory)  # before the tuning and the pilot
         settings = self.settings or self._configure(given, pool, progress)
+        if self._check_record is None:
+            self._check_record = _target_check.record(
+                self.target, self.initial, self.ndim, self.seed, self.kernel
+            )
+            self.target._compare_with(self._check_record.points, self._check_record.log_prob)
+        elif self.target._reference is None:
+            # An adopted record's values can differ from the target's by a constant.
+            points = self._check_record.points
+            self.target._compare_with(
+                points, _target_check.values(self.target, self.kernel, points)
+            )
         if directory is not None:
             if plan is None:
                 nothing = engine._empty(
@@ -754,7 +788,9 @@ class CoupledSampler:
                     self.ndim,
                     np.zeros(0, dtype=np.int64) if planned is None else planned,
                 )
-                mine = self._record(nothing)._replace(tuning=self.tuning, pilot=self.pilot)
+                mine = self._record(nothing)._replace(
+                    tuning=self.tuning, pilot=self.pilot, check=self._check_record
+                )
                 plan = _io.write_plan(directory, mine)
                 _check_planned(plan, planned, directory)
             planned_run = plan.replicates
@@ -764,6 +800,10 @@ class CoupledSampler:
                 raise ValueError(
                     f"checkpoint {directory} holds the plan of another run: its seed or its "
                     f"settings, {planned_run.settings}, differ from this sampler's, {settings}"
+                )
+            if not adopts:  # else checked before the adoption
+                _target_check.check(
+                    self.target, self.kernel, plan.check, f"the plan of checkpoint {directory}"
                 )
             self._settings = settings
         if n is not None and indices is None:

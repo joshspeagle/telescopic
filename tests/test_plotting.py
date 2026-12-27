@@ -9,7 +9,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 import telescopic
-from references import gaussian_log_prob
+from references import gaussian_log_prob, synthetic
 from telescopic import plotting
 from telescopic.engine import run
 from telescopic.initial import Normal
@@ -29,6 +29,19 @@ with pytest.warns(ConvergenceWarning):
 def close_figures():
     yield
     plt.close("all")
+
+
+def test_a_late_pair_leaves_the_histogram_of_meeting_times_few_bars(monkeypatch):
+    # NumPy 1.26's "auto" has no cap: 499 pairs that met by t = 40 and one at 20,000 gave
+    # a histogram of 15,873 bars.
+    module = getattr(np.lib, "_histograms_impl", None)  # NumPy 2, given 1.26's rule
+    if module is not None:
+        selectors = module._hist_bin_selectors
+        monkeypatch.setitem(selectors, "auto", selectors["fd"])
+    times = np.append(1.0 + np.random.default_rng(0).geometric(0.2, 499), 20_000.0)
+    histogram, _ = synthetic(times, np.zeros(500)).plot_meeting_times()
+    assert len(histogram.patches) == np.ceil(2 * np.sqrt(500))
+    assert sum(patch.get_height() for patch in histogram.patches) == 500
 
 
 def test_the_survival_curve_ends_at_the_censored_fraction():

@@ -3,15 +3,32 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from typing import Any
+from contextlib import suppress
+from typing import Any, cast
 
 import numpy as np
 import numpy.typing as npt
 
-from telescopic._types import FloatArray, flag, log_densities, read_only, real_objects, shown
+from telescopic._types import (
+    BoolArray,
+    FloatArray,
+    flag,
+    log_densities,
+    read_only,
+    real_objects,
+    shown,
+)
 from telescopic.warnings import InputWarning, warn
 
 __all__ = ["Target"]
+
+# A log-density this far below that at a point inside the support, which its gradient does
+# not explain, not even this share of the fall, is a finite penalty in place of -inf, such
+# as -1e10 (Target._penalties).
+PENALTY = 1e5
+EXPLAINED = 0.01
+# A point with a coordinate beyond it is outside every target: squares overflow at 1e154.
+OUTSIDE = 1e100
 
 
 # Spec section 5.7 (log_prob None) and R-INPUT-1.
@@ -26,9 +43,9 @@ class Target:
     log_prob : callable or None
         ``log_prob(x, *args, **kwargs)`` returns a float for ``x`` of shape ``(d,)``, or
         an array of shape ``(n,)`` for ``x`` of shape ``(n, d)`` when ``vectorize`` is
-        true. ``-inf`` marks zero density. It must be deterministic: the same point
-        must always give the same value. ``None`` is for Gibbs kernels, which need no
-        log-density: every point then gets 0.
+        true. ``-inf`` marks zero density; a finite penalty such as ``-1e10`` does not.
+        It must be deterministic: the same point must always give the same value.
+        ``None`` is for Gibbs kernels, which need no log-density: every point then gets 0.
     grad : callable, optional
         :math:`\nabla\log\pi` with the same signature, returning shape ``(d,)`` or
         ``(n, d)``.
@@ -56,7 +73,8 @@ class Target:
     axes of length 1, as SciPy's ``logpdf`` of one point, is reshaped. The counters
     ``n_log_prob`` and ``n_grad`` count evaluations point by point, ``n_grad_zeroed``
     the gradients taken as 0 because they were not finite where the log-density is, and
-    ``n_outside_support`` the log-densities that were ``-inf``. A point that
+    ``n_outside_support`` the log-densities that were ``-inf`` or, in a run, a finite
+    penalty in its place (:class:`~telescopic.Result`). A point that
     ``log_prob_and_grad`` evaluates counts in ``n_log_prob``, and in ``n_grad`` where its
     value is finite, as with ``grad``.
     """
@@ -101,7 +119,64 @@ class Target:
         self.n_grad = 0
         self.n_grad_zeroed = 0
         self.n_outside_support = 0
+        # The point against which a run looks for finite penalties, and its log-density.
+        self._reference: tuple[FloatArray, float] | None = None
         self._warned_precision = False
+
+    def _compare_with(self, x: FloatArray, log_prob: FloatArray) -> None:
+        # The row of x of largest log-density, against which a finite penalty shows from now
+        # on: one point for a whole run, so that the count does not depend on how replicates
+        # share batches. None without a gradient, which alone tells a penalty from a tail.
+        self._reference = None
+        if self.has_grad and len(x) and log_prob.max() > -np.inf:
+            row = int(np.argmax(log_prob))
+            self._reference = x[row], float(log_prob[row])
+
+    def _penalties(
+        self, x: FloatArray, densities: FloatArray, gradients: FloatArray | None = None
+    ) -> int:
+        # The number of points that a finite penalty puts outside the support.
+        if self._reference is None:
+            return 0
+        return int(self._penalized(x, densities, *self._reference, gradients).sum())
+
+    def _penalized(
+        self,
+        x: FloatArray,
+        densities: FloatArray,
+        point: FloatArray,
+        highest: float,
+        gradients: FloatArray | None = None,
+    ) -> BoolArray:
+        # Whether each density is a finite penalty, seen from a point inside the support. A
+        # smooth log-density falls as far in a proposal that diverges, but then steeply:
+        # where it is concave, it falls from the point by at most the gradient where it ends
+        # times the distance, and heavy tails fall by not much more. A penalty leaves the
+        # gradient as it is inside, 0, infinite or not defined.
+        fall = highest - densities
+        penalized = (fall > PENALTY) & (fall < np.inf)
+        for row in np.nonzero(penalized)[0]:
+            slope = self._slope(x[row]) if gradients is None else gradients[row]
+            with np.errstate(over="ignore", invalid="ignore"):
+                rise = np.linalg.norm(slope) * np.linalg.norm(x[row] - point)
+            explained = np.isfinite(slope).all() and rise >= EXPLAINED * fall[row]
+            penalized[row] = not explained
+        return penalized
+
+    def _slope(self, point: FloatArray) -> FloatArray:
+        # The gradient at one point, not counted; NaN where the function raises, as it may
+        # outside the support, whatever the error.
+        counts = self.n_log_prob, self.n_outside_support
+        x = point[None, :]
+        slope = np.full(len(point), np.nan)
+        with suppress(Exception):
+            if self._grad is not None:
+                slope = self._call(self._grad, x, (len(point),))[0]
+            else:
+                both = cast(Callable[..., Any], self._log_prob_and_grad)
+                slope = self._value_and_grad(both, x)[1][0]
+        self.n_log_prob, self.n_outside_support = counts
+        return slope
 
     @property
     def has_grad(self) -> bool:
@@ -126,6 +201,10 @@ class Target:
     def log_prob(self, x: FloatArray) -> FloatArray:
         r"""Log-densities at the rows of ``x``; raises ``ValueError`` on NaN or ``+inf``.
 
+        A NaN where a coordinate of the point exceeds :math:`10^{100}` in magnitude is
+        ``-inf`` instead: only a diverged trajectory reaches such a point, and there a
+        log-density overflows to ``inf - inf``.
+
         Parameters
         ----------
         x : ndarray, shape (n, d)
@@ -139,8 +218,9 @@ class Target:
         """
         if self._log_prob is None:
             return np.zeros(len(x))
-        log_prob = self._log_prob
-        return self._log_densities(_name(log_prob), "log_prob", self._outputs(log_prob, x), x)
+        densities = self._evaluated(self._log_prob, x)
+        self.n_outside_support += self._penalties(x, densities)
+        return densities
 
     def log_prob_and_grad(
         self, x: FloatArray, *, start: bool = False
@@ -178,7 +258,7 @@ class Target:
                 "this target has no gradient; pass grad= or log_prob_and_grad= to use this kernel"
             )
         else:
-            values = self.log_prob(x)
+            values = self._evaluated(cast(Callable[..., Any], self._log_prob), x)
             if np.min(values, initial=np.inf) > -np.inf:  # every point inside the support
                 gradients = self._call(self._grad, x, (x.shape[1],))
                 self.n_grad += len(x)
@@ -188,6 +268,7 @@ class Target:
                 if inside.any():
                     gradients[inside] = self._call(self._grad, x[inside], (x.shape[1],))
                 self.n_grad += int(inside.sum())
+        self.n_outside_support += self._penalties(x, values, gradients)
         finite = np.isfinite(gradients)
         if not finite.all():
             bad = ~finite.all(axis=1)
@@ -205,6 +286,9 @@ class Target:
             gradients[bad] = 0.0
             self.n_grad_zeroed += int(bad.sum())
         return values, gradients
+
+    def _evaluated(self, log_prob: Callable[..., Any], x: FloatArray) -> FloatArray:
+        return self._log_densities(_name(log_prob), "log_prob", self._outputs(log_prob, x), x)
 
     def _call(
         self, function: Callable[..., Any], x: FloatArray, event: tuple[int, ...]
@@ -245,6 +329,11 @@ class Target:
         # it in the error of a NaN or +inf value.
         checked = self._checked(name, values, x, ())
         self.n_log_prob += len(x)
+        undefined = np.isnan(checked)
+        if undefined.any():
+            # Where a trajectory of MALA or HMC has diverged, a log-density overflows to
+            # inf - inf or 0 * inf: its proposal is rejected.
+            checked[undefined & (np.abs(x) > OUTSIDE).any(axis=1)] = -np.inf
         densities = log_densities(argument, checked, x)
         self.n_outside_support += int(np.count_nonzero(densities == -np.inf))
         return densities

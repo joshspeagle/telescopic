@@ -40,6 +40,32 @@ def test_nan_and_plus_infinity_raise_with_the_point(bad):
         target.log_prob(np.array([[-1.0], [1.0]]))
 
 
+@pytest.mark.parametrize("name", ["grad", "log_prob_and_grad"])
+def test_nan_is_a_rejection_only_beyond_every_target(name):
+    # inf - inf, as a hierarchical model gives where a trajectory has diverged.
+    def log_prob(x):
+        with np.errstate(over="ignore", invalid="ignore"):
+            return (
+                np.where(np.abs(x) > 1e60, np.inf, 0.0).sum(axis=-1) - np.sum(x**2, axis=-1) ** 3
+            )
+
+    def grad(x):
+        return np.full_like(x, np.nan)
+
+    functions = {"grad": grad, "log_prob_and_grad": lambda x: (log_prob(x), grad(x))}
+    target = Target(log_prob, vectorize=True, **{name: functions[name]})
+    x = np.array([[0.0, 2.0], [-1e101, 0.0]])
+    np.testing.assert_array_equal(target.log_prob(x), [-64.0, -np.inf])
+    values, gradients = target.log_prob_and_grad(x)
+    np.testing.assert_array_equal(values, [-64.0, -np.inf])
+    np.testing.assert_array_equal(gradients, 0.0)
+    with pytest.raises(ValueError, match="returned nan"):
+        target.log_prob(np.array([[1e99, 0.0]]))
+    infinite = Target(lambda x: np.inf)
+    with pytest.raises(ValueError, match="returned inf"):
+        infinite.log_prob(np.array([[1e101]]))
+
+
 def test_minus_infinity_marks_zero_density():
     target = Target(lambda x: -np.inf if x[0] > 0 else 0.0)
     np.testing.assert_array_equal(target.log_prob(np.array([[-1.0], [1.0]])), [0.0, -np.inf])

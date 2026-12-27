@@ -108,7 +108,7 @@ jobs:
           for name, (url, _) in runpy.run_path("docs/conf.py")["intersphinx_mapping"].items():
               print(name, url)' |
           while read -r name url; do
-            curl -fsSL --retry 5 --retry-delay 10 --retry-connrefused -o "$dir/$name.inv" "$url/objects.inv" \
+            curl -fsSL --retry 5 --retry-delay 10 --retry-all-errors -o "$dir/$name.inv" "$url/objects.inv" \
               || { rm -f "$dir/$name.inv"; echo "::warning::could not fetch the $name inventory from $url"; }
           done
       # The doctrees go beside the site, not into it, so that they are not published.
