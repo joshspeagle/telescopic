@@ -23,7 +23,7 @@ from telescopic.kernels import (
     RandomWalk,
     State,
 )
-from telescopic.testing import check_coupling, fixed_draws, random_draws
+from telescopic.testing import check_coupling, check_warp, fixed_draws, random_draws
 from telescopic.tuning import adaptive_metropolis, find_modes
 from telescopic.warnings import ConvergenceWarning
 from telescopic.warps import (
@@ -34,6 +34,7 @@ from telescopic.warps import (
     Pullback,
     Warp,
     _BlockGrid,
+    _ComposedWarp,
     _entries,
     _minimum_degree,
     _PullbackTarget,
@@ -2524,6 +2525,12 @@ def test_sampling_within_bounds_is_unbiased(kernel):
         )
 
     assert_z_scores(z_scores, n=200, seed=82)
+
+
+def test_the_composed_warp_agrees_with_finite_differences():
+    warp = _ComposedWarp(BoxWarp([0.0, -1.0], [np.inf, 2.0]), ExponentialScaleWarp(0, [0.0, 0.7]))
+    report = check_warp(warp, warp.u_to_x(np.random.default_rng(0).normal(size=(5, 2))))
+    assert report.passed(), report
 
 
 def _conditionally_gaussian(log_prob, slope, contrast, contrast_slope):

@@ -96,6 +96,8 @@ numpydoc_xref_aliases = {
     "Summary": "telescopic.Summary",
     "Target": "telescopic.Target",
     "TuningReport": "telescopic.tuning.TuningReport",
+    "Warp": "telescopic.warps.Warp",
+    "WarpReport": "telescopic.testing.WarpReport",
     # A full name is linked only through an alias that names its role.
     **{
         name: f":class:`{name}`"
