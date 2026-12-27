@@ -494,11 +494,12 @@ def marginal_report(q, p):
     return TuningReport(np.zeros(1), np.eye(1), marginal=(0, np.atleast_1d(q), np.atleast_1d(p)))
 
 
-@pytest.mark.parametrize(("p", "kinds"), [(0.30, []), (0.28, ["marginal"])])
+@pytest.mark.parametrize(("p", "kinds"), [(0.295, []), (0.28, ["marginal"])])
 def test_the_marginal_warning_fires_beyond_the_t_cutoff(p, kinds):
     # Half of 100 replicates below q: the estimate 0.5 has the standard error
-    # sqrt(100 / 396) / 10 = 0.0503, so 0.30 is 3.98 of them away and 0.28 is 4.38, about
-    # the cutoff 4.18 of the t distribution with 99 degrees of freedom.
+    # sqrt(100 / 396) / 10 = 0.0503, so 0.295 is 4.08 of them away and 0.28 is 4.38, about
+    # the two-sided cutoff 4.18 of the t distribution with 99 degrees of freedom, whose
+    # one-sided one is 3.99.
     result = synthetic([2] * 100, np.repeat([-1.0, 1.0], 50), k=5, tuning=marginal_report(0, p))
     assert [issue.kind for issue in issues(result)] == kinds
 

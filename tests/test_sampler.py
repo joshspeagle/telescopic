@@ -685,24 +685,23 @@ def test_a_zero_density_start_warns_before_the_run_ends():
     assert outside[0] < len(calls)
 
 
-def gamma_pair(x):
-    # Two independent Gamma(3, 1) coordinates, of zero density outside x > 0.
-    inside = np.all(x > 0, axis=-1)
-    safe = np.where(x > 0, x, 1.0)
-    return np.where(inside, np.sum(2 * np.log(safe) - safe, axis=-1), -np.inf)
-
-
-def gamma_pair_grad(x):
-    return np.where(x > 0, 2 / np.where(x > 0, x, 1.0) - 1, 0.0)
-
-
 def test_a_fitted_start_outside_the_support_is_not_blamed_on_the_initial_distribution():
     # The automatic mode's Gaussian start reaches x < 0 though every point given is inside.
-    init = Empirical(np.random.default_rng(1).gamma(3, size=(64, 2)))
-    sampler = CoupledSampler(gamma_pair, init, grad=gamma_pair_grad, vectorize=True, rng=0)
+    # For Gamma(8, 1) it does so in 1% of the draws of each coordinate, and its warmup chains
+    # all move.
+    def log_prob(x):
+        with np.errstate(divide="ignore", invalid="ignore"):
+            value = np.sum(7 * np.log(np.where(x > 0, x, 1.0)) - x, axis=1)
+        return np.where((x > 0).all(axis=1), value, -np.inf)
+
+    def grad(x):
+        return 7 / np.where(x > 0, x, 1.0) - 1
+
+    init = Empirical(np.random.default_rng(1).gamma(8, size=(64, 2)))
+    sampler = CoupledSampler(log_prob, init, grad=grad, vectorize=True, rng=0)
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        sampler.run(20, k=20, m=40, lag=1)
+        sampler.run(200, k=20, m=40, lag=1)
     assert sampler.tuning.strategy == "unimodal"
     messages = [str(warning.message) for warning in caught]
     outside = [message for message in messages if "density is zero" in message]
@@ -1656,8 +1655,8 @@ def test_bounds_run_the_kernel_on_the_unbounded_scale_of_a_box():
     [
         ({"lower": [0.0, 0.0, 0.0]}, ValueError, r"lower and upper must have shape \(2,\)"),
         ({"upper": "1"}, TypeError, "upper must be a real number"),
-        ({"lower": 50.0}, ValueError, "outside the bounds .*: the initial distribution must"),
-        ({"upper": -50.0}, ValueError, "outside the bounds .*: the initial distribution must"),
+        ({"lower": 50.0}, ValueError, "init drew 1000 points in a row outside the bounds"),
+        ({"upper": -50.0}, ValueError, "init drew 1000 points in a row outside the bounds"),
         ({"init": Empirical([[0.0, 1.0]]), "lower": 0.0}, ValueError, r"x = \[0.0, 1.0\] lies"),
         (
             {"init": Empirical([[1.0, 1.0], [1.0, -1.0]]), "lower": 0.0},
@@ -1682,6 +1681,67 @@ def test_bounds_run_the_kernel_on_the_unbounded_scale_of_a_box():
 def test_bounds_are_checked_when_the_sampler_is_built(arguments, error, match):
     with pytest.raises(error, match=match):
         CoupledSampler(**({"log_prob": gaussian_log_prob, "init": INIT, "rng": 0} | arguments))
+
+
+@pytest.mark.parametrize("kernel", ["auto", "rwmh"])
+def test_a_draw_of_the_initial_distribution_outside_the_bounds_is_drawn_again(kernel):
+    # A share 0.16 of N(1, 1) lies below the bound of an exponential target: a run stopped
+    # at the first replicate that started there.
+    def run(vectorize, pool):
+        return sample(
+            lambda x: -np.sum(x, axis=-1),
+            Normal([1.0], [1.0]),
+            60,
+            grad=lambda x: -np.ones_like(x),
+            kernel=kernel,
+            lower=0.0,
+            vectorize=vectorize,
+            pool=pool,
+            rng=0,
+        )
+
+    result = run(False, None)
+    assert np.all(result.measure.atoms > 0)
+    # A start depends on its replicate's stream alone, so on neither the batch nor the pool.
+    with ThreadPoolExecutor(2) as pool:
+        assert_same_replicates(run(False, pool)._replicates, result._replicates)
+    np.testing.assert_allclose(run(True, None).mean().value, result.mean().value, rtol=1e-9)
+
+
+def test_a_start_at_one_point_is_inside_ordinary_bounds():
+    # The draws have no spread there, and near 0 no size either.
+    start = Empirical([[0.0, 1e-13]])
+    sampler = CoupledSampler(
+        gaussian_log_prob, start, kernel="rwmh", lower=[-1e3, -1e3], upper=[1e3, 2e3], rng=0
+    )
+    assert isinstance(sampler.kernel, Pullback)
+
+
+@pytest.mark.parametrize("bounds", [(-1e17, 1e17), (-1e16, None), (-1e300, None)])
+def test_a_bound_too_large_for_the_resolution_of_the_draws_raises(bounds):
+    # x + 1e17 loses x, and the chains targeted another distribution without a warning.
+    lower, upper = bounds
+    with pytest.raises(ValueError, match=r"bounds of coordinate 1, .* give inf"):
+        CoupledSampler(
+            gaussian_log_prob,
+            INIT,
+            lower=[-np.inf, lower],
+            upper=None if upper is None else [np.inf, upper],
+            rng=0,
+        )
+
+
+def test_bounds_near_a_narrow_parameter_far_from_zero_are_accepted():
+    center = np.array([2459000.5, 0.5])
+    sampler = CoupledSampler(
+        lambda x: gaussian_log_prob((x - center) / 1e-3),
+        Normal(center, [1e-6, 1e-6]),
+        kernel="rwmh",
+        lower=[2459000.0, 0.0],
+        upper=[2459001.0, 1e12],
+        rng=0,
+    )
+    assert isinstance(sampler.kernel, Pullback)
 
 
 def test_a_merged_result_keeps_the_target_check():

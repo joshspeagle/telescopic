@@ -10,22 +10,36 @@ All notable changes to this project are documented here. The format follows
 
 - Checkpoints and saved results record the log-density at 8 draws of the initial
   distribution, which `n_log_prob` does not count.
+- Tuning warns when a step size collapses, as HMC's does at an undeclared edge of the
+  support.
 
 ### Changed
 
+- `detect_exponential_warp` takes `delta` in standard deviations of `points`, and
+  `min_gamma` and `max_gamma` per conditional standard deviation of the driver. The
+  default `max_gamma` is now 10.
+- With `lower` or `upper`, the automatic mode also looks for warps, on the unbounded
+  scale.
+- `find_modes`, and so the automatic mode, starts from 32 draws up to 8 dimensions, where
+  it took 8 to 16, and from up to 28 below 16 dimensions, and stops a search that reaches
+  a mode it already has.
+- The strategy `warped_block` runs no adaptive Metropolis chains. Its report leaves
+  `rhat`, `acceptance`, `n_steps` and `initial_width` unset.
+- The automatic mode checks its Laplace fit with short chains, and tunes on the pilot
+  where they do not move. It leaves such chains out of a fitted start, with a note or a
+  warning.
+- The automatic mode tunes differently, so a saved run that it tuned in 0.5.0 can resume
+  with another kernel, with a warning, or raise. Finish such runs with 0.5.0.
+- The tuning chains run again after a start far narrower than the target, and warn if
+  their covariance does not settle.
+- With `lower` or `upper`, a draw of the initial distribution outside the bounds is drawn
+  again, where it stopped the run. A finite bound too large for float64 to resolve the
+  parameter raises.
 - `Estimate` and the summary print a value to two significant digits of its standard
   error, with at least 6 significant digits, and meeting times as integers.
 
 ### Fixed
 
-- `telescopic.warps.detect_gaussian_block_warp`, and so the automatic mode, accepts good
-  warps it refused for a misfit far out in the tails, as of a non-centered hierarchical
-  model from a wide start: it now compares the driver's marginal density with the warp's
-  there, and no longer the density at the worst of 64 draws. It computes the driver's log
-  marginal without cancellation where the points reach deep into a funnel's neck, and
-  ends its grid where float64 stops resolving the block, separable blocks included, so
-  that it refuses a warp for the mass past that end where it is not negligible, and says
-  so (#284).
 - Resuming a result or a checkpoint after the log-density changed raises `ValueError`; it
   mixed or returned replicates of the old target. Another covariance of a given kernel
   warns.
@@ -36,8 +50,27 @@ All notable changes to this project are documented here. The format follows
   `n_outside_support`, and the estimates take no control variates.
 - `Result.estimate`, `Result.quantile` and `SignedMeasure.per_replicate` raise `TypeError`
   when `h` does not return real numbers or booleans.
-- A NaN log-density at a point beyond `1e100` in some coordinate is a
-  rejection; it stopped runs whose HMC trajectories diverged.
+- A NaN log-density at a point beyond `1e100` in some coordinate, or in a proposal of
+  dual averaging, is a rejection; it stopped runs whose HMC trajectories diverged.
+- `detect_exponential_warp` and `detect_polynomial_shear` no longer depend on the units of
+  the coordinates, which could cost a funnel or a banana its warp.
+- `detect_exponential_warp` probes every coordinate, misses fewer funnels, and no longer
+  takes some bananas and logistic regressions for funnels. `detect_polynomial_shear` probes
+  every coordinate too.
+- `detect_polynomial_shear` refuses a mode in a funnel's neck, where its shear gave
+  confidently wrong intervals.
+- `detect_gaussian_block_warp` accepts warps of hierarchical models that it refused from
+  wide starts, and refuses a warp when mass that is not negligible lies past the end of
+  its grid (#284).
+- `detect_gaussian_block_warp` names the edge of the driver's support when its grid ends
+  there, and sets no reference marginal, which made correct runs warn.
+- `GaussianBlockWarp` no longer sends points past its grid exponentially far when the
+  block is correlated, which stopped the automatic mode with "log_prob returned nan" at
+  some seeds.
+- The automatic mode no longer drops the mode of a target whose coordinates have different
+  units, or whose start is a tight ball or a point.
+- `laplace_covariance` shortens its differences at a mode that is narrow against its
+  distance from 0, such as an epoch of 2459000.5 ± 0.001, where it was far too wide.
 - `check_coupling` sees an error in a coordinate whose scale is small beside another's.
 - `RandomWalkProposal` and `LangevinProposal` refuse a wrong `inverse` of a factor whose
   coordinates have very different scales.

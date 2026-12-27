@@ -163,9 +163,10 @@ result = telescopic.sample(
   estimates, where the log-density is more than $10^5$ below its value at a typical start
   and the gradient does not explain the fall. A smaller penalty goes unnoticed, and so does
   any penalty in a run without a gradient.
-- NaN and `+inf` raise `ValueError` with the point. NaN counts as
-  `-inf` at a point with a coordinate beyond $10^{100}$ in magnitude, which a trajectory of
-  HMC that diverges reaches.
+- NaN and `+inf` raise `ValueError` with the point. There are two exceptions, where NaN
+  counts as `-inf`: a point with a coordinate beyond $10^{100}$ in magnitude, which a
+  trajectory of HMC that diverges reaches, and the proposals of dual averaging, which
+  tunes a step size and whose first steps can be far too large.
 
 SciPy returns NaN for a negative scale, so a model of 20 observations whose scale is not
 restricted fails at the first chain that proposes one:
@@ -364,13 +365,17 @@ log-density on an unconstrained scale, avoids both.
 The arguments `lower` and `upper` of {func}`telescopic.sample` and
 {class}`telescopic.CoupledSampler` declare a box $\ell < x < \upsilon$: one float for
 every coordinate or one value per coordinate, with `-np.inf` or `np.inf` where there is
-none. The kernel then runs on an unbounded scale $u$, with
-$x = \ell + \log(1 + e^u)$ for a lower bound alone, $x = \upsilon - \log(1 + e^u)$ for
-an upper bound alone and $x = \ell + (\upsilon - \ell)/(1 + e^{-u})$ for both, and the
-log-density of $u$ includes the Jacobian of the map, so the estimates are of the target
-itself. Step sizes, covariances and tuning act on $u$. The bounds must contain the
-support: bounds narrower than it truncate the target to the box. A draw of the initial
-distribution on or outside them raises `ValueError`. We sample the model of
+none. The kernel then runs on an unbounded scale $u$, with $x = \ell + \log(1 + e^u)$ for
+a lower bound alone, $x = \upsilon - \log(1 + e^u)$ for an upper bound alone and
+$x = \ell + (\upsilon - \ell)/(1 + e^{-u})$ for both, and the log-density of $u$ includes
+the Jacobian of the map, so the estimates are of the target itself. Step sizes,
+covariances and tuning act on $u$. The bounds must contain the support: bounds narrower
+than it truncate the target to the box. A draw of the initial distribution on or outside
+them is drawn again, which restricts the initial distribution to the box and leaves the
+estimates unbiased. After 1,000 such draws in a row it raises `ValueError`, and so does an
+array of points with one outside. A coordinate without a bound takes `-np.inf` or
+`np.inf`. A large number in its place, such as $-10^{17}$, raises `ValueError` where it
+costs the draws of the initial distribution their resolution. We sample the model of
 [Special values](#special-values), whose scale is positive:
 
 ```{code-cell} python

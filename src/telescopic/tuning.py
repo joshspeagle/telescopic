@@ -60,12 +60,26 @@ N_CHAINS = 4
 # Draws from the initial distribution per pilot chain, whose first is its start.
 STARTS_PER_CHAIN = 25
 DUAL_AVERAGING_STEPS = 1000
+# The pilot chains run again from their last states while the covariance they started from
+# is narrower than this times what they then sampled, at most MAX_ROUNDS times in all.
+NARROW_WIDTH = 0.1
+MAX_ROUNDS = 4
+# A step size tuned to less than this times the first one warns: at an edge of the support
+# that the target does not declare, HMC's fell to 4e-4 of it on an exponential density and
+# to 0.03 on a half-normal; without an edge the smallest measured was 0.18, on a Student-t_2.
+COLLAPSED = 0.05
 # Steps of the pilot chains whose random numbers are drawn at once.
 DRAW_BLOCK = 256
 # find_modes: two optima of one mode lie within SEPARATION local standard deviations of
 # each other, and an optimum within MAX_DECREMENT of its maximum is a mode (DECISIONS #295).
 SEPARATION = 2.0
 MAX_DECREMENT = 0.5
+# A search that comes this close to a mode already kept, in its local standard deviations,
+# stops there.
+REACHED = 0.1
+# laplace_covariance: the longest step of its differences, in standard deviations along the
+# coordinate, that needs no shorter one. Its relative error is of order the square.
+MAX_DIFFERENCE_STEP = 0.01
 
 
 # Spec R-TUNE-1 and section 5.3.
@@ -73,17 +87,19 @@ MAX_DECREMENT = 0.5
 class TuningReport:
     r"""What a tuning pilot found.
 
-    The automatic mode's ``"unimodal"`` and ``"multimodal"`` strategies tune without the
-    adaptive Metropolis pilot chains (:class:`~telescopic.auto.Auto`), so their report
-    leaves the fields that only those chains give unset: ``acceptance``, ``rhat``,
-    ``n_steps`` and ``initial_width`` are ``None``, and the warnings that read them, of
-    chains that disagree and of a start far wider than the target, do not run.
+    The automatic mode's ``"warped_block"``, ``"unimodal"`` and ``"multimodal"`` strategies
+    tune without the adaptive Metropolis pilot chains, but for a ``"unimodal"`` whose
+    Laplace fit fails its check (:class:`~telescopic.auto.Auto`). Their report leaves the
+    fields that only those chains give unset: ``acceptance``, ``rhat``, ``n_steps`` and
+    ``initial_width`` are ``None``, and the warnings that read them, of chains that disagree
+    and of a start far wider than the target, do not run.
 
     Attributes
     ----------
     mean, cov : ndarray, shapes (d,) and (d, d)
-        Mean and covariance of the pilot chains' second halves, pooled; for those two
-        strategies, the mode of largest mass and its Laplace covariance.
+        Mean and covariance of the pilot chains' second halves, pooled; for the last two
+        of those strategies, the mode of largest mass and its Laplace covariance, and for
+        ``"warped_block"``, 0 and :math:`I`.
     acceptance : ndarray, shape (4,), optional
         Acceptance rates of the chains' second halves.
     rhat : ndarray, shape (d,), optional
@@ -98,7 +114,8 @@ class TuningReport:
         relative to their median: large values announce heavy-tailed meeting times.
     initial_width : float, optional
         How many times wider than the target the initial distribution is, as
-        ``initial_width`` of :class:`PilotRun` defines it.
+        ``initial_width`` of :class:`PilotRun` defines it; ``None`` where the pilot started
+        from the automatic mode's own fit.
     strategy : str, optional
         For a kernel that :class:`~telescopic.auto.Auto` chose, the strategy it
         chose: ``"warped_block"``, ``"warped_exponential"``, ``"warped_shear"``,
@@ -214,11 +231,7 @@ class PilotRun:
         float or None
             ``None`` when no coordinate spreads in both.
         """
-        spread = np.diag(self._pooled_cov)
-        both = (self.initial_var > 0) & (spread > 0)
-        if not both.any():
-            return None
-        return float(np.exp(0.5 * np.mean(np.log(self.initial_var[both] / spread[both]))))
+        return _relative_width(self.initial_var, np.diag(self._pooled_cov))
 
     @cached_property
     def cov(self) -> FloatArray:
@@ -276,6 +289,15 @@ class PilotRun:
         )
 
 
+def _relative_width(variances: FloatArray, others: FloatArray) -> float | None:
+    # The geometric mean of the ratio of the standard deviations over the coordinates in
+    # which both are positive, or None if there is none.
+    both = (variances > 0) & (others > 0)
+    if not both.any():
+        return None
+    return float(np.exp(0.5 * np.mean(np.log(variances[both] / others[both]))))
+
+
 def _chain_starts(initial: Any, root: Any, n_per_chain: int) -> FloatArray:
     # The draws of the initial distribution for the tuning chains, shape
     # (N_CHAINS, n_per_chain, d): chain i's from replicate i of the tuning namespace, its
@@ -324,7 +346,7 @@ def adaptive_metropolis(
     rng : None, int, numpy.random.SeedSequence or numpy.random.Generator
         The root of the chains' random streams.
     n_steps : int, optional
-        Steps per chain, at least 3; :math:`\max(2000, 200d, 10d^2)` by default.
+        Steps per chain and round, at least 3; :math:`\max(2000, 200d, 10d^2)` by default.
 
     Returns
     -------
@@ -332,9 +354,21 @@ def adaptive_metropolis(
         The second halves of the chains, and the variances of the draws from the
         initial distribution.
 
+    Warns
+    -----
+    ConvergenceWarning
+        When the chains still widen by more than 10 times in the last of 4 rounds, as from
+        a start far narrower than the target.
+
     Notes
     -----
-    Cost: ``4 (n_steps + 1)`` log-density evaluations and about ``n_steps / ceil(d/20)``
+    A start far narrower than the target leaves the covariance close to singular beyond
+    about 20 dimensions. So while the starting covariance's standard deviations are less
+    than 0.1 of those of the second halves, in the geometric mean over the coordinates, the
+    chains run ``n_steps`` more from their last states, with the covariance starting at the
+    diagonal of those halves' variances, for at most 4 rounds. The result is the last round's.
+
+    Cost, for each round: ``4 (n_steps + 1)`` log-density evaluations and about ``n_steps / ceil(d/20)``
     Cholesky factorizations: beyond 20 dimensions the chains refactor the covariance and
     keep their states every :math:`\lceil d/20\rceil` steps, or fewer for a short pilot.
     """
@@ -345,7 +379,7 @@ def adaptive_metropolis(
     root = root_seed(rng)
     initial = as_initial(initial)
     points = _chain_starts(initial, root, STARTS_PER_CHAIN)
-    x, d = points[:, 0].copy(), points.shape[2]
+    d = points.shape[2]
     # Learning a covariance takes of order d^2 steps. Beyond 20 dimensions, refactoring the
     # covariance and keeping states only every ceil(d/20) steps, or fewer so that each
     # chain keeps two, bounds the factorizations by 10 d^2 / ceil(d/20) and the stored
@@ -355,12 +389,47 @@ def adaptive_metropolis(
     # serve them in a run (spec section 6.1), in blocks of steps: a request per step cost
     # about a fifth of a step at small d.
     children = [replicate_sources(replicate_generator(root, TUNING, i)) for i in range(N_CHAINS)]
+    # The draws' variances give the initial width, for the warning about a start far wider
+    # than the target (DECISIONS #259), and start the covariance; the identity would
+    # dominate small variances for thousands of steps.
+    initial_var = points.reshape(-1, d).var(axis=0, ddof=1)
+    variances = initial_var
+    x = points[:, 0].copy()
     log_p = target.log_prob(x)
+    for _ in range(MAX_ROUNDS):
+        variances = np.where(variances > 0, variances, 1.0)
+        pilot = _adapt(target, children, x, log_p, variances, initial_var, n_steps)
+        spread = np.diag(pilot._pooled_cov)
+        # From a start far narrower than the target, the first steps' small moves leave the
+        # covariance close to singular beyond about 20 dimensions.
+        width = _relative_width(variances, spread)
+        if width is None or width >= NARROW_WIDTH:
+            return pilot
+        x, log_p, variances = pilot.samples[:, -1], pilot.log_prob[:, -1], spread
+    warn(
+        f"the tuning chains still widened by more than {1 / NARROW_WIDTH:g} times in the last of "
+        f"{MAX_ROUNDS} rounds of {n_steps} steps: the initial distribution is far narrower than "
+        "the target, or the target is improper, and the tuned covariance is too small; start "
+        "from draws as wide as the target",
+        ConvergenceWarning,
+    )
+    return pilot
+
+
+def _adapt(
+    target: Target,
+    children: list[list[np.random.Generator]],
+    x: FloatArray,
+    log_p: FloatArray,
+    variances: FloatArray,
+    initial_var: FloatArray,
+    n_steps: int,
+) -> PilotRun:
+    # One round of the chains of adaptive_metropolis from the rows of x, of log-densities
+    # log_p, with the covariance starting at the diagonal of variances.
+    d = x.shape[1]
     log_scale = np.full(N_CHAINS, np.log(OPTIMAL_SCALE**2 / d))
-    # The initial distribution's scales start the covariance; the identity would dominate
-    # small variances for thousands of steps.
-    variance = points.reshape(-1, d).var(axis=0, ddof=1)
-    mean, total = x.mean(axis=0), np.diag(np.where(variance > 0, variance, 1.0))
+    mean, total = x.mean(axis=0), np.diag(variances)
     ridge = 1 + 1e-12 * np.eye(d)
     first_kept = n_steps // 2
     stride = min(-(-d // 20), n_steps - first_kept - 1)
@@ -423,9 +492,7 @@ def adaptive_metropolis(
             f"tuning chain {int(np.argmin(accepted))} accepted no proposal in its second "
             "half: start inside the support of the target, or give the kernel's parameters"
         )
-    # The draws' variances give the initial width, for the warning about a start far
-    # wider than the target (DECISIONS #259).
-    return PilotRun(samples, kept_log_p, accepted / (n_steps - first_kept), n_steps, variance)
+    return PilotRun(samples, kept_log_p, accepted / (n_steps - first_kept), n_steps, initial_var)
 
 
 # Spec sections 5.4 and 5.5.
@@ -440,7 +507,8 @@ def dual_averaging(
     r"""A step size whose mean acceptance probability is ``target_acceptance``.
 
     One chain per pilot chain runs ``kernel_at(step_size)`` from that chain's last state,
-    where a gradient that is not finite where the log-density is counts as 0.
+    where a gradient that is not finite where the log-density is counts as 0, and a
+    proposal whose log-density is NaN is rejected.
     After step :math:`t` the step size becomes
     :math:`\epsilon_t = \exp(\mu - \sqrt t\,\bar H_t/\gamma)`, where :math:`\bar H_t`
     averages the target acceptance minus the chains' mean acceptance probability with
@@ -475,12 +543,23 @@ def dual_averaging(
         If a chain accepts no proposal in its 1000 steps, with acceptance probability 0
         at every step, as from a start outside the support that its proposals never
         leave, which drives the step size toward 0.
+
+    Warns
+    -----
+    ConvergenceWarning
+        When the result is less than 0.05 of ``step_size``, as for HMC on a density that
+        stops at an edge which ``lower`` and ``upper`` do not declare.
     """
     target_acceptance = real("target_acceptance", target_acceptance, 0, 1)
     step_size = real("step_size", step_size, 0, np.inf)
     return _dual_averaging(
         kernel_at, target, pilot.samples[:, -1], rng, target_acceptance, step_size
     )
+
+
+class _StepSizeError(ValueError):
+    # Dual averaging found no usable step size.
+    pass
 
 
 def _dual_averaging(
@@ -490,11 +569,13 @@ def _dual_averaging(
     rng: Seed,
     target_acceptance: float,
     step_size: float,
+    *,
+    strict: bool = False,
 ) -> float:
     # dual_averaging from the rows of starts: a pilot's last states, or the automatic
     # mode's draws of its fitted start. A chain that can accept no proposal, as from a
     # start of density 0 that the proposals do not leave, drives the step size toward 0,
-    # so it raises.
+    # so it raises; with strict, so does a step size that collapsed, in place of a warning.
     root = root_seed(rng)
     draws = tuning_draws(root, len(starts), N_CHAINS)
     # Not init_state, which raises at a gradient that is not finite where the density is:
@@ -502,6 +583,7 @@ def _dual_averaging(
     # them, so such a gradient is taken as 0 there too (DECISIONS #113).
     from telescopic.kernels.base import evaluate
 
+    first = step_size
     kernel = kernel_at(step_size)
     kernel.check_ndim(starts.shape[1])
     kernel.check_target(target)
@@ -510,19 +592,34 @@ def _dual_averaging(
     mu, h_bar, log_average = np.log(10 * step_size), 0.0, 0.0
     accepted = np.zeros(len(starts))
     for t in tuning_steps(range(1, DUAL_AVERAGING_STEPS + 1), "tuning the step size"):
-        state, acceptance = kernel_at(step_size).step(target, state, draws)
+        # The early step sizes can be so large that a proposal's log-density overflows to
+        # NaN, which says nothing of the target.
+        with target._nan_outside():
+            state, acceptance = kernel_at(step_size).step(target, state, draws)
         accepted += acceptance
         h_bar += (target_acceptance - float(np.mean(acceptance)) - h_bar) / (t + 10)
         log_step = mu - np.sqrt(t) * h_bar / 0.05
         log_average += t**-0.75 * (log_step - log_average)
         step_size = float(np.exp(log_step))
     if not accepted.all():
-        raise ValueError(
+        raise _StepSizeError(
             f"tuning chain {int(np.argmin(accepted))} accepted no proposal while its step size "
             "was tuned: start inside the support of the target, or give the kernel's "
             "step_size"
         )
-    return float(np.exp(log_average))
+    step_size = float(np.exp(log_average))
+    if step_size < COLLAPSED * first:
+        message = (
+            f"the step size fell from {first:.3g} to {step_size:.3g} while it was tuned, so the "
+            "chains barely move, or HMC takes very many leapfrog steps: a trajectory that "
+            "crosses the edge of the support is rejected whole; if the density stops at an "
+            "edge, declare it with lower and upper; if it does not, check the gradient and "
+            "the kernel's cov, or give its step_size"
+        )
+        if strict:
+            raise _StepSizeError(message)
+        warn(message, ConvergenceWarning)
+    return step_size
 
 
 # Spec R-TUNE-2.
@@ -570,12 +667,14 @@ def choose_k(meeting_times: npt.ArrayLike, quantile: float = 0.99) -> int:
 
 
 def _mode_starts(dist: Any, root: Any, n_starts: int | None = None) -> FloatArray:
-    # The starts of find_modes, min(16, max(8, 2d)) draws by default, which the automatic
-    # mode also probes.
+    # The starts of find_modes, of which the automatic mode probes the first. By default 32
+    # draws up to 8 dimensions, so that a mode whose basin holds a share 0.1 of the initial
+    # distribution is missed with probability 0.03, and 16 from 16 dimensions on, where
+    # each search takes more gradients.
     generator = replicate_generator(root, TUNING, 0)
     first = draw(dist, generator)
     d = len(first)
-    n = min(16, max(8, 2 * d)) if n_starts is None else n_starts
+    n = max(16, min(32, 256 // d)) if n_starts is None else n_starts
     return np.asarray([first, *(draw(dist, generator, d) for _ in range(n - 1))])
 
 
@@ -629,7 +728,10 @@ def find_modes(
     rng : None, int, numpy.random.SeedSequence or numpy.random.Generator
         The root of the random stream used to draw starting points.
     n_starts : int, optional
-        Number of starting points, at least 1. Defaults to ``min(16, max(8, 2 * d))``.
+        Number of starting points, at least 1. Defaults to
+        ``max(16, min(32, 256 // d))``. The probability that no start falls in a basin
+        that holds a share :math:`p` of ``initial`` is :math:`(1 - p)^n`: 0.03 for
+        :math:`p = 0.1` and 32 starts.
     max_modes : int
         Maximum number of modes to return, at least 1.
     max_iter : int, optional
@@ -662,7 +764,9 @@ def find_modes(
     Notes
     -----
     Each start costs at most ``max_iter`` L-BFGS-B iterations, of one gradient evaluation
-    or a few each, and each optimum :math:`2d` gradient evaluations more. Optima closer
+    or a few each, and each optimum :math:`2d` gradient evaluations more. A search that
+    comes within 0.1 standard deviations of a mode already kept, without a higher density,
+    stops there. Optima closer
     than 2 standard deviations are one mode, so a mixture whose components are closer
     than that gives one mode where it may have two maxima.
 
@@ -716,6 +820,18 @@ def find_modes(
     precisions: list[FloatArray] = []
     rejected: list[FloatArray] = []
 
+    def reached(x: FloatArray) -> bool:
+        # Whether the search has come to a kept mode, whose maximum it does not improve.
+        return any(
+            best[1] <= log_prob and _distance(x - mode, precision) <= REACHED
+            for mode, log_prob, precision in zip(modes, log_probs, precisions, strict=True)
+        )
+
+    def stop(xk: FloatArray) -> None:
+        # Most of a search's evaluations polish its maximum, which a kept mode does not need.
+        if reached(xk):
+            raise StopIteration
+
     for i in np.argsort(-start_log_probs, kind="stable"):
         if not np.isfinite(start_log_probs[i]):
             continue
@@ -739,9 +855,12 @@ def find_modes(
                 starts[i],
                 jac=True,
                 method="L-BFGS-B",
+                callback=stop,
                 options={"maxiter": max_iter, "gtol": 0.0, "ftol": 0.0},
             )
         x, log_prob, gradient = best
+        if reached(x):
+            continue
         if gradient is None:
             rejected.append(x)
             continue
@@ -815,10 +934,12 @@ def laplace_covariance(target: Target, mode: npt.ArrayLike) -> FloatArray:
     \max(1, \lvert m_i\rvert)` along coordinate :math:`i`
     (:math:`\varepsilon_\mathrm{mach}` the float64 machine epsilon). Differences of the
     gradient are exact for a Gaussian at any step. For another shape the step must be
-    small against the mode's width, which it is unless the mode is far narrower than
-    :math:`\max(1, \lvert m_i\rvert)`; for a Student-:math:`t_5` mode of scale 1 at
-    :math:`10^6` the variance comes out 8 times too large. Costs :math:`2d` gradient
-    evaluations in one call.
+    small against the mode's width. So where :math:`h_i` exceeds 0.01 of
+    :math:`s_i`, the standard deviation of coordinate :math:`i` given the others that the
+    differences just gave, they are repeated with :math:`h_i = (\varepsilon_\mathrm{mach}
+    \max(s_i, \lvert m_i\rvert)\,s_i^2)^{1/3}`, until no step shortens by half. Costs
+    :math:`2d` gradient evaluations in one call, and as many for each repeat, which only a
+    mode far narrower than :math:`\max(1, \lvert m_i\rvert)` needs.
 
     Parameters
     ----------
@@ -1035,13 +1156,41 @@ def scan_step_size(
 
 
 def _negative_hessian(target: Target, mode: FloatArray) -> FloatArray:
-    # Central differences of the gradient, exact for a Gaussian at any step (DECISIONS #290).
+    # The differences are repeated with a shorter step along the coordinates where the step
+    # is not short against the standard deviation just found given the others. That one can
+    # itself come from too long a step, so it is a loop; a step at least halves each time.
+    eps = np.finfo(np.float64).eps
+    step = np.cbrt(eps) * np.maximum(np.abs(mode), 1.0)
+    negative = _gradient_differences(target, mode, step)
+    while True:
+        sd = 1.0 / np.sqrt(np.diag(negative))
+        # Balances the truncation error, of order (h / sd)^2, with that of rounding
+        # x + h, of order eps |x| / h, and stays above the spacing of floats at x.
+        shorter = np.cbrt(eps * np.maximum(np.abs(mode), sd) * sd**2)
+        shorter = np.maximum(shorter, 4 * np.spacing(np.abs(mode)))
+        long = (step > MAX_DIFFERENCE_STEP * sd) & (shorter < 0.5 * step)
+        # A gradient in float32 has no digits left at a shorter step.
+        if target._is_narrow or not long.any():
+            return negative
+        step = np.where(long, shorter, step)
+        try:
+            negative = _gradient_differences(target, mode, step, refined=True)
+        except ValueError:  # rounding took over: the last differences are the best
+            return negative
+
+
+def _gradient_differences(
+    target: Target, mode: FloatArray, step: FloatArray, *, refined: bool = False
+) -> FloatArray:
+    # Central differences of the gradient, exact for a Gaussian at any step (DECISIONS
+    # #290); over the distance between the rounded points, which a short step at a large
+    # coordinate changes. A refined step is too short for a gradient computed in float32 and
+    # returned as float64, whose values all are float32 numbers.
     d = len(mode)
-    step = np.cbrt(np.finfo(np.float64).eps) * np.maximum(np.abs(mode), 1.0)
-    offsets = step[:, None] * np.eye(d)
+    above, below = mode + step * np.eye(d), mode - step * np.eye(d)
     zeroed = target.n_grad_zeroed
-    log_probs, grads = target.log_prob_and_grad(np.concatenate([mode + offsets, mode - offsets]))
-    negative = -(grads[:d] - grads[d:]) / (2.0 * step[:, None])
+    log_probs, grads = target.log_prob_and_grad(np.concatenate([above, below]))
+    negative = -(grads[:d] - grads[d:]) / np.diag(above - below)[:, None]
     negative = 0.5 * (negative + negative.T)
     diagonal = np.diag(negative)
     reliable = (
@@ -1049,6 +1198,7 @@ def _negative_hessian(target: Target, mode: FloatArray) -> FloatArray:
         and np.isfinite(log_probs).all()
         and np.isfinite(negative).all()
         and (diagonal > 0).all()
+        and not (refined and np.all(grads == grads.astype(np.float32)))
     )
     if reliable:
         # The condition number of the matrix scaled to a unit diagonal, which does not

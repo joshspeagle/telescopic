@@ -29,13 +29,13 @@ from telescopic._types import (
     real_array,
 )
 from telescopic.auto import Auto
-from telescopic.initial import Empirical, as_initial, draw
+from telescopic.initial import Empirical, _Inside, as_initial, draw
 from telescopic.kernels import HMC, MALA, Independence, Kernel, RandomWalk
 from telescopic.results import Result
 from telescopic.target import Target
 from telescopic.tuning import TuningReport, choose_k
 from telescopic.warnings import ConvergenceWarning, InputWarning, warn
-from telescopic.warps import BoxWarp, Pullback
+from telescopic.warps import BoxWarp, Pullback, _ComposedWarp
 
 __all__ = ["CoupledSampler", "sample"]
 
@@ -59,6 +59,11 @@ PILOT_SETTINGS = engine.Settings(0, 0, 1, max_iter=PILOT_MAX_ITER, store=False)
 # since Result.quantile sorts the atoms that are not consecutive repeats
 # (notes/experiments/i73_memory_peak.out and DECISIONS #131, #183, at 46da27f).
 PEAK_PER_STORED = 3
+# The draws of the initial distribution at which lower and upper are checked, and the largest
+# rounding error of the map to their unbounded scale and back, in the draws' standard
+# deviations: at 0.01 it adds 1e-4 to a relative variance.
+BOUNDS_DRAWS = 25
+MAX_ROUNDING = 0.01
 # The warnings of spec section 7.4 that a run emits as they happen, not at its end, or as
 # it ends for slow pairs on a pool.
 _LIVE = ("slow", "tuning", "wide")
@@ -116,14 +121,18 @@ class CoupledSampler:
         automatic mode chooses the kernel and the initial distribution when tuned.
     lower, upper : float or array_like of shape (d,), optional
         Bounds that contain the support, ``-inf`` or ``inf`` for a coordinate without
-        one; bounds narrower than the support truncate the target to them. Given
+        one; bounds narrower than the support truncate the target to them. A bound so large
+        that rounding on the unbounded scale moves the draws of ``init`` by more than 0.01
+        of their standard deviation, as :math:`-10^{17}` in place of ``-inf``, raises. Given
         either, the kernel runs on the unbounded scale of a
         :class:`~telescopic.warps.BoxWarp`, as ``Pullback(kernel, BoxWarp(lower,
         upper))``, so its proposals never leave the bounds; the estimates are of the
         target itself. A kernel already wrapped in that Pullback, as a result's is, is
-        kept; one holding another Pullback, or a Gibbs component, raises. The initial
-        distribution must draw inside the bounds. The automatic mode then chooses on the
-        unbounded scale, its modes mapped there, without looking for warps.
+        kept; one holding another Pullback, or a Gibbs component, raises. A draw of
+        ``init`` outside the bounds is drawn again, so the chains start from
+        :math:`\pi_0` restricted to them; it raises after 1,000 draws outside in a row, and
+        every point of an array must lie inside. The automatic mode then chooses on the
+        unbounded scale, its modes mapped there, and looks for warps there.
     names : sequence of str, optional
         Parameter names for summaries.
     pool : None, int, executor or pool
@@ -174,8 +183,9 @@ class CoupledSampler:
         choice; with ``lower`` or ``upper``, a :class:`~telescopic.warps.Pullback` through a
         :class:`~telescopic.warps.BoxWarp`.
     initial : object
-        The initial distribution, with ``rvs(random_state=generator)``: ``init``, or the
-        one the automatic mode fitted once the kernel is tuned.
+        The initial distribution, with ``rvs(random_state=generator)``: ``init``, restricted
+        to the bounds with ``lower`` or ``upper``, or the one the automatic mode fitted once
+        the kernel is tuned.
     gradient_check : telescopic.diagnostics.GradientCheck or None
         What the gradient check compared; ``None`` when it did not run.
     tuning : TuningReport or None
@@ -237,7 +247,9 @@ class CoupledSampler:
         self.ndim = len(point)
         self.kernel.check_ndim(self.ndim)
         if lower is not None or upper is not None:
-            self.kernel = _bounded(self.kernel, lower, upper, self.initial, point)
+            warp = _box(lower, upper, self.ndim)
+            self.kernel = _bounded(self.kernel, warp)
+            self.initial = _inside(self.initial, warp, self.seed)
         # The dimension comes from a draw, so a length error blames the initial distribution.
         draws = "the initial distribution draws points"
         self.names = None if names is None else parameter_names(names, self.ndim, draws)
@@ -1408,17 +1420,8 @@ def _directory(checkpoint: Any) -> Path | None:
     return path
 
 
-def _bounded(
-    kernel: Kernel,
-    lower: npt.ArrayLike | None,
-    upper: npt.ArrayLike | None,
-    initial: Any,
-    point: FloatArray,
-) -> Kernel:
-    # The kernel on the unbounded scale of the box lower < x < upper; a scalar bound holds
-    # in every coordinate. point, a draw of the initial distribution, and every point of
-    # an empirical one, must lie inside.
-    ndim = len(point)
+def _box(lower: npt.ArrayLike | None, upper: npt.ArrayLike | None, ndim: int) -> BoxWarp:
+    # The box lower < x < upper; a scalar bound holds in every coordinate.
     bounds = []
     for name, values in (("lower", lower), ("upper", upper)):
         if values is not None:
@@ -1432,17 +1435,47 @@ def _bounded(
             f"lower and upper must have shape ({ndim},), the dimension of the initial "
             f"distribution's draws, not ({warp.ndim},)"
         )
+    return warp
+
+
+def _inside(initial: Any, warp: BoxWarp, seed: np.random.SeedSequence) -> Any:
+    # The initial distribution restricted to the bounds, a draw outside them being drawn
+    # again; every point of an empirical one must lie inside.
+    if isinstance(initial, _Inside):
+        initial = initial.initial  # a result's
+    if isinstance(initial, Empirical):
+        x = initial.points
+    else:
+        initial = _Inside(initial, warp.lower, warp.upper)
+        generator = replicate_generator(seed, MAIN, 0)
+        x = np.asarray([initial.rvs(random_state=generator) for _ in range(BOUNDS_DRAWS)])
     try:
-        warp.x_to_u(initial.points if isinstance(initial, Empirical) else point[None, :])
+        u = warp.x_to_u(x)
     except ValueError as error:
         raise ValueError(f"{error}: the initial distribution must draw inside them") from None
-    if isinstance(kernel, Pullback) and repr(kernel.warp) == repr(warp):
-        inner = kernel.kernel
-        if isinstance(inner, Auto) and inner.detect_warps:
-            return Pullback(Auto(inner.modes, inner.max_modes, detect_warps=False), warp)
-        return kernel  # already run through these bounds, as a result's kernel is
+    # A bound far larger than the scale of x rounds x away on the unbounded scale, and the
+    # chains then target a lattice.
+    moved, sd = np.abs(warp.u_to_x(u) - x).max(axis=0), x.std(axis=0)
+    coarse = moved > MAX_ROUNDING * np.where(sd > 0, sd, np.maximum(np.abs(x[0]), 1.0))
+    if coarse.any():
+        j = int(np.argmax(coarse))
+        raise ValueError(
+            f"the bounds of coordinate {j}, {warp.lower[j]} and {warp.upper[j]}, are so large "
+            f"that rounding moves its draws from init by up to {moved[j]:.2g}, against their "
+            f"standard deviation of {sd[j]:.2g}: give inf for a coordinate without a bound, or "
+            "a wider init"
+        )
+    return initial
+
+
+def _bounded(kernel: Kernel, warp: BoxWarp) -> Kernel:
+    # The kernel on the unbounded scale of the box.
+    if isinstance(kernel, Pullback):
+        outer = kernel.warp.outer if isinstance(kernel.warp, _ComposedWarp) else kernel.warp
+        if repr(outer) == repr(warp):
+            return kernel  # already run through these bounds, as a result's kernel is
     if isinstance(kernel, Auto):
-        # Chosen on the unbounded scale, where a warp would nest a second Pullback.
+        # Chosen on the unbounded scale, where a warp it finds nests a second Pullback.
         modes = kernel.modes
         if modes is not None:
             try:
@@ -1451,7 +1484,7 @@ def _bounded(
                 raise ValueError(
                     f"the modes of Auto must lie inside the bounds: {error}"
                 ) from None
-        return Pullback(Auto(modes, kernel.max_modes, detect_warps=False), warp)
+        return Pullback(Auto(modes, kernel.max_modes, kernel.detect_warps), warp)
     if "Pullback(" in repr(kernel):
         raise ValueError(
             "lower and upper run the kernel through a BoxWarp, but the kernel already holds "

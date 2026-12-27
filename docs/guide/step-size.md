@@ -24,7 +24,9 @@ show that settings that suit HMC alone can fail to bring coupled chains together
 targets that are not log-concave, such as the banana of
 {func}`telescopic.examples.banana` from its default initial distribution, the automatic
 steps of MALA and HMC leave pilot {term}`pairs <pair>` apart. Log-concave targets can fail too, where
-the log-density curves more sharply than where the step was tuned. Where the largest
+the log-density curves more sharply than where the step was tuned. At an undeclared
+edge of the support HMC's automatic step can shrink until its chains barely move
+([Warnings of tuning alone](../reference/warnings.md#warnings-of-tuning-alone)). Where the largest
 eigenvalue of $\Sigma H$, with $\Sigma$ = `cov` and $H$ the Hessian of $-\log\pi$,
 exceeds $4/\epsilon^2$, MALA's proposals overshoot: on a Gaussian of that Hessian, the
 proposal mean lands farther from the mode than the chain. HMC's leapfrog steps are

@@ -17,7 +17,7 @@ from telescopic._random import (
     root_seed,
 )
 from telescopic.diagnostics import wide_start
-from telescopic.initial import Normal, draw
+from telescopic.initial import Normal, Uniform, draw
 from telescopic.kernels import HMC, MALA, Independence, Kernel, Mixture, RandomWalk
 from telescopic.target import Target
 from telescopic.testing import random_draws
@@ -74,6 +74,16 @@ def test_the_default_pilot_learns_a_correlated_covariance_in_fifty_dimensions():
     example = examples.gaussian(50)
     pilot = adaptive_metropolis(Target(example.log_prob, vectorize=True), example.initial, 0)
     assert whitened_condition_number(example.cov, pilot) < 10
+
+
+def test_a_start_far_narrower_than_the_target_tunes_on_until_its_covariance_settles():
+    # The ball of an emcee start, 1e-4 wide: the covariance after one round had an
+    # eigenvalue of 1e-4 in 30 dimensions, with an R-hat of 1.04.
+    target = Target(references.gaussian_log_prob, vectorize=True)
+    pilot = adaptive_metropolis(target, Normal(np.zeros(20), np.full(20, 1e-12)), 0)
+    assert np.linalg.eigvalsh(pilot.cov).min() > 0.4
+    assert pilot.initial_width < 1e-5  # still that of the initial distribution given
+    assert target.n_log_prob == 4 * (2 * pilot.n_steps + 1)
 
 
 def test_beyond_twenty_dimensions_the_acceptance_rate_counts_every_step():
@@ -167,16 +177,19 @@ def test_each_pilot_chain_steps_with_the_normals_of_its_own_replicate():
     np.testing.assert_allclose(ratios, np.broadcast_to(ratios[0], ratios.shape), rtol=1e-12)
 
 
-def test_each_pilot_chain_accepts_with_the_uniforms_of_its_own_replicate():
+def test_each_pilot_chain_accepts_with_the_uniforms_of_its_own_replicate(monkeypatch):
     # A log-density that ignores its points and returns fresh values at each call makes
     # each chain's acceptances a function of its values and its uniforms alone: the
     # pilot's log-densities are those of chains that read replicate c's uniforms in
-    # order, over 600 steps that cross two blocks of draws.
+    # order, over 600 steps that cross two blocks of draws. The chains widen for ever on
+    # such a target, so they stop after one round.
+    monkeypatch.setattr(tuning, "MAX_ROUNDS", 1)
     n_steps, values = 600, np.random.default_rng(1).normal(size=(601, N_CHAINS))
     calls = iter(values)
-    pilot = adaptive_metropolis(
-        Target(lambda x: next(calls), vectorize=True), START, rng=8, n_steps=n_steps
-    )
+    with pytest.warns(ConvergenceWarning, match="still widened .* is far narrower than"):
+        pilot = adaptive_metropolis(
+            Target(lambda x: next(calls), vectorize=True), START, rng=8, n_steps=n_steps
+        )
     root = root_seed(8)
     uniforms = np.array(
         [
@@ -331,6 +344,16 @@ def test_tuning_freezes_kernels_with_the_pilots_mean_and_covariance():
     assert mixed.max_weight_ratio == report.max_weight_ratio
 
 
+def test_a_mixture_reports_the_largest_weight_ratio_of_its_components():
+    class HeavyWeights(Independence):
+        def tune(self, target, initial, rng=None, *, pilot=None):
+            return super().tune(target, initial, rng, pilot=pilot)[0], pilot.report(1e6)
+
+    for kernels in ([Independence(), HeavyWeights()], [HeavyWeights(), Independence()]):
+        report = Mixture(kernels, [0.5, 0.5]).tune(TARGET, START, 2)[1]
+        assert report.max_weight_ratio == 1e6
+
+
 def test_a_mixture_tunes_a_kernel_that_overrides_tune():
     # The guide's interface for kernels of one's own: override tune, using the initial
     # distribution and the pilot that a mixture passes.
@@ -386,6 +409,22 @@ def test_dual_averaging_matches_hoffman_and_gelman():
 def test_dual_averaging_refuses_invalid_arguments(target_acceptance, step_size, error, message):
     with pytest.raises(error, match=message):
         dual_averaging(Exact, TARGET, PILOT, 7, target_acceptance, step_size)
+
+
+def test_a_step_size_that_collapses_at_an_undeclared_edge_warns_and_names_the_bounds(monkeypatch):
+    # HMC on an exponential density that is -inf below 0: its step fell to 4e-4, of 1,000
+    # leapfrog steps, without a warning. The first steps of the tuning show it.
+    monkeypatch.setattr(tuning, "DUAL_AVERAGING_STEPS", 20)
+    sampler = CoupledSampler(
+        lambda x: np.where(x[:, 0] > 0, -x[:, 0], -np.inf),
+        Uniform([0.0], [3.0]),
+        grad=lambda x: -np.ones_like(x),
+        kernel="hmc",
+        vectorize=True,
+        rng=0,
+    )
+    with pytest.warns(ConvergenceWarning, match="step size fell .* declare it with lower and"):
+        sampler.tune()
 
 
 def test_dual_averaging_raises_when_a_chain_accepts_no_proposal():
@@ -526,3 +565,16 @@ def test_tuning_does_not_raise_at_a_pilot_state_with_a_nan_gradient(kernel):
 def test_a_tuning_report_refuses_a_malformed_reference_marginal(marginal, match):
     with pytest.raises(ValueError, match=f"^marginal: .*{match}"):
         tuning.TuningReport(np.zeros(2), np.eye(2), marginal=marginal)
+
+
+def test_dual_averaging_may_take_steps_far_larger_than_its_first():
+    # A covariance given too small by 1e4 needs a step 100 times the first.
+    example = examples.gaussian(2)
+    target = Target(example.log_prob, grad=example.grad, vectorize=True)
+    states = np.random.default_rng(0).normal(size=(4, 1, 2))
+    pilot = PilotRun(states, np.zeros((4, 1)), np.ones(4), 1, np.ones(2))
+    steps = [
+        dual_averaging(MALA(cov=scale * example.cov).with_step_size, target, pilot, 7, 0.574, 1.0)
+        for scale in (1.0, 1e-4)
+    ]
+    assert steps[1] == pytest.approx(100 * steps[0], rel=0.1)

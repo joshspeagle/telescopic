@@ -13,6 +13,10 @@ from telescopic._types import Distribution, FloatArray, real_array, vector
 
 __all__ = ["Empirical", "Normal", "Uniform", "as_initial", "draw"]
 
+# Draws of the initial distribution for one start inside the bounds, at most: one that puts
+# a share 0.01 of its mass inside fails once in 23,000 starts.
+MAX_DRAWS = 1000
+
 
 class Normal:
     r"""Multivariate normal initial distribution :math:`\mathcal N(\mu, \Sigma)`.
@@ -125,6 +129,26 @@ class Empirical:
 
     def __repr__(self) -> str:
         return f"Empirical({len(self.points)} points)"
+
+
+class _Inside:
+    # initial restricted to the box lower < x < upper: a draw outside is drawn again from the
+    # same generator, so a replicate's start depends on its own stream alone.
+    def __init__(self, initial: Distribution, lower: FloatArray, upper: FloatArray) -> None:
+        self.initial, self.lower, self.upper = initial, lower, upper
+
+    def rvs(self, *, random_state: np.random.Generator) -> FloatArray:
+        for _ in range(MAX_DRAWS):
+            point = draw(self.initial, random_state, len(self.lower))
+            if np.all((point > self.lower) & (point < self.upper)):
+                return point
+        raise ValueError(
+            f"init drew {MAX_DRAWS} points in a row outside the bounds lower < x < upper, the "
+            f"last {point.tolist()}: give an initial distribution that draws inside them"
+        )
+
+    def __repr__(self) -> str:
+        return repr(self.initial)
 
 
 class _Callable:

@@ -55,14 +55,17 @@ With the defaults, before the replicates run:
    [Declared bounds](log-density.md#declared-bounds), and the kernel is tuned on that
    scale. Beyond 20 dimensions the chains refactor the
    covariance and keep their states only every $\lceil d/20\rceil$ steps, which bounds
-   the pilot's time and memory. Chains that disagree raise a warning that the target may
+   the pilot's time and memory. After a start far narrower than the target,
+   whose standard deviations are less than 0.1 of those of the second halves, the chains
+   run as many steps again from their last states, for at most 4 rounds, and warn if they
+   still widen in the last. Chains that disagree raise a warning that the target may
    have several modes or the chains may not have converged
    ([Disagreeing tuning chains](../reference/warnings.md#disagreeing-tuning-chains-tuning)); chains
    that agree can still all sit in one mode. A start far wider than the target raises
    a warning too
    ([A start far wider than the target](../reference/warnings.md#a-start-far-wider-than-the-target-wide)). A chain
-   that accepts no proposal in its second half raises `ValueError`. The automatic
-   mode's `multimodal` and `unimodal` strategies run no such chains
+   that accepts no proposal in its second half raises `ValueError`. Some
+   strategies of the automatic mode run no such chains
    ([The automatic mode](kernels.md#the-automatic-mode)).
 2. **The meeting-time pilot.** 100 pairs with {term}`lag` 1 run until they meet, or until
    100,000 iterations, where they are censored.
@@ -79,9 +82,8 @@ the random walk, the run uses the supplied initial distribution.
 
 A value given explicitly is kept. Given `k`, the {term}`meeting-time pilot` does not run, and an
 automatic `lag` or `m` follows from it: `lag = max(1, k)` and `m = 10k`. The
-{term}`tuning pilot` runs whenever the kernel has parameters to tune, except for the
-automatic mode's `multimodal` and `unimodal` strategies
-([The automatic mode](kernels.md#the-automatic-mode)).
+{term}`tuning pilot` runs whenever the kernel has parameters to tune, except for some
+strategies of the automatic mode ([The automatic mode](kernels.md#the-automatic-mode)).
 
 {class}`telescopic.CoupledSampler` runs the same pipeline step by step;
 `sample(log_prob, init, n, ...)` is `CoupledSampler(log_prob, init, ...).run(n, ...)`.
