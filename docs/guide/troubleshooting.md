@@ -88,7 +88,7 @@ the pilot could not bring together then make the run slow or warn.
 The tuning warning comes before the pilot and the replicates.
 [Disagreeing tuning chains](../reference/warnings.md#disagreeing-tuning-chains-tuning)
 gives its text, its cause and its fix; `sampler.tuning.rhat`, printed above, is its
-check. The automatic mode's `multimodal` and `unimodal` strategies run no tuning chains
+check. Some strategies of the automatic mode run no tuning chains
 and no such check ([The automatic mode](kernels.md#the-automatic-mode)).
 
 ## While the replicates run

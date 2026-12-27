@@ -4,11 +4,11 @@ import numpy as np
 import pytest
 from scipy.special import logsumexp
 
-from telescopic import Target
+from telescopic import Target, examples
 from telescopic._random import TUNING, replicate_generator, root_seed
 from telescopic.initial import Normal, as_initial, draw
 from telescopic.tuning import find_modes, laplace_covariance
-from telescopic.warnings import ConvergenceWarning
+from telescopic.warnings import ConvergenceWarning, InputWarning
 
 
 def _gaussian_mixture(means, sds, weights):
@@ -64,6 +64,20 @@ def test_laplace_covariance_is_exact_for_a_gaussian_of_any_scale():
         )
     rotated, rotated_mean, rotated_cov = _rotated_gaussian()
     np.testing.assert_allclose(laplace_covariance(rotated, rotated_mean), rotated_cov, rtol=1e-6)
+
+
+@pytest.mark.parametrize(("center", "scale"), [(2459000.5, 1e-3), (0.0, 1e-8), (-1e6, 1.0)])
+def test_laplace_covariance_shortens_its_step_at_a_mode_narrow_against_its_place(center, scale):
+    # The log-density of a logistic distribution, with -(log pi)'' = 1/2 at the center: one
+    # step of eps^(1/3) max(1, |m|) gave 86 times the standard deviation at the epoch.
+    target = Target(
+        lambda x: -2 * np.logaddexp(z := (x[:, 0] - center) / scale / 2, -z),
+        grad=lambda x: -np.tanh((x - center) / scale / 2) / scale,
+        vectorize=True,
+    )
+    cov = laplace_covariance(target, [center])
+    np.testing.assert_allclose(cov, [[2 * scale**2]], rtol=1e-4)
+    assert target.n_grad <= 6
 
 
 def test_laplace_covariance_of_a_student_t_mode_is_its_curvature():
@@ -237,8 +251,8 @@ def test_find_modes_counts_its_default_starts_in_its_messages():
         vectorize=True,
     )
     with (
-        pytest.warns(ConvergenceWarning, match="8 of 8 optimizations"),
-        pytest.raises(ValueError, match="none of the 8 optimizations"),
+        pytest.warns(ConvergenceWarning, match="32 of 32 optimizations"),
+        pytest.raises(ValueError, match="none of the 32 optimizations"),
     ):
         find_modes(target, Normal([3.0], [[0.01]]), rng=0)
 
@@ -271,6 +285,27 @@ def test_find_modes_iterates_enough_for_an_ill_conditioned_gaussian_in_100_dimen
     np.testing.assert_allclose(covs[0], cov, atol=1e-8)
 
 
+def test_find_modes_finds_both_modes_of_the_mixture_from_its_default_starts():
+    # The initial distribution of the example puts a share of about 0.16 of its draws in
+    # the basin of one mode: 8 starts missed it at 23 of 100 seeds, and 32 miss it with
+    # probability 0.004, so 2 of 40 or more with probability 0.01.
+    example = examples.mixture()
+    target = Target(example.log_prob, grad=example.grad, vectorize=True)
+    missed = sum(len(find_modes(target, example.initial, rng=i)[0]) < 2 for i in range(40))
+    assert missed <= 1
+
+
+def test_find_modes_stops_a_search_that_reaches_a_mode_it_keeps():
+    # One search polishes the maximum; the 31 others cost a few evaluations each.
+    target = _quadratic(np.array([[10.0, 9.0, 0.0], [9.0, 10.0, 0.0], [0.0, 0.0, 1.0]]))
+    initial = Normal(np.zeros(3), 9 * np.eye(3))
+    find_modes(target, initial, rng=0, n_starts=1)
+    one = target.n_grad
+    modes, _ = find_modes(target, initial, rng=0, n_starts=32)
+    assert len(modes) == 1
+    assert target.n_grad - 2 * one < 31 * one / 2
+
+
 def test_find_modes_draws_its_starts_from_the_tuning_stream_of_chain_0():
     seen = []
 
@@ -281,7 +316,7 @@ def test_find_modes_draws_its_starts_from_the_tuning_stream_of_chain_0():
     initial = Normal([0.0, 0.0], 4 * np.eye(2))
     find_modes(Target(log_prob, grad=lambda x: -x, vectorize=True), initial, rng=7)
     generator = replicate_generator(root_seed(7), TUNING, 0)
-    expected = [draw(as_initial(initial), generator, 2) for _ in range(8)]
+    expected = [draw(as_initial(initial), generator, 2) for _ in range(32)]
     np.testing.assert_array_equal(seen[0], expected)
 
 
@@ -337,3 +372,25 @@ def test_find_modes_keeps_the_best_point_when_the_optimizer_returns_nan(monkeypa
     target, mean, _ = _rotated_gaussian()
     modes, _ = find_modes(target, Normal(np.zeros(5), 25.0 * np.eye(5)), rng=0)
     np.testing.assert_allclose(modes, [mean], atol=1e-3)
+
+
+@pytest.mark.parametrize(
+    ("returned", "sd"), [(np.float32, 0.1), (np.float64, 0.1), (np.float64, 1e-3)]
+)
+def test_laplace_covariance_of_a_float32_computation_keeps_its_first_differences(returned, sd):
+    # At a step shorter than the first a gradient computed in float32 has few digits left, or
+    # none, whatever the type it returns.
+    center = 2015.5 + 1e-3 / 6
+
+    def scaled(x):
+        return (np.float32(x) - np.float32(center)) / np.float32(sd)
+
+    target = Target(
+        lambda x: returned(-0.5 * scaled(x)[:, 0] ** 2),
+        grad=lambda x: returned(-scaled(x) / np.float32(sd)),
+        vectorize=True,
+    )
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", ".*returned float32", InputWarning)
+        cov = laplace_covariance(target, [center])
+    np.testing.assert_allclose(cov, [[sd**2]], rtol=0.01)

@@ -60,7 +60,7 @@ information about how the chains explore the target.
   ([Disagreeing tuning chains](../reference/warnings.md#disagreeing-tuning-chains-tuning)).
   Their spread against that of the initial distribution's draws gives another warning
   ([A start far wider than the target](../reference/warnings.md#a-start-far-wider-than-the-target-wide)).
-  The automatic mode's `multimodal` and `unimodal` strategies run neither
+  Some strategies of the automatic mode run no such chains
   ([The automatic mode](../guide/kernels.md#the-automatic-mode)).
 - **The chains themselves**, for readers who want $\hat R$ and effective sample sizes
   anyway: {meth}`~telescopic.Result.chains` returns the averaged states of each kept

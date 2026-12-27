@@ -53,7 +53,8 @@ class _Scripted(Kernel):
         elif self.offset is not None:
             y.x = x.x + self.offset
         else:
-            y.x = x.x + self.shrink * (state_y.x - state_x.x)
+            apart = state_x.x - state_y.x
+            y.x = state_y.x + (x.x - state_x.x) + (1 - self.shrink) * apart
         return x, y
 
 
@@ -138,6 +139,14 @@ def test_scan_step_size_rules_out_a_candidate_accepting_less_than_8_percent():
 def test_scan_step_size_scores_a_candidate_accepting_more_than_8_percent():
     # Candidate 2 meets at once and accepts 3 of 16 proposals.
     assert _scan({1.0: {}, 2.0: {"moves": [3], "meet": 0}}) == 2.0
+
+
+def test_scan_step_size_penalizes_a_candidate_accepting_less_than_20_percent():
+    # One pair for 8 steps, target 0.75. Candidate 1 accepts 6 of 8 proposals and never
+    # meets: 25. Candidate 2 accepts 2 of 16 and meets at the last step: 50 (1 - 7/16) +
+    # 25 exp(-12 * 0.625^2) = 28.4, less 80 * 0.075 = 6 for its acceptance rate.
+    plans = {1.0: {"moves": range(6)}, 2.0: {"moves": [7], "meet": 7}}
+    assert _scan(plans, n_pairs=1, target_acceptance=0.75) == 1.0
 
 
 @pytest.mark.parametrize(("target_acceptance", "expected"), [(0.95, 1.0), (0.234, 2.0)])

@@ -106,21 +106,21 @@ geometric meeting times, and at the kernel ([Kernels](../guide/kernels.md)).
 
 **Trigger:** the chains that tuned the kernel disagree: their Gelman-Rubin $\hat R$
 (`result.tuning.rhat`) exceeds $\sqrt 2$ in some coordinate, so their means spread more
-widely than the chains themselves, or is NaN in some coordinate, where all four chains
-sat at one value; the warning names those coordinates. **Meaning:** an $\hat R$ above
+widely than the chains themselves, or is NaN in some coordinate, where all four chains sat
+at one value; the warning names those coordinates. **Meaning:** an $\hat R$ above
 $\sqrt 2$ says the chains sit in different modes of the target, or have not converged.
 Several modes make the meeting times heavy-tailed, and pairs that never leave one mode
 miss the others. A NaN says the pilot never moved in that coordinate, so the tuned
-kernel's variance there is about $10^{-10}$ and its chains barely move in it either;
-this happens where float64 cannot resolve the target's scale at the coordinate's values,
-such as a scale of $10^3$ at $2^{70}$, where floats are $2^{18}$ apart. **Remedy:** for
-several modes, unless the initial distribution already covers every mode, one that does
-([Initial distributions](../guide/initial-distribution.md#choosing-one)); for a NaN, a target written in
-coordinates centered near 0, or the kernel's parameters given instead of tuned
+kernel's variance there is about $10^{-10}$ and its chains barely move in it either; this
+happens where float64 cannot resolve the target's scale at the coordinate's values, such
+as a scale of $10^3$ at $2^{70}$, where floats are $2^{18}$ apart. **Remedy:** for several
+modes, unless the initial distribution already covers every mode, one that does ([Initial
+distributions](../guide/initial-distribution.md#choosing-one)); for a NaN, a target
+written in coordinates centered near 0, or the kernel's parameters given instead of tuned
 ([Kernels](../guide/kernels.md)). Chains that agree can still all sit in one mode, and the
-warning is then silent ([Tuning](../guide/kernels.md#tuning)). The automatic mode's
-`multimodal` and `unimodal` strategies run no tuning chains, and no such warning
-([The automatic mode](../guide/kernels.md#the-automatic-mode)).
+warning is then silent ([Tuning](../guide/kernels.md#tuning)). Where a strategy of the
+automatic mode runs no tuning chains, there is no such warning ([The automatic
+mode](../guide/kernels.md#the-automatic-mode)).
 
 ### A start far wider than the target (`wide`)
 
@@ -133,7 +133,7 @@ or the first {meth}`~telescopic.CoupledSampler.run`. {func}`telescopic.diagnosti
 and {meth}`telescopic.Result.check` list it unless the run's `k` is larger than the `k`
 that the meeting-time pilot's rule gave when the run's settings were fixed, or no such
 pilot had run then: a larger `k` is its remedy. A kernel given with every parameter has
-no tuning pilot, nor do the automatic mode's `multimodal` and `unimodal` strategies
+no tuning pilot, nor do some strategies of the automatic mode
 ([The automatic mode](../guide/kernels.md#the-automatic-mode)): the warning is then
 silent. **Meaning:** the
 automatic `k`, the 99% quantile of the pilot's meeting times, leaves about one pair in a
@@ -160,26 +160,51 @@ kernel and the initial distribution. In the {term}`meeting-time pilot`, whose ow
 ### A missed reference marginal (`marginal`)
 
 **Trigger:** the tuning report holds a reference marginal of one coordinate,
-`result.tuning.marginal`, a tuple `(D, q, p)`: the coordinate's index, quantiles $q_k$
-and their probabilities $p_k = P(x_D < q_k)$ under the reference. The automatic mode sets
-it to the Gaussian block detector's marginal of the driver whenever the detector grew its
-grid, whether it then accepted the warp or not ([Warps](../guide/kernels.md#warps)); a
-kernel given directly has none, and the warning is then silent. It fires when the run's
-plain estimate of $P(x_D < q_k)$, without control variates, lies farther from $p_k$ for
-some $k$ than the cutoff of the $t$ distribution with $R - 1$ degrees of freedom whose
-two-sided tail is $2\Phi(-4) \approx 6.3 \times 10^{-5}$, the same $t$ distribution that
-the estimates' intervals use: 4.38 standard errors at $R = 50$. When the $R$ replicates'
-estimates are all 0, whose standard error is 0, it fires when $(1 - p_k)^R$ is below that
-tail; when they are all 1, when $p_k^R$ is. These are upper bounds on the chance of that
-outcome for a correct run, whose replicates each average many states. A run of all-0
-replicates can therefore fire at $p_k = 0.5$ only from $R = 14$, at 0.25 from $R = 34$
-and at 0.05 from $R = 189$. The warning names the coordinate, each quantile that misses,
-its reference probability and the run's estimate. It costs no evaluation of the target.
-**Meaning:** the run likely missed part of the coordinate's distribution, as when no
-replicate reached a region of the target; the error bars of an estimate cannot show such
-a miss. **Remedy:** look for the region that the replicates did not reach, and at the
-kernel and the initial distribution ([Kernels](../guide/kernels.md),
-[Initial distributions](../guide/initial-distribution.md#choosing-one)).
+`result.tuning.marginal`, a tuple `(D, q, p)`: the coordinate's index, quantiles $q_k$ and
+their probabilities $p_k = P(x_D < q_k)$ under the reference. The automatic mode sets it
+to the Gaussian block detector's marginal of the driver whenever the detector grew its
+grid, whether it then accepted the warp or not ([Warps](../guide/kernels.md#warps)),
+unless the grid ends at the edge of the driver's support, where the mass up to the edge is
+not known; a kernel given directly has none, and the warning is then silent. It fires when
+the run's plain estimate of $P(x_D < q_k)$, without control variates, lies farther from
+$p_k$ for some $k$ than the cutoff of the $t$ distribution with $R - 1$ degrees of freedom
+whose two-sided tail is $2\Phi(-4) \approx 6.3 \times 10^{-5}$, the same $t$ distribution
+that the estimates' intervals use: 4.38 standard errors at $R = 50$. When the $R$
+replicates' estimates are all 0, whose standard error is 0, it fires when $(1 - p_k)^R$ is
+below that tail; when they are all 1, when $p_k^R$ is. These are upper bounds on the
+chance of that outcome for a correct run, whose replicates each average many states. A run
+of all-0 replicates can therefore fire at $p_k = 0.5$ only from $R = 14$, at 0.25 from
+$R = 34$ and at 0.05 from $R = 189$. The warning names the coordinate, each quantile that
+misses, its reference probability and the run's estimate. It costs no evaluation of the
+target. **Meaning:** the run likely missed part of the coordinate's distribution, as when
+no replicate reached a region of the target; the error bars of an estimate cannot show
+such a miss. **Remedy:** look for the region that the replicates did not reach, and at the
+kernel and the initial distribution ([Kernels](../guide/kernels.md), [Initial
+distributions](../guide/initial-distribution.md#choosing-one)).
+
+### Warnings of tuning alone
+
+Tuning also emits these, a `ConvergenceWarning` each, which
+{meth}`~telescopic.Result.check` and {func}`telescopic.diagnostics.issues` do not list:
+
+- **Warmup chains that did not move.** Some of the 32 warmup chains of the automatic mode
+  did not move in their last 19 steps, and the fitted initial distribution leaves them
+  out. The tuned step is far too large where they sit, and the density there is as high as
+  where some of the others move. If that region holds mass, the kernel rarely visits it and
+  the error bars are too small.
+  **Remedy:** the same estimate from another kernel, such as `kernel="rwmh"`, or from the
+  model written in other coordinates.
+- **A step size that collapsed.** The step size of MALA or HMC ended below 0.05 of the one
+  that its tuning started from. HMC rejects a whole trajectory that crosses the edge of
+  the support, so at an undeclared edge its step falls until few trajectories reach it,
+  and each iteration takes many leapfrog steps. **Remedy:** declare the edge with `lower`
+  and `upper` ([Declared bounds](../guide/log-density.md#declared-bounds)); without an
+  edge, check the gradient and the kernel's `cov`.
+- **Tuning chains that still widen.** The tuning chains, run in rounds from a start far
+  narrower than the target
+  ([The automatic pipeline](../guide/settings.md#the-automatic-pipeline)), still widened
+  more than 10 times in the fourth. **Remedy:** draws as wide as the target, and a check
+  that the target is proper.
 
 ## A run that warns
 

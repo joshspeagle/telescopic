@@ -1,4 +1,5 @@
 import pickle
+import re
 import types
 import warnings
 
@@ -23,6 +24,7 @@ from telescopic.kernels import (
     State,
 )
 from telescopic.testing import check_coupling, fixed_draws, random_draws
+from telescopic.tuning import adaptive_metropolis, find_modes
 from telescopic.warnings import ConvergenceWarning
 from telescopic.warps import (
     BoxWarp,
@@ -50,6 +52,13 @@ def _fd_jacobian(warp: Warp, u: np.ndarray, eps: float = 1e-6) -> np.ndarray:
         step[0, k] = eps
         jac[:, k] = (warp.u_to_x(u + step)[0] - warp.u_to_x(u - step)[0]) / (2.0 * eps)
     return jac
+
+
+def _paired(log_prob_and_grad):
+    # A target from one function of the log density and its gradient.
+    return Target(
+        lambda x: log_prob_and_grad(x)[0], log_prob_and_grad=log_prob_and_grad, vectorize=True
+    )
 
 
 def _make_banana_nd(d: int, driver: int = 0, sigma_driver: float = 0.6, sigma_other: float = 1.2):
@@ -287,6 +296,102 @@ def test_detect_exponential_warp_returns_none_on_gaussian_and_banana():
     assert detect_exponential_warp(b_target, b_pts) is None
 
 
+def _student_funnel(d, driver=0, scale=1.0):
+    # v ~ N(0, 9), x_j | v ~ e^(v/2) t_5 and y = scale * x, with v in coordinate driver: no
+    # block is Gaussian given v, and the target's mode is in the funnel's neck.
+    others = np.delete(np.arange(d), driver)
+
+    def log_prob_and_grad(y):
+        x = y / scale
+        v = x[:, driver]
+        z = x[:, others] * np.exp(-v / 2)[:, None]
+        slope = 6 * z / (5 + z**2)
+        grad = np.empty_like(x)
+        grad[:, others] = -slope * np.exp(-v / 2)[:, None]
+        grad[:, driver] = -v / 9 + 0.5 * (slope * z - 1).sum(axis=1)
+        log_prob = -(v**2) / 18 - 0.5 * (d - 1) * v - 3 * np.log1p(z**2 / 5).sum(axis=1)
+        return log_prob, grad / scale
+
+    return _paired(log_prob_and_grad)
+
+
+def test_detect_exponential_warp_does_not_depend_on_the_units():
+    # Powers of two scale float64 exactly, so the warp in other units is the same bit for
+    # bit. With fixed steps and bounds it was found in 40 of 40 seeds at unit scale and in
+    # none with the driver times 100 or the block times 1e6.
+    points = np.random.default_rng(0).standard_normal((10, 5))
+    warp = detect_exponential_warp(_student_funnel(5), points)
+    assert warp is not None
+    np.testing.assert_allclose(warp.gamma, [0.0, 0.5, 0.5, 0.5, 0.5], rtol=0, atol=1e-6)
+    for powers in ([7, 0, 0, 0, 0], [0, 20, 20, 20, 20], [-7, -20, 3, 10, 30], [20] * 5):
+        scale = 2.0 ** np.array(powers)
+        other = detect_exponential_warp(_student_funnel(5, scale=scale), points * scale)
+        assert other is not None
+        assert other.driver == 0
+        np.testing.assert_array_equal(other.gamma, warp.gamma / scale[0])
+        np.testing.assert_array_equal(other.shifts, warp.shifts * scale)
+
+
+def test_detect_exponential_warp_finds_a_funnel_whatever_the_draws():
+    # Probed at the mean of the draws alone, off the conditional modes, the funnel was missed
+    # at 8 of 200 seeds in 2 dimensions, and the run then started in its neck.
+    target = _student_funnel(2)
+    for seed in range(100):
+        points = np.random.default_rng(seed).standard_normal((8, 2))
+        warp = detect_exponential_warp(target, points)
+        assert warp is not None, seed
+        assert warp.driver == 0, seed
+        np.testing.assert_allclose(warp.gamma[1], 0.5, atol=1e-3)
+
+
+def test_detect_exponential_warp_probes_every_coordinate():
+    # A driver whose draws have a middling spread among 40 coordinates.
+    points = np.random.default_rng(1).standard_normal((16, 40))
+    points *= np.linspace(0.5, 1.5, 40) / points.std(axis=0)
+    warp = detect_exponential_warp(_student_funnel(40, driver=20), points)
+    assert warp is not None
+    assert warp.driver == 20
+
+
+def test_detect_exponential_warp_stays_inside_the_support():
+    # The search for the conditional modes moves the driver toward the neck, here past the
+    # edge of the support at v = -1.
+    funnel = _student_funnel(4)
+    target = Target(
+        lambda x: np.where(x[:, 0] > -1, funnel.log_prob(x), -np.inf),
+        lambda x: funnel.log_prob_and_grad(x)[1],
+        vectorize=True,
+    )
+    points = np.random.default_rng(2).standard_normal((8, 4)) * [0.4, 1.0, 1.0, 1.0]
+    warp = detect_exponential_warp(target, points)
+    assert warp is not None
+    assert warp.driver == 0
+
+
+def test_detect_exponential_warp_finds_none_in_a_banana_or_a_logistic_regression():
+    # Along a banana the curvature of x_0 is linear in x_1, and a logistic regression's
+    # changes with every coordinate, both by less than a funnel's over the target's spread.
+    def banana(x):
+        r = x[:, 1] - x[:, 0] ** 2
+        grad = np.column_stack([-x[:, 0] / 4 + 2 * x[:, 0] * r / 0.09, -r / 0.09])
+        return -(x[:, 0] ** 2) / 8 - r**2 / 0.18, grad
+
+    draws = np.random.default_rng(3)
+    design = draws.standard_normal((10, 5))
+    y = draws.random(10) < special.expit(design @ draws.standard_normal(5))
+
+    def logistic(b):
+        eta = b @ design.T
+        log_prob = (y * eta - np.logaddexp(0, eta)).sum(axis=1) - (b**2).sum(axis=1) / 8
+        return log_prob, (y - special.expit(eta)) @ design - b / 4
+
+    for function, d in ((banana, 2), (logistic, 5)):
+        target = _paired(function)
+        for seed in range(100):
+            points = np.random.default_rng(seed).standard_normal((2 * d + 4, d))
+            assert detect_exponential_warp(target, points) is None, (function.__name__, seed)
+
+
 def test_detect_polynomial_shear_recovers_2d_banana():
     example = examples.banana()
     target = Target(example.log_prob, grad=example.grad, vectorize=True)
@@ -298,6 +403,39 @@ def test_detect_polynomial_shear_recovers_2d_banana():
     assert 0 in warp.coeffs[1]
     np.testing.assert_allclose(warp.coeffs[1][0], (1.0, 2.0), atol=1e-5)
     np.testing.assert_allclose(warp.shifts, mode)
+
+
+def test_detect_polynomial_shear_does_not_depend_on_the_units():
+    # Powers of two scale float64 exactly. A ridge of 1e-12 in the fit and bounds on the
+    # coefficients lost the shear with x_0 times 1000 or x_1 times 1e-6.
+    example = examples.banana()
+    hessian = np.array([[82.0, -40.0], [-40.0, 20.0]])
+    cov = np.linalg.inv(hessian)
+    target = Target(example.log_prob, grad=example.grad, vectorize=True)
+    a, b = detect_polynomial_shear(target, np.ones(2), hessian, cov).coeffs[1][0]
+    for powers in ([10, 0], [0, -20], [-13, 0], [20, 20]):
+        scale = 2.0 ** np.array(powers)
+        outer = np.outer(scale, scale)
+        scaled = Target(
+            lambda x, scale=scale: example.log_prob(x / scale),
+            grad=lambda x, scale=scale: example.grad(x / scale) / scale,
+            vectorize=True,
+        )
+        warp = detect_polynomial_shear(scaled, scale, hessian / outer, cov * outer)
+        assert warp is not None
+        assert warp.coeffs[1][0] == (a * scale[1] / scale[0] ** 2, b * scale[1] / scale[0])
+
+
+@pytest.mark.parametrize("d", [2, 4])
+def test_detect_polynomial_shear_refuses_a_funnels_neck(d):
+    # At the mode of the funnel, v = -9 (d - 1) / 2, the score of v is quadratic in each x_j,
+    # as a banana's, but so is the curvature of v; the shear gave a confidently wrong run.
+    mode = np.zeros(d)
+    mode[0] = -4.5 * (d - 1)
+    hessian = np.diag(np.r_[1 / 9, np.full(d - 1, 1.2 * np.exp(-mode[0]))])
+    target = _student_funnel(d)
+    np.testing.assert_allclose(target.log_prob_and_grad(mode[None])[1], 0.0, atol=1e-12)
+    assert detect_polynomial_shear(target, mode, hessian, np.linalg.inv(hessian)) is None
 
 
 def test_detect_polynomial_shear_finds_narrow_driver_in_12d_and_20d_bananas():
@@ -362,9 +500,7 @@ def _scaled_funnel(precision, gammas, mean=0.0, sigma=3.0, slope=0.0):
         grad_v = -v / sigma**2 - gammas.sum() + np.sum(pw * (w * gammas + slope * scale), axis=1)
         return log_prob, np.column_stack([grad_v, -pw * scale])
 
-    return Target(
-        lambda x: log_prob_and_grad(x)[0], lambda x: log_prob_and_grad(x)[1], vectorize=True
-    )
+    return _paired(log_prob_and_grad)
 
 
 def test_detect_exponential_warp_reads_each_precision_of_a_correlated_funnel():
@@ -424,9 +560,7 @@ def test_detect_polynomial_shear_keeps_at_most_two_parents_among_competing_edges
         grad[:, 3] = -20 * r
         return log_prob, grad
 
-    target = Target(
-        lambda x: log_prob_and_grad(x)[0], lambda x: log_prob_and_grad(x)[1], vectorize=True
-    )
+    target = _paired(log_prob_and_grad)
     hessian = np.diag([21.0, 21.0, 1.0, 20.0])
     warp = detect_polynomial_shear(target, np.zeros(4), hessian, np.linalg.inv(hessian))
     assert warp is not None
@@ -586,6 +720,42 @@ def test_gaussian_block_warp_jacobian_and_gradient_match_finite_differences():
                 fd_grad[warp.driver] = grad_u[row, warp.driver]
             scale = max(1.0, np.abs(fd_grad).max())
             np.testing.assert_allclose(grad_u[row], fd_grad, rtol=0, atol=1e-6 * scale)
+
+
+@pytest.mark.parametrize("dense", [True, False])
+def test_gaussian_block_warp_of_a_correlated_funnel_stays_exact_past_its_end_nodes(dense):
+    # x_R | v ~ N(0, e^v S) has L_ij / L_ii constant and log L_ii linear in v, so the warp is
+    # exact past its nodes too. With L_ij itself continued linearly, x_R / e^(v/2) grew to
+    # about 1e35 at u_D = 20, where the target returned NaN. S^-1 is full or tridiagonal, whose
+    # factor is stored whole or by its entries.
+    r = 5
+    inverse = np.linalg.inv(np.full((r, r), 0.9) + 0.1 * np.eye(r))
+    if not dense:
+        inverse = 2.0 * np.eye(r) - 0.9 * (np.eye(r, k=1) + np.eye(r, k=-1))
+    v = np.linspace(-15.0, 15.0, 61)
+    factors = np.exp(-v / 2)[:, None, None] * np.linalg.cholesky(inverse)
+    warp = GaussianBlockWarp(0, v, np.zeros((61, r)), factors, -(v**2) / 18)
+    assert warp._pattern.dense == dense
+
+    def log_prob(x):
+        whitened = x[:, 1:] * np.exp(-x[:, :1] / 2)
+        square = np.einsum("ni,ij,nj->n", whitened, inverse, whitened)
+        return -(x[:, 0] ** 2) / 18 - r * x[:, 0] / 2 - square / 2
+
+    def grad(x):
+        whitened = x[:, 1:] * np.exp(-x[:, :1] / 2)
+        pull = whitened @ inverse
+        g_driver = -x[:, 0] / 9 - r / 2 + (whitened * pull).sum(axis=1) / 2
+        return np.column_stack([g_driver, -pull * np.exp(-x[:, :1] / 2)])
+
+    u = np.random.default_rng(83).standard_normal((9, r + 1))
+    u[:, 0] = [-40.0, -20.0, -9.0, -6.0, 0.0, 6.0, 9.0, 20.0, 40.0]
+    target = Target(log_prob, grad=grad, vectorize=True)
+    log_pulled, grad_u = _PullbackTarget(target, warp, cache=False).log_prob_and_grad(u)
+    constant = -0.5 * np.linalg.slogdet(inverse)[1] + np.log(3.0)
+    np.testing.assert_allclose(log_pulled + 0.5 * (u**2).sum(axis=1), constant, rtol=0, atol=1e-6)
+    np.testing.assert_allclose(grad_u, -u, rtol=0, atol=1e-6 * np.abs(u).max())
+    np.testing.assert_allclose(warp.x_to_u(warp.u_to_x(u)), u, rtol=0, atol=1e-10)
 
 
 def test_gaussian_block_warp_inverts_a_bin_whose_knot_slopes_differ_by_1e13():
@@ -1133,20 +1303,22 @@ def test_detect_gaussian_block_warp_never_probes_from_a_node_too_narrow_to_inver
         warps._detect_gaussian_block(target, points, np.random.default_rng(0))
 
 
+def _heavy_left_tail(power):
+    # The normal means model with tau^-power times its prior on tau, and 16 draws of its start.
+    case = hierarchical.normal_means(10)
+    tilt = power * (np.arange(10) == 1)
+    target = Target(
+        lambda x: case.log_prob(x) - x @ tilt, grad=lambda x: case.grad(x) - tilt, vectorize=True
+    )
+    draws = np.random.default_rng(87)
+    return target, np.array([case.matched.rvs(random_state=draws) for _ in range(16)])
+
+
 def test_detect_gaussian_block_warp_refuses_mass_past_a_grid_end_it_cannot_check():
     # A prior on tau of tau^-0.9 times a half-normal: below log tau = -21 the block is no
     # longer Gaussian to working precision, yet 4% to 8% of the mass lies there, which
     # the extrapolated warp walled off in every run (#270).
-    case = hierarchical.normal_means(10)
-
-    def grad(x):
-        g = case.grad(x)
-        g[..., 1] -= 0.9
-        return g
-
-    target = Target(lambda x: case.log_prob(x) - 0.9 * x[..., 1], grad=grad, vectorize=True)
-    draws = np.random.default_rng(87)
-    points = np.array([case.matched.rvs(random_state=draws) for _ in range(16)])
+    target, points = _heavy_left_tail(0.9)
     with pytest.warns(ConvergenceWarning, match="covered in at most 10% of runs"):
         warp, reason, marginal = warps._detect_gaussian_block(
             target, points, np.random.default_rng(0)
@@ -1178,6 +1350,15 @@ def test_detect_gaussian_block_warp_refuses_mass_past_a_grid_end_it_cannot_check
     )
     cdf = integrate.cumulative_trapezoid(np.exp(log_marginal - log_marginal.max()), v, initial=0)
     np.testing.assert_allclose(np.interp(q, v, cdf / cdf[-1]), p, atol=2e-3)
+
+
+def test_detect_gaussian_block_warp_refuses_a_mass_of_one_in_10000_past_its_grid():
+    # The same with tau^-0.6: the mass below the end of the grid is far below 0.1%.
+    target, points = _heavy_left_tail(0.6)
+    with pytest.warns(ConvergenceWarning, match="of the driver's mass lies beyond") as caught:
+        assert detect_gaussian_block_warp(target, points, rng=0) is None
+    mass = float(re.search(r"(\S+) of the driver's mass", str(caught[0].message))[1])
+    assert 1e-6 < mass < 1e-3
 
 
 @pytest.mark.parametrize(
@@ -1235,10 +1416,17 @@ def test_detect_gaussian_block_warp_blames_no_rounding_where_a_support_boundary_
     s = np.abs(1.5 + draws.standard_normal(16))
     points = np.column_stack([s, 1 + s[:, None] * draws.multivariate_normal(np.zeros(3), cov, 16)])
     with pytest.warns(ConvergenceWarning, match="no Gaussian block warp"):
-        warp, reason, _ = warps._detect_gaussian_block(target, points, np.random.default_rng(0))
+        warp, reason, marginal = warps._detect_gaussian_block(
+            target, points, np.random.default_rng(0)
+        )
     assert warp is None
     assert "of the driver's mass lies beyond the grid's refined cells" in reason, reason
     assert "float64 spacings" not in reason, reason
+    # The reason names the edge at 0 instead, and there is no reference marginal: the grid's,
+    # continued past the edge, told 18 of 20 correct runs that they missed the driver's tail.
+    assert "the support ends there, between x_D = " in reason, reason
+    assert "lower= or upper=" in reason, reason
+    assert marginal is None
 
 
 def test_detect_gaussian_block_warp_extends_a_slow_tail_without_a_fixed_limit():
@@ -1407,6 +1595,36 @@ def _mixture_points(center, width, n=16):
     return np.column_stack([v, np.exp(v / 6)[:, None] * draws.standard_normal((n, 2))])
 
 
+@pytest.mark.parametrize("seed", [3, 9, 20, 28])
+def test_detect_gaussian_block_warp_accepts_the_centered_eight_schools_from_a_wide_start(seed):
+    # The effects and their mean are exactly Gaussian given log tau. From draws 3 times as wide
+    # as the posterior, seeds 3 and 9 were refused for a spike of 1 to 2 nats where the
+    # density is e^-100, in a right tail that the nodes past the grid's end show, and seeds
+    # 20 and 28 for one first node at a small tau whose probes, scaled for the points, lose
+    # the block to rounding.
+    y = np.array([28.0, 8.0, -3.0, 7.0, -1.0, 1.0, 18.0, 12.0])
+    sigma = np.array([15.0, 10.0, 16.0, 11.0, 9.0, 11.0, 10.0, 18.0])
+
+    def log_prob_and_grad(x):
+        theta, mu, log_tau = x[:, :8], x[:, 8:9], x[:, 9:]
+        tau2 = np.exp(2 * log_tau)
+        r = theta - mu
+        square = np.sum(r**2, axis=1, keepdims=True) / tau2
+        log_prob = -0.5 * (((y - theta) / sigma) ** 2).sum(axis=1, keepdims=True) - square / 2
+        log_prob += -7 * log_tau - mu**2 / 50 - np.log1p(tau2 / 25)
+        g_theta = (y - theta) / sigma**2 - r / tau2
+        g_mu = r.sum(axis=1, keepdims=True) / tau2 - mu / 25
+        return log_prob[:, 0], np.hstack([g_theta, g_mu, square - 7 - 2 * tau2 / (25 + tau2)])
+
+    target = _paired(log_prob_and_grad)
+    rng = np.random.default_rng(seed)
+    center = np.r_[np.full(9, 4.4), 0.8]
+    width = 3 * np.r_[np.full(8, 5.2), 3.3, 1.2]
+    points = center + width * rng.standard_normal((16, 10))
+    warp, reason, _ = warps._detect_gaussian_block(target, points, rng)
+    assert warp is not None, reason
+
+
 @pytest.mark.parametrize(
     ("weights", "means", "sds", "width"),
     [
@@ -1518,6 +1736,27 @@ def test_detected_gaussian_block_warp_has_no_spike_next_to_its_left_end():
     assert residual.max() - median <= 0.1
 
 
+def test_detect_gaussian_block_warp_resolves_a_driver_marginal_that_varies_faster_than_its_block():
+    # Neal's funnel with 0.3 cos(3v) added to the log marginal of v, whose period, 2.1, is
+    # near the first spacing of the nodes, s_D / 2 = 1.5. The refinement splits a cell
+    # whose splines miss its midpoint by 0.01 nats, so the target in u is flat to about that.
+    funnel = examples.funnel(4)
+
+    def grad(x):
+        return funnel.grad(x) - 0.9 * np.sin(3 * x[:, :1]) * (np.arange(4) == 0)
+
+    target = Target(
+        lambda x: funnel.log_prob(x) + 0.3 * np.cos(3 * x[:, 0]), grad=grad, vectorize=True
+    )
+    points = np.random.default_rng(90).standard_normal((16, 4)) * [3.0, 1.0, 1.0, 1.0]
+    warp = detect_gaussian_block_warp(target, points, rng=0)
+    assert warp is not None
+    u = np.zeros((401, 4))
+    u[:, 0] = np.linspace(-3, 3, 401)
+    pulled = target.log_prob(warp.u_to_x(u)) + warp.log_det_jacobian(u) + 0.5 * u[:, 0] ** 2
+    assert np.ptp(pulled) < 0.03
+
+
 def test_detect_gaussian_block_warp_validates_its_inputs():
     example = examples.funnel(3)
     target = Target(example.log_prob, grad=example.grad, vectorize=True)
@@ -1603,6 +1842,21 @@ def test_pullback_counts_a_pulled_back_gradient_that_overflows():
     assert target.n_grad_zeroed == zeroed + 1
     np.testing.assert_array_equal(accept, [0.0, 1.0])
     np.testing.assert_array_equal(moved.x[0], start.x[0])
+
+
+def test_pullback_takes_a_carried_gradient_that_overflows_in_u_as_zero():
+    # The state's gradient is finite in x, and exp(500) * 1e300 in u. MALA's proposal from
+    # there is that of a zero gradient, and not a NaN point.
+    target = Target(
+        lambda x: np.zeros(len(x)),
+        lambda x: np.column_stack([np.zeros(len(x)), 1e300 * (x[:, 0] == 1000.0)]),
+        vectorize=True,
+    )
+    kernel = Pullback(MALA(1.0, cov=np.eye(2)), ExponentialScaleWarp(0, [0.0, 0.5]))
+    x = np.array([[1000.0, 0.0]])
+    start = State(x, *target.log_prob_and_grad(x))
+    moved, _ = kernel.step(target, start, fixed_draws([[-1.0, 0.0]], [[0.5]]))
+    np.testing.assert_array_equal(moved.x, [[999.0, 0.0]])
 
 
 def test_warps_and_pullback_repr_and_inferred_ndim():
@@ -1871,7 +2125,10 @@ def test_pullback_tunes_untuned_inner_kernels_in_u_space(inner):
     tuned, report = kernel.tune(target, example.initial, rng=50)
     assert isinstance(tuned, Pullback)
     assert tuned.is_tuned
-    assert report is not None
+    # The variances of u are 0.5 and 0.05, and those of x 0.5 and 2.55.
+    np.testing.assert_allclose(np.diag(report.cov), [0.5, 0.05], rtol=0.5)
+    scale = tuned.kernel.proposal if isinstance(inner, Independence) else tuned.kernel
+    np.testing.assert_array_equal(scale.cov, report.cov)
     # Already tuned kernel returns itself with None report.
     again, report2 = tuned.tune(target, example.initial, rng=50)
     assert again is tuned
@@ -1883,9 +2140,28 @@ def test_pullback_mixture_shares_warped_pilot_during_tuning():
     target = Target(example.log_prob, grad=example.grad, vectorize=True)
     warp = PolynomialShearWarp({1: {0: (1.0, 2.0)}}, shifts=[1.0, 1.0])
     mix = Mixture([Pullback(RandomWalk(), warp), Pullback(Independence(), warp)], [0.5, 0.5])
-    tuned, report = mix.tune(target, example.initial, rng=51)
-    assert tuned.is_tuned
-    assert report is not None
+    tuned, _ = mix.tune(target, example.initial, rng=51)
+    # Both components take the covariance in u of the states of the mixture's one pilot.
+    states = adaptive_metropolis(target, example.initial, 51).samples.reshape(-1, 2)
+    expected = np.cov(warp.x_to_u(states), rowvar=False)
+    walk, independence = (pullback.kernel for pullback in tuned.kernels)
+    np.testing.assert_allclose(walk.cov, expected, rtol=1e-3)
+    np.testing.assert_array_equal(independence.proposal.cov, walk.cov)
+
+
+def test_pullback_reports_the_weights_of_the_pulled_back_density():
+    # The largest weight of an independence kernel over the pilot's states, relative to
+    # the median, by hand in u: through the funnel's warp the log-determinant varies.
+    example = examples.funnel(3)
+    target = Target(example.log_prob, grad=example.grad, vectorize=True)
+    warp = ExponentialScaleWarp(0, [0.0, 0.5, 0.5])
+    pilot = adaptive_metropolis(target, example.initial, 0, n_steps=500)
+    tuned, report = Pullback(Independence(), warp).tune(target, example.initial, pilot=pilot)
+    x = pilot.samples.reshape(-1, 3)
+    u = warp.x_to_u(x)
+    log_weights = example.log_prob(x) + u[:, 0] - tuned.kernel.proposal.log_density(u)
+    expected = np.exp(log_weights.max() - np.median(log_weights))
+    assert report.max_weight_ratio == pytest.approx(expected, rel=1e-9)
 
 
 # Input validation tests.
@@ -2078,14 +2354,16 @@ def test_pullback_gives_unbiased_expectations_on_detected_banana():
         )
         res = Result(reps)
         assert res.n_censored == 0
-        mean_est = res.mean()
+        # The plain estimator: with control variates both means are exact, with errors and
+        # standard errors of rounding, whatever law the kernel samples.
+        mean_est = res.mean(control_variates=False)
         mean_z = (mean_est.value - example.mean) / mean_est.standard_error
-        sq_est = res.estimate(lambda x: x**2)
+        sq_est = res.estimate(lambda x: x**2, control_variates=False)
         true_sq = np.diag(example.cov) + example.mean**2
         sq_z = (sq_est.value - true_sq) / sq_est.standard_error
         return np.concatenate([mean_z, sq_z])
 
-    assert_z_scores(z_scores, n=256, seed=72)
+    assert_z_scores(z_scores, n=2048, seed=72)
 
 
 # The box warp of declared bounds.
@@ -2246,3 +2524,82 @@ def test_sampling_within_bounds_is_unbiased(kernel):
         )
 
     assert_z_scores(z_scores, n=200, seed=82)
+
+
+def _conditionally_gaussian(log_prob, slope, contrast, contrast_slope):
+    # x_0 of log-density log_prob, and x_1, x_2 | x_0 Gaussian of mean 0 whose sum has
+    # precision 1 and whose difference exp(contrast(x_0)), all up to one scale.
+    def value(x):
+        v, total, difference = x[:, 0], x[:, 1] + x[:, 2], x[:, 1] - x[:, 2]
+        c = contrast(v)
+        return log_prob(v) + 0.5 * c - 0.25 * (total**2 + np.exp(c) * difference**2)
+
+    def grad(x):
+        v, total, difference = x[:, 0], x[:, 1] + x[:, 2], x[:, 1] - x[:, 2]
+        weight = np.exp(contrast(v))
+        first = slope(v) + contrast_slope(v) * (0.5 - 0.25 * weight * difference**2)
+        parts = -0.5 * total, -0.5 * weight * difference
+        return np.column_stack([first, parts[0] + parts[1], parts[0] - parts[1]])
+
+    return Target(value, grad=grad, vectorize=True)
+
+
+@pytest.mark.parametrize(("mode", "width"), [(10, 10), (15, 5), (20, 5)])
+def test_detect_gaussian_block_warp_refuses_one_mode_of_a_driver_behind_inaccurate_nodes(
+    mode, width
+):
+    # x_0 has modes at -mode and mode, and between them the block is too ill conditioned for the
+    # nodes: the detector built the warp on one mode, and the run missed the other.
+    target = _conditionally_gaussian(
+        lambda v: np.logaddexp(-0.5 * (v - mode) ** 2, -0.5 * (v + mode) ** 2),
+        lambda v: -v + mode * np.tanh(mode * v),
+        lambda v: 32 * np.exp(-(v**2) / 8),
+        lambda v: -8 * v * np.exp(-(v**2) / 8),
+    )
+    for seed in range(4):
+        rng = np.random.default_rng(seed)
+        points = np.column_stack([rng.normal(0, width, 8), rng.normal(0, 2, (8, 2))])
+        warp = detect_gaussian_block_warp(target, points, rng=0)
+        assert warp is None or (warp.nodes[0] < -mode and warp.nodes[-1] > mode)
+
+
+@pytest.mark.parametrize("power", [0, -24, 24])
+def test_detect_gaussian_block_warp_does_not_depend_on_the_units_of_its_block(power):
+    # x_1 and x_2 are N(0, e^{x_0}) given x_0. A small unit of x_3, N(0, 1) alone, hid the
+    # change of their curvature, and the detector found no driver.
+    unit = 2.0**power
+
+    def log_prob(x):
+        squares = x[:, 1] ** 2 + x[:, 2] ** 2
+        value = x[:, 0] ** 2 + np.exp(-x[:, 0]) * squares + (x[:, 3] / unit) ** 2
+        return -0.5 * value - x[:, 0]
+
+    def grad(x):
+        scale = np.exp(-x[:, 0])
+        first = -x[:, 0] - 1 + 0.5 * scale * (x[:, 1] ** 2 + x[:, 2] ** 2)
+        return np.column_stack([first, -scale * x[:, 1], -scale * x[:, 2], -x[:, 3] / unit**2])
+
+    points = 1.5 * np.random.default_rng(0).normal(size=(32, 4)) * [1, 1, 1, unit]
+    target = Target(log_prob, grad=grad, vectorize=True)
+    warp = detect_gaussian_block_warp(target, points, rng=0)
+    assert warp is not None
+    assert warp.driver == 0
+
+
+def test_detect_polynomial_shear_costs_in_proportion_to_the_dimension():
+    # A wide logistic regression gives nearly every pair of coordinates a quadratic response.
+    d = 40
+    rng = np.random.default_rng(3)
+    design, labels = rng.normal(size=(30, d)) * 2 / np.sqrt(d), rng.random(30) < 0.5
+    target = Target(
+        lambda x: (
+            np.sum(x @ design.T * labels - np.logaddexp(0, x @ design.T), axis=1)
+            - 0.005 * np.sum(x**2, axis=1)
+        ),
+        grad=lambda x: (labels - special.expit(x @ design.T)) @ design - 0.01 * x,
+        vectorize=True,
+    )
+    modes, covs = find_modes(target, initial.Normal(np.zeros(d), np.ones(d)), rng=0)
+    before = target.n_grad
+    detect_polynomial_shear(target, modes[0], np.linalg.inv(covs[0]), covs[0])
+    assert target.n_grad - before <= 54 * d + 1

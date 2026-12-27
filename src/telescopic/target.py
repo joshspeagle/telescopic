@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
-from contextlib import suppress
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager, suppress
 from typing import Any, cast
 
 import numpy as np
@@ -122,6 +122,23 @@ class Target:
         # The point against which a run looks for finite penalties, and its log-density.
         self._reference: tuple[FloatArray, float] | None = None
         self._warned_precision = False
+        self._nan_is_zero_density = False
+
+    @property
+    def _is_narrow(self) -> bool:
+        # Whether a function returned floats narrower than float64.
+        return self._warned_precision
+
+    @contextmanager
+    def _nan_outside(self) -> Iterator[None]:
+        # Within it a NaN log-density is -inf, and the user's function may overflow without
+        # a warning.
+        self._nan_is_zero_density = True
+        try:
+            with np.errstate(over="ignore", invalid="ignore"):
+                yield
+        finally:
+            self._nan_is_zero_density = False
 
     def _compare_with(self, x: FloatArray, log_prob: FloatArray) -> None:
         # The row of x of largest log-density, against which a finite penalty shows from now
@@ -203,7 +220,7 @@ class Target:
 
         A NaN where a coordinate of the point exceeds :math:`10^{100}` in magnitude is
         ``-inf`` instead: only a diverged trajectory reaches such a point, and there a
-        log-density overflows to ``inf - inf``.
+        log-density overflows to ``inf - inf``. So is any NaN in a step of dual averaging.
 
         Parameters
         ----------
@@ -333,7 +350,8 @@ class Target:
         if undefined.any():
             # Where a trajectory of MALA or HMC has diverged, a log-density overflows to
             # inf - inf or 0 * inf: its proposal is rejected.
-            checked[undefined & (np.abs(x) > OUTSIDE).any(axis=1)] = -np.inf
+            far = self._nan_is_zero_density | (np.abs(x) > OUTSIDE).any(axis=1)
+            checked[undefined & far] = -np.inf
         densities = log_densities(argument, checked, x)
         self.n_outside_support += int(np.count_nonzero(densities == -np.inf))
         return densities
@@ -421,6 +439,15 @@ class Target:
         if isinstance(value, tuple) and not event:  # emcee's (log-density, blobs)
             message += ", and derived quantities are computed after the run with Result.estimate"
         return ValueError(message)
+
+
+def outside_support(target: Target, x: FloatArray, inside: FloatArray) -> BoolArray:
+    # The rows of x where the density is 0, or a finite penalty stands for it as seen from
+    # the point inside.
+    log_prob = target.log_prob(x)
+    highest = target.log_prob(inside[None])[0]
+    outside: BoolArray = log_prob == -np.inf
+    return outside | target._penalized(x, log_prob, inside, highest)
 
 
 def _name(function: Callable[..., Any]) -> str:

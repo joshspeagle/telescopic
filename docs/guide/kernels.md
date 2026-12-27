@@ -56,8 +56,8 @@ Gaussian.
 ## Tuning
 
 Parameters left as `None` are tuned from four adaptive Metropolis chains, the
-{term}`tuning pilot` ([Settings](settings.md)); parameters given are kept. The automatic
-mode's `multimodal` and `unimodal` strategies run no such chains
+{term}`tuning pilot` ([Settings](settings.md)); parameters given are kept. Some
+strategies of the automatic mode run no such chains
 ([The automatic mode](#the-automatic-mode)).
 {meth}`telescopic.kernels.Kernel.tune` returns a tuned copy and the pilot's report. The
 sampler calls it once, before anything else runs, and keeps the tuned kernel:
@@ -457,32 +457,30 @@ $x$ bit for bit; a warp that fits badly makes pairs meet later.
   coordinate with one bound and a logistic function for one with two. The `lower` and
   `upper` arguments of {func}`telescopic.sample` wrap the kernel in it
   ([Declared bounds](log-density.md#declared-bounds)).
-- {func}`telescopic.warps.detect_exponential_warp` and
-  {func}`telescopic.warps.detect_polynomial_shear` look for these shapes from gradient
-  probes, $3d$ per candidate driver and every coordinate a candidate up to $d = 16$, and
-  return a warp, or `None`. {func}`telescopic.warps.detect_gaussian_block_warp` finds,
-  from $n(2d + 1)$ gradient evaluations at $n$ points, the coordinates whose gradient is
-  linear in themselves, then a block of them that is jointly Gaussian given one driver;
-  it builds the nodes of the warp from $d$ gradient evaluations each, on a grid of the
-  driver refined until the interpolation matches them, and returns the warp, or `None`
-  when no such block exists to working precision, or when the driver's marginal density
-  exceeds the warp's by more than 1 nat at one of the values it checks, past both ends
-  of the grid and just inside them. They are heuristics: call them
-  before the run, on initial or pilot draws, or a mode and its negative Hessian, found
-  with random numbers of their own. The estimates are then unbiased whatever they
-  return, except that in floating point a Gaussian block warp's fields, extrapolated
-  past its grid, can wall off the mass beyond it; its detector returns `None`, with a
+- Three detectors look for these shapes from gradient evaluations and return a warp, or
+  `None`. Call them before the run, on initial or pilot draws or on a mode and its
+  negative Hessian, found with random numbers of their own. The estimates are then
+  unbiased whatever they return, but for the case of the next point.
+  {func}`~telescopic.warps.detect_exponential_warp` and
+  {func}`~telescopic.warps.detect_polynomial_shear` probe every coordinate, with about
+  $16d$ and $6d$ to $54d$ evaluations, and do not depend on the units of the coordinates.
+  {func}`~telescopic.warps.detect_gaussian_block_warp` finds, from $n(2d + 1)$
+  evaluations at $n$ points, a block of coordinates that is jointly Gaussian given one
+  driver. It then builds the warp on a grid of the driver, from $d$ evaluations for each
+  node, and returns `None` where no block is Gaussian to working precision or the
+  driver's marginal density exceeds the warp's by more than 1 nat.
+- A Gaussian block warp can keep the chains from mass that lies beyond its grid. Its
+  detector therefore returns `None`, with a
   {class}`~telescopic.warnings.ConvergenceWarning`, when more than $10^{-6}$ of the
-  driver's mass lies beyond the part of the grid it checked. On every target refused so
-  that was measured whose block is correlated given the driver, samplers that fell back
-  from it gave 95% intervals for the driver that covered in at most 10% of runs. Where
-  the grid ended because the block's spread fell to too few float64 spacings of its
-  values for the detector to check it, as for a hierarchical model's group effects when
-  its scale has a heavy left tail in $\log\tau$, the warning says so and suggests writing
-  the model non-centered, with the block as a location plus a scale times standard
-  coordinates. Whenever the detector grew a grid, accepted or not, the automatic mode
-  keeps its marginal of the driver in the report's `marginal`, and a run whose estimates
-  miss it warns when it ends
+  driver's mass lies beyond the part of the grid it checked. On the targets measured whose
+  block is correlated given the driver, other kernels then gave 95% intervals for the
+  driver that covered in at most 10% of runs. The warning names the remedy. Where the
+  block's spread became too small for float64, write the model non-centered, with the block
+  as a location plus a scale times standard coordinates. Where the driver's support ends,
+  as for a scale $\tau > 0$, sample its logarithm or declare the edge with `lower` or
+  `upper`.
+- After the Gaussian block detector has built a grid, the automatic mode compares the run
+  with the driver's marginal on it, and warns when the run misses it
   ([A missed reference marginal](../reference/warnings.md#a-missed-reference-marginal-marginal)).
 - `tune` tunes the wrapped kernel in $u$, so the mean and covariance in its report are
   those of $u$.
@@ -534,39 +532,48 @@ Auto first considers the applicable warp and mode-based strategies.
 | Strategy | When | Kernel | Initial distribution |
 |---|---|---|---|
 | `random_walk` | the target has no gradient, or Auto falls back after finding no viable mode | `RandomWalk` | the one given |
-| `warped_block` | in 2 or more dimensions, with no modes given, {func}`~telescopic.warps.detect_gaussian_block_warp` finds every coordinate but one jointly Gaussian given that one | `Pullback` of 0.85 MALA and 0.15 `Independence` | 640 warmup states of the tuned kernel |
-| `warped_exponential` | in 2 or more dimensions, with no modes given, {func}`~telescopic.warps.detect_exponential_warp` finds a funnel | the same, through the exponential warp | 640 warmup states of the tuned kernel |
-| `warped_shear` | in 2 or more dimensions, one mode, and {func}`~telescopic.warps.detect_polynomial_shear` finds a ridge there | the same, through the shear | 640 warmup states of the tuned kernel |
+| `warped_block` | in 2 or more dimensions, with no modes given, {func}`~telescopic.warps.detect_gaussian_block_warp` finds every coordinate but one jointly Gaussian given that one | `Pullback` of 0.85 MALA and 0.15 `Independence` | up to 640 warmup states of the tuned kernel |
+| `warped_exponential` | in 2 or more dimensions, with no modes given, {func}`~telescopic.warps.detect_exponential_warp` finds a funnel | the same, through the exponential warp | up to 640 warmup states of the tuned kernel |
+| `warped_shear` | in 2 or more dimensions, one mode, and {func}`~telescopic.warps.detect_polynomial_shear` finds a ridge there | the same, through the shear | up to 640 warmup states of the tuned kernel |
 | `multimodal` | several modes | 0.55 MALA with the Laplace covariance of the largest mode, 0.45 `Independence` with a `MixtureStudentT` over the modes | a Gaussian mixture over the modes, at 1.25 times their Laplace covariances |
-| `unimodal` | one mode | MALA with its Laplace covariance, mixed up to 8 dimensions with a Student-$t_4$ `Independence` at the mode | a Gaussian at the mode, at 1.3 times its Laplace covariance |
+| `unimodal` | one mode | MALA with its Laplace covariance, mixed up to 8 dimensions with a Student-$t_4$ `Independence` at the mode | a Gaussian at the mode, at 1.3 times its Laplace covariance; or, where the Laplace fit is not the target's shape, the kernel and the start of `warped_shear` without a warp |
 
-The `multimodal` and `unimodal` strategies take MALA's covariance from the Laplace fit
-and tune only its step size, by dual averaging on four chains started from draws of the
-fitted initial distribution, a draw where the target's density is zero replaced by the
-mode, without the adaptive Metropolis chains of the {term}`tuning pilot`. A chain that
-accepts no proposal while the step size is tuned raises `ValueError`. Their `result.tuning` holds the mode of largest mass and its
-Laplace covariance as `mean` and `cov`, and leaves `acceptance`, `rhat`, `n_steps` and
-`initial_width` as `None`; the warnings about disagreeing tuning chains and about a
-start far wider than the target, which read those fields, do not run. The warped
-strategies and the random walk tune on the adaptive Metropolis chains, as a kernel named
-or given does.
+Three strategies run no adaptive Metropolis chains, but for the exception below, and tune
+only MALA's step size, by dual averaging on four chains from the fitted initial
+distribution. `multimodal` and `unimodal`
+take the covariance from the Laplace fit, and `warped_block` takes $I$, since its target is
+close to $\mathcal N(0, I)$ on the unwarped scale. Their `result.tuning` holds that
+covariance as `cov` and its center as `mean`. Its `acceptance`, `rhat`, `n_steps` and
+`initial_width` are `None`, so the warnings about disagreeing tuning chains and about a
+start far wider than the target do not run. The other strategies tune on the
+{term}`tuning pilot`, as a named kernel does.
 
-The pilot and production pairs start from the fitted initial distribution when Auto
-fits one. The random-walk strategy keeps the supplied distribution. In either case,
-`result.initial` holds the distribution used. Tuning uses separate random streams
-from production, so the unbiasedness conditions apply conditional on the tuned kernel
-and initial distribution
-([Theory](../theory.md#guarantees-and-their-limits)). On a target with bounded support, the Gaussian start of the
-`unimodal` and `multimodal` strategies can reach where the density is zero; give `lower`
-and `upper` ([Declared bounds](log-density.md#declared-bounds)), or, for a support that
-is not a box, name a kernel. The modes are those that
-{func}`~telescopic.tuning.find_modes` reaches by L-BFGS-B from 8 to 16 draws of the
-initial distribution given. A mode whose basin holds none of these draws is missed,
-often without a warning: the pairs then meet within the modes found, and the estimates
-can be confidently wrong ([Pairs that meet before the chains have explored the whole
+Every strategy but `random_walk` then runs 32 warmup chains of the tuned kernel for 25
+steps. A chain that does not move in the last 19 steps shows that the start reaches places
+where the kernel's steps are not accepted, such as an edge of the support. `unimodal` then
+drops the Laplace fit, tunes 0.85 MALA and 0.15 `Independence` on the tuning pilot, and
+says so in `result.tuning.notes`. The other strategies leave such chains out of the start,
+with a note, and with a warning where the density at one of them is as high as at a chain
+that moved; `multimodal` then starts from the last 20 states of the others ([Warnings of
+tuning alone](../reference/warnings.md#warnings-of-tuning-alone)).
+
+The pilot and production pairs start from the fitted initial distribution when Auto fits
+one. The random-walk strategy keeps the supplied distribution. In either case,
+`result.initial` holds the distribution used. Tuning uses separate random streams from
+production, so the unbiasedness conditions apply conditional on the tuned kernel and
+initial distribution ([Theory](../theory.md#guarantees-and-their-limits)). On a target
+with bounded support, the Gaussian start of the `unimodal` and `multimodal` strategies can
+reach where the density is zero; give `lower` and `upper` ([Declared
+bounds](log-density.md#declared-bounds)), or, for a support that is not a box, name a
+kernel. The modes are those that {func}`~telescopic.tuning.find_modes` reaches by L-BFGS-B
+from 32 draws of the initial distribution given up to 8 dimensions, and from 16 in 16
+dimensions or more. A basin that holds a tenth of the initial distribution gets none of
+these draws with probability 0.03 from 32, and 0.19 from 16. Its mode is then missed,
+often without a warning: the pairs meet within the modes found, and the estimates can be
+confidently wrong ([Pairs that meet before the chains have explored the whole
 target](troubleshooting.md#pairs-that-meet-before-the-chains-have-explored-the-whole-target)).
-Give the modes you know, in the target's coordinates, as `Auto(modes=...)`; it keeps
-them, adds the ones it finds, and fits a covariance at each from the gradient:
+Give the modes you know, in the target's coordinates, as `Auto(modes=...)`; it keeps them,
+adds the ones it finds, and fits a covariance at each from the gradient:
 
 ```{code-cell} python
 from telescopic.auto import Auto
@@ -590,11 +597,13 @@ covers both modes, and its estimate is close to 0 with a small error bar.
 Auto continues to the next applicable strategy when it finds no suitable warp.
 It can emit an {class}`~telescopic.warnings.InputWarning` when it falls back or
 discards a mode. It skips a warp that maps a draw to a non-finite point. It also drops
-modes whose curvature is extreme for the spread of the draws in a funnel, or whose
-curvature is so small that fitting a start there would make it too wide. If mode
+modes whose curvature is extreme for the spread of the draws in a funnel, and modes
+whose Laplace covariance is far wider than the density itself, as at the mode of
+$e^{-x^4}$. If mode
 search finds no viable mode and none was supplied, Auto falls back to the random walk.
-With `lower` or `upper`, it maps the modes to the unbounded scale and skips the extra
-warp search.
+With `lower` or `upper`, it works on the unbounded scale: it maps the modes there, and
+looks for the warps there, so a hierarchical model whose scale is declared positive can
+run through the Gaussian block warp.
 
 `result.summary()` prints the strategy and tuning notes. When Auto tried the Gaussian
 block detector, the notes include the outcome, the reason for a rejection, and the

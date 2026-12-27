@@ -5,7 +5,8 @@ from __future__ import annotations
 import math
 from abc import ABC, abstractmethod
 from collections import deque
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import replace
 from typing import Any, cast
 
@@ -44,8 +45,14 @@ __all__ = [
     "detect_polynomial_shear",
 ]
 
-# Grid multipliers in coordinate standard deviations used to probe quadratic curvature.
+# Grid multipliers in coordinate standard deviations used to probe quadratic curvature, the
+# step along a child that differences its own curvature there, and the largest ratio of that
+# curvature between two probes of one driver.
 _SHEAR_GRID = np.array([-1.8, -1.0, -0.4, 0.4, 1.0, 1.8], dtype=np.float64)
+_SHEAR_STEP = 1e-4
+_SHEAR_VARIATION = 1.25
+# The parents of each child, the strongest, whose curvature is tested; two can enter.
+_SHEAR_PARENTS = 8
 
 # The Gaussian block warp (#261, #268). A driver tail is Gaussian when |b| / sqrt(c) is at
 # most _TAIL_Z, exponential otherwise; the mass of a cell is integrated by Gauss-Legendre.
@@ -654,8 +661,11 @@ class GaussianBlockWarp(Warp):
         - \sum_{i \in R} (\log L_{ii})'(v)\Big) + (\log G')'(u_D).
 
     The fields are interpolated between the nodes :math:`v_k` by cubic splines of
-    :math:`m`, :math:`\log L_{ii}`, :math:`L_{ij}` (:math:`i > j`) and :math:`\ell`, and
-    continued linearly past the end nodes, :math:`\log L_{ii}` included. An entry
+    :math:`m`, :math:`\log L_{ii}`, :math:`L_{ij} / L_{ii}` (:math:`i > j`) and
+    :math:`\ell`, and all but :math:`\ell` are continued linearly past the end nodes. The
+    ratios to the diagonal have no units, and since row :math:`i` of :math:`L` then scales
+    with :math:`L_{ii}`, the spread of :math:`x_i` past an end node is :math:`1 / L_{ii}`
+    times a polynomial in the distance. An entry
     :math:`L_{ij}` that is zero at every node is zero everywhere, and is neither stored
     nor used, so a sparse factor costs in proportion to its entries. :math:`F` comes
     from the spline of :math:`\ell`, integrated by 8-point Gauss-Legendre quadrature per
@@ -724,7 +734,7 @@ class GaussianBlockWarp(Warp):
     :math:`c = 1 + r + r^2` when :math:`3 s > r (r - 1)`, for which it stores :math:`L`
     whole and runs dense substitutions, the faster there. Per point, each of
     :meth:`u_to_x` with its gradient and :meth:`x_to_u` with its gradient reads
-    :math:`4 c` coefficients and takes about :math:`20 c` flops; the coefficients take
+    :math:`4 c` coefficients and takes about :math:`25 c` flops; the coefficients take
     :math:`32 N c` bytes.
 
     Examples
@@ -840,19 +850,8 @@ class GaussianBlockWarp(Warp):
         self._secant = self._height / self._width
         # The fields: per cell, cubic coefficients in v - origin, highest power first;
         # cell 0 and cell N are the linear continuations past the end nodes.
-        rows, cols = _entries(self._factors)
-        self._pattern = _Pattern(r, rows, cols)
-        if self._pattern.dense:
-            # The whole of L row by row, its log diagonal on the diagonal, so that L at a
-            # batch is a view of the fields' values.
-            whole = self._factors.copy()
-            i = np.arange(r)
-            whole[:, i, i] = np.log(whole[:, i, i])
-            columns = np.hstack(
-                [whole[:, i, i].sum(axis=1, keepdims=True), self._modes, whole.reshape(len(v), -1)]
-            )
-        else:
-            columns = _field_columns(self._modes, self._factors, rows, cols)
+        self._pattern = _Pattern(r, *_entries(self._factors))
+        columns = _field_columns(self._modes, self._factors, self._pattern)
         spline = CubicSpline(v, columns, axis=0)
         ends = spline(v[[0, -1]], 1)
         coef = np.zeros((n + 1, 4, columns.shape[1]))
@@ -890,7 +889,7 @@ class GaussianBlockWarp(Warp):
 
         def pull(grad_x: FloatArray, rows: Any = slice(None)) -> FloatArray:
             return self._pull(
-                x[rows], grad_x, log_g[rows], dlog_g[rows], *(f[rows] for f in fields)
+                x[rows], grad_x, log_g[rows], dlog_g[rows], *(f[rows] for f in fields[1:])
             )
 
         return x, log_g - fields[0], pull
@@ -905,7 +904,7 @@ class GaussianBlockWarp(Warp):
             u = np.empty_like(x)
             u[:, self.driver] = u_d
             u[:, self.block] = self._pattern.times_upper(fields[4], x[:, self.block] - fields[2])
-            grad_u = None if grad_x is None else self._pull(x, grad_x, log_g, dlog_g, *fields)
+            grad_u = None if grad_x is None else self._pull(x, grad_x, log_g, dlog_g, *fields[1:])
         return u, log_g - fields[0], grad_u
 
     def _fields(self, v: FloatArray) -> tuple[FloatArray, ...]:
@@ -925,10 +924,14 @@ class GaussianBlockWarp(Warp):
         values = np.matmul(basis, self._coef[cell])
         r = len(self.block)
         factor, dfactor = values[:, 0, 1 + r :], values[:, 1, 1 + r :]
-        i = self._pattern.diagonal
-        diagonal = np.exp(factor[:, i])
-        dfactor[:, i] *= diagonal
-        factor[:, i] = diagonal
+        # From log L_ii and U_ij = L_ij / L_ii: L_ij = L_ii U_ij, U_ii = 1, and
+        # L'_ij = L_ii (U'_ij + (log L_ii)' U_ij).
+        i, row = self._pattern.diagonal, self._pattern.rows
+        scale, dlog = np.exp(factor[:, i])[:, row], dfactor[:, i][:, row]
+        factor[:, i], dfactor[:, i] = 1.0, 0.0
+        dfactor += dlog * factor
+        dfactor *= scale
+        factor *= scale
         if self._pattern.dense:
             factor, dfactor = factor.reshape(-1, r, r), dfactor.reshape(-1, r, r)
         return (
@@ -946,7 +949,6 @@ class GaussianBlockWarp(Warp):
         grad_x: FloatArray,
         log_g: FloatArray,
         dlog_g: FloatArray,
-        log_det_l: FloatArray,
         dlog_det_l: FloatArray,
         mode: FloatArray,
         dmode: FloatArray,
@@ -1087,15 +1089,14 @@ def _entries(factors: FloatArray) -> tuple[IndexArray, IndexArray]:
     return rows, cols
 
 
-def _field_columns(
-    modes: FloatArray, factors: FloatArray, rows: IndexArray, cols: IndexArray
-) -> FloatArray:
-    # The interpolated columns at the nodes: sum_i log L_ii, m, log L_ii, and the entries
-    # (rows, cols) of L below its diagonal.
-    log_diagonal = np.log(np.diagonal(factors, axis1=1, axis2=2))
-    return np.hstack(
-        [log_diagonal.sum(axis=1, keepdims=True), modes, log_diagonal, factors[:, rows, cols]]
-    )
+def _field_columns(modes: FloatArray, factors: FloatArray, pattern: _Pattern) -> FloatArray:
+    # The interpolated columns at the nodes: sum_i log L_ii, m, and in the layout of pattern
+    # L_ij / L_ii below the diagonal of L and log L_ii on it.
+    diagonal = np.diagonal(factors, axis1=1, axis2=2)
+    log_diagonal = np.log(diagonal)
+    entries = (factors / diagonal[:, :, None])[:, pattern.rows, pattern.cols]
+    entries[:, pattern.diagonal] = log_diagonal
+    return np.hstack([log_diagonal.sum(axis=1, keepdims=True), modes, entries])
 
 
 class _Pattern:
@@ -1111,8 +1112,11 @@ class _Pattern:
     def __init__(self, r: int, rows: IndexArray, cols: IndexArray) -> None:
         self.r = r
         self.dense = 3 * len(rows) > r * (r - 1)
-        # The columns of L's diagonal in its layout.
+        # The columns of L's diagonal in its layout, and the row and column in L of each.
         self.diagonal = np.arange(r) * (r + 1) if self.dense else slice(0, r)
+        i = np.arange(r)
+        self.rows = np.repeat(i, r) if self.dense else np.concatenate([i, rows])
+        self.cols = np.tile(i, r) if self.dense else np.concatenate([i, cols])
         self._lower = _levels(r, rows, cols, range(r))
         self._upper = _levels(r, cols, rows, range(r - 1, -1, -1))
         # L^T w by the k-th entries of the columns that have them, k = 0, 1, ...: the
@@ -1215,25 +1219,41 @@ def detect_exponential_warp(
     *,
     delta: float = 1e-4,
     min_gamma: float = 0.15,
-    max_gamma: float = 1.5,
+    max_gamma: float = 10.0,
     min_fraction: float = 0.4,
 ) -> ExponentialScaleWarp | None:
     r"""Detect an exponential-scale funnel geometry from batched gradient probes.
 
-    For each candidate driver coordinate :math:`c`, the function estimates the
-    conditional precision :math:`H_{jj}(x_c) = -\partial^2 \log \pi / \partial x_j^2`
-    of every other coordinate :math:`j`, by a forward difference of the gradient along
-    :math:`x_j` alone, at three slices :math:`\bar{x}_c - \Delta_c`, :math:`\bar{x}_c`,
-    and :math:`\bar{x}_c + \Delta_c`. An exponential scale coupling satisfies
-    :math:`\log H_{jj}(x_c) = \text{const} - 2 \gamma_j x_c`, so the two half-step
-    estimates of :math:`\gamma_j` agree. All coordinates are probed when
-    :math:`d \le 16`; for :math:`d > 16`, the 6 smallest and 6 largest standard-deviation
-    coordinates are probed. This costs :math:`3d` gradient evaluations per candidate,
-    in one call of the target each.
+    An exponential scale coupling to a driver :math:`x_c` makes the conditional precision
+    :math:`H_{jj} = -\partial^2 \log \pi / \partial x_j^2` at the conditional mode of
+    :math:`x_j` satisfy :math:`\log H_{jj}(x_c) = \text{const} - 2 \gamma_j x_c`. The function
+    looks for one in every coordinate :math:`c`, in coordinates standardized by the mean
+    and the standard deviations of ``points``, so that its result does not depend on the
+    units of the target's coordinates:
 
-    The detected warp only changes how fast a :class:`Pullback` kernel mixes, never what
-    it samples, but it must be fixed before the run: ``points`` come from initial or
-    pilot draws whose random numbers are independent of the run's.
+    1. From the mean of ``points``, 12 rounds of Newton steps, one coordinate at a time
+       from the diagonal of the Hessian, lead to a point where the gradient vanishes, as
+       at the conditional modes of the coordinates that a funnel scales. A step is at most
+       one standard deviation long, half of that after each change of sign of its
+       gradient, and stays within 8 standard deviations of the mean. For each candidate
+       :math:`c`, the center is that point with :math:`x_c` back at its mean.
+    2. A candidate is probed further when, at the point found,
+       :math:`\lvert \gamma_j \rvert = \lvert \partial_c \log H_{jj} \rvert / 2`, from the
+       second differences of the gradient along each :math:`x_j`, which give it for
+       every :math:`c` at once, is at least half of ``min_gamma`` for a fraction
+       ``min_fraction`` of the coordinates.
+    3. :math:`H_{jj}` is computed at three slices :math:`x_c - \Delta_c`, :math:`x_c`
+       and :math:`x_c + \Delta_c` through the center, with :math:`\Delta_c` 1.5 times the
+       conditional standard deviation :math:`\sigma_c = H_{cc}^{-1/2}`, at most 8
+       standard deviations of the points, and halved up to 4 times while a slice lies
+       outside the support. The coupling to :math:`x_j` counts when the
+       estimates of :math:`\gamma_j` from the two halves agree to 35% and their mean
+       has :math:`\lvert \gamma_j \rvert \sigma_c` between ``min_gamma`` and ``max_gamma``.
+
+    The candidate with the most couplings, and on a tie the strongest, is the driver. The
+    detected warp only changes how fast a :class:`Pullback` kernel mixes, never what it
+    samples, but it must be fixed before the run: ``points`` come from initial or pilot
+    draws whose random numbers are independent of the run's.
 
     Parameters
     ----------
@@ -1241,14 +1261,17 @@ def detect_exponential_warp(
         Target with a gradient (``target.has_grad`` must be true).
     points : array_like, shape (n, d)
         Representative points (for example, initial or pilot draws) used to set the
-        probe center and step sizes.
+        probe center and the scale of each coordinate; a coordinate in which they do not
+        vary has scale 1.
     delta : float
-        Finite-difference step used to probe conditional precision, in ``(0, inf)``.
+        Finite-difference step used to probe conditional precision, in standard deviations
+        of ``points``, in ``(0, inf)``; the second differences of step 2 use 10 times it.
     min_gamma : float
-        Minimum absolute exponent :math:`\lvert \gamma_j \rvert` counted as an active
-        exponential scale coupling, in ``(0, max_gamma)``.
+        Minimum of :math:`\lvert \gamma_j \rvert \sigma_c`, the change of the log scale of
+        :math:`x_j` over one conditional standard deviation of the driver, counted as an
+        active exponential scale coupling, in ``(0, max_gamma)``.
     max_gamma : float
-        Maximum absolute exponent :math:`\lvert \gamma_j \rvert` accepted, in
+        Maximum of :math:`\lvert \gamma_j \rvert \sigma_c` accepted, in
         ``(min_gamma, inf)``.
     min_fraction : float
         Minimum fraction of the :math:`d - 1` non-driver coordinates that must show
@@ -1258,6 +1281,12 @@ def detect_exponential_warp(
     -------
     ExponentialScaleWarp or None
         The detected warp, or ``None`` if no consistent exponential scaling is found.
+
+    Notes
+    -----
+    Cost: :math:`12 (d + 1) + 2d + 2d + 1` gradient evaluations for steps 1 and 2, in 14
+    calls of the target, and :math:`3d` in one call for each candidate that step 2 keeps,
+    again for each halving of :math:`\Delta_c`: none on a Gaussian and one on a funnel.
 
     Examples
     --------
@@ -1294,73 +1323,115 @@ def detect_exponential_warp(
     if d < 2:
         return None
 
-    mean_pts = np.mean(pts, axis=0)
-    std_pts = np.std(pts, axis=0)
-    candidates = _candidate_drivers(std_pts)
+    mean, scale = pts.mean(axis=0), pts.std(axis=0)
+    scale[scale == 0] = 1.0
+    unit, diagonal = np.eye(d), np.arange(d)
+    least = min_fraction * (d - 1)
+    with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
+        mode = _conditional_mode(target, mean, scale, delta)
+        if mode is None:
+            return None
+        # Row c is the center of the candidate c, in standard deviations from the mean.
+        centers = np.where(unit, 0.0, mode)
+        lp, g = _scaled_gradients(target, mean, scale, np.stack([centers, centers + delta * unit]))
+        curvature = (g[0] - g[1])[diagonal, diagonal] / delta
+        spread = np.where(curvature > 0, 1 / np.sqrt(np.abs(curvature)), 1.0)
+        spread = np.minimum(spread, _REACH / _SLICE)
+        # d H_jj / d x_c is minus the second derivative of g_c along x_j.
+        h = 10 * delta
+        around = mode + h * np.concatenate([np.zeros((1, d)), unit, -unit])
+        lp_j, g_j = _scaled_gradients(target, mean, scale, around)
+        up, down = g_j[1:].reshape(2, d, d)
+        curvature = (np.diag(down) - np.diag(up)) / (2 * h)
+        gamma = (up - 2 * g_j[0] + down) / (2 * h**2 * curvature[:, None])
+        gamma[(lp_j[1:].reshape(2, d) == -np.inf).any(axis=0)] = 0.0
+        gamma[diagonal, diagonal] = 0.0
+        strong = np.abs(gamma) * spread >= 0.5 * min_gamma
+        candidates = np.flatnonzero((lp > -np.inf).all(axis=0) & (strong.sum(axis=0) >= least))
 
-    best_driver = -1
-    best_score = 0.0
-    best_gamma = np.zeros(d, dtype=np.float64)
-    best_shifts = np.zeros(d, dtype=np.float64)
-
-    for c in candidates:
-        step_c = min(0.8 * float(std_pts[c]), 2.0)
-        if step_c < 0.1:
-            step_c = 0.5
-        others = np.delete(np.arange(d), c)
-        # The slices (+, 0, -) along x_c, then each slice moved by delta along each other
-        # x_j, in one call per candidate.
-        slices = np.tile(mean_pts, (3, 1))
-        slices[:, c] += np.array([step_c, 0.0, -step_c])
-        moved = slices[:, None, :] + delta * np.eye(d)[others]
-        lp, g = target.log_prob_and_grad(np.concatenate([slices, moved.reshape(-1, d)]))
-        if not np.all(lp > -np.inf):
-            continue
-        g_slices = g[:3]
-        g_moved = g[3:].reshape(3, d - 1, d)
-        # precisions[s, i] = -(g_j(p_s + delta e_j) - g_j(p_s)) / delta for j = others[i],
-        # a diagonal entry of the negative Hessian at slice s.
-        rows = np.arange(d - 1)
-        precisions = -(g_moved[:, rows, others] - g_slices[:, others]) / delta
-
-        gamma_c = np.zeros(d, dtype=np.float64)
-        shifts_c = np.zeros(d, dtype=np.float64)
-        shifts_c[c] = float(mean_pts[c])
-        consistent = 0
-
-        for i, j in enumerate(others):
-            h_pos, h_mid, h_neg = (float(h) for h in precisions[:, i])
-            if not (h_pos > 1e-8 and h_mid > 1e-8 and h_neg > 1e-8):
+        best: ExponentialScaleWarp | None = None
+        best_score = (0, 0.0)
+        for c in candidates:
+            others = np.delete(diagonal, c)
+            # The slices (+, 0, -) along x_c, then each slice moved by delta along each
+            # other x_j; closer together where one lies outside the support.
+            moves = delta * np.concatenate([np.zeros((1, d)), unit[others]])
+            step = _SLICE * spread[c]
+            for _ in range(_SLICE_TRIES):
+                slices = np.tile(centers[c], (3, 1))
+                slices[:, c] = step * np.array([1.0, 0.0, -1.0])
+                lp, g = _scaled_gradients(target, mean, scale, slices[:, None] + moves)
+                if np.all(lp > -np.inf):
+                    break
+                step *= 0.5
+            else:
                 continue
-            g_upper = 0.5 * math.log(h_mid / h_pos) / step_c
-            g_lower = 0.5 * math.log(h_neg / h_mid) / step_c
-            est_gamma = 0.5 * (g_upper + g_lower)
-            if not (min_gamma <= abs(est_gamma) <= max_gamma):
+            precisions = (g[:, 0, others] - g[:, 1 + np.arange(d - 1), others]) / delta
+            halves = 0.5 * np.diff(np.log(precisions), axis=0) * spread[c] / step
+            estimate = halves.mean(axis=0)
+            size = np.abs(estimate)
+            # Genuine exponential scaling has a constant log-precision slope across both
+            # halves; a precision that is not positive gives NaN, which fails.
+            found = (min_gamma <= size) & (size <= max_gamma)
+            found &= np.abs(halves[0] - halves[1]) <= 0.35 * size
+            score = (int(found.sum()), float(size[found].sum()))
+            if score[0] < least or score <= best_score:
                 continue
-            # Genuine exponential scaling has constant log-precision slope across both halves.
-            if abs(g_upper - g_lower) > 0.35 * abs(est_gamma):
-                continue
-            gamma_c[j] = est_gamma
-            consistent += 1
+            active = others[found]
+            gammas, shifts = np.zeros(d), np.zeros(d)
+            gammas[active] = estimate[found] / (spread[c] * scale[c])
             # For a Gaussian conditional, x_j + g_j / H_jj is the conditional mean.
-            g_pos, g_mid, g_neg = g_slices[:, j]
-            s_pos = float(mean_pts[j] + g_pos / h_pos)
-            s_mid = float(mean_pts[j] + g_mid / h_mid)
-            s_neg = float(mean_pts[j] + g_neg / h_neg)
-            spread = max(abs(s_pos - s_mid), abs(s_neg - s_mid))
-            if spread <= 0.25 * max(1.0, abs(s_mid)):
-                shifts_c[j] = s_mid
+            center = centers[c, active] + g[1, 0, active] / precisions[1, found]
+            shifts[active] = mean[active] + scale[active] * center
+            shifts[c] = mean[c]
+            best, best_score = ExponentialScaleWarp(int(c), gammas, shifts), score
+    return best
 
-        score = consistent / float(d - 1)
-        if score > best_score:
-            best_score = score
-            best_driver = c
-            best_gamma = gamma_c
-            best_shifts = shifts_c
 
-    if best_driver >= 0 and best_score >= min_fraction:
-        return ExponentialScaleWarp(driver=best_driver, gamma=best_gamma, shifts=best_shifts)
-    return None
+# detect_exponential_warp: the rounds of its search for the conditional modes, how far its
+# probes go from the mean of the points, in their standard deviations, the slices' distance
+# in conditional standard deviations of the driver, and how often it is tried, halved each
+# time. At 1.5, a precision linear in x_c, as along a banana, fails the agreement of the
+# halves at any exponent of 0.15 or more.
+_CENTER_ROUNDS = 12
+_REACH = 8.0
+_SLICE = 1.5
+_SLICE_TRIES = 5
+
+
+def _scaled_gradients(
+    target: Target, center: FloatArray, scale: FloatArray, z: FloatArray
+) -> tuple[FloatArray, FloatArray]:
+    # The log density and its gradient in z at x = center + scale z, for z of shape (..., d).
+    log_prob, grad = target.log_prob_and_grad(center + scale * z.reshape(-1, len(center)))
+    return log_prob.reshape(z.shape[:-1]), (grad * scale).reshape(z.shape)
+
+
+def _conditional_mode(
+    target: Target, mean: FloatArray, scale: FloatArray, delta: float
+) -> FloatArray | None:
+    # Step 1 of detect_exponential_warp, in standard deviations from mean; None when mean is
+    # outside the support. In a funnel the gradient of each scaled coordinate vanishes at one
+    # value whatever the driver, so that the driver may move in the search. A step that
+    # leaves the support is halved.
+    d = len(mean)
+    moves = delta * np.concatenate([np.zeros((1, d)), np.eye(d)])
+    z, step = np.zeros(d), np.zeros(d)
+    radius, last = np.ones(d), np.zeros(d)
+    for _ in range(_CENTER_ROUNDS):
+        lp, g = _scaled_gradients(target, mean, scale, z + step + moves)
+        if not np.all(lp > -np.inf):
+            if not step.any():
+                return None
+            step *= 0.5
+            continue
+        z = z + step
+        curvature = (g[0] - np.diag(g[1:])) / delta
+        radius[g[0] * last < 0] *= 0.5
+        last = g[0]
+        newton = np.where(curvature > 0, g[0] / curvature, np.sign(g[0]) * radius)
+        step = np.clip(z + np.clip(newton, -radius, radius), -_REACH, _REACH) - z
+    return z
 
 
 def detect_gaussian_block_warp(
@@ -1400,15 +1471,19 @@ def detect_gaussian_block_warp(
        is accurate when :math:`\lVert A - A^\top\rVert_2 / \lambda_{\min}(\operatorname{sym}
        A) \le 10^{-6}`. The nodes over the range of the points, :math:`s_D / 2` apart, use
        the mean of the points' block and :math:`L_p = \operatorname{diag}(1 / s_R)`, and
-       must all be accurate. A node's rounding :math:`\rho` is the largest ratio of the
+       at least 2 must be accurate. A node's rounding :math:`\rho` is the largest ratio of the
        float64 spacing of a coordinate at the mode to its standard deviation given the
        others, :math:`1 / \lVert L_{i\cdot}\rVert`. The terms of :math:`\ell` cancel at a
        node whose mode is :math:`\lvert w\rvert` standard deviations from the start of its
        probes: while :math:`\lvert w\rvert^2 \max(\epsilon \lvert w\rvert, \rho) > 10^{-3}`,
        with :math:`\epsilon` the float64 spacing at 1, the node is computed again from its
        own mode, at most 4 times. A node that float64 does not resolve, because this stays
-       so or :math:`\rho > 10^{-2}`, does not enter the grid, and over the range of the
-       points neither do those beyond it from the highest :math:`\ell`. The outer
+       so or :math:`\rho > 10^{-2}`, does not enter the grid. Over the range of the
+       points neither does one that is not accurate, as where the block is far narrower than
+       :math:`s_R`, nor do those beyond either from the highest :math:`\ell`: the
+       sides grow there from the accurate nodes. The detector gives up if one of those
+       beyond is accurate and still lies past the grown grid, where it can be the flank of
+       another mode of the driver. The outer
        nodes there past the first one on each side 30 nats below the highest :math:`\ell`
        are left out too where :math:`\ell` keeps falling through them, in each cell at
        least 0.99 times as fast as in the one inside it.
@@ -1420,8 +1495,8 @@ def detect_gaussian_block_warp(
        fewest neighbors, the lowest on ties, these nodes are computed again in that order,
        and every node then keeps only the entries of the factors' pattern in it: the
        entries outside are set to zero, and the node is not accurate when one exceeds
-       :math:`10^{-2}` in :math:`L^{-1}` times them. If the nodes in the new order are
-       not all accurate, the block keeps its increasing order and dense factors; if a
+       :math:`10^{-2}` in :math:`L^{-1}` times them. If a node that was accurate is not
+       in the new order, the block keeps its increasing order and dense factors; if a
        later node, accurate otherwise, is not accurate for its entries outside the
        pattern, steps 4 and 5 are run again with dense factors.
 
@@ -1449,7 +1524,14 @@ def detect_gaussian_block_warp(
        inside the end knot). The log of the mean of its exponential over the draws, the
        log ratio of the target's marginal of :math:`u_D` to the standard normal there,
        must not exceed the residual's median over 64 draws of
-       :math:`u \sim \mathcal N(0, I)` by more than 1 nat. A second mode that raises it at
+       :math:`u \sim \mathcal N(0, I)` by more than 1 nat, after subtracting what the
+       nodes already show: where :math:`\ell` at all the nodes, those left out in step 4
+       included, joined by a cubic spline and continued past their ends as :math:`G`
+       continues the grid's, exceeds the log density of :math:`G`, the difference, on a
+       side where :math:`\ell` falls at least 0.99 times as fast in each cell past the
+       refined ones as in the one inside it. :math:`G` follows :math:`\ell` only to a few nats
+       in cells that are not refined, and past the grid's end the nodes left out can show a
+       heavier tail than the one continued from the last three. A second mode that raises it at
        none of the values stays unseen. Before this check, the fitted marginal must leave
        at most :math:`10^{-6}` of the driver's mass on each side beyond the refined cells, :math:`\Phi(u_i)` or :math:`\Phi(-u_j)` at their
        end knots :math:`i` and :math:`j`: past them the fields are not checked. A refusal
@@ -1482,10 +1564,11 @@ def detect_gaussian_block_warp(
     -----
     ConvergenceWarning
         When it refuses the warp for the mass beyond the refined cells (step 6), with
-        that mass and, where the grid ended on that side because float64 rounds the
-        block's values by too much of their spread for the detector to check the block
-        past there, a suggestion to write the model non-centered; also when that ends the
-        grid where its log marginal still rises.
+        that mass and why the grid ended on that side: at the edge of the support, with a
+        suggestion to take a logarithm or to declare the bound; or because float64 rounds
+        the block's values by too much of their spread for the detector to check the block
+        past there, with a suggestion to write the model non-centered. Also when either
+        ends the grid where its log marginal still rises.
 
     Notes
     -----
@@ -1584,10 +1667,14 @@ def _detect_gaussian_block(
     if isinstance(grown, str):
         return None, grown, None
     ends, zone = grown
+    # Past an end at the edge of the support there is no tail for the marginal to continue
+    # with, and the mass up to the edge is not known.
+    bounded = any(edge is not None for edge in grid.edge.values())
+    fitted = None if bounded else _grid_marginal(grid, zone)
     try:
         warp = GaussianBlockWarp(driver, grid.v, grid.m, grid.chol, grid.ell, grid.block)
     except ValueError as error:
-        return None, str(error), _grid_marginal(grid, zone)
+        return None, str(error), fitted
     zone_u = warp._u[zone]
     for side, end_u in ((-1, zone_u[0]), (1, -zone_u[1])):
         beyond = np.exp(log_ndtr(end_u))
@@ -1601,12 +1688,12 @@ def _detect_gaussian_block(
             if ends[side] == "accuracy":
                 reason += _unchecked(grid, side)
             _warn_refusal(driver, reason)
-            return None, reason, _grid_marginal(grid, zone)
+            return None, reason, fitted
     # With at most _UNVERIFIED_MASS past each end of the refined cells, they span u_D in
     # [ndtri(1e-6), -ndtri(1e-6)] = [-4.75, 4.75], which holds every quantile of _MARGINAL_P,
     # and the warp's own quantile map is the marginal: closer than the grid's there (#283).
     marginal = (driver, warp._driver_forward(ndtri(_MARGINAL_P))[0], _MARGINAL_P)
-    spike = _spike(target, warp, grid.reach, zone_u, rng)
+    spike = _spike(target, warp, grid.first, zone_u, rng)
     if spike:
         return None, spike, marginal
     how = {"accuracy": "by the accuracy rule", "drop": f"{_DROP_NATS:g} nats below the maximum"}
@@ -1670,11 +1757,19 @@ def _warn_refusal(driver: int, reason: str) -> None:
 
 
 def _unchecked(grid: _BlockGrid, side: int) -> str:
-    # Where a side ended because float64 rounds a coordinate's values by too much of its
-    # conditional standard deviation: past _REFINE_TOL of it, or, where the asymmetry of A
-    # sees the rounding, near _ACCURACY_TOL of it, to within e^1.3 (#274, experiment 4). A
-    # side ended by another cause, such as a support boundary, gets no such clause.
+    # Where a side ended at the edge of the support; or because float64 rounds a coordinate's
+    # values by too much of its conditional standard deviation: past _REFINE_TOL of it, or,
+    # where the asymmetry of A sees the rounding, near _ACCURACY_TOL of it, to within e^1.3
+    # (#274, experiment 4). A side ended by another cause gets no such clause.
     end = 0 if side < 0 else -1
+    edge = grid.edge[side]
+    if edge is not None:
+        return (
+            f"; the support ends there, between x_D = {grid.v[end]:.4g} and {edge:.4g}, where "
+            "log_prob is -inf: write the coordinate on an unbounded scale, as the log of its "
+            "distance from the bound, where this warp can apply, or declare the bound with "
+            "lower= or upper="
+        )
     rounding = _rounding(grid.m[[end]], grid.chol[[end]])[0]
     i = int(np.argmax(rounding))
     size = np.abs(grid.m[end, i])
@@ -1714,6 +1809,9 @@ def _grow(
             if clause and not grid.departed:
                 _warn_refusal(grid.driver, reason + clause)
             return reason + clause
+    # Past a gap they can be the flank of a mode, however low.
+    if np.any((grid.apart < grid.v[0]) | (grid.apart > grid.v[-1])):
+        return "the block's nodes are not accurate at some values between those of the points"
     return ends, grid.refine()
 
 
@@ -1754,9 +1852,8 @@ def _hessian_changes(
     flat = moved.reshape(-1, d)
     chunks = np.array_split(flat, -(-flat.size // _BATCH_NUMBERS))
     g = np.concatenate([target.log_prob_and_grad(chunk)[1] for chunk in chunks])
-    g = g.reshape(d + 1, len(moves) + 1, d)[:, :, block]
-    lengths = np.linalg.norm(moves, axis=1)[:, None]
-    neg_hessian = -(g[:, 1:] - g[:, :1]) / lengths
+    g = g.reshape(d + 1, len(moves) + 1, d)[:, :, block] * scales[block]
+    neg_hessian = g[:, :1] - g[:, 1:]
     with np.errstate(invalid="ignore", divide="ignore"):
         change = (
             np.abs(neg_hessian[1:] - neg_hessian[0]).max(axis=(1, 2))
@@ -1770,8 +1867,10 @@ class _BlockGrid:
     # log marginal ell, in the order of block; pattern, None or the entries that the
     # factors may hold, which all nodes after the first ones keep; departed, whether a
     # later node was refused only for an entry outside it; stopped and rounded, whether a
-    # side ended at a node that failed, and that failed for its rounding alone; reach, the
-    # ends of the first nodes that float64 resolves, before _tail left out some.
+    # side ended at a node that failed, and that failed for its rounding alone; edge, the
+    # value of the driver at such a node if the density is 0 there, or None; first,
+    # the values and ell of the first nodes that float64 resolves, with those that _tail
+    # left out; apart, the values of the others, past nodes that failed.
     def __init__(self, target: Target, block: IndexArray, driver: int, scale: float) -> None:
         self.target, self.block, self.driver, self.scale = target, block, driver, scale
         r = len(block)
@@ -1779,9 +1878,11 @@ class _BlockGrid:
         self.m, self.chol = np.zeros((0, r)), np.zeros((0, r, r))
         self.pattern: BoolArray | None = None
         self.departed = False
-        self.reach = np.zeros(2)
+        self.first = np.zeros(0), np.zeros(0)
+        self.apart = np.zeros(0)
         self.stopped = {-1: False, 1: False}
         self.rounded = {-1: False, 1: False}
+        self.edge: dict[int, float | None] = {-1: None, 1: None}
 
     def start(self, points: FloatArray, block_scales: FloatArray, sparse: bool) -> str:
         # The nodes s_D / 2 apart over the points' range of x_D, at the mean of their block,
@@ -1793,27 +1894,29 @@ class _BlockGrid:
         lo, hi = points[:, self.driver].min(), points[:, self.driver].max()
         v = lo + 0.5 * self.scale * np.arange(int(np.ceil(2 * (hi - lo) / self.scale)) + 1)
         m, chol, ell, ok, resolved = self._start_nodes(v, points, block_scales)
-        if not ok.all():
+        if ok.sum() < 2:
             return "the block is not Gaussian to working precision over the points' range"
-        found = _sparse_order(chol) if sparse else None
+        found = _sparse_order(chol[ok]) if sparse else None
         if found is not None:
             block = self.block
             order, self.pattern = found
             self.block = block[order]
-            *trial, ok, fine = self._start_nodes(v, points, block_scales[order])
-            if ok.all():
-                (m, chol, ell), resolved = trial, fine
+            *trial, again, fine = self._start_nodes(v, points, block_scales[order])
+            if again[ok].all():
+                (m, chol, ell), ok, resolved = trial, again, fine
             else:
                 self.block, self.pattern = block, None
             self.departed = False
-        top = int(np.argmax(np.where(resolved, ell, -np.inf)))
-        gaps = np.cumsum(~resolved)
-        run = np.flatnonzero(resolved & (gaps == gaps[top]))
+        usable = ok & resolved
+        top = int(np.argmax(np.where(usable, ell, -np.inf)))
+        gaps = np.cumsum(~usable)
+        run = np.flatnonzero(usable & (gaps == gaps[top]))
         if len(run) < 2:
             return "float64 does not resolve the block over the points' range"
         left, right = _tail(ell[run[0] : top + 1][::-1]), _tail(ell[top : run[-1] + 1])
         keep = slice(top + 1 - left, top + right)
-        self.reach = v[run[[0, -1]]]
+        self.first = v[run], ell[run]
+        self.apart = v[usable & (gaps != gaps[top])]
         self._insert(v[keep], m[keep], chol[keep], ell[keep])
         return ""
 
@@ -1855,6 +1958,10 @@ class _BlockGrid:
                     break
                 if step <= least:
                     self.stopped[side], self.rounded[side] = True, bool(ok[0])
+                    past = np.empty((1, len(self.block) + 1))
+                    past[:, self.driver], past[:, self.block] = v, self.m[e]
+                    if self.target.log_prob(past)[0] == -np.inf:
+                        self.edge[side] = float(v[0])
                     return "accuracy"
                 step = cap = max(0.5 * step, least)
             self._insert(v, m, chol, ell)
@@ -1870,7 +1977,7 @@ class _BlockGrid:
         from scipy.interpolate import CubicSpline
 
         r = len(self.block)
-        rows, cols = _entries(self.chol)
+        pattern = _Pattern(r, *_entries(self.chol))
         depth = self.ell.max() - np.maximum(self.ell[:-1], self.ell[1:])
         zone = depth <= _ZONE_NATS
         # An end cell that a wide start leaves falling by more than a side's whole depth.
@@ -1882,7 +1989,7 @@ class _BlockGrid:
         while len(low):
             spline = CubicSpline(
                 self.v,
-                np.hstack([_field_columns(self.m, self.chol, rows, cols), self.ell[:, None]]),
+                np.hstack([_field_columns(self.m, self.chol, pattern), self.ell[:, None]]),
                 axis=0,
             )
             mid = 0.5 * (low + high)
@@ -1893,9 +2000,12 @@ class _BlockGrid:
             m, chol, ell, ok, resolved = self._nodes(mid, self.m[parent], self.chol[parent])
             ok &= resolved
             predicted = spline(mid)
-            chol_s = np.zeros((len(mid), r, r))
-            chol_s[:, np.arange(r), np.arange(r)] = np.exp(predicted[:, 1 + r : 1 + 2 * r])
-            chol_s[:, rows, cols] = predicted[:, 1 + 2 * r : -1]
+            entries = predicted[:, 1 + r : -1]
+            scale = np.exp(entries[:, pattern.diagonal])
+            entries[:, pattern.diagonal] = 1.0
+            chol_s = np.zeros_like(chol)
+            chol_s[:, pattern.rows, pattern.cols] = entries
+            chol_s *= scale[:, :, None]
             with np.errstate(invalid="ignore"):
                 miss = np.maximum.reduce(
                     [
@@ -2011,6 +2121,41 @@ class _BlockGrid:
         self.ell = np.concatenate([self.ell, ell])[order]
 
 
+def _known_excess(
+    warp: GaussianBlockWarp, v: FloatArray, ell: FloatArray, zone_u: FloatArray, u: FloatArray
+) -> FloatArray:
+    # What step 6 of detect_gaussian_block_warp subtracts, at the values u of u_D, half of
+    # them on either side, from the values v and log marginals ell of the first nodes. It is
+    # 0 where the fall of ell slows, as on the flank of a mode that the grid missed. Past the
+    # last node, a continuation slower than _Tail's, as by the slope alone, hides such a flank.
+    from scipy.interpolate import CubicSpline
+
+    left, right = v < warp.nodes[0], v > warp.nodes[-1]
+    known = np.concatenate([v[left], warp.nodes, v[right]])
+    log_total = warp._log_marginal[0] - warp._tails[0].l0
+    log_marginal = np.concatenate([ell[left], warp._log_marginal, ell[right]]) - log_total
+    with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
+        x, log_g, _ = warp._driver_forward(u)
+        zone = warp._driver_forward(zone_u)[0]
+        log_density = -0.5 * u**2 - _LOG_SQRT_2PI - log_g
+        excess = np.zeros((2, len(u) // 2))
+        for k, side in enumerate((-1, 1)):
+            # The nodes from the inside outward, at the distance t.
+            t, values = side * known[::side], log_marginal[::side]
+            fall = -np.diff(values) / np.diff(t)
+            fall = fall[np.searchsorted(t, side * zone[k]) - 1 :]
+            if not np.all(fall[1:] >= _STEADY * fall[:-1]):
+                continue
+            probe = side * x.reshape(2, -1)[k]
+            beyond = np.maximum(probe - t[-1], 0.0)
+            inside = CubicSpline(t, values)
+            bend = min(_second_difference(t[-3:], values[-3:]), 0.0)
+            shown = inside(probe - beyond) + inside(t[-1], 1) * beyond + bend * beyond**2
+            # Where the map overflows there is nothing to compare.
+            excess[k] = np.fmax(shown - log_density.reshape(2, -1)[k], 0.0)
+    return excess.ravel()
+
+
 def _tail(ell: FloatArray) -> int:
     # How many of these evenly spaced nodes to keep, from the highest outward: up to the
     # first past the last one within 30 nats of it, where those beyond fall steadily, since
@@ -2066,16 +2211,17 @@ def _minimum_degree(graph: BoolArray) -> tuple[IndexArray, BoolArray]:
 def _spike(
     target: Target,
     warp: GaussianBlockWarp,
-    reach: FloatArray,
+    first: tuple[FloatArray, FloatArray],
     zone_u: FloatArray,
     rng: np.random.Generator,
 ) -> str:
-    # The spike check of step 6, with reach the ends of the first nodes and zone_u the knots
-    # at the ends of the refined cells: a description of the largest spike, or "" for none.
+    # The spike check of step 6, with first the values and ell of the first nodes and zone_u
+    # the knots at the ends of the refined cells: a description of the largest spike, or ""
+    # for none.
     d, end_u = warp.ndim, warp._u[[0, -1]]
     inner = [max(zone_u[0], end_u[0] + 2), min(zone_u[1], end_u[1] - 2)]
     with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
-        far = warp._driver_inverse(reach)[0]
+        far = warp._driver_inverse(first[0][[0, -1]])[0]
     values = np.concatenate(
         [
             np.linspace(min(end_u[0], far[0]) - _SPIKE_PAST, inner[0], _SPIKE_VALUES),
@@ -2094,6 +2240,7 @@ def _spike(
     # the ratio over the draws: a misfit of the block alone, which can raise the ratio at a
     # few draws and lowers it at the others, moves no mass between values of u_D.
     excess = logsumexp(residual[1:], axis=1) - math.log(_SPIKE_DRAWS) - np.median(residual[0])
+    excess -= _known_excess(warp, *first, zone_u, values)
     worst = int(np.argmax(excess))
     if excess[worst] <= _SPIKE_NATS:
         return ""
@@ -2109,16 +2256,23 @@ def detect_polynomial_shear(
 ) -> PolynomialShearWarp | None:
     r"""Detect curved quadratic ridges and build a volume-preserving shear DAG.
 
-    Along each candidate driver coordinate :math:`c`, the function probes the target
-    gradient on a 6-point grid around ``mode`` and fits the scaled score response
-    :math:`(g_j(x) - g_j(x^*)) / H_{jj}^* \approx a_{jc} u_c^2 + b_{jc} u_c + c_{jc}`.
-    Well-fit quadratic edges whose normalized curvature strength
-    :math:`s_{jc} = |a_{jc}|\,\sigma_c^2 / \sigma_j` lies in :math:`(0.15, 10^4]` are
-    assembled greedily in descending order of strength into an acyclic graph; a strength
-    above :math:`10^4` comes from the exponential growth of the gradient near a funnel's
-    neck, not from a quadratic ridge. All coordinates are probed when
-    :math:`d \le 16`; for :math:`d > 16`, the 6 smallest and 6 largest standard-deviation
-    coordinates are probed.
+    Along each coordinate :math:`c`, the function probes the target gradient on a 6-point
+    grid around ``mode``, up to 1.8 standard deviations :math:`\sigma_c` from it, and fits
+    the scaled score response :math:`(g_j(x) - g_j(x^*)) / H_{jj}^* \approx a_{jc} u_c^2 +
+    b_{jc} u_c + c_{jc}` in units of the standard deviations, so that the result does not
+    depend on the units of the target's coordinates. An edge :math:`c \to j` is kept when
+
+    - the fit explains more than 45% of the variance of the response;
+    - its normalized curvature strength :math:`s_{jc} = |a_{jc}|\,\sigma_c^2 / \sigma_j`
+      lies in :math:`(0.15, 10^4]`: a strength above :math:`10^4` comes from the
+      exponential growth of the gradient near a funnel's neck, not from a quadratic ridge;
+    - it is one of the 8 strongest into :math:`j` that pass both, and the curvature
+      :math:`-\partial^2 \log \pi / \partial x_j^2`, differenced at the same points, varies by a factor of at most 1.25 over them. Along a ridge
+      :math:`x_j \approx a x_c^2` it is constant; near a funnel's neck, whose scale
+      coordinate also responds quadratically to the coordinates it scales, it is not.
+
+    The edges are assembled greedily in descending order of strength into an acyclic
+    graph, with at most two parents for each :math:`j`.
 
     Parameters
     ----------
@@ -2138,7 +2292,12 @@ def detect_polynomial_shear(
     PolynomialShearWarp or None
         The detected volume-preserving shear warp, or ``None`` if no significant quadratic
         ridge is found, ``mode`` is outside the support, or the target zeroed a gradient
-        that was not finite at one of the probes.
+        that was not finite at one of the probes of the fit.
+
+    Notes
+    -----
+    Cost: :math:`6d + 1` gradient evaluations, and at most :math:`48d` more, 6 for each edge
+    whose curvature is differenced.
 
     Examples
     --------
@@ -2176,64 +2335,51 @@ def detect_polynomial_shear(
     if d < 2:
         return None
 
-    diag_h = np.diag(hess_arr)
-    sigma_diag = np.sqrt(np.diag(cov_arr))
-    candidates = _candidate_drivers(sigma_diag)
-    n_grid = len(_SHEAR_GRID)
-
-    probe_pts: list[FloatArray] = [mode_arr]
-    probe_meta: list[tuple[int, FloatArray, float]] = []
-    for c in candidates:
-        s_c = float(sigma_diag[c])
-        u_vals = _SHEAR_GRID * s_c
-        for u_val in u_vals:
-            pt = mode_arr.copy()
-            pt[c] += u_val
-            probe_pts.append(pt)
-        probe_meta.append((c, u_vals, s_c))
-
+    # In standard deviations from the mode, where the grid is the same for every driver.
+    sigma = np.sqrt(np.diag(cov_arr))
+    probes = _SHEAR_GRID[:, None] * np.eye(d)[:, None]
     zeroed = target.n_grad_zeroed
-    lp_probes, g_probes = target.log_prob_and_grad(np.asarray(probe_pts, dtype=np.float64))
+    lp_mode, g_mode = _scaled_gradients(target, mode_arr, sigma, np.zeros((1, d)))
+    lp, g = _scaled_gradients(target, mode_arr, sigma, probes)
     # A gradient the target zeroed reads as a flat probe; the fit cannot tell which.
-    if not lp_probes[0] > -np.inf or target.n_grad_zeroed > zeroed:
+    if not lp_mode[0] > -np.inf or target.n_grad_zeroed > zeroed:
         return None
-    g_mode = g_probes[0]
+    response = (g - g_mode[0]) / (np.diag(hess_arr) * sigma**2)
 
-    cand_edges: list[tuple[float, int, int, float, float]] = []
-    max_single_s = 0.0
-
-    for idx_c, (c, u_vals, s_c) in enumerate(probe_meta):
-        base = 1 + idx_c * n_grid
-        valid = lp_probes[base : base + n_grid] > -np.inf
+    design = np.vander(_SHEAR_GRID, 3)
+    fits, strength = np.zeros((d, 3, d)), np.zeros((d, d))
+    for c in range(d):
+        valid = lp[c] > -np.inf
         if int(np.sum(valid)) < 4:
             continue
-        u_valid = u_vals[valid]
-        g_valid = g_probes[base : base + n_grid][valid]
-        with np.errstate(over="ignore", invalid="ignore"):
-            mat_x = np.column_stack([u_valid**2, u_valid, np.ones(len(u_valid), dtype=np.float64)])
-            xtx = mat_x.T @ mat_x + 1e-12 * np.eye(3, dtype=np.float64)
-        if not np.all(np.isfinite(xtx)):
+        rows = design[valid]
+        # Near a funnel's neck the probe gradients are large enough for their variance to
+        # overflow; a variance that is not finite rejects the edge, and so does its fit.
+        with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
+            y = response[c][valid]
+            fits[c] = np.linalg.solve(rows.T @ rows, rows.T @ y)
+            left_over = np.mean((y - rows @ fits[c]) ** 2, axis=0) / np.var(y, axis=0)
+            size = np.abs(fits[c, 0])
+            kept = (size > 0.15) & (size <= 1e4) & (left_over < 0.55)
+        strength[c, kept] = size[kept]
+    np.fill_diagonal(strength, 0.0)
+    # Each test of the curvature costs 6 gradients, so only a few parents are tested.
+    np.put_along_axis(strength, np.argsort(-strength, axis=0)[_SHEAR_PARENTS:], 0.0, axis=0)
+    cand_edges: list[tuple[float, int, int, float, float]] = []
+    for c in range(d):
+        children = np.flatnonzero(strength[c])
+        if not len(children):
             continue
-
-        for j in range(d):
-            if j == c:
-                continue
-            # Near a funnel's neck the probe gradients are large enough for their
-            # variance to overflow; a variance that is not finite rejects the edge.
-            with np.errstate(over="ignore", invalid="ignore"):
-                y_j = (g_valid[:, j] - g_mode[j]) / diag_h[j]
-                y_var = float(np.var(y_j))
-                if not np.isfinite(y_var) or y_var < 1e-10:
-                    continue
-                sol = np.linalg.solve(xtx, mat_x.T @ y_j)
-                res_var = float(np.mean((y_j - mat_x @ sol) ** 2))
-            a_j = float(sol[0])
-            b_j = float(sol[1])
-            r2 = max(0.0, 1.0 - res_var / max(y_var, 1e-10))
-            s_j = abs(a_j) * (s_c**2) / float(sigma_diag[j])
-            if 0.15 < s_j <= 1e4 and r2 > 0.45 and abs(a_j) > 1e-5:
-                cand_edges.append((s_j, c, j, a_j, b_j))
-                max_single_s = max(max_single_s, s_j)
+        valid = lp[c] > -np.inf
+        moved = probes[c][valid][:, None] + _SHEAR_STEP * np.eye(d)[children]
+        lp_moved, g_moved = _scaled_gradients(target, mode_arr, sigma, moved)
+        curvature = g[c][valid][:, children] - g_moved[:, np.arange(len(children)), children]
+        ridge = (lp_moved > -np.inf).all(axis=0)
+        ridge &= curvature.max(axis=0) <= _SHEAR_VARIATION * curvature.min(axis=0)
+        for j in children[ridge]:
+            a_j = float(fits[c, 0, j] * sigma[j] / sigma[c] ** 2)
+            b_j = float(fits[c, 1, j] * sigma[j] / sigma[c])
+            cand_edges.append((float(strength[c, j]), c, int(j), a_j, b_j))
 
     cand_edges.sort(key=lambda edge: -edge[0])
     struct_coeffs: dict[int, dict[int, tuple[float, float]]] = {}
@@ -2243,21 +2389,16 @@ def detect_polynomial_shear(
     total_strength = 0.0
 
     for s_j, c, j, a_j, b_j in cand_edges:
-        if j in ancestors[c]:
+        if j in ancestors[c] or len(struct_coeffs.get(j, {})) >= 2:
             continue
-        parents = struct_coeffs.get(j)
-        if parents is not None and len(parents) >= 2:
-            continue
-        if parents is None:
-            struct_coeffs[j] = {c: (a_j, b_j)}
-        else:
-            parents[c] = (a_j, b_j)
+        struct_coeffs.setdefault(j, {})[c] = (a_j, b_j)
         total_strength += s_j
         for dst in range(d):
             if j in ancestors[dst]:
                 ancestors[dst].update(ancestors[c])
 
-    if struct_coeffs and (max_single_s > 0.20 or total_strength > 0.25):
+    # The strongest edge comes first, and always enters the graph.
+    if cand_edges and (cand_edges[0][0] > 0.20 or total_strength > 0.25):
         return PolynomialShearWarp(coeffs=struct_coeffs, shifts=mode_arr, ndim=d)
     return None
 
@@ -2390,8 +2531,9 @@ class Pullback(Kernel):
             The wrapped kernel's report, in unwarped coordinates, except its ``initial``:
             an initial distribution fitted in :math:`u`, as by a
             :class:`~telescopic.auto.Auto`, becomes the distribution of
-            :math:`T(u)`; and its ``marginal``, a coordinate of :math:`u`, becomes
-            ``None``. ``None`` when there is nothing to tune.
+            :math:`T(u)`; and its ``marginal``, of a coordinate of :math:`u`, is mapped to
+            that of :math:`x` by a :class:`~telescopic.warps.BoxWarp` and becomes ``None``
+            through another warp. ``None`` when there is nothing to tune.
         """
         if self.is_tuned:
             return self, None
@@ -2408,10 +2550,23 @@ class Pullback(Kernel):
         u_pilot = None if pilot is None else self._warp_pilot(pilot)
         tuned_inner, report = self.kernel.tune(u_target, initial_u, rng, pilot=u_pilot)
         if report is not None:
-            # A start fitted in u, as Auto's, is drawn there and mapped to x; a reference
-            # marginal of a coordinate of u has none in x to check the run against.
+            # A start fitted in u, as Auto's, is drawn there and mapped to x, and so are the
+            # quantiles of a reference marginal where the warp takes each coordinate by
+            # itself; through another warp they have none in x.
             initial = None if report.initial is None else _Pushforward(report.initial, self.warp)
-            report = replace(report, initial=initial, marginal=None)
+            marginal = None
+            if report.marginal is not None and isinstance(self.warp, BoxWarp):
+                driver, quantiles, probabilities = report.marginal
+                points = np.tile(quantiles[:, None], d)
+                # Below an upper bound alone, x falls as u grows.
+                if self.warp.lower[driver] == -np.inf < self.warp.upper[driver] < np.inf:
+                    probabilities = 1 - probabilities
+                marginal = (driver, self.warp.u_to_x(points)[:, driver], probabilities)
+            report = replace(report, initial=initial, marginal=marginal)
+        if isinstance(tuned_inner, Pullback):
+            # A warp that Auto found within this one: one Pullback through their composition,
+            # whose scale the control variates take.
+            return Pullback(tuned_inner.kernel, _ComposedWarp(self.warp, tuned_inner.warp)), report
         return Pullback(tuned_inner, self.warp), report
 
     def step(self, target: Target, state: State, draws: Draws) -> tuple[State, FloatArray]:
@@ -2457,7 +2612,6 @@ class Pullback(Kernel):
         target: Target,
         u_target: _PullbackTarget,
     ) -> State:
-        n = len(new_u)
         need_grad = old_x.grad is not None
         stayed = np.all(new_u.x == old_u.x, axis=1)
 
@@ -2488,7 +2642,7 @@ class Pullback(Kernel):
             if out_grad is not None and evaluated.grad is not None:
                 out_grad[idx] = evaluated.grad
 
-        return State(out_x, out_lp, out_grad, new_u.extra) if n else old_x.take(slice(0, 0))
+        return State(out_x, out_lp, out_grad, new_u.extra)
 
     def _warp_pilot(self, pilot: PilotRun) -> PilotRun:
         shape = pilot.samples.shape
@@ -2518,6 +2672,48 @@ class _Pushforward:
         return f"Pushforward({self.initial!r}, {self.warp!r})"
 
 
+class _ComposedWarp(Warp):
+    # x = outer(inner(u)).
+    def __init__(self, outer: Warp, inner: Warp) -> None:
+        self.outer, self.inner = outer, inner
+
+    @property
+    def ndim(self) -> int:
+        return self.outer.ndim
+
+    def u_to_x(self, u: npt.ArrayLike) -> FloatArray:
+        return self._forward(np.asarray(u))[0]
+
+    def x_to_u(self, x: npt.ArrayLike) -> FloatArray:
+        return self._inverse(np.asarray(x))[0]
+
+    def log_det_jacobian(self, u: npt.ArrayLike) -> FloatArray:
+        return self._forward(np.asarray(u))[1]
+
+    def grad_x_to_grad_u(self, x: npt.ArrayLike, grad_x: npt.ArrayLike) -> FloatArray:
+        return cast(FloatArray, self._inverse(np.asarray(x), np.asarray(grad_x))[2])
+
+    # What Pullback calls: each warp's values computed together, as the Gaussian block's are.
+    def _forward(self, u: FloatArray) -> tuple[FloatArray, FloatArray, _Pull]:
+        v, inner_det, inner_pull = self.inner._forward(u)
+        x, outer_det, outer_pull = self.outer._forward(v)
+
+        def pull(grad_x: FloatArray, rows: Any = slice(None)) -> FloatArray:
+            return inner_pull(outer_pull(grad_x, rows), rows)
+
+        return x, inner_det + outer_det, pull
+
+    def _inverse(
+        self, x: FloatArray, grad_x: FloatArray | None = None
+    ) -> tuple[FloatArray, FloatArray, FloatArray | None]:
+        v, outer_det, grad_v = self.outer._inverse(x, grad_x)
+        u, inner_det, grad_u = self.inner._inverse(v, grad_v)
+        return u, inner_det + outer_det, grad_u
+
+    def __repr__(self) -> str:
+        return f"ComposedWarp({self.outer!r}, {self.inner!r})"
+
+
 class _PullbackTarget(Target):
     # Lightweight Target in unwarped u-space that delegates directly to the base x-space
     # Target (keeping evaluation counts exact) and caches per-step (x, log_prob, grad).
@@ -2537,7 +2733,15 @@ class _PullbackTarget(Target):
         self.n_log_prob = target.n_log_prob
         self.n_grad = target.n_grad
         self.n_grad_zeroed = target.n_grad_zeroed
-        self._warned_precision = False
+
+    @property
+    def _is_narrow(self) -> bool:
+        return self._base._is_narrow
+
+    @contextmanager
+    def _nan_outside(self) -> Iterator[None]:
+        with self._base._nan_outside():
+            yield
 
     def log_prob(self, x: FloatArray) -> FloatArray:
         u = x
@@ -2554,10 +2758,10 @@ class _PullbackTarget(Target):
         with np.errstate(over="ignore", invalid="ignore"):
             lp_u: FloatArray = np.where(lp_x > -np.inf, lp_x + log_det, -np.inf)
         if self._cache is not None:
+            # One copy of the batch, whose rows the cache keeps: a warp may return its input.
+            x_pts = x_pts.copy()
             for row in range(len(u)):
-                key = u[row].tobytes()
-                if key not in self._cache:
-                    self._cache[key] = (x_pts[row].copy(), float(lp_x[row]), None)
+                self._cache.setdefault(u[row].tobytes(), (x_pts[row], float(lp_x[row]), None))
         return lp_u
 
     def log_prob_and_grad(
@@ -2598,12 +2802,9 @@ class _PullbackTarget(Target):
             self._base.n_grad_zeroed += int(bad.sum())
             self.n_grad_zeroed = self._base.n_grad_zeroed
         if self._cache is not None:
+            x_pts, grad_x = x_pts.copy(), grad_x.copy()
             for row in range(len(u)):
-                self._cache[u[row].tobytes()] = (
-                    x_pts[row].copy(),
-                    float(lp_x[row]),
-                    grad_x[row].copy(),
-                )
+                self._cache[u[row].tobytes()] = (x_pts[row], float(lp_x[row]), grad_x[row])
         return lp_u, grad_u
 
 
@@ -2682,16 +2883,6 @@ def _square_matrix(name: str, values: npt.ArrayLike, ndim: int) -> FloatArray:
     if not np.all(np.isfinite(array)):
         raise ValueError(f"{name} must be finite")
     return array
-
-
-def _candidate_drivers(scales: FloatArray) -> list[int]:
-    # Probe every coordinate up to d = 16; above that, probe the 6 smallest and 6 largest
-    # scale axes so narrow drivers (like banana's x_0) and wide drivers are both covered.
-    d = len(scales)
-    if d <= 16:
-        return list(range(d))
-    order = np.argsort(scales)
-    return [int(i) for i in dict.fromkeys([*order[:6], *order[-6:]])]
 
 
 def _resolve_shear_ndim(

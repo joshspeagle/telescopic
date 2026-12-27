@@ -84,8 +84,8 @@ variance and the cost, and decides whether the chains find every mode.
   [the theory's list of what is not guaranteed](../theory.md#guarantees-and-their-limits)
   cites a published case, and
   [When unbiased is not enough](../tutorials/failure-modes.md#a-start-that-misses-a-mode)
-  runs one. The tuning chains, where they run (not for the automatic mode's `multimodal`
-  and `unimodal` strategies, [The automatic mode](kernels.md#the-automatic-mode)), are a
+  runs one. The tuning chains, which some strategies of the
+  [automatic mode](kernels.md#the-automatic-mode) do not run, are a
   first check, in one direction only: when their means
   spread more widely than the chains themselves, telescopic warns that the target may
   have several modes
@@ -105,6 +105,11 @@ variance and the cost, and decides whether the chains find every mode.
   A start a few to ten times wider than the target avoids this. Tuning warns of a start
   far wider than the target
   ([A start far wider than the target](../reference/warnings.md#a-start-far-wider-than-the-target-wide)).
+- **Not far narrower than the target.** A start such as an emcee ball, $10^{-4}$ wide, at
+  least doubles the cost of the tuning pilot
+  ([The automatic pipeline](settings.md#the-automatic-pipeline)). The pilot pairs can also
+  meet before they have spread over the target, so that the automatic `k` is too small and
+  the run warns of late pairs ([Late pairs](../reference/warnings.md#late-pairs-late)).
 - **For a target with one mode,** a Gaussian centered on an optimizer's fit, with its
   inverse Hessian scaled by 100, is ten times wider than the fit's error bars
   ([Quickstart](../start/quickstart.md#a-first-run)).
@@ -113,7 +118,7 @@ variance and the cost, and decides whether the chains find every mode.
   when the run ends on a pool, and its chains stay there until they accept a proposal of
   finite density. A start many proposal scales outside the support may never get one,
   and without `max_iter` the run then waits forever. With declared `lower` and `upper`
-  bounds, a start on or outside them raises `ValueError` instead
+  bounds, a draw on or outside them is drawn again
   ([Declared bounds](log-density.md#declared-bounds)).
   The automatic mode's fitted start can reach outside the support of a bounded target
   even when the one given does not; the warning then says so
