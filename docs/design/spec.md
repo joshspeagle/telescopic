@@ -783,6 +783,13 @@ The first draft started from $\mathcal N(0, 10I)$, which made most runs warn (§
 
 It returns a report with the p-values and counts, and `passed(alpha=1e-3)` (DECISIONS #28). That `step` leaves the target invariant is not checked, and the documentation says so. Faithfulness is not checked: the engine moves the chains of a pair that met with `step` alone. Custom kernels should pass it before use. `telescopic.testing` also provides `fixed_draws` (prescribed random numbers, for draw-for-draw tests) and `random_draws` (fresh random numbers for any number of rows).
 
+**`telescopic.testing.check_warp(warp, points, *, target=None)`** checks a warp $x = T(u)$ at points $x$ and at their images $u$ from `x_to_u`, by central differences whose steps come from the spread of the points in $u$ and whose errors it estimates:
+- inverse: `u_to_x(x_to_u(x))` is $x$;
+- log-determinant: `log_det_jacobian(u)` is $\log\lvert\det J\rvert$ of the finite-difference Jacobian $J$ of `u_to_x`. An error that is one constant everywhere fails too, although it changes no acceptance ratio, because points cannot show that it is constant; the message says when it is the same at every point;
+- gradient: `grad_x_to_grad_u` is $J^\top\nabla_x\log\pi + \nabla_u\log\lvert\det J\rvert$, for a constant $\pi$, for a $\pi$ log-linear in each coordinate of $x$, and for the target's when one is given.
+
+It returns a report with the errors at each point, `passed()`, and a `message` that names the wrong method, the error and the point. An error passes when it is below $10^{-6}$, across the spread of the points or in nats, plus the estimated error of the differences; a point where that estimate exceeds 0.1 fails with a message that says so. It cannot check that $T$ reaches the whole support, which exactness requires. Custom warps should pass it before use.
+
 ---
 
 ## 10. Performance targets (v0.1, one CPU core)

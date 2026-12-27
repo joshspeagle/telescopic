@@ -115,6 +115,7 @@ and, for `telescopic.plotting`, its three colors, and a table of its classes.
    telescopic.plotting
    telescopic.testing
    ~telescopic.testing.CouplingReport
+   ~telescopic.testing.WarpReport
 ```
 
 ## Examples

@@ -431,3 +431,6 @@ assert np.all(np.abs(moments.value - [0.0, 1.0]) < 3 * moments.standard_error)
 ```
 
 Both estimates lie within three standard errors of the exact values.
+
+A change of variables around a kernel has a check of its own,
+{func}`telescopic.testing.check_warp` ([Your own warp](kernels.md#your-own-warp)).

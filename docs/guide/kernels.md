@@ -520,6 +520,154 @@ A warning about the variance of the variance of $x_j$ can appear here: the varia
 $x_j$ is $E[e^v] = e^{9/2}$, and its estimates are heavy-tailed on any funnel, whatever
 the kernel.
 
+## Your own warp
+
+A warp of your own is a subclass of {class}`telescopic.warps.Warp` with the dimension
+`ndim` and four methods on batches of points, one per row: the map `u_to_x`, its inverse
+`x_to_u`, the log-determinant `log_det_jacobian(u)`, of shape `(n,)`, and
+`grad_x_to_grad_u(x, grad_x)`, which turns the gradient of $\log\pi$ into that of
+$\log\tilde\pi$,
+
+$$\nabla_u \log\tilde\pi(u) = J_T(u)^\top \nabla_x\log\pi(x)
++ \nabla_u \log\lvert\det J_T(u)\rvert.$$
+
+The example is a hierarchical model of eight group means $y_j$ with known standard
+errors $\sigma_j$, whose true means scatter around $\mu$ with standard deviation $\tau$.
+With the true means integrated out, $y_j \sim \mathcal N(\mu, \sigma_j^2 + \tau^2)$. The
+priors are $\mu \sim \mathcal N(0, 20^2)$ and, on $\tau > 0$, the half-normal of scale 10.
+The warp samples $u = (\mu, \log\tau)$. Its Jacobian is diagonal, with entries 1 and
+$\tau$, so its log-determinant is $\log\tau = u_1$:
+
+```{code-cell} python
+from telescopic.warps import Warp
+
+y = np.array([11.2, 3.1, -4.6, 7.9, 14.8, 1.7, 6.3, -1.4])  # synthetic group means
+sigma = np.array([2.0, 1.5, 3.0, 2.5, 2.0, 1.0, 1.5, 3.0])
+
+
+def log_prob(x):  # x = (mu, tau), one per row; the density is 0 at tau <= 0
+    mu, tau = x[:, 0], x[:, 1]
+    variance = sigma**2 + tau[:, None] ** 2
+    likelihood = -0.5 * np.sum((y - mu[:, None]) ** 2 / variance + np.log(variance), axis=1)
+    prior = -0.5 * (mu / 20) ** 2 - 0.5 * (tau / 10) ** 2
+    return np.where(tau > 0, likelihood + prior, -np.inf)
+
+
+def grad(x):
+    mu, tau = x[:, 0], x[:, 1]
+    variance = sigma**2 + tau[:, None] ** 2
+    z = (y - mu[:, None]) / variance
+    d_mu = np.sum(z, axis=1) - mu / 20**2
+    d_tau = tau * np.sum(z**2 - 1 / variance, axis=1) - tau / 10**2
+    return np.column_stack([d_mu, d_tau])
+
+
+class LogScale(Warp):
+    ndim = 2
+
+    def u_to_x(self, u):
+        return np.column_stack([u[:, 0], np.exp(u[:, 1])])
+
+    def x_to_u(self, x):
+        return np.column_stack([x[:, 0], np.log(x[:, 1])])
+
+    def log_det_jacobian(self, u):
+        return u[:, 1].copy()
+
+    def grad_x_to_grad_u(self, x, grad_x):
+        return np.column_stack([grad_x[:, 0], grad_x[:, 1] * x[:, 1] + 1])
+```
+
+Check it before use. A wrong log-determinant makes the kernel sample another density, and
+a wrong inverse starts its steps from other points: either biases the estimates, however
+soon the pairs meet.
+{func}`telescopic.testing.check_warp` compares the four methods with finite differences at
+points $x$ that you give it, here draws of the start used below. With a target, it also
+compares the gradient that the kernel will see:
+
+```{code-cell} python
+from telescopic.testing import check_warp
+
+warp = LogScale()
+
+
+def start(rng):  # drawn in u, and mapped to x
+    u = rng.normal([[5.0, 2.0]], [[3.0, 0.3]])
+    return warp.u_to_x(u)[0]
+
+
+points = np.array([start(g) for g in np.random.default_rng(0).spawn(10)])
+groups = Target(log_prob, grad=grad, vectorize=True)
+check_warp(warp, points, target=groups).passed()
+```
+
+The report's `message` says what is wrong, by how much and at which point, as for a warp
+whose log-determinant was forgotten:
+
+```{code-cell} python
+class Forgotten(LogScale):
+    def log_det_jacobian(self, u):
+        return np.zeros(len(u))
+
+
+print(check_warp(Forgotten(), points).message)
+```
+
+The check cannot tell whether the map reaches the whole support, which you must know: a
+map onto $\tau > 1$ passes, and gives estimates for the target restricted to $\tau > 1$.
+
+Then wrap a kernel in the warp. The mixture below tunes both its components in $u$, and
+the estimates are those of $x = (\mu, \tau)$:
+
+```{code-cell} python
+mixture = kernels.Mixture([kernels.MALA(), kernels.Independence()], [0.8, 0.2])
+result = sample(
+    log_prob, start, grad=grad, kernel=Pullback(mixture, warp),
+    n_replicates=200, vectorize=True, rng=0,
+)
+result.mean()
+```
+
+```{code-cell} python
+:tags: [remove-cell]
+
+# The estimates against the posterior means by quadrature on a grid of (mu, log tau).
+mus, log_taus = np.linspace(-40, 50, 901), np.linspace(-8, 5, 651)
+grid = np.stack(np.meshgrid(mus, log_taus, indexing="ij"), axis=-1).reshape(-1, 2)
+grid_x = warp.u_to_x(grid)
+weights = np.exp(log_prob(grid_x) + warp.log_det_jacobian(grid) + 20)
+exact = weights @ grid_x / weights.sum()
+estimate = result.mean()
+assert np.all(np.abs(estimate.value - exact) < 4 * estimate.standard_error), (estimate, exact)
+assert np.all(estimate.standard_error < 0.1)
+
+# The claims of the text on the check, and a start given as mapped draws.
+assert check_warp(warp, points, target=groups).passed()
+assert "log_det_jacobian gives 0" in check_warp(Forgotten(), points).message
+drawn = telescopic.initial.Empirical(warp.u_to_x(np.random.default_rng(1).normal(2, 0.3, (50, 2))))
+assert np.all(drawn.rvs(random_state=np.random.default_rng(2)) > 0)
+
+
+class AboveOne(LogScale):  # tau = 1 + e^(u_1)
+    def u_to_x(self, u):
+        return super().u_to_x(u) + [0.0, 1.0]
+
+    def x_to_u(self, x):
+        return super().x_to_u(x - [0.0, 1.0])
+
+    def grad_x_to_grad_u(self, x, grad_x):
+        return super().grad_x_to_grad_u(x - [0.0, 1.0], grad_x)
+
+
+assert check_warp(AboveOne(), points[points[:, 1] > 1]).passed()
+```
+
+The initial distribution of a run is always one of $x$. To start from a distribution of
+$u$, map its draws forward, as `start` does, or give a set of mapped draws,
+`telescopic.initial.Empirical(warp.u_to_x(u))`. Where the bounds of the support are the
+only difficulty, `lower` and `upper` give a warp without writing one
+([Declared bounds](log-density.md#declared-bounds)).
+
 ## The automatic mode
 
 `kernel="auto"`, the default, is {class}`telescopic.auto.Auto` with its default

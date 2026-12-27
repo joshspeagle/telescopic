@@ -1,3 +1,5 @@
+import re
+
 import numpy as np
 import pytest
 
@@ -5,7 +7,14 @@ from references import P_MIN, gaussian_log_prob
 from telescopic import examples
 from telescopic.kernels import MALA, Gibbs, RandomWalk, State
 from telescopic.target import Target
-from telescopic.testing import check_coupling, random_draws
+from telescopic.testing import check_coupling, check_warp, random_draws
+from telescopic.warps import (
+    BoxWarp,
+    ExponentialScaleWarp,
+    GaussianBlockWarp,
+    PolynomialShearWarp,
+    Warp,
+)
 
 GAUSSIAN = examples.gaussian(2, 0.5)
 TARGET = Target(GAUSSIAN.log_prob, grad=GAUSSIAN.grad, vectorize=True)
@@ -189,6 +198,205 @@ def test_check_coupling_rejects_invalid_arguments(x, y, n, error, message):
         check_coupling(RandomWalk(np.eye(len(x))), TARGET, x, y, n=n)
 
 
+def funnel_block_warp(d):
+    # Neal's funnel from its exact mode, factor and log marginal at nodes of v.
+    v = np.linspace(-15.0, 15.0, 61)
+    factors = np.exp(-v / 2)[:, None, None] * np.eye(d - 1)
+    return GaussianBlockWarp(0, v, np.zeros((61, d - 1)), factors, -(v**2) / 18)
+
+
+class Bent(Warp):
+    # x = 1000 u below 0 and 1000 (e^(au) - 1) / a above, with log-determinant
+    # log 1000 + a max(u, 0), which has a kink at 0.
+    ndim = 1
+
+    def __init__(self, a):
+        self.a = a
+
+    def u_to_x(self, u):
+        return 1e3 * np.where(u > 0, np.expm1(self.a * np.maximum(u, 0)) / self.a, u)
+
+    def x_to_u(self, x):
+        return np.where(x > 0, np.log1p(self.a * np.maximum(x, 0) / 1e3) / self.a, x / 1e3)
+
+    def log_det_jacobian(self, u):
+        return np.log(1e3) + self.a * np.maximum(u[:, 0], 0)
+
+    def grad_x_to_grad_u(self, x, grad_x):
+        return grad_x * (1e3 + self.a * np.maximum(x, 0)) + self.a * (x > 0)
+
+
+@pytest.mark.parametrize("width", [1.0, 5.0])
+@pytest.mark.parametrize(
+    ("warp", "example"),
+    [
+        (BoxWarp(np.zeros(100), 10.0 ** np.linspace(-8, 8, 100)), None),
+        (BoxWarp([0.0, -np.inf, 1e6], [np.inf, 2.0, np.inf]), None),
+        (ExponentialScaleWarp(0, np.r_[0.0, np.full(99, 0.5)]), examples.funnel(100)),
+        (ExponentialScaleWarp(1, [2.0, 0.0], shifts=[1e6, -3.0]), None),
+        (PolynomialShearWarp({1: {0: (1.0, 2.0)}}, shifts=[1.0, 1.0]), examples.banana()),
+        (funnel_block_warp(20), examples.funnel(20)),
+        (Bent(1.0), None),
+    ],
+    ids=["box in units from 1e-8 to 1e8", "bounds", "funnel", "shift", "banana", "block", "bent"],
+)
+def test_check_warp_passes_right_warps(warp, example, width):
+    # At draws of N(0, width^2 I) in u, together and one alone.
+    x = warp.u_to_x(width * np.random.default_rng(20).standard_normal((8, warp.ndim)))
+    target = None
+    if example is not None:
+        target = Target(example.log_prob, grad=example.grad, vectorize=True)
+    for points in (x, x[:1]):
+        report = check_warp(warp, points, target=target)
+        assert report.passed(), report.message
+        assert report.round_trip.shape == report.log_det.shape == report.gradient.shape
+        assert len(report.log_det) == len(points)
+
+
+def test_check_warp_takes_steps_of_order_one_at_a_point_that_rounds_to_zero():
+    # x_to_u maps the middle node, 0, to -5.6e-16, which is no scale for a step.
+    report = check_warp(funnel_block_warp(5), np.zeros((1, 5)))
+    assert report.passed(), report.message
+
+
+def test_check_warp_differentiates_on_one_side_of_a_kink():
+    # The steps start at a quarter of the points' range, 2, and one point is 1e-5 from a
+    # kink of 1e-4: the long steps cross it, and agree with each other, to less than the
+    # rounding of the short ones, on a wrong derivative, 0.5e-4.
+    warp = Bent(1e-4)
+    report = check_warp(warp, warp.u_to_x(np.array([[-1.0], [1e-5], [1.0]])))
+    assert report.passed(), report.message
+
+
+def test_check_warp_takes_the_scale_of_its_steps_from_the_points():
+    # A driver in units of 1e-7, and coordinates of 1e3 and 1e-3 that it scales.
+    warp = ExponentialScaleWarp(1, [5e6, 0.0, -5e6], [1.0, 2e-7, 0.0])
+    u = np.random.default_rng(22).standard_normal((8, 3)) * [1e3, 1e-7, 1e-3]
+    report = check_warp(warp, warp.u_to_x(u))
+    assert report.passed(), report.message
+    warp.log_det_jacobian = lambda u: 1e4 * u[:, 1]  # 0 at the exact warp; here about 1e-3
+    assert not check_warp(warp, warp.u_to_x(u)).passed()
+
+
+SCALE_WARP = ExponentialScaleWarp(1, [0.4, 0.0, -0.6, 0.3], [0.5, -1.0, 2.0, 0.0])
+WARP_POINTS = SCALE_WARP.u_to_x(np.random.default_rng(21).standard_normal((6, 4)))
+
+
+def scale_jacobian(x):
+    # dx_j / du_k of SCALE_WARP, by hand.
+    scale = np.exp((x[:, 1] + 1.0)[:, None] * SCALE_WARP.gamma)
+    jacobian = scale[:, :, None] * np.eye(4)
+    jacobian[:, :, 1] += SCALE_WARP.gamma * (x - SCALE_WARP.shifts)
+    return jacobian
+
+
+@pytest.mark.parametrize(
+    ("changes", "wrong", "message"),
+    [
+        (
+            {"log_det_jacobian": lambda u: -SCALE_WARP.log_det_jacobian(u)},
+            "log_det",
+            r"log_det_jacobian gives .* for log\|det J\|, not",
+        ),
+        (
+            {"log_det_jacobian": lambda u: SCALE_WARP.log_det_jacobian(u) + 1e-3},
+            "log_det",
+            "the error is the same at every point, and a constant leaves a sampler exact",
+        ),
+        (
+            {"grad_x_to_grad_u": lambda x, g: np.einsum("ijk,ij->ik", scale_jacobian(x), g)},
+            "gradient",
+            r"gives 0 for the derivative of log\|det J\| in u\[1\], not 0\.1,",
+        ),
+        (
+            {
+                "grad_x_to_grad_u": lambda x, g: (
+                    np.einsum("ijk,ik->ij", scale_jacobian(x), g) + 0.1 * (np.arange(4) == 1)
+                )
+            },
+            "gradient",
+            r"gives .* for the derivative of x\[1\] in u\[\d\], not 0,",
+        ),
+        (
+            {"x_to_u": lambda x: SCALE_WARP.x_to_u(x + 1e-4 * (np.arange(4) == 2))},
+            "round_trip",
+            r"x_to_u.* for x\[2\], .* an error of 0.0001",
+        ),
+        ({"grad_x_to_grad_u": lambda x, g: np.full_like(g, np.nan)}, "gradient", "nan"),
+    ],
+    ids=["sign", "constant", "no Jacobian term", "transposed", "another inverse", "NaN"],
+)
+def test_check_warp_names_the_wrong_method(changes, wrong, message):
+    warp = ExponentialScaleWarp(1, SCALE_WARP.gamma, SCALE_WARP.shifts)
+    for name, method in changes.items():
+        setattr(warp, name, method)
+    report = check_warp(warp, WARP_POINTS)
+    assert not report.passed()
+    assert "cannot resolve" not in report.message
+    # The first line names the wrong method, and the errors of the checks before it, which
+    # do not use it, are of rounding.
+    assert re.search(message, report.message.splitlines()[0]), report.message
+    errors = [report.round_trip, report.log_det, report.gradient]
+    first = ["round_trip", "log_det", "gradient"].index(wrong)
+    assert not np.abs(errors[first]).max() < 1e-5  # NaN counts as wrong
+    assert all(np.abs(error).max() < 1e-6 for error in errors[:first])
+
+
+def test_check_warp_reports_the_error_of_the_log_determinant_at_each_point():
+    warp = ExponentialScaleWarp(1, SCALE_WARP.gamma, SCALE_WARP.shifts)
+    warp.log_det_jacobian = lambda u: np.sin(u[:, 0])
+    report = check_warp(warp, WARP_POINTS)
+    u = SCALE_WARP.x_to_u(WARP_POINTS)
+    expected = np.sin(u[:, 0]) - SCALE_WARP.log_det_jacobian(u)
+    np.testing.assert_allclose(report.log_det, expected, rtol=0, atol=1e-6)
+    assert f"points[{np.argmax(np.abs(expected))}]" in report.message
+    assert "the same at every point" not in report.message
+
+
+def test_check_warp_does_not_pass_a_point_where_differences_have_no_digits():
+    # x keeps no digit of its distance to the bound at 1.
+    report = check_warp(BoxWarp([1.0]), [[np.nextafter(1.0, 2.0)], [2.0]])
+    assert "points[0]: finite differences cannot resolve" in report.message
+    assert not report.passed()
+
+
+def test_check_warp_compares_the_gradient_of_the_target_through_the_warp():
+    example = examples.gaussian(4)
+    for factor, passes in ((1.0, True), (1.001, False)):
+        target = Target(example.log_prob, lambda x, c=factor: c * example.grad(x), vectorize=True)
+        report = check_warp(SCALE_WARP, WARP_POINTS, target=target)
+        assert report.passed() is passes, report.message
+    assert "for the derivative of the log-density in u" in report.message
+    assert "\n" not in report.message
+
+
+def test_check_warp_refuses_a_method_that_writes_to_its_input():
+    warp = ExponentialScaleWarp(1, SCALE_WARP.gamma)
+    warp.x_to_u = lambda x: np.subtract(x, 1.0, out=x)
+    with pytest.raises(ValueError, match="read-only"):
+        check_warp(warp, WARP_POINTS)
+
+
+def test_check_warp_rejects_invalid_arguments_and_outputs():
+    warp = ExponentialScaleWarp(1, SCALE_WARP.gamma)
+    with pytest.raises(TypeError, match="warp must be a Warp instance"):
+        check_warp(ExponentialScaleWarp, WARP_POINTS)
+    for points in (WARP_POINTS[0], WARP_POINTS[:, :3], np.empty((0, 4))):
+        with pytest.raises(ValueError, match=r"points must have shape \(n, 4\) with n >= 1"):
+            check_warp(warp, points)
+    with pytest.raises(ValueError, match="points must be finite"):
+        check_warp(warp, np.full((1, 4), np.inf))
+    with pytest.raises(ValueError, match="target needs a gradient"):
+        check_warp(warp, WARP_POINTS, target=Target(gaussian_log_prob, vectorize=True))
+    # A column would broadcast against the log-densities.
+    warp.log_det_jacobian = lambda u: u[:, 1:2]
+    with pytest.raises(ValueError, match="log_det_jacobian must return shape"):
+        check_warp(warp, WARP_POINTS)
+    warp.x_to_u = lambda x: np.log(x)
+    with pytest.raises(ValueError, match=r"x_to_u gives .* at points\[\d\]"):
+        check_warp(warp, WARP_POINTS)
+
+
 @pytest.mark.parametrize(("n_rows", "error"), [(0, ValueError), (2.5, TypeError)])
 def test_random_draws_need_a_positive_integer_number_of_rows(n_rows, error):
     with pytest.raises(error, match="n_rows must be"):
@@ -244,3 +452,24 @@ class Cached(RandomWalk):
 def test_check_coupling_reports_a_cache_whose_value_does_not_match_its_point(offset):
     report = check_coupling(Cached(COV, offset), TARGET, [0.0, 0.0], [0.3, -0.2], n=2000, rng=2)
     assert (report.stale > 0) == (offset != 0), report
+
+
+def test_check_warp_fails_a_nan_where_the_differences_give_no_value():
+    # Around 1e16 float64 does not resolve the steps of the differences.
+    class Far(ExponentialScaleWarp):
+        def u_to_x(self, u):
+            return 1e-3 * u + [1e16, 0.0]
+
+        def x_to_u(self, x):
+            return 1e3 * (x - [1e16, 0.0])
+
+        def log_det_jacobian(self, u):
+            return np.full(len(u), np.nan)
+
+        def grad_x_to_grad_u(self, x, grad_x):
+            return 1e-3 * grad_x
+
+    points = Far(0, [0.0, 0.0]).u_to_x(np.random.default_rng(0).normal(size=(3, 2)))
+    report = check_warp(Far(0, [0.0, 0.0]), points)
+    assert not report.passed()
+    assert "log_det_jacobian gives nan" in report.message

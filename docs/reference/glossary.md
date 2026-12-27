@@ -179,5 +179,5 @@ warp
   A smooth invertible map $x = T(u)$, fixed before the run, chosen so that the target
   is close to Gaussian in $u$, where a kernel with one scale suits it
   ([Fitting the kernel to the target's shape](../concepts/shape.md#remedy-1-run-the-kernel-on-other-variables),
-  [Warps](../guide/kernels.md#warps)).
+  [Warps](../guide/kernels.md#warps), [Your own warp](../guide/kernels.md#your-own-warp)).
 ```

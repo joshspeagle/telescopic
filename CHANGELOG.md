@@ -8,6 +8,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `telescopic.testing.check_warp` compares a warp of your own with finite differences and
+  returns a `WarpReport` that names what is wrong; the guide *Choose a kernel* has a
+  section on writing one (#93).
 - Checkpoints and saved results record the log-density at 8 draws of the initial
   distribution, which `n_log_prob` does not count.
 - Tuning warns when a step size collapses, as HMC's does at an undeclared edge of the

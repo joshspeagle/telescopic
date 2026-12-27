@@ -10,17 +10,35 @@ import numpy.typing as npt
 from numpy.random import Generator, SeedSequence
 
 from telescopic._random import Draws, Streams, root_seed
-from telescopic._types import FloatArray, Seed, instance, integer, real, real_array
+from telescopic._types import FloatArray, Seed, instance, integer, read_only, real, real_array
 from telescopic.kernels.base import Kernel, State, check_markov_fields, evaluate, meets
 from telescopic.target import Target
+from telescopic.warps import Warp
 
-__all__ = ["CouplingReport", "check_coupling", "fixed_draws", "random_draws"]
+__all__ = [
+    "CouplingReport",
+    "WarpReport",
+    "check_coupling",
+    "check_warp",
+    "fixed_draws",
+    "random_draws",
+]
 
 # Random one-dimensional projections on which check_coupling compares the moved values.
 PROJECTIONS = 5
 
 # Positions apart by at most this many units in the last place are a near miss.
 NEAR_MISS_ULPS = 64
+
+# check_warp: the steps of its central differences, as fractions of the width of the
+# points; the rounding of a value, relative to it; the error that it lets pass; the
+# uncertainty of the differences above which it decides nothing; and the size below which a
+# coordinate of u counts as 0.
+STEPS = 4.0 ** -np.arange(1, 11)
+ROUNDING = 64 * np.finfo(np.float64).eps
+SMALLEST_ERROR = 1e-6
+LARGEST_UNCERTAINTY = 0.1
+SMALLEST_WIDTH = 1e-12
 
 
 # Spec section 5.1 and R-KER-3.
@@ -253,6 +271,271 @@ def _cache_errors(kernel: Kernel, target: Target, state: State, seed: SeedSequen
     close = np.isclose(cached.log_prob, fresh.log_prob, rtol=1e-9, atol=0)
     close &= np.all(np.isclose(cached.x, fresh.x, rtol=1e-9, atol=0), axis=1)
     return int(np.sum(~close))
+
+
+@dataclass(frozen=True)
+class WarpReport:
+    r"""The checks of :func:`~telescopic.testing.check_warp`.
+
+    Errors are measured across the width of the points: in a coordinate of :math:`u`,
+    their range, or the absolute value of the coordinate where they have none, or 1;
+    in a coordinate of :math:`x`, that width carried through the Jacobian. An error is
+    NaN where a method returned NaN.
+
+    Attributes
+    ----------
+    round_trip : ndarray, shape (n,)
+        The largest error over the coordinates of ``u_to_x(x_to_u(x))`` at each point
+        :math:`x`, as a fraction of the width of the points.
+    log_det : ndarray, shape (n,)
+        ``log_det_jacobian`` minus the log absolute determinant of the finite-difference
+        Jacobian at each point, in nats.
+    gradient : ndarray, shape (n,)
+        The largest error over the coordinates of ``grad_x_to_grad_u`` at each point, in
+        nats across the width of the points.
+    message : str
+        For each failed check, a line with what is wrong, by how much and at which point;
+        empty when every check passed. The check of the gradient uses ``u_to_x`` and
+        ``log_det_jacobian``, so settle the lines from the first.
+    """
+
+    round_trip: FloatArray
+    log_det: FloatArray
+    gradient: FloatArray
+    message: str
+
+    def passed(self) -> bool:
+        """Whether every check passed at every point.
+
+        Returns
+        -------
+        bool
+        """
+        return not self.message
+
+
+# Spec section 9.
+@np.errstate(all="ignore")
+def check_warp(warp: Warp, points: npt.ArrayLike, *, target: Target | None = None) -> WarpReport:
+    r"""Check a warp's inverse, log-determinant and gradient against finite differences.
+
+    At each point :math:`x`, with :math:`u` = ``x_to_u(x)``, it checks that
+
+    - ``u_to_x(u)`` is :math:`x`;
+    - ``log_det_jacobian(u)`` is :math:`\log\lvert\det J_T(u)\rvert`, for a Jacobian of
+      central differences of ``u_to_x``;
+    - ``grad_x_to_grad_u`` gives the gradient in :math:`u` of
+      :math:`\log\pi(T(u)) + \log\lvert\det J_T(u)\rvert`, by central differences, for a
+      constant :math:`\pi`, for a :math:`\pi` log-linear in each coordinate of :math:`x`
+      in turn, and for the target's :math:`\pi` when ``target`` is given.
+
+    A wrong inverse or log-determinant biases the estimates, and no check of a coupling
+    sees it. Custom warps should pass this check before use.
+
+    Parameters
+    ----------
+    warp : Warp
+        The warp.
+    points : array_like, shape (n, d)
+        Points :math:`x` inside the support, such as draws of the initial distribution.
+        Their spread sets the steps of the differences, so give several.
+    target : Target, optional
+        A target with a gradient, whose log-density is finite around the points.
+
+    Returns
+    -------
+    WarpReport
+
+    Raises
+    ------
+    ValueError
+        When a method of the warp returns an array of the wrong shape, or ``x_to_u`` a
+        number that is not finite, as outside the support.
+
+    Notes
+    -----
+    The check sees only the points. It cannot see whether :math:`T` reaches the whole
+    support of the target, which exactness requires: a map onto a part of it, as by a
+    bounded function or one that saturates in float64, gives estimates for the target
+    restricted to that part. Nor can it see that two values of :math:`u` map to one
+    :math:`x`.
+
+    A log-determinant that is wrong by the same constant everywhere leaves a sampler
+    exact, but fails: points cannot show that the error is constant between them. The
+    message says so when the error is the same at every point.
+
+    Each derivative is the central difference with the smallest estimated error among 10
+    steps, from 1/4 to :math:`4^{-10}` of the width of the points. A check fails where the
+    warp differs by more than :math:`10^{-6}` plus that estimate, in the units of
+    :class:`~telescopic.testing.WarpReport`. It also fails, with a message that says so,
+    where the estimate exceeds 0.1, as at a point so close to a bound that float64 keeps
+    only a few digits of its distance. A right warp can fail at a point on a kink of its
+    log-determinant, or within the shortest step of one, where the derivative that the
+    differences give is not that of either side, and so does one that computes in float32.
+
+    Costs, for each point, :math:`20d + 1` rows of ``u_to_x`` and ``log_det_jacobian`` and
+    :math:`d + 1` of ``grad_x_to_grad_u``, and with ``target`` :math:`20d + 1`
+    evaluations of its log-density and one of its gradient.
+
+    Examples
+    --------
+    The warp of a funnel passes, and the same warp with the wrong sign of its
+    log-determinant does not:
+
+    >>> import numpy as np
+    >>> from telescopic.testing import check_warp
+    >>> from telescopic.warps import ExponentialScaleWarp
+    >>> class WrongSign(ExponentialScaleWarp):
+    ...     def log_det_jacobian(self, u):
+    ...         return -super().log_det_jacobian(u)
+    >>> points = np.random.default_rng(0).standard_normal((10, 2))
+    >>> check_warp(ExponentialScaleWarp(0, [0.0, 0.5]), points).passed()
+    True
+    >>> check_warp(WrongSign(0, [0.0, 0.5]), points).passed()
+    False
+    """
+    instance("warp", warp, Warp)
+    if target is not None:
+        instance("target", target, Target)
+        if not target.has_grad:
+            raise ValueError("target needs a gradient, as grad or log_prob_and_grad")
+    d = warp.ndim
+    x = real_array("points", points, f"real numbers of shape (n, {d})")
+    if x.ndim != 2 or x.shape[1] != d or len(x) == 0:
+        raise ValueError(f"points must have shape (n, {d}) with n >= 1, not {x.shape}")
+    if not np.all(np.isfinite(x)):
+        raise ValueError("points must be finite")
+    u = _call(warp, "x_to_u", x.shape, x)
+    if not np.all(np.isfinite(u)):
+        row = int(np.argmin(np.isfinite(u).all(axis=1)))
+        raise ValueError(
+            f"x_to_u gives {u[row].tolist()} at points[{row}]: give points inside the support"
+        )
+    # A range or a coordinate of the size of rounding gives no scale.
+    spread, size = np.ptp(u, axis=0), np.abs(u)
+    scaled = [spread > SMALLEST_WIDTH * np.maximum(1.0, size), size > SMALLEST_WIDTH]
+    width = np.select(scaled, [spread, size], 1.0)
+    checks = [_check_point(warp, target, *point) for point in zip(x, u, width, strict=True)]
+    found, wanted, unit, tolerance = np.swapaxes(checks, 0, 1)
+    error = (found - wanted) / unit
+    # A NaN error is infinite, except where the differences alone give no value.
+    ratio = np.where(tolerance < np.inf, np.abs(error) / tolerance, 0.0)
+    ratio[np.isnan(ratio) | np.isnan(found)] = np.inf
+    resolved = tolerance[:, d] <= LARGEST_UNCERTAINTY
+    constant = resolved.sum() > 1 and (
+        np.ptp(error[resolved, d]) <= 2 * tolerance[resolved, d].max()
+    )
+    parts = [slice(0, d), slice(d, d + 1), slice(d + 1, None)]
+    messages = []
+    for part in parts:
+        row, column = divmod(int(np.argmax(ratio[:, part])), ratio[:, part].shape[1])
+        column += part.start
+        if ratio[row, column] > 1:
+            method, value = _compared(column, d)
+            gives, right = found[row, column], wanted[row, column]
+            messages.append(
+                f"points[{row}]: {method} gives {gives:.6g} for {value}, not {right:.6g}, an "
+                f"error of {gives - right:.3g}"
+            )
+            if part.start == d and constant:
+                messages[-1] += (
+                    "; the error is the same at every point, and a constant leaves a sampler exact"
+                )
+        elif tolerance[:, part].max() > LARGEST_UNCERTAINTY and not np.isnan(found).any():
+            row = int(np.argmax(tolerance[:, part].max(axis=1)))
+            messages.append(
+                f"points[{row}]: finite differences cannot resolve the derivatives of u_to_x or "
+                "of the log-densities there; leave the point out, or give points spread more widely"
+            )
+    round_trip, _, gradient = (np.abs(error[:, part]).max(axis=1) for part in parts)
+    return WarpReport(round_trip, error[:, d], gradient, "\n".join(messages))
+
+
+def _compared(column: int, d: int) -> tuple[str, str]:
+    # The method that gives a number of _check_point, and what the number is.
+    if column < d:
+        return "u_to_x(x_to_u(x))", f"x[{column}]"
+    if column == d:
+        return "log_det_jacobian", "log|det J|"
+    row, k = divmod(column - d - 1, d)
+    function = "log|det J|" if row == 0 else f"x[{row - 1}]" if row <= d else "the log-density"
+    return "grad_x_to_grad_u", f"the derivative of {function} in u[{k}]"
+
+
+def _check_point(
+    warp: Warp, target: Target | None, x: FloatArray, u: FloatArray, width: FloatArray
+) -> tuple[FloatArray, ...]:
+    # What the warp gives at one point, what it should give, the unit of their difference and
+    # its tolerance: for x, for log|det J|, and for the derivatives in u, by grad_x_to_grad_u,
+    # of log|det J|, of each x_j and of the target's log-density.
+    d = len(u)
+    steps = STEPS[:, None, None] * np.diag(width)
+    stencil = np.stack([u + steps, u - steps])
+    moves = np.diagonal(stencil[0] - stencil[1], axis1=1, axis2=2) / width
+    rows = np.vstack([u, stencil.reshape(-1, d)])
+    images = _call(warp, "u_to_x", rows.shape, rows)
+    values = [_call(warp, "log_det_jacobian", rows.shape[:1], rows), *images.T]
+    grad_x = np.eye(d + 1, d, k=-1)
+    if target is not None:
+        finite = np.isfinite(images).all(axis=1)
+        log_prob = np.full(len(rows), -np.inf)
+        log_prob[finite] = target.log_prob(images[finite])
+        values.append(log_prob)
+        grad_x = np.vstack([grad_x, target.log_prob_and_grad(images[:1])[1]])
+    change, uncertain = _differences(np.array(values)[:, 1:], moves)
+
+    # The width of the points in each x_j is the sum of its changes across those in u.
+    unit = np.ones((len(values), 1))
+    reach = np.abs(change[1 : d + 1]).sum(axis=1)
+    unit[1 : d + 1, 0] = reach = np.where(reach > 0, reach, 1.0)
+    uncertain /= unit
+    jacobian = change[1 : d + 1] / reach[:, None]
+
+    rounding = ROUNDING * (np.abs(x) / reach + np.abs(jacobian) @ np.abs(u / width))
+    sign, log_det = np.linalg.slogdet(jacobian)
+    log_det += np.log(reach / width).sum()
+    spread = np.sum(np.abs(np.linalg.inv(jacobian)).T * uncertain[1 : d + 1]) if sign else np.inf
+
+    image = np.broadcast_to(images[0], grad_x.shape)
+    pulled = _call(warp, "grad_x_to_grad_u", grad_x.shape, image, grad_x / unit)
+    pulled[1:] -= pulled[0]
+    tolerance = SMALLEST_ERROR + np.r_[rounding, spread, uncertain.ravel()]
+    return (
+        np.r_[images[0], values[0][0], (pulled * unit).ravel()],
+        np.r_[x, log_det, (change / width).ravel()],
+        np.r_[reach, 1.0, (unit / width).ravel()],
+        np.where(np.isnan(tolerance), np.inf, tolerance),
+    )
+
+
+def _call(warp: Warp, name: str, shape: tuple[int, ...], *arrays: FloatArray) -> FloatArray:
+    # What a method of the warp returns for arrays that it cannot write to. It must have the
+    # given shape: another one could broadcast in Pullback without an error.
+    values = np.array(getattr(warp, name)(*map(read_only, arrays)), dtype=np.float64)
+    if values.shape != shape:
+        raise ValueError(
+            f"{name} must return shape {shape} for {shape[0]} rows, not {values.shape}"
+        )
+    return values
+
+
+def _differences(values: FloatArray, moves: FloatArray) -> tuple[FloatArray, FloatArray]:
+    # Central differences of functions, whose values have shape (functions, 2 * steps * d),
+    # over the moves of shape (steps, d), and their estimated errors, of shape (functions, d).
+    # Between a step and the next, 4 times shorter, the difference changes by 15 times the
+    # truncation error of the shorter. A step also errs by what separates it from any shorter
+    # one beyond that one's error, as where it crosses a kink. The step with the smallest
+    # error is kept.
+    values = values.reshape(-1, 2, *moves.shape).transpose(1, 2, 0, 3)
+    slopes = (values[0] - values[1]) / moves[:, None]
+    rounding = ROUNDING * np.abs(values).max(axis=0) / moves[:, None]
+    error = np.abs(np.diff(slopes, axis=0)) + rounding[1:]
+    slopes, error = np.nan_to_num(slopes[1:]), np.where(np.isfinite(error), error, np.inf)
+    for step in range(len(error) - 1):
+        gaps = np.abs(slopes[step] - slopes[step + 1 :]) - error[step + 1 :]
+        error[step] = np.maximum(error[step], gaps.max(axis=0))
+    best = np.argmin(error, axis=0)[None]
+    return np.take_along_axis(slopes, best, axis=0)[0], np.take_along_axis(error, best, axis=0)[0]
 
 
 def fixed_draws(

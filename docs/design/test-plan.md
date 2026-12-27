@@ -311,6 +311,10 @@ Kernel-specific tests:
 - **`check_coupling`:**
   - passes the built-in kernels, and in three dimensions checks every built-in coupling;
   - flags a wrong $Y$ marginal, also in a coordinate whose scale is $10^{-3}$ of another's, a coupling that reads another row's state, a coupling that recomputes $Y$ on the meeting branch, a stale cached log-density, even one off by one part in $10^6$, and a coupling that never meets.
+- **`check_warp`:**
+  - passes the shipped warps at draws of $\mathcal N(0, I)$ and $\mathcal N(0, 25I)$ in $u$, in up to 100 dimensions and with coordinates in units from $10^{-8}$ to $10^8$, and a warp whose log-determinant has a kink next to a point;
+  - flags, naming the method, a log-determinant with the wrong sign, a wrong factor or an added constant, a gradient without the term of the log-determinant or with the Jacobian transposed, the inverse of another map, and a method that returns NaN or the wrong shape;
+  - fails a point where the differences cannot resolve the derivatives.
 
 ### 2.12 Slow statistical tier (`-m slow`)
 
