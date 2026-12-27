@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from typing import Any
 
@@ -67,7 +68,11 @@ def meeting_times(result: Result, axes: Sequence[Axes] | None = None) -> list[Ax
     """
     histogram, curve = plt.subplots(1, 2, figsize=(9, 3.5))[1] if axes is None else _axes(axes, 2)
     shifted = result.meeting_times - result.lag
-    histogram.hist(shifted[np.isfinite(shifted)], bins="auto")
+    met = shifted[np.isfinite(shifted)]
+    # At most 2 sqrt(n) bins, the cap of "auto" in later versions of NumPy: in 1.26, one
+    # late pair among many early ones gives bars by the hundred thousand.
+    bins = len(np.histogram_bin_edges(met, "auto")) - 1
+    histogram.hist(met, bins=min(bins, math.ceil(2 * math.sqrt(max(1, len(met))))))
     histogram.set(xlabel=r"$\tau - L$", ylabel="pairs")
     survival(result.meeting_times, result.lag, curve, max_iter=result.max_iter)
     return [histogram, curve]

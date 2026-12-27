@@ -100,9 +100,9 @@ result = telescopic.sample(
 print(f"{for_telescopic.points:,} evaluations, {result.n_log_prob:,} of them in the run")
 ```
 
-`result.n_log_prob` counts the evaluations of the run; the others are those of tuning and
-of the {term}`meeting-time pilot`, which [A slow log-density](../guide/settings.md#a-slow-log-density)
-counts.
+`result.n_log_prob` counts the evaluations of the run's replicates; the others are those of
+tuning and of the {term}`meeting-time pilot`, and 8 that record the target, which
+[A slow log-density](../guide/settings.md#a-slow-log-density) counts.
 
 ## emcee
 

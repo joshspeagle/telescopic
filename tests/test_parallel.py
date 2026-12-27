@@ -722,7 +722,10 @@ def cached_log_prob(x):
     # Raises CACHED at the evaluation number 12,000 of each thread, in its second chunk of
     # 263 replicates, once the other thread has reached its own: both raise. Each thread
     # first waits for the other to hold a chunk, or a thread slow to start (as on macOS)
-    # leaves both of the first two chunks to the other.
+    # leaves both of the first two chunks to the other. The sampler's record of the target
+    # is made in the main thread, which holds no chunk.
+    if threading.current_thread() is threading.main_thread():
+        return gaussian_log_prob(x)
     by_thread.calls = getattr(by_thread, "calls", 0) + 1
     if by_thread.calls == 1:
         started.wait()

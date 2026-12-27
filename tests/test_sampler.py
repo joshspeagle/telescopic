@@ -44,7 +44,15 @@ from telescopic import (
 from telescopic._parallel import Interrupt
 from telescopic.engine import Settings, Status
 from telescopic.initial import Empirical, Normal
-from telescopic.kernels import HMC, MALA, Gibbs, Mixture, RandomWalk
+from telescopic.kernels import (
+    HMC,
+    MALA,
+    Gibbs,
+    Independence,
+    Mixture,
+    MixtureStudentT,
+    RandomWalk,
+)
 from telescopic.sampler import _SlowPairs
 from telescopic.warnings import ConvergenceWarning, InputWarning
 
@@ -52,6 +60,7 @@ GENERIC = "draw the initial distribution inside the support of the target"
 from telescopic.warps import BoxWarp, Pullback
 
 INIT = Normal([2.0, -1.0], [4.0, 4.0])
+OTHER_INIT = Normal([2.0, -1.0], [5.0, 5.0])
 KERNEL = RandomWalk(np.eye(2))
 
 
@@ -150,7 +159,8 @@ def test_resumed_run_from_a_loaded_result_equals_the_uninterrupted_run(first_run
 
 
 def test_resume_warns_when_retuning_differs_from_the_results_tuning(first_run):
-    sampler = CoupledSampler(lambda x: log_prob(x / 2), INIT)
+    # Another initial distribution, from which the pilot chains tune another kernel.
+    sampler = CoupledSampler(log_prob, OTHER_INIT)
     with pytest.warns(InputWarning, match="the sampler's kernel differs from that of the result"):
         sampler.resume(first_run[0])
     assert not np.array_equal(sampler.tuning.cov, first_run[0].tuning.cov)
@@ -181,7 +191,7 @@ def test_resume_warns_when_a_given_kernel_differs_from_the_results(first_run):
 
 def test_a_resume_whose_warning_is_an_error_has_already_resumed(first_run):
     # The suite turns warnings into errors (pyproject.toml), as a user's filter can.
-    sampler = CoupledSampler(lambda x: log_prob(x / 2), INIT)
+    sampler = CoupledSampler(log_prob, OTHER_INIT)
     with pytest.raises(InputWarning):
         sampler.resume(first_run[0])
     assert sampler.settings == first_run[0]._replicates.settings
@@ -1440,12 +1450,9 @@ def test_parts_tuned_apart_from_the_plan_warn_when_loaded(tmp_path):
     loaded = Result.load(tmp_path)
     assert loaded._tuned_apart == 0
 
-    def other_cpu(x):
-        # Tunes to other numbers, as another type of CPU can.
-        return 1.01 * log_prob(x)
-
+    # Another initial distribution tunes to other numbers, as another type of CPU can.
     with pytest.warns(InputWarning, match="kernel differs from that of the plan of checkpoint"):
-        CoupledSampler(other_cpu, INIT).run(5, start=5, checkpoint=tmp_path)
+        CoupledSampler(log_prob, OTHER_INIT).run(5, start=5, checkpoint=tmp_path)
     with pytest.warns(InputWarning, match="1 of the parts of checkpoint .* tuned differently"):
         loaded = Result.load(tmp_path)
     assert loaded._tuned_apart == 1
@@ -1508,6 +1515,105 @@ def test_a_refused_adoption_leaves_no_request(tmp_path):
     with pytest.raises(ValueError, match="adopting it needs a new sampler"):
         tuned.run(5, checkpoint=tmp_path)
     assert not list(tmp_path.glob("request-*"))
+
+
+def shifted_log_prob(x):
+    return log_prob(x - 5.0)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        shifted_log_prob,
+        lambda x: log_prob(x) / 2,
+        lambda x: 0.0,
+        lambda x: log_prob(x) * (1 + 1e-4),
+        lambda x: log_prob(x) if x[0] < 2.0 else -np.inf,  # a support that was cut
+    ],
+)
+def test_a_checkpoint_refuses_another_log_density(tmp_path, change):
+    # A script run again after an edit of its model returned the old model's replicates.
+    CoupledSampler(log_prob, INIT, kernel=KERNEL, rng=3).plan(5, k=40, checkpoint=tmp_path)
+    files = sorted(tmp_path.iterdir())
+    changed = CoupledSampler(change, INIT, kernel=KERNEL)
+    with pytest.raises(ValueError, match="the log-density differs from that of the plan of"):
+        changed.run(5, checkpoint=tmp_path)
+    assert (changed.settings, sorted(tmp_path.iterdir())) == (None, files)
+    planned = CoupledSampler(change, INIT, kernel=KERNEL, rng=3)
+    planned.plan(k=40)  # a sampler with the plan's seed and settings, which adopts nothing
+    with pytest.raises(ValueError, match="the log-density differs from that of the plan of"):
+        planned.run(5, checkpoint=tmp_path)
+    assert sorted(tmp_path.iterdir()) == files
+
+
+def test_resume_refuses_a_loaded_result_of_another_log_density(first_run):
+    buffer = io.BytesIO()
+    first_run[0].save(buffer)
+    buffer.seek(0)
+    with pytest.raises(ValueError, match="the log-density differs from that of the result"):
+        CoupledSampler(shifted_log_prob, INIT).resume(Result.load(buffer))
+
+
+@pytest.mark.parametrize(
+    "same",
+    [
+        lambda x: log_prob(x) + 1e3,
+        lambda x: log_prob(x) * (1 + 1e-9),
+        lambda x: np.float32(log_prob(x)) * np.float32(1.0001),
+    ],
+    ids=["constant", "rounding", "float32"],
+)
+def test_a_changed_constant_or_rounding_leaves_the_target_the_same(tmp_path, same):
+    CoupledSampler(log_prob, INIT, kernel=KERNEL, rng=3).plan(k=40, checkpoint=tmp_path)
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", ".* returned float32", InputWarning)
+        result = CoupledSampler(same, INIT, kernel=KERNEL).run(5, checkpoint=tmp_path)
+    assert result.n_replicates == 5
+
+
+def test_the_target_check_changes_no_replicate_and_no_count(uninterrupted):
+    # The check's points come from a stream of its own, and a run's counts are those of
+    # its replicates.
+    alone = engine.run(
+        telescopic.Target(log_prob),
+        KERNEL,
+        INIT,
+        np.arange(N_CHECKPOINTED),
+        rng=6,
+        **uninterrupted._replicates.settings._asdict(),
+    )
+    assert_same_replicates(uninterrupted._replicates, alone)
+    assert uninterrupted.n_log_prob == alone.n_log_prob
+
+
+def test_a_start_at_one_point_warns_of_another_value_there(tmp_path):
+    # One point cannot tell a changed constant from a changed target.
+    start = Empirical([[2.0, -1.0]])
+    CoupledSampler(log_prob, start, kernel=KERNEL, rng=3).plan(k=40, checkpoint=tmp_path)
+    with pytest.warns(InputWarning, match="at the one point where the chains start"):
+        CoupledSampler(shifted_log_prob, start, kernel=KERNEL).run(5, checkpoint=tmp_path)
+
+
+@pytest.mark.parametrize(
+    "kernel",
+    [
+        lambda c: RandomWalk(c * np.eye(2)),
+        lambda c: Mixture([KERNEL, MALA(0.8, cov=c * np.eye(2))], [0.5, 0.5]),
+        lambda c: Pullback(RandomWalk(c * np.eye(2)), BoxWarp([-99, -99], [99, 99])),
+        lambda c: Independence(MixtureStudentT(np.zeros((2, 2)), [c * np.eye(2)] * 2)),
+    ],
+    ids=["random walk", "mixture", "pullback", "independence"],
+)
+def test_a_checkpoint_warns_of_another_covariance_of_a_given_kernel(tmp_path, kernel):
+    # The covariance is not in the description that a plan holds of its kernel.
+    options = {"grad": lambda x: -x, "check_grad": False}
+    CoupledSampler(log_prob, INIT, kernel=kernel(1.0), rng=3, **options).plan(
+        k=40, checkpoint=tmp_path
+    )
+    CoupledSampler(log_prob, INIT, kernel=kernel(1.0), **options).plan(checkpoint=tmp_path)
+    changed = CoupledSampler(log_prob, INIT, kernel=kernel(2.0), **options)
+    with pytest.warns(InputWarning, match="kernel differs from that of the plan of checkpoint"):
+        changed.plan(checkpoint=tmp_path)
 
 
 def test_a_plan_of_another_total_raises_naming_the_checkpoint(tmp_path):
@@ -1576,3 +1682,21 @@ def test_bounds_run_the_kernel_on_the_unbounded_scale_of_a_box():
 def test_bounds_are_checked_when_the_sampler_is_built(arguments, error, match):
     with pytest.raises(error, match=match):
         CoupledSampler(**({"log_prob": gaussian_log_prob, "init": INIT, "rng": 0} | arguments))
+
+
+def test_a_merged_result_keeps_the_target_check():
+    parts = [
+        CoupledSampler(log_prob, INIT, kernel=KERNEL, rng=3).run(5, k=40, start=start)
+        for start in (0, 5)
+    ]
+    merged = Result.merge(*parts)
+    with pytest.raises(ValueError, match="the log-density differs from that of the result"):
+        CoupledSampler(shifted_log_prob, INIT, kernel=KERNEL).resume(merged)
+
+
+def test_a_resumed_run_whose_log_density_lost_a_constant_counts_no_penalty():
+    options = {"grad": lambda x: -x, "kernel": KERNEL, "check_grad": False}
+    result = CoupledSampler(gaussian_log_prob, INIT, rng=3, **options).run(5, k=40)
+    sampler = CoupledSampler(lambda x: gaussian_log_prob(x) - 1e6, INIT, **options)
+    sampler.resume(result)
+    assert sampler.run(5).n_outside_support == 0

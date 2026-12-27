@@ -221,11 +221,30 @@ def read_only(array: npt.NDArray[Any]) -> npt.NDArray[Any]:
 
 def values_of(h: Callable[[FloatArray], npt.ArrayLike], points: FloatArray) -> FloatArray:
     # h at points of shape (n, d), a read-only view since an h that wrote to its input
-    # would change every later estimate, checked to give shape (n,) or (n, p).
-    values = np.asarray(h(read_only(points)), dtype=np.float64)
+    # would change every later estimate, checked to give real numbers or booleans of shape
+    # (n,) or (n, p). Not real_array, which refuses booleans and copies.
+    returned = h(read_only(points))
+    cause = None
+    try:
+        values = real_objects(np.asarray(returned))
+    except (TypeError, ValueError) as error:  # a ragged sequence
+        cause = error
+    if (
+        cause is None
+        and values.dtype.kind == "O"
+        and all(
+            isinstance(value, bool | np.bool_ | int | float | np.number) for value in values.flat
+        )
+    ):  # booleans among numbers, as from a pandas DataFrame
+        values = values.astype(np.float64)
+    if cause is not None or values.dtype.kind not in "biuf":
+        raise TypeError(
+            "h must return real numbers or booleans, of shape (n,) or (n, p) for n points, "
+            f"not {shown(returned)}"
+        ) from cause
     if values.ndim not in (1, 2) or len(values) != len(points):
         raise ValueError(
             f"h must map atoms of shape (n, d) to shape (n,) or (n, p); for n = "
             f"{len(points)} it returned shape {values.shape}"
         )
-    return values
+    return values.astype(np.float64, copy=False)

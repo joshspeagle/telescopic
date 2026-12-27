@@ -12,6 +12,7 @@ import pytest
 import telescopic
 from references import gaussian_log_prob, synthetic
 from telescopic import _io
+from telescopic._target_check import TargetCheck
 from telescopic.engine import run
 from telescopic.initial import Normal
 from telescopic.kernels import MALA, RandomWalk
@@ -66,6 +67,9 @@ def assert_same(loaded, original, name):
             if field.name != "paths":
                 value = getattr(original, field.name)
                 assert_same(getattr(loaded, field.name), value, f"{name}.{field.name}")
+    elif isinstance(original, TargetCheck):
+        for field, value in original._asdict().items():
+            np.testing.assert_array_equal(getattr(loaded, field), value, err_msg=field)
     else:
         np.testing.assert_array_equal(loaded, original, err_msg=name)
 
@@ -157,6 +161,8 @@ def schema_1_file(result):
         metadata = json.loads(str(data["metadata"]))
         arrays = {name: data[name] for name in data.files if name != "metadata"}
     del metadata["family"], metadata["settings"]["keep"]
+    if "covariances" in metadata:  # the record of the target
+        del metadata["covariances"], arrays["check.points"], arrays["check.log_prob"]
     metadata["schema"] = 1
     for name in _io.COMMON_ARRAYS:
         array = arrays.pop(f"replicates.{name}")

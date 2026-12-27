@@ -156,7 +156,16 @@ result = telescopic.sample(
 - `-inf` means zero density. Every Metropolis test rejects a proposal there, so the
   log-density should return it outside the support. `result.n_outside_support` counts
   the values that were `-inf`.
-- NaN and `+inf` raise `ValueError` with the point.
+- Do not return a large negative number, such as `-1e10`, in place of `-inf`. The gradient
+  does not show the edge of the support, which biases the
+  [control variates](estimates.md#control-variates). A run with a gradient detects most
+  such penalties: it counts a proposal in `n_outside_support`, and so takes the plain
+  estimates, where the log-density is more than $10^5$ below its value at a typical start
+  and the gradient does not explain the fall. A smaller penalty goes unnoticed, and so does
+  any penalty in a run without a gradient.
+- NaN and `+inf` raise `ValueError` with the point. NaN counts as
+  `-inf` at a point with a coordinate beyond $10^{100}$ in magnitude, which a trajectory of
+  HMC that diverges reaches.
 
 SciPy returns NaN for a negative scale, so a model of 20 observations whose scale is not
 restricted fails at the first chain that proposes one:

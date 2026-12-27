@@ -362,7 +362,9 @@ np.quantile(sampler.meeting_times(), [0.5, 0.99])  # of 100 pilot pairs' meeting
 
 A sweep calls `conditional` once per chain and block, in Python, so building the
 distributions can dominate its cost. A small class with only the methods used is faster
-than a frozen SciPy distribution, as in {func}`telescopic.examples.pumps`. Worked
+than a frozen SciPy distribution, as in {func}`telescopic.examples.pumps`. The class may
+reuse memory: `conditional` can update and return one object, and `rvs` can fill one array.
+Worked
 example: [Gibbs](../tutorials/gibbs.md).
 
 ## Proposals and coupling objects

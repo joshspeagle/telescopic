@@ -11,7 +11,7 @@ from scipy.sparse import csr_array
 from telescopic._types import FloatArray, instance, real
 from telescopic.diagnostics import variance_share
 from telescopic.results import Estimate, Result, _estimate
-from telescopic.target import Target
+from telescopic.target import PENALTY, Target
 from telescopic.warnings import InputWarning, warn
 from telescopic.warps import _stein_features
 
@@ -118,11 +118,12 @@ def control_variate_estimate(
     -----
     InputWarning
         Returning the plain estimate of :meth:`~telescopic.Result.estimate`: where the
-        run evaluated a log-density of ``-inf`` (``result.n_outside_support``), so that
-        its support may end where the density does not vanish; where the kernel holds a
-        ``Pullback`` below its top; where some fold has at most :math:`2d + 2` training
-        replicates. Keeping the estimate: where the Stein terms of some training folds
-        do not average to 0, which leaves those folds unadjusted.
+        run evaluated a log-density of ``-inf``, or one more than :math:`10^5` below those
+        of its starts (``result.n_outside_support``), so that its support may end where
+        the density does not vanish; where the kernel holds a ``Pullback`` below its top;
+        where some fold has at most :math:`2d + 2` training replicates. Keeping the
+        estimate: where the Stein terms of some training folds do not average to 0, which
+        leaves those folds unadjusted.
 
     Notes
     -----
@@ -256,8 +257,9 @@ def _plain_reason(result: Result) -> str:
     # Why the control variates cannot be used for this run, or "" where they can.
     if result.n_outside_support:
         return (
-            f"the run evaluated a log-density of -inf {result.n_outside_support} times, so "
-            "its support may end where the density does not vanish, which biases Stein "
+            f"the run evaluated {result.n_outside_support} log-densities of -inf, or more "
+            f"than {PENALTY:g} below those of its starts, as a finite penalty is, so its "
+            "support may end where the density does not vanish, which biases Stein "
             "control variates. Run through a Pullback whose warp maps onto the support"
         )
     # A Pullback's description starts its kernel's; a loaded kernel is its description.

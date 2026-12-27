@@ -36,9 +36,9 @@ class CouplingReport:
         often in a coupled step as in a step of the kernel alone.
     moves : tuple of two floats
         For the first and the second chain, the Bonferroni-corrected p-value of two-sample
-        Kolmogorov-Smirnov tests, from each starting point, that compare the moved
-        positions of a coupled step with those of a step alone, along random directions
-        and in the distance moved; NaN where a position is NaN.
+        Kolmogorov-Smirnov tests, from each starting point, that compare the moves of a
+        coupled step with those of a step alone, along random directions and in their
+        length, each coordinate in units of its median move; NaN where a position is NaN.
     met : float
         The fraction of pairs that met, with equal positions and equal
         :attr:`~telescopic.kernels.Kernel.markov_fields`: a coupling that never meets
@@ -103,6 +103,14 @@ def check_coupling(
     states whose cached log-density or gradient is stale, the states whose caches change
     the next step, and the pairs that nearly meet. Custom kernels should pass it before
     use.
+
+    It does not test that :meth:`~telescopic.kernels.Kernel.step` leaves the target
+    invariant, on which every estimate rests: a kernel whose two steps follow the same
+    wrong law passes. A derivation settles that, and a run on a target with known
+    expectations tests it.
+
+    Pairs that meet share one move, so from close points few pairs show an error in the
+    moves of a pair that does not meet. Check a second time from points further apart.
 
     Parameters
     ----------
@@ -195,7 +203,10 @@ def _compare(
 ) -> tuple[float, float]:
     # For chains that start at point: Fisher's exact test of how often they stay put, and
     # Kolmogorov-Smirnov tests of their moves along each direction and of their lengths,
-    # Bonferroni-corrected, which need two moves on a side. A NaN position gives NaN.
+    # Bonferroni-corrected, which need two moves on a side. Each coordinate is first
+    # divided by the median size of its moves in both samples, or its share of every
+    # statistic would shrink with its scale and leave its errors unseen. A NaN position
+    # gives NaN.
     # Imported at first use, which keeps import telescopic free of scipy.stats.
     from scipy import stats
 
@@ -205,6 +216,10 @@ def _compare(
     moved = [(chain - point)[~s] for chain, s in zip((coupled, single), stayed, strict=True)]
     if min(len(m) for m in moved) < 2:
         return stay, 1.0
+    sizes = np.abs(np.concatenate(moved)).T
+    nonzero = [size[(size > 0) & (size < np.inf)] for size in sizes]
+    scale = [np.median(size) if len(size) else 1.0 for size in nonzero]
+    moved = [m / scale for m in moved]
     samples = [(moved[0] @ direction, moved[1] @ direction) for direction in directions]
     samples.append((np.linalg.norm(moved[0], axis=1), np.linalg.norm(moved[1], axis=1)))
     smallest = np.min([stats.ks_2samp(a, b).pvalue for a, b in samples])

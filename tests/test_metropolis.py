@@ -173,6 +173,11 @@ def test_kernels_with_coupling_objects_survive_pickling():
     [
         # An inverse that is not B's inverse would bias every coupled step silently.
         ([[2.0, 0.0], [1.0, 1.0]], np.eye(2), ValueError, "inverse must be the inverse"),
+        # Coordinates of scales 1 and 1e-9, whose ratio hid these: twice the inverse, and
+        # the inverse of the covariance.
+        (np.diag([1, 1e-9]), np.diag([2, 2e9]), ValueError, "inverse must be the inverse"),
+        (np.diag([1, 1e-9]), np.diag([1, 1e18]), ValueError, "inverse must be the inverse"),
+        (np.diag([1, 1e-9]), np.diag([1 + 1e-5, 1e9]), ValueError, "inverse must be the inverse"),
         (np.ones((2, 3)), np.ones((2, 3)), ValueError, "factor must be a square"),
         (np.eye(2), np.eye(3), ValueError, "inverse must have the shape"),
         ([[np.inf, 0.0], [0.0, 1.0]], np.eye(2), ValueError, "must be finite"),
@@ -184,6 +189,25 @@ def test_gaussian_proposals_refuse_a_factor_and_inverse_that_do_not_match(
 ):
     with pytest.raises(error, match=message):
         proposal(factor, inverse)
+
+
+@pytest.mark.parametrize("condition", [1e2, 1e8, 1e14])
+@pytest.mark.parametrize("d", [2, 5, 20])
+def test_gaussian_proposals_take_computed_inverses_of_any_conditioning(d, condition):
+    rng = np.random.default_rng(70)
+    rotation = np.linalg.qr(rng.standard_normal((d, d)))[0]
+    spread = np.logspace(0, -np.log10(condition) / 2, d)
+    scaled = np.cov(rng.standard_normal((d, 5 * d))) * np.outer(spread, spread)
+    factors = [
+        np.linalg.cholesky(scaled),  # correlated coordinates of different scales
+        np.linalg.qr((rotation * spread).T, mode="r").T,  # a dense covariance's factor
+        rotation * spread,  # from the eigenvectors
+    ]
+    for factor in factors:
+        RandomWalkProposal(factor, np.linalg.inv(factor))
+        RandomWalkProposal(factor, np.linalg.solve(factor, np.eye(d)))
+    for kernel in (RandomWalk(scaled), MALA(0.7, cov=scaled)):
+        RandomWalkProposal(kernel._ready()[0].factor, kernel._ready()[0].inverse)
 
 
 @pytest.mark.parametrize(

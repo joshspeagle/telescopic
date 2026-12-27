@@ -11,7 +11,7 @@ import numpy.typing as npt
 
 from telescopic._random import Draws
 from telescopic._types import BoolArray, FloatArray, read_only, real
-from telescopic.couplings import maximal
+from telescopic.couplings import _drawn, _maximal_row
 from telescopic.kernels.base import Kernel, State, carried, evaluate, evaluate_pair
 from telescopic.target import Target
 
@@ -54,6 +54,10 @@ class Gibbs(Kernel):
         with ``rvs(random_state=...)`` and a normalized ``logpdf`` or ``logpmf``, such as
         ``scipy.stats.norm(mean, sd)``. One value of ``logpdf`` per coordinate, as with
         array parameters, is summed: the joint log-density of independent coordinates.
+        It may return one object whose parameters each call sets, and ``rvs`` one array
+        that each draw fills: a sweep copies each draw, and calls ``conditional`` again
+        before it uses a conditional that the other chain's may have changed. The same
+        point and block must always give the same distribution.
     blocks : sequence of array_like of int
         Index arrays that partition the coordinates ``0, ..., d - 1``.
     coupling : {"maximal", "crn", "two-scale"}
@@ -126,6 +130,8 @@ class Gibbs(Kernel):
             )
         self.conditional = conditional
         self.coupling, self.eta, self.threshold = coupling, eta, threshold
+        # NumPy's log, as couplings.maximal takes, whose last bit can differ from math.log's.
+        self._log_eta = float(np.log(eta))
         # One rule for the three couplings: common random numbers beyond this distance.
         # -inf for "crn", so that rows whose distance underflows to 0 take them too.
         self._switch = (
@@ -146,7 +152,7 @@ class Gibbs(Kernel):
         for b, block in enumerate(self.blocks):
             points = read_only(x)
             drawn = [
-                self.conditional(points[row], b).rvs(random_state=generator)
+                _drawn(self.conditional(points[row], b), generator)
                 for row, generator in enumerate(generators)
             ]
             x[:, block] = _block(drawn, b, points, len(block))
@@ -182,21 +188,17 @@ class Gibbs(Kernel):
         new_y: list[Any] = [None] * len(x)
         # Identical conditionals: one draw for both chains (spec section 5.7).
         for row in same.nonzero()[0].tolist():
-            new_x[row] = new_y[row] = self.conditional(x[row], b).rvs(
-                random_state=draws.generator(row)
-            )
-        for rows, couple in (
-            ((~same & common).nonzero()[0], partial(_common, size=len(self.blocks[b]))),
-            ((~same & ~common).nonzero()[0], partial(_maximal, eta=self.eta)),
-        ):
-            if len(rows):
-                drawn_x, drawn_y = couple(
-                    [self.conditional(x[row], b) for row in rows],
-                    [self.conditional(y[row], b) for row in rows],
-                    draws.subset(rows),
+            new_x[row] = new_y[row] = _drawn(self.conditional(x[row], b), draws.generator(row))
+        for row in (~same).nonzero()[0].tolist():
+            # Made when used, one pair at a time: the conditional may reuse its objects.
+            make_x = partial(self.conditional, x[row], b)
+            make_y = partial(self.conditional, y[row], b)
+            if common[row]:
+                new_x[row], new_y[row] = _common(make_x, make_y, draws, row, len(self.blocks[b]))
+            else:
+                new_x[row], new_y[row], _ = _maximal_row(
+                    make_x, make_y, draws.generator(row), self._log_eta
                 )
-                for row, value_x, value_y in zip(rows.tolist(), drawn_x, drawn_y, strict=True):
-                    new_x[row], new_y[row] = value_x, value_y
         return new_x, new_y
 
     def __repr__(self) -> str:
@@ -234,34 +236,26 @@ def _block(drawn: list[Any], b: int, points: FloatArray, size: int) -> FloatArra
     )
 
 
-def _maximal(p: list[Any], q: list[Any], draws: Draws, eta: float) -> tuple[FloatArray, ...]:
-    x, y, _, _ = maximal(p, q, draws, eta)
-    return x, y
-
-
-def _common(p: list[Any], q: list[Any], draws: Draws, size: int) -> tuple[list[Any], ...]:
-    # Common random numbers, chosen row by row from the row's two conditionals, so that a
-    # row's draw does not depend on the other rows (spec R-EXEC-2): a uniform through each
-    # ppf for a block of one coordinate, or else each chain's own sampler, run from the
-    # same state of a generator.
-    drawn_x: list[Any] = [None] * len(p)
-    drawn_y: list[Any] = [None] * len(p)
-    quantile = np.array(
-        [size == 1 and hasattr(a, "ppf") and hasattr(b, "ppf") for a, b in zip(p, q, strict=True)],
-        dtype=bool,
-    )
-    rows = quantile.nonzero()[0]
-    # A uniform of 0, drawn with probability 2^-53, would give ppf = -inf.
-    u = np.maximum(draws.subset(rows).uniform(), np.finfo(np.float64).tiny)
-    for row, value in zip(rows.tolist(), u, strict=True):
-        # Each ppf gives a scalar, or an array for array parameters.
-        drawn_x[row], drawn_y[row] = p[row].ppf(value), q[row].ppf(value)
-    for row in (~quantile).nonzero()[0].tolist():
-        # A child of the row's generator, set back to its first state before the second
-        # chain draws.
-        generator = draws.child(row)
-        start = generator.bit_generator.state
-        drawn_x[row] = p[row].rvs(random_state=generator)
-        generator.bit_generator.state = start
-        drawn_y[row] = q[row].rvs(random_state=generator)
-    return drawn_x, drawn_y
+def _common(
+    make_x: Callable[[], Any], make_y: Callable[[], Any], draws: Draws, row: int, size: int
+) -> tuple[Any, Any]:
+    # Common random numbers for one row: a uniform through each ppf for a block of one
+    # coordinate whose two conditionals have it, or else each chain's own sampler, run from
+    # the same state of a generator. The first conditional is used before the second is
+    # made, and made again where it is needed after.
+    p = make_x()
+    if size == 1 and hasattr(p, "ppf"):
+        # A uniform of 0, drawn with probability 2^-53, would give ppf = -inf.
+        u = max(draws.subset([row]).uniform()[0], np.finfo(np.float64).tiny)
+        x = np.array(p.ppf(u))  # a copy, as _drawn makes
+        q = make_y()
+        if hasattr(q, "ppf"):
+            return x, np.array(q.ppf(u))
+        p = make_x()
+    # A child of the row's generator, set back to its first state before the second chain
+    # draws.
+    generator = draws.child(row)
+    start = generator.bit_generator.state
+    x = _drawn(p, generator)
+    generator.bit_generator.state = start
+    return x, _drawn(make_y(), generator)

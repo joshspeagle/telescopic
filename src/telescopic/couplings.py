@@ -6,6 +6,7 @@ import functools
 import math
 import sys
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, NamedTuple, cast
 
 import numpy as np
@@ -324,7 +325,8 @@ def maximal(
     ----------
     p, q : list of distributions, length n
         Objects with ``rvs(random_state=...)`` and a normalized ``logpdf`` (or ``logpmf``),
-        such as frozen SciPy distributions. All draws have the same shape. Values of
+        such as frozen SciPy distributions. Drawing from one must not change another. All
+        draws have the same shape. Values of
         ``logpdf`` for the coordinates of a draw are summed, as the joint log-density of
         independent coordinates; NaN raises ``ValueError``.
     draws : Draws
@@ -344,22 +346,52 @@ def maximal(
     log_eta = float(np.log(real("eta", eta, 0, 1, closed_high=True)))
     xs, ys, n_draws = [], [], np.ones(len(p), np.intp)
     for row, (p_row, q_row) in enumerate(zip(p, q, strict=True)):
-        generator = draws.generator(row)
-        x = y = p_row.rvs(random_state=generator)
-        # Not finite exactly where either log-density is infinite.
-        log_ratio = _log_density(q_row, x) - _log_density(p_row, x)
-        accepted = math.isfinite(log_ratio) and _log_uniform(generator) < min(log_eta, log_ratio)
-        while not accepted:
-            y = q_row.rvs(random_state=generator)
-            n_draws[row] += 1
-            log_ratio = _log_density(p_row, y) - _log_density(q_row, y)
-            accepted = (
-                not math.isfinite(log_ratio) or _log_uniform(generator) > log_eta + log_ratio
-            )
+        x, y, n_draws[row] = _maximal_row(
+            _always(p_row), _always(q_row), draws.generator(row), log_eta
+        )
         xs.append(x)
         ys.append(y)
     x_array, y_array = np.asarray(xs, dtype=np.float64), np.asarray(ys, dtype=np.float64)
     return x_array, y_array, n_draws == 1, n_draws
+
+
+def _always(distribution: Any) -> Callable[[], Any]:
+    return lambda: distribution
+
+
+def _maximal_row(
+    make_p: Callable[[], Any],
+    make_q: Callable[[], Any],
+    generator: np.random.Generator,
+    log_eta: float,
+) -> tuple[Any, Any, int]:
+    # The draws of one row and their number. Each distribution is made just before it is
+    # used, since making one can change the other: a Gibbs conditional may update and return
+    # one object, or write its parameters into one array.
+    p = make_p()
+    x = _drawn(p, generator)
+    log_p = _log_density(p, x)
+    q = make_q()
+    # Not finite exactly where either log-density is infinite.
+    log_ratio = _log_density(q, x) - log_p
+    if math.isfinite(log_ratio) and _log_uniform(generator) < min(log_eta, log_ratio):
+        return x, x, 1
+    n_draws = 1
+    while True:
+        n_draws += 1
+        y = _drawn(q, generator)
+        log_q = _log_density(q, y)
+        log_ratio = _log_density(make_p(), y) - log_q
+        if not math.isfinite(log_ratio) or _log_uniform(generator) > log_eta + log_ratio:
+            return x, y, n_draws
+        q = make_q()
+
+
+def _drawn(distribution: Any, generator: np.random.Generator) -> Any:
+    # A draw that the distribution's later ones cannot change, as one array that rvs
+    # fills and returns each time would.
+    value = distribution.rvs(random_state=generator)
+    return value if np.isscalar(value) else np.array(value)
 
 
 # Spec R-CPL-3.

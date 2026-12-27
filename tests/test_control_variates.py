@@ -132,8 +132,8 @@ class ShiftWarp(LogWarp):
 @pytest.mark.parametrize(
     ("kernel", "message"),
     [
-        (MALA(1.0, cov=[[1.5]]), "-inf"),
-        (Pullback(RandomWalk([[1.5]]), ShiftWarp(1)), "-inf"),
+        (MALA(1.0, cov=[[1.5]]), "log-densities of -inf"),
+        (Pullback(RandomWalk([[1.5]]), ShiftWarp(1)), "log-densities of -inf"),
         (Pullback(Pullback(RandomWalk([[1.5]]), LogWarp(1)), ShiftWarp(1)), "below its top"),
     ],
 )
@@ -155,6 +155,84 @@ def test_control_variates_fall_back_to_the_plain_estimate(kernel, message):
     np.testing.assert_array_equal(
         estimate.replicates, result.estimate(lambda x: x**2, control_variates=False).replicates
     )
+
+
+@pytest.mark.parametrize("grad", [lambda x: -(x**3), None])
+def test_a_proposal_that_diverges_on_a_smooth_density_is_not_outside_its_support(grad):
+    # exp(-x^4 / 4) at 100 is far below the starts, as a penalty is, but its gradient there
+    # says so. Without a gradient nothing is compared.
+    target = Target(lambda x: -(x[:, 0] ** 4) / 4, grad, vectorize=True)
+    states = np.array([[-1.0], [0.5]])
+    target._compare_with(states, target.log_prob(states))
+    assert target.log_prob(np.array([[100.0]]))[0] < -1e6
+    assert target.n_outside_support == 0
+
+
+def test_a_start_far_out_in_a_heavy_tail_is_not_outside_the_support():
+    # The likelihood of 200,000 Student-t_4 observations at 0 falls by more than its gradient
+    # times the distance.
+    n = 200_000
+    target = Target(
+        lambda x: -2.5 * n * np.log1p(x[:, 0] ** 2 / 4),
+        lambda x: -5 * n * x / (4 + x**2),
+        vectorize=True,
+    )
+    points = np.array([[0.0], [30.0]])
+    target._compare_with(points, target.log_prob(points))
+    assert target.log_prob(points)[1] < -1e6
+    assert target.n_outside_support == 0
+
+
+@pytest.mark.parametrize("kernel", [RandomWalk([[1.0]]), MALA(1.0, cov=[[1.0]])])
+def test_a_finite_penalty_outside_the_support_counts_as_zero_density(kernel):
+    # N(0, 1) above -3, whose gradient misses the edge: with -1e10 in place of -inf the
+    # Stein terms fitted x exactly, and the interval had no width around a wrong value.
+    results = []
+    for outside in (-np.inf, -1e10, -1e30, -1e6):
+
+        def log_prob(x, outside=outside):
+            return np.where(x[:, 0] > -3, -(x[:, 0] ** 2) / 2, outside)
+
+        both = {"log_prob_and_grad": lambda x, f=log_prob: (f(x), -x)}
+        result = sample(
+            log_prob,
+            lambda g: g.uniform(-3, 3, size=1),
+            **(both if outside == -1e30 else {"grad": lambda x: -x}),
+            check_grad=False,
+            kernel=kernel,
+            n_replicates=100,
+            vectorize=True,
+            rng=2,
+        )
+        assert result.n_outside_support > 0
+        results.append(result)
+        with pytest.warns(InputWarning, match="or more than 100000 below those of its starts"):
+            control_variate_estimate(
+                result, lambda x: x, Target(gaussian_log_prob, lambda x: -x, vectorize=True)
+            )
+    for result in results[1:]:
+        assert result.n_outside_support == results[0].n_outside_support
+        np.testing.assert_array_equal(result.mean().replicates, results[0].mean().replicates)
+    assert results[0].mean().standard_error[0] > 0
+
+
+@pytest.mark.parametrize("vectorize", [True, False])
+@pytest.mark.parametrize("outside", ["zero", "nan", "inf", "raises"])
+def test_a_gradient_that_is_not_defined_outside_the_support_marks_a_penalty(outside, vectorize):
+    def grad(x):
+        if outside == "raises" and x.min() < -3:
+            raise AssertionError("outside the support")
+        return np.where(x > -3, -x, {"zero": 0.0, "inf": np.inf}.get(outside, np.nan))
+
+    def log_prob(x):
+        return np.where(x[..., 0] > -3, -(x[..., 0] ** 2) / 2, -1e10)
+
+    target = Target(log_prob, grad, vectorize=vectorize)
+    points = np.array([[-1.0], [-4.0], [2.0], [-9.0]])
+    target._compare_with(points, target.log_prob(points))
+    assert (target.n_outside_support, target.n_log_prob) == (0, 4)
+    target.log_prob(points)
+    assert (target.n_outside_support, target.n_log_prob, target.n_grad) == (2, 8, 0)
 
 
 def test_control_variates_fall_back_with_too_few_replicates():
@@ -190,6 +268,14 @@ def test_cross_fit_leaves_folds_whose_stein_terms_do_not_average_to_zero():
     assert unfitted == 4
     np.testing.assert_array_equal(adjusted, values)
     np.testing.assert_array_equal(pseudo, values)
+
+
+def test_cross_fit_fits_the_folds_of_valid_runs_with_many_stein_terms():
+    # 100 terms of mean 0, as in 50 dimensions. A run leaves a fold unfitted with
+    # probability at most 0.001; at that level for each term, 1 in 3 runs would.
+    for seed in range(20):
+        z = np.random.default_rng(seed).normal(size=(500, 100))
+        assert _cross_fit(z, z[:, :1])[2] == 0
 
 
 def test_cross_fit_gives_the_jackknife_of_refitting_without_each_replicate():

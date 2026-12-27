@@ -308,8 +308,10 @@ def test_tamed_mala_produces_unbiased_estimates_on_correlated_gaussian_and_banan
             vectorize=True,
             rng=rng,
         )
-        mean_est = result.mean()
-        second_est = result.estimate(lambda x: x**2)
+        # The plain estimator: with control variates the means of a Gaussian are exact, with
+        # errors and standard errors of rounding, whatever law the kernel samples.
+        mean_est = result.mean(control_variates=False)
+        second_est = result.estimate(lambda x: x**2, control_variates=False)
         expected_second = example.mean**2 + np.diag(example.cov)
         return np.concatenate(
             [
@@ -330,7 +332,7 @@ def test_tamed_mala_produces_unbiased_estimates_on_correlated_gaussian_and_banan
         replicates = engine.run(
             BANANA, banana_kernel, banana_init, range(n), k=5, m=30, lag=5, rng=rng
         )
-        est = Result(replicates).mean()
+        est = Result(replicates).mean(control_variates=False)
         return (est.value - banana_mean) / est.standard_error
 
     assert_z_scores(banana_z, 400, seed=102)

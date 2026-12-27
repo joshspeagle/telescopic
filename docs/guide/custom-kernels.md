@@ -64,14 +64,17 @@ Other members have defaults that a kernel can override:
 
 ## The rules
 
-1. **Marginals.** Each chain of `coupled_step` moves with exactly the law of `step`.
+1. **Invariance.** `step` leaves the target invariant: a chain whose law is $\pi$ has
+   the law $\pi$ after the step. Otherwise the estimates converge to expectations under
+   another law, without a warning.
+2. **Marginals.** Each chain of `coupled_step` moves with exactly the law of `step`.
    Otherwise the estimates are biased.
-2. **Exact meetings.** The engine declares a meeting when the two Markov states of a
+3. **Exact meetings.** The engine declares a meeting when the two Markov states of a
    pair are equal, compared with `==`: the positions, and the fields that
    `markov_fields` names. Where the {term}`coupling` makes the two new positions equal,
    the second chain must get a copy of the first chain's position, log-density, gradient
    and Markov fields, never a recomputation, which can differ in the last bits.
-3. **Rows are independent.** For a target evaluated point by point, a row's arithmetic
+4. **Rows are independent.** For a target evaluated point by point, a row's arithmetic
    must not depend on the other rows of the batch. Use elementwise operations, and
    `np.einsum` without `optimize` for linear algebra on rows; `@` and `solve` on a batch
    can give a row different bits in batches of different sizes. A {term}`replicate`'s results
@@ -82,7 +85,7 @@ Other members have defaults that a kernel can override:
    are, would otherwise keep. A coupled step that uses `@`
    computes each chain's products in a call of its own, of the same shape: two equal
    rows of one call can get different bits, which would separate chains that met.
-4. **Determinism.** A step is a function of its inputs and its draws alone: every random
+5. **Determinism.** A step is a function of its inputs and its draws alone: every random
    number comes from `draws`, and nothing is kept in the kernel between calls. State
    kept from one step to the next lives in the states' `extra`.
 
@@ -301,7 +304,13 @@ your own should pass it before use. Its report's `passed()` says whether the cou
 the uncoupled steps agree, as the API reference details. It catches a
 coupling that reads another row's state the more surely the more the log-densities at
 `x` and `y` differ, and `x` and `y` should be close enough to meet in one step
-sometimes.
+sometimes. Pairs that meet share one move, so check a second time from points further
+apart, where more pairs move without meeting. Moves are compared on the scale of each
+coordinate, so an error shows as well in a coordinate of small scale as in a large one.
+
+The check does not test the first rule, that `step` leaves the target invariant: a kernel
+whose two steps follow the same wrong law passes. A derivation settles that rule, and a
+run on a target with known expectations, as below, tests it.
 
 ```{code-cell} python
 from telescopic.testing import check_coupling, fixed_draws
@@ -328,7 +337,7 @@ mystnb:
       chain $X$ in magenta and chain $Y$ in teal, against the quantiles of 10,000
       steps of the kernel alone from the same points. Each chain's points fall on
       the diagonal within sampling error, so each chain of the coupling moves with the law of the
-      kernel, the first rule above.
+      kernel, the second rule above.
 ---
 import matplotlib.pyplot as plt
 from scipy import stats

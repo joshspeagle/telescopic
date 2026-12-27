@@ -144,7 +144,8 @@ class Replicates:
     n_grad_zeroed : int
         Gradients taken as 0 because they were not finite where the log-density is.
     n_outside_support : int
-        Log-densities that were ``-inf``.
+        Log-densities that were ``-inf``, and in a sampler's run a finite penalty in its
+        place, as :class:`~telescopic.Result` counts them.
     seconds : float
         Wall time of the run.
     paths : dict of int to (ndarray, ndarray)

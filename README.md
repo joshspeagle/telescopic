@@ -33,8 +33,9 @@ conditions below. Independent pairs can run in parallel, and their variation giv
 Carlo standard error. [Coupled MCMC](https://joshspeagle.com/telescopic/concepts/two-chains.html)
 explains the construction.
 
-telescopic is written in Python on NumPy and SciPy. It is in development; version 0.1 is
-a first draft.
+telescopic is written in Python on NumPy and SciPy. It is alpha software: the public
+interface can still change between releases, and [`CHANGELOG.md`](CHANGELOG.md) lists the
+changes.
 
 ## Installation
 

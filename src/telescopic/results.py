@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import functools
 import html
+import math
 import os
 import re
 import textwrap
@@ -15,6 +16,7 @@ import numpy as np
 import numpy.typing as npt
 
 from telescopic import diagnostics, engine
+from telescopic._target_check import TargetCheck
 from telescopic._types import (
     FloatArray,
     coordinates,
@@ -56,6 +58,15 @@ def _four_figures(match: re.Match[str]) -> str:
     return text if any(c in text for c in ".en") else text + ".0"
 
 
+def _to_error(value: float, error: float) -> str:
+    # The value to two significant digits of its error, from 6 significant digits, enough
+    # beside an error above 1e-4 of the value, to the 15 that a float64 holds.
+    digits = 6
+    if value and np.isfinite(value) and 0 < error < np.inf:
+        digits = 2 + math.floor(math.log10(abs(value))) - math.floor(math.log10(error))
+    return f"{value:.{min(max(digits, 6), 15)}g}"
+
+
 # Spec R-OUT-2.
 @dataclass(frozen=True, eq=False)
 class Estimate:
@@ -90,7 +101,7 @@ class Estimate:
 
     def __repr__(self) -> str:
         pairs = [
-            f"{value:.6g} ± {error:.2g}"
+            f"{_to_error(value, error)} ± {error:.2g}"
             for value, error in zip(
                 np.ravel(self.value), np.ravel(self.standard_error), strict=True
             )
@@ -163,7 +174,9 @@ class Result:
         log-density is.
     n_outside_support : int
         Log-densities of the replicates that were ``-inf``: proposals outside the
-        support, or starts there.
+        support, or starts there. For a target with a gradient a finite penalty counts
+        too: a log-density more than :math:`10^5` below the highest of 8 draws of the
+        initial distribution, where the gradient does not explain the fall.
     wall_time : float
         Seconds spent running the replicates, without tuning and the pilot.
     interrupted : bool
@@ -233,6 +246,8 @@ class Result:
         # The run's target, from which the control variates take the gradients that the
         # kernel did not keep; None for a loaded result. The sampler sets it.
         self._target: Target | None = None
+        # The record against which resume checks a sampler's target. The sampler sets it.
+        self._check: TargetCheck | None = None
         # The engine runs only requested indices, so missing ones make index shorter.
         self.interrupted = len(replicates.index) < len(replicates.requested)
         self.abandoned = np.setdiff1d(replicates.abandoned, replicates.index)
@@ -272,7 +287,8 @@ class Result:
         evaluated with the run's target, and there are at least :math:`\max(10d, 40)`
         kept replicates, below which fitting the :math:`2d + 1` coefficients costs more
         accuracy than it gains. Otherwise the estimate is plain, without a warning, as it
-        is where the run evaluated a log-density of ``-inf``, took a gradient as 0, or ran
+        is where the run evaluated a log-density of ``-inf``, or a finite penalty in its
+        place (``n_outside_support``), took a gradient as 0, or ran
         a ``Pullback`` below its kernel's top. A quarter of the replicates is left
         unadjusted where one of the others, on which its weights are fitted, holds more
         than half the sample variance of a Stein term, a mark of heavy tails. A result
@@ -811,7 +827,7 @@ class Result:
         # start stays listed when any part's pilot would have chosen at least that k.
         rules = [result._k_rule for result in results if result._k_rule is not None]
         merged._k_rule = max(rules, default=None)
-        merged._target = first("_target")
+        merged._target, merged._check = first("_target"), first("_check")
         return merged
 
     # Spec R-OUT-1.
@@ -1211,8 +1227,19 @@ class Summary:
 
     def _rows(self) -> list[list[str]]:
         # The table's cells as text: the header, then a row per parameter.
+        # The digits of the mean follow its standard error, those of the quantiles the
+        # standard deviation, and the others are 6.
+        scales = {"mean": "standard_error", "q16": "std", "q50": "std", "q84": "std"}
         return [["", *self.table]] + [
-            [name, *(f"{float(values[i]):.6g}" for values in self.table.values())]
+            [
+                name,
+                *(
+                    _to_error(float(values[i]), float(self.table[scales[column]][i]))
+                    if column in scales
+                    else f"{float(values[i]):.6g}"
+                    for column, values in self.table.items()
+                ),
+            ]
             for i, name in enumerate(self.names)
         ]
 
@@ -1220,7 +1247,7 @@ class Summary:
         footer = self.footer
         # A quantile that falls on a censored pair is inf: beyond the cap.
         times = [
-            f"> {footer['max_iter']}" if value == np.inf else f"{value:.4g}"
+            f"> {footer['max_iter']}" if value == np.inf else f"{value:.0f}"
             for value in (footer[f"meeting_time_{q}"] for q in ("50", "90", "99", "max"))
         ]
         # The kernel's own repr keeps every digit; the summary rounds its floats.

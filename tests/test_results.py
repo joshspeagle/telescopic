@@ -60,6 +60,64 @@ def test_an_estimate_averages_the_replicates_with_a_student_t_interval(result):
     np.testing.assert_allclose(estimate.interval[1], estimate.value + half_width, rtol=1e-12)
 
 
+@pytest.mark.parametrize(
+    ("returned", "shown"),
+    [
+        (lambda x: None, "None"),
+        (lambda x: [None] * len(x), r"\[None, "),
+        (lambda x: ["1"] * len(x), r"\['1', "),
+        (lambda x: np.exp(1j * x[:, 0]), "array"),
+        (lambda x: {"a": x[:, 0]}, "an object of type dict"),
+        (lambda x: [[1.0], [1.0, 2.0]], r"\[\[1.0\], "),
+    ],
+    ids=["None", "Nones", "strings", "complex", "dict", "ragged"],
+)
+def test_a_function_that_returns_no_real_numbers_raises_naming_h(returned, shown):
+    # Nones gave nan, strings were parsed, and an imaginary part was dropped.
+    match = f"h must return real numbers or booleans, .* not {shown}"
+    for method in (RESULT.estimate, lambda h: RESULT.quantile(0.5, h)):
+        with pytest.raises(TypeError, match=match):
+            method(returned)
+
+
+def test_a_function_may_return_booleans_integers_or_real_objects():
+    expected = RESULT.estimate(lambda x: (x > 0).astype(float)).value
+    for same in (
+        lambda x: x > 0,
+        lambda x: (x > 0).astype(np.int8),
+        lambda x: (x > 0).astype(int).astype(object),
+        lambda x: (x > 0).astype(object),
+    ):
+        np.testing.assert_array_equal(RESULT.estimate(same).value, expected)
+
+
+def test_an_estimate_prints_its_value_to_two_digits_of_its_error():
+    # A transit time printed as 2.459e+06 ± 4e-05, and its quantiles alike.
+    times = 2459000.1234 + 1e-3 * np.linspace(-1, 1, 21)
+    result = synthetic(np.arange(21) + 12_340, times)
+    assert repr(result.mean()) == "Estimate([2459000.1234 ± 0.00014], R=21)"
+    row = repr(result.summary()).splitlines()[1].split()
+    assert row[:2] == ["x0", "2459000.1234"]
+    assert row[4:] == ["2459000.1227", "2459000.1234", "2459000.1241"]
+    assert "median 12350, 90% 12358, 99% 12360, max 12360" in repr(result.summary())
+
+
+@pytest.mark.parametrize(
+    ("value", "error", "text"),
+    [
+        (1.23456789, 0.1, "1.23457"),  # 6 digits at least
+        (1.23456789, 2e-8, "1.23456789"),
+        (5.000000000000001, 3e-16, "5"),  # 15 at most, so that rounding stays out
+        (0.0, 1e-9, "0"),
+        (2.0, 0.0, "2"),
+        (1234567.0, np.nan, "1.23457e+06"),
+        (1234567.0, np.inf, "1.23457e+06"),
+    ],
+)
+def test_the_digits_of_a_value_follow_its_error(value, error, text):
+    assert results._to_error(value, error) == text
+
+
 def test_result_repr_names_its_settings_without_computing_diagnostics():
     result = gaussian_result(30, k=3, m=3, lag=1, max_iter=4)
     expected = (

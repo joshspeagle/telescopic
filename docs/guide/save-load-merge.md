@@ -28,7 +28,7 @@ so far, and a new sampler continues a returned or loaded result with `resume`
 apart, such as runs of {func}`telescopic.engine.run` on separate ranges of replicate
 indices, on one machine or several. The runs must have the same root seed, settings and dimension, and no replicate
 index in common, which `merge` checks. They must also share the target, the kernel and the
-initial distribution, which it cannot check. Here the replicates 1000 to 1199 extend the
+initial distribution, which it does not check. Here the replicates 1000 to 1199 extend the
 run of [Estimate posterior summaries](estimates.md), 1000 replicates of
 {func}`telescopic.examples.gaussian` in two dimensions:
 
@@ -117,10 +117,35 @@ sampler.run(200).n_replicates
 ```
 
 `resume` checks the dimension, the kernel's class, the names, and an `rng` passed to the
-sampler, which must give the result's seed. It cannot check that the target, the initial
-distribution and the kernel's parameters are the run's: a sampler built with others
-continues the indices of the result and mixes replicates of two different runs without a
-warning. A sampler with `kernel="auto"` chooses again from the result's seed, raises if
+sampler, which must give the result's seed. It checks the log-density too. Before its first
+replicate, a run evaluates the log-density at 8 draws of its initial distribution, and the
+result keeps the points and the values. `resume` evaluates the sampler's log-density at the
+same points and raises `ValueError` where the two differ by more than a constant. The
+tolerance is $10^{-6}$ of the values' size, or $10^{-3}$ for float32 values, so a smaller
+change of the model goes unnoticed:
+
+```{code-cell} python
+def edited(x):
+    return gaussian.log_prob(x - 0.5)
+
+
+sampler = telescopic.CoupledSampler(edited, gaussian.initial, vectorize=True)
+try:
+    sampler.resume(loaded)
+except ValueError as error:
+    print(error)
+```
+
+These changes are not refused:
+
+- other conditionals of a [Gibbs kernel](kernels.md), which are not compared: start a new
+  run after changing them;
+- another log-density at a start of a single point, or another covariance of a given
+  kernel, which warn;
+- another initial distribution with a given kernel, which leaves the estimates unbiased;
+- any change since a file written before runs recorded these values.
+
+A sampler with `kernel="auto"` chooses again from the result's seed, raises if
 it chooses other classes of kernel than the run's, and replaces `init` with the
 initial distribution it fits ([The automatic mode](kernels.md#the-automatic-mode)). A
 run of telescopic 0.1.0's default kernel, the random walk, resumes with
@@ -234,8 +259,9 @@ the result of every replicate it holds, `interrupted` until every requested repl
 has finished. A {class}`~telescopic.CoupledSampler` takes the same argument on
 `run(n, checkpoint=directory)`. The new sampler checks the plan as `resume` checks a
 result ([Continuing a run](#continuing-a-run)): an untuned kernel is tuned again from
-the plan's seed, with a warning if its tuning differs, and settings or an `rng` that
-differ from the plan's raise. With a log-density evaluated point by point, on the same
+the plan's seed, with a warning if its tuning differs, and settings, an `rng` or a
+log-density that differ from the plan's raise. After a change of the model, use a new
+directory. With a log-density evaluated point by point, on the same
 type of CPU with the same BLAS and library versions, the completed run's replicates are
 bitwise those of one run without a checkpoint.
 

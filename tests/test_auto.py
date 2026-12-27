@@ -480,9 +480,10 @@ def test_resume_warns_when_auto_chooses_another_kernel():
     example = examples.gaussian(2)
     first = sample(example.log_prob, example.initial, 5, grad=example.grad, rng=3)
     sampler = CoupledSampler(
-        lambda x: example.log_prob(x / 2),
+        # The same target but for rounding, as on another type of CPU.
+        lambda x: example.log_prob(x) * (1 + 1e-9),
         example.initial,
-        grad=lambda x: example.grad(x / 2) / 2,
+        grad=lambda x: example.grad(x) * (1 + 1e-9),
     )
     with pytest.warns(InputWarning, match="the sampler's kernel differs from that of the result"):
         sampler.resume(first)

@@ -1169,6 +1169,77 @@ def test_maximal_gibbs_couplings_draw_each_chain_from_its_conditionals():
             assert stats.kstest(residual, "norm").pvalue > P_MIN
 
 
+MEAN, BUFFER = np.zeros(1), np.zeros(1)
+
+
+def reusing(point, block):
+    # The conditionals of the bivariate Gaussian as new objects that share one parameter
+    # array, which each call sets, and whose draws fill one array.
+    class Shared:
+        def rvs(self, *, random_state):
+            BUFFER[0] = Normal(MEAN[0], 0.6).rvs(random_state=random_state)
+            return BUFFER
+
+        def ppf(self, u):
+            BUFFER[0] = Normal(MEAN[0], 0.6).ppf(u)
+            return BUFFER
+
+        def logpdf(self, value):
+            return Normal(MEAN[0], 0.6).logpdf(value[0])
+
+    MEAN[0] = 0.8 * point[1 - block]
+    return Shared()
+
+
+@pytest.mark.parametrize(
+    "options",
+    [{}, {"eta": 0.7}, {"coupling": "crn"}, {"coupling": "two-scale", "threshold": 1.5}],
+    ids=["maximal", "eta", "crn", "two-scale"],
+)
+def test_a_gibbs_conditional_may_reuse_its_objects_and_arrays(options):
+    # Chain X was drawn from chain Y's conditional, and every row got the last row's draw.
+    n = 200
+    x, y = np.random.default_rng(55).normal(size=(2, n, 2)) * 1.5
+    steps = []
+    for given in (lambda point, block: Normal(0.8 * point[1 - block], 0.6), reusing):
+        kernel = Gibbs(given, [[0], [1]], **options)
+        generators = [np.random.default_rng([56, row]) for row in range(n)]
+        uniforms = np.random.default_rng(57).random((n, 2))
+        draws = fixed_draws(uniforms=uniforms, generators=generators)
+        new_x, new_y = kernel.coupled_step(Target(None), gibbs_state(x), gibbs_state(y), draws)
+        alone, _ = kernel.step(Target(None), gibbs_state(x), draws)
+        steps.append([new_x.x, new_y.x, alone.x])
+    np.testing.assert_array_equal(steps[1], steps[0])
+
+
+class Categorical:
+    def __init__(self, p):
+        self.p = p
+
+    def rvs(self, *, random_state):
+        return float(random_state.choice(3, p=self.p))
+
+    def logpmf(self, value):
+        return float(np.log(self.p[int(value)]))
+
+
+def test_a_discrete_gibbs_conditional_may_share_its_probabilities():
+    # Chain X's conditional becomes chain Y's when that is made, and both give the value 0
+    # the same probability, so the value that X drew does not show the change.
+    rows, shared = np.array([[0.6, 0.35, 0.05], [0.6, 0.05, 0.35]]), np.zeros(3)
+
+    def conditional(point, block):
+        shared[:] = rows[int(point[1 - block] > 0)]
+        return Categorical(shared)
+
+    n = 4_000
+    x, y = gibbs_state(np.zeros((n, 2))), gibbs_state(np.tile([0.0, 1.0], (n, 1)))
+    kernel = Gibbs(conditional, [[0], [1]], eta=0.5)
+    _, new_y = kernel.coupled_step(Target(None), x, y, random_draws(n, 59))
+    counts = np.bincount(new_y.x[:, 0].astype(int), minlength=3)
+    assert stats.chisquare(counts, n * rows[1]).pvalue > P_MIN
+
+
 def test_maximal_gibbs_couplings_meet_at_the_rate_eta_allows():
     # Block 0's conditionals are p = N(-0.8, 0.6^2) for X and q = N(-0.4, 0.6^2) for Y;
     # once block 0 meets, block 1's conditionals are equal and its draw is shared. So the
@@ -1586,3 +1657,39 @@ class WithMomentum(RandomWalk):
 def test_mixture_refuses_a_component_with_markov_fields():
     with pytest.raises(ValueError, match=r"kernels\[1\] has the Markov fields \('momentum',\)"):
         Mixture([RandomWalk(np.eye(1)), WithMomentum(np.eye(1))], [0.5, 0.5])
+
+
+def test_mixture_refuses_a_component_that_tuning_gives_markov_fields():
+    class GainsMomentum(RandomWalk):
+        def tune(self, target, initial, rng=None, *, pilot=None):
+            return WithMomentum(pilot.cov), None
+
+    target, start = Target(gaussian_log_prob, vectorize=True), initial.Normal([0.0], [[1.0]])
+    mixture = Mixture([RandomWalk(), GainsMomentum()], [0.5, 0.5])
+    with pytest.raises(ValueError, match=r"kernels\[1\] has the Markov fields"):
+        mixture.tune(target, start, rng=0)
+
+
+def test_common_random_numbers_use_the_first_conditional_again_after_the_second_is_made():
+    # Only the first chain's conditional has a ppf, so both draw from their samplers.
+    def alone(point, block):
+        normal = Normal(0.8 * point[1 - block], 0.6)
+        return normal if point[1 - block] > 0 else SamplerOnly(normal)
+
+    def shared(point, block):
+        made = reusing(point, block)
+        return made if point[1 - block] > 0 else SamplerOnly(made)
+
+    class SamplerOnly:
+        def __init__(self, normal):
+            self.rvs, self.logpdf = normal.rvs, normal.logpdf
+
+    n = 50
+    x, y = gibbs_state(np.ones((n, 2))), gibbs_state(-np.ones((n, 2)))
+    steps = []
+    for given in (alone, shared):
+        kernel = Gibbs(given, [[0], [1]], coupling="crn")
+        generators = [np.random.default_rng([58, row]) for row in range(n)]
+        draws = fixed_draws(uniforms=np.full((n, 2), 0.3), generators=generators)
+        steps.append([state.x for state in kernel.coupled_step(Target(None), x, y, draws)])
+    np.testing.assert_array_equal(steps[1], steps[0])

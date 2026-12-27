@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Checkpoints and saved results record the log-density at 8 draws of the initial
+  distribution, which `n_log_prob` does not count.
+
+### Changed
+
+- `Estimate` and the summary print a value to two significant digits of its standard
+  error, with at least 6 significant digits, and meeting times as integers.
+
 ### Fixed
 
 - `telescopic.warps.detect_gaussian_block_warp`, and so the automatic mode, accepts good
@@ -16,11 +26,32 @@ All notable changes to this project are documented here. The format follows
   ends its grid where float64 stops resolving the block, separable blocks included, so
   that it refuses a warp for the mass past that end where it is not negligible, and says
   so (#284).
+- Resuming a result or a checkpoint after the log-density changed raises `ValueError`; it
+  mixed or returned replicates of the old target. Another covariance of a given kernel
+  warns.
+- `Gibbs` drew from the wrong conditionals, and gave wrong estimates, when `conditional`
+  or `rvs` reused an object or an array.
+- A large negative log-density, such as `-1e10`, in place of `-inf` outside the support
+  gave a zero-width interval around a wrong value. Such proposals now count in
+  `n_outside_support`, and the estimates take no control variates.
+- `Result.estimate`, `Result.quantile` and `SignedMeasure.per_replicate` raise `TypeError`
+  when `h` does not return real numbers or booleans.
+- A NaN log-density at a point beyond `1e100` in some coordinate is a
+  rejection; it stopped runs whose HMC trajectories diverged.
+- `check_coupling` sees an error in a coordinate whose scale is small beside another's.
+- `RandomWalkProposal` and `LangevinProposal` refuse a wrong `inverse` of a factor whose
+  coordinates have very different scales.
+- `Result.plot_meeting_times` draws at most $2\sqrt n$ bars for $n$ pairs; on NumPy 1.26
+  one late pair gave thousands.
 
 ### Documentation
 
-- Say that a run repeats bitwise only on the same type of CPU, and that tuning can amplify
-  a difference in BLAS rounding into another step size (#287).
+- State that runs repeat bitwise only on the same type of CPU, and that tuning can amplify
+  a rounding difference into another step size (#287).
+- State that a custom kernel's `step` must leave the target invariant, which
+  `check_coupling` does not test, and that a log-density must return `-inf` outside its
+  support.
+- Describe the package as alpha software in the README.
 
 ## [0.5.0] - 2026-12-11
 
