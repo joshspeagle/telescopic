@@ -417,7 +417,11 @@ class _PullbackTarget(Target):
                     "where the log-density is finite: chains cannot start there"
                 )
             grad_u[bad] = 0.0
-            self._base.n_grad_zeroed += int(bad.sum())
+            # Through a warp within a warp, down to the target itself.
+            below: Target = self
+            while isinstance(below, _PullbackTarget):
+                below = below._base
+                below.n_grad_zeroed += int(bad.sum())
             self.n_grad_zeroed = self._base.n_grad_zeroed
         if self._cache is not None:
             x_pts, grad_x = x_pts.copy(), grad_x.copy()
@@ -436,13 +440,24 @@ def _copy_rows(dst: State, src: State, mask: npt.NDArray[np.bool_]) -> None:
 def _stein_features(kernel: Any, x: FloatArray, grad: FloatArray) -> FloatArray:
     # The Stein terms of the constant and linear fields at points x with gradients grad
     # of log pi, on the scale of the kernel: (G, u G + 1) with G the gradient of the
-    # log-density in u, u = T^{-1}(x) under a top-level Pullback and x otherwise (spec
+    # log-density in u, u = T^{-1}(x) through the kernel's warp and x without one (spec
     # R-OUT-CV). Not finite where the gradient on that scale is not.
-    u = x
-    if isinstance(kernel, Pullback):
-        u, _, pulled = kernel.warp._inverse(x, grad)
+    u, warp = x, _scale(kernel)
+    if warp is not None:
+        u, _, pulled = warp._inverse(x, grad)
         grad = cast(FloatArray, pulled)
     return np.hstack([grad, u * grad + 1.0])
+
+
+def _scale(kernel: Any) -> Warp | None:
+    # The warp from the scale that the kernel runs on to x, or None on x itself: that of a
+    # mixture is its first component's. Stein terms have mean 0 on any scale.
+    if isinstance(kernel, Mixture):
+        return _scale(kernel.kernels[0])
+    if not isinstance(kernel, Pullback):
+        return None
+    inner = _scale(kernel.kernel)
+    return kernel.warp if inner is None else _ComposedWarp(kernel.warp, inner)
 
 
 def _pulls_back(kernel: Kernel) -> bool:

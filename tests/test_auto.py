@@ -6,8 +6,8 @@ import pytest
 from scipy import special
 
 from benchmarks import hierarchical, targets
-from references import assert_z_scores
-from telescopic import CoupledSampler, Result, auto, examples, sample, tuning
+from references import GERMINATED, SOWN, assert_z_scores
+from telescopic import CoupledSampler, Result, _strategies, auto, examples, sample, tuning
 from telescopic import sampler as sampler_module
 from telescopic._random import TUNING, replicate_generator, root_seed
 from telescopic.auto import Auto
@@ -30,6 +30,7 @@ from telescopic.warps import (
     GaussianBlockWarp,
     PolynomialShearWarp,
     Pullback,
+    _Fit,
 )
 
 
@@ -270,7 +271,14 @@ def test_auto_keeps_a_narrow_mode_inside_the_spread_of_a_given_one():
     np.testing.assert_allclose(np.sort(sampler.initial.means[:, 0]), [0, 1], atol=1e-3)
 
 
-def test_auto_finds_the_shear_of_the_banana():
+def no_laplace_block(monkeypatch):
+    # The Laplace block detector finding nothing, which leaves the strategies after it.
+    none = (None, "switched off", _Fit(0.0, 0.0, -np.inf))
+    monkeypatch.setattr(_strategies, "_detect_laplace_block", lambda *args: none)
+
+
+def test_auto_finds_the_shear_of_the_banana(monkeypatch):
+    no_laplace_block(monkeypatch)
     sampler = auto_sampler(examples.banana())
     assert sampler.tuning.strategy == "warped_shear"
     assert isinstance(sampler.kernel, Pullback)
@@ -327,10 +335,12 @@ def test_auto_warns_after_a_run_that_misses_the_block_drivers_fitted_marginal():
     )
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", InputWarning)
-        warnings.filterwarnings("ignore", "find_modes|no Gaussian block warp", ConvergenceWarning)
+        warnings.filterwarnings(
+            "ignore", "find_modes|no Gaussian block warp|.*warmup chains", ConvergenceWarning
+        )
         with pytest.warns(ConvergenceWarning, match="reference marginal of coordinate 1"):
             sampler.run(50)
-    assert sampler.tuning.strategy == "random_walk"
+    assert sampler.tuning.strategy == "pilot"
 
 
 @pytest.mark.parametrize(("lower", "upper"), [(-50.0, None), (None, 50.0), (-50.0, 50.0)])
@@ -365,6 +375,7 @@ def test_the_block_strategy_runs_no_laplace_fit_and_no_pilot_chains(monkeypatch)
         raise AssertionError("a Laplace fit or the adaptive Metropolis pilot ran")
 
     monkeypatch.setattr(auto, "laplace_covariance", refuse)
+    monkeypatch.setattr(_strategies, "laplace_covariance", refuse)
     monkeypatch.setattr(kernels_base, "adaptive_metropolis", refuse)
     sampler = auto_sampler(examples.funnel(4))
     assert sampler.tuning.strategy == "warped_block"
@@ -375,16 +386,11 @@ def test_the_block_strategy_runs_no_laplace_fit_and_no_pilot_chains(monkeypatch)
     assert sampler.tuning.rhat is None
 
 
-# The seeds data of Crowder (1978): germinated of sown on 21 plates, of two seed types and
-# two root extracts.
-GERMINATED = [10, 23, 23, 26, 17, 5, 53, 55, 32, 46, 10, 8, 10, 8, 23, 0, 3, 22, 15, 32, 3]
-SOWN = [39, 62, 81, 51, 39, 6, 74, 72, 51, 79, 13, 16, 30, 28, 45, 4, 12, 41, 30, 51, 7]
-
-
-def test_auto_leaves_out_and_reports_the_warmup_chains_its_kernel_never_moves():
+def test_auto_leaves_out_and_reports_the_warmup_chains_its_kernel_never_moves(monkeypatch):
     # A non-centered logistic model with plate effects. Its Laplace fit reaches scales of
     # the effects far beyond their posterior, where the tuned step is never accepted: 17 of
     # the 32 warmup chains stayed there, and with them 69 of 100 pilot pairs unmet.
+    no_laplace_block(monkeypatch)
     y, n = np.array(GERMINATED), np.array(SOWN)
     kind, extract = np.arange(21) >= 11, np.isin(np.arange(21), [*range(5, 11), *range(16, 21)])
     design = np.column_stack([np.ones(21), kind, kind * extract, extract])
@@ -443,7 +449,7 @@ def warmup_starts(monkeypatch, log_prob, grad, init):
             given.append(initial.points)
             return super().tune(target, initial, rng, pilot=pilot)
 
-    monkeypatch.setattr(auto, "Pullback", Recorded)
+    monkeypatch.setattr(_strategies, "Pullback", Recorded)
     sampler = CoupledSampler(log_prob, init, grad=grad, vectorize=True, rng=0)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", ConvergenceWarning)
@@ -494,6 +500,7 @@ def test_auto_starts_a_warped_kernel_with_the_covariance_of_its_laplace_fit(monk
 def test_auto_centers_the_start_of_a_shear_at_the_mode(monkeypatch):
     # The banana moved to a mode at x_0 = 11: the mean of 32 starts of standard deviation
     # sqrt(1/2) is within 5 standard errors of it.
+    no_laplace_block(monkeypatch)
     banana = examples.banana()
 
     def log_prob(x):
@@ -513,7 +520,7 @@ def test_auto_says_why_it_dropped_a_warp_without_a_laplace_fit(monkeypatch):
     monkeypatch.setattr(
         auto, "detect_exponential_warp", lambda *args: ExponentialScaleWarp(0, [0.0, 0.5])
     )
-    monkeypatch.setattr(auto, "laplace_covariance", refuse)
+    monkeypatch.setattr(_strategies, "laplace_covariance", refuse)
     message = "ExponentialScaleWarp.* in its unwarped coordinates the fit was refused; it uses"
     with pytest.warns(InputWarning, match=message):
         sampler = auto_sampler(examples.gaussian(2))
@@ -543,7 +550,7 @@ def exponential_gradient(x):
     return -np.ones_like(x)
 
 
-def test_auto_warns_and_falls_back_to_a_random_walk_when_it_finds_no_mode():
+def test_auto_warns_and_fits_mala_from_a_warm_up_when_it_finds_no_mode():
     # The maximum of the exponential density is on the edge of its support, where no
     # optimum has a positive-definite Hessian.
     sampler = CoupledSampler(
@@ -554,13 +561,13 @@ def test_auto_warns_and_falls_back_to_a_random_walk_when_it_finds_no_mode():
         rng=0,
     )
     with (
-        pytest.warns(InputWarning, match="found no mode .*; it uses the random_walk strategy"),
+        pytest.warns(InputWarning, match="found no mode .*; it uses the pilot strategy"),
         pytest.warns(ConvergenceWarning, match="not a mode"),
     ):
         sampler.tune()
-    assert sampler.tuning.strategy == "random_walk"
-    assert isinstance(sampler.kernel, RandomWalk)
-    assert sampler.tuning.initial is None
+    assert sampler.tuning.strategy == "pilot"
+    assert [type(k) for k in sampler.kernel.kernels] == [MALA, Independence]
+    assert isinstance(sampler.tuning.initial, Empirical)
 
 
 def test_auto_warns_and_falls_back_to_the_modes_when_a_warp_cannot_be_used(monkeypatch):
@@ -575,19 +582,23 @@ def test_auto_warns_and_falls_back_to_the_modes_when_a_warp_cannot_be_used(monke
     assert sampler.tuning.strategy == "unimodal"
 
 
-def test_auto_drops_a_funnels_neck_and_falls_back_to_a_random_walk():
+def test_auto_drops_a_funnels_neck_and_fits_mala_from_a_warm_up():
     # The neck of the funnel is a true local maximum of extreme curvature; without the
     # exponential warp the automatic mode would center MALA there.
     example = examples.funnel(4)
-    with pytest.warns(InputWarning, match="a funnel's neck; it uses the random_walk strategy"):
+    with (
+        pytest.warns(InputWarning, match="a funnel's neck; it uses the pilot strategy"),
+        pytest.warns(ConvergenceWarning, match="warmup chains .* did not move"),
+    ):
         sampler = auto_sampler(example, kernel=Auto(detect_warps=False))
-    assert isinstance(sampler.kernel, RandomWalk)
+    assert sampler.kernel.needs_grad
 
 
-def test_auto_drops_a_mode_of_near_zero_curvature_and_falls_back_to_a_random_walk():
+def test_auto_drops_a_mode_of_near_zero_curvature_and_fits_mala_from_a_warm_up(monkeypatch):
     # At the mode of exp(-|x|^4) the Laplace covariance is about 1e10 times the target's
-    # variance; its fitted start gave a mean of 1739 +- 1900 where the random walk gave 0.
+    # variance; its fitted start gave a mean of 1739 +- 1900 where the true one is 0.
     # The second coordinate has another unit.
+    no_laplace_block(monkeypatch)
     units = np.array([1.0, 1e-3])
     sampler = CoupledSampler(
         lambda x: -np.sum((x / units) ** 4, axis=-1),
@@ -598,7 +609,7 @@ def test_auto_drops_a_mode_of_near_zero_curvature_and_falls_back_to_a_random_wal
     )
     with pytest.warns(InputWarning, match="dropped 1 found mode of near-zero curvature"):
         sampler.tune()
-    assert sampler.tuning.strategy == "random_walk"
+    assert sampler.tuning.strategy == "pilot"
 
 
 @pytest.mark.parametrize(
@@ -638,7 +649,7 @@ def test_auto_raises_an_error_in_tuning_the_warped_kernel(monkeypatch):
         raise ValueError("log_prob returned nan at x = [839.9]")
 
     no_block(monkeypatch)
-    monkeypatch.setattr(auto.Pullback, "tune", nan)
+    monkeypatch.setattr(_strategies.Pullback, "tune", nan)
     with pytest.raises(ValueError, match="returned nan"):
         auto_sampler(examples.funnel(4))
 
@@ -905,6 +916,8 @@ def test_automatic_estimates_are_unbiased(name, make, init, kernel, monkeypatch)
     # under the test plan's tolerance rule, the choice made again for each run.
     if name == "warped_exponential":
         no_block(monkeypatch)
+    if name == "warped_shear":
+        no_laplace_block(monkeypatch)
     example = make()
 
     def z_scores(n, rng):
@@ -1006,7 +1019,7 @@ def _stuck_choice(log_prob, stuck):
     # 32 chains of which those of index below stuck sat, each chain i at x = i.
     states = np.tile(np.arange(32.0)[:, None], (20, 1, 1))
     states[:, stuck:] += 1e-3 * np.arange(20)[:, None, None]
-    choice = auto._Choice(Target(log_prob, vectorize=True), None, None)
+    choice = _strategies._Choice(Target(log_prob, vectorize=True), None, None)
     return choice, states, np.arange(32) < stuck
 
 
@@ -1048,13 +1061,13 @@ def test_a_step_size_that_collapses_on_a_laplace_fit_hands_it_to_a_pilot(monkeyp
 
 
 def test_the_multimodal_start_leaves_out_the_chains_that_stick(monkeypatch):
-    warmup = auto._Choice.warmup
+    warmup = _strategies._Choice.warmup
 
     def two_stuck(self, tuned, x):
         states, stuck = warmup(self, tuned, x)
         return states, stuck | (np.arange(len(x)) < 2)
 
-    monkeypatch.setattr(auto._Choice, "warmup", two_stuck)
+    monkeypatch.setattr(_strategies._Choice, "warmup", two_stuck)
     with pytest.warns(ConvergenceWarning, match="2 of the 32 warmup chains"):
         sampler = auto_sampler(
             examples.mixture(), init=Normal([10.0], [[1.0]]), kernel=Auto(modes=[[-4.0]])

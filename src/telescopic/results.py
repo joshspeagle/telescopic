@@ -288,8 +288,7 @@ class Result:
         kept replicates, below which fitting the :math:`2d + 1` coefficients costs more
         accuracy than it gains. Otherwise the estimate is plain, without a warning, as it
         is where the run evaluated a log-density of ``-inf``, or a finite penalty in its
-        place (``n_outside_support``), took a gradient as 0, or ran
-        a ``Pullback`` below its kernel's top. A quarter of the replicates is left
+        place (``n_outside_support``) or took a gradient as 0. A quarter of the replicates is left
         unadjusted where one of the others, on which its weights are fitted, holds more
         than half the sample variance of a Stein term, a mark of heavy tails. A result
         loaded from a file has no target: its estimates take

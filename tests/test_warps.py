@@ -1826,7 +1826,8 @@ def test_pullback_chains_that_both_stay_keep_their_own_x_when_they_share_a_u():
     np.testing.assert_array_equal(new_y.x, y)
 
 
-def test_pullback_counts_a_pulled_back_gradient_that_overflows():
+@pytest.mark.parametrize("nested", [False, True])
+def test_pullback_counts_a_pulled_back_gradient_that_overflows(nested):
     # At u = (1000, 1e-200), x = (1000, 1.4e17) and log pi(x) are finite, but the pulled-back
     # gradient exp(500) * 1e300 is not.
     target = Target(
@@ -1836,6 +1837,8 @@ def test_pullback_counts_a_pulled_back_gradient_that_overflows():
     )
     warp = ExponentialScaleWarp(driver=0, gamma=[0.0, 0.5])
     kernel = Pullback(RandomWalk(np.eye(2), scale=1.0), warp)
+    if nested:  # the count still reaches the target
+        kernel = Pullback(kernel, BoxWarp([-np.inf] * 2, [np.inf] * 2))
     points = np.array([[0.0, 1e-200], [0.0, 1e-200]])
     start = State(points, *target.log_prob_and_grad(points))  # a carried gradient
     zeroed = target.n_grad_zeroed

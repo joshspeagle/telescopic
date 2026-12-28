@@ -1,0 +1,652 @@
+"""The warp of a block of coordinates that is close to Gaussian given a few drivers."""
+
+from __future__ import annotations
+
+import importlib
+import itertools
+import math
+from collections.abc import Sequence
+from typing import Any, NamedTuple
+
+import numpy as np
+import numpy.typing as npt
+from scipy.special import ndtr, ndtri, stdtr, stdtrit
+
+from telescopic._types import FloatArray, IndexArray, real_array, vector
+from telescopic.warps._base import _FusedWarp, _Pull
+from telescopic.warps.block import _LOG_SQRT_2PI, _dot, _entries, _field_columns, _Pattern
+
+# The fitted marginal of the drivers holds this share of its reference distribution, whose
+# Student-t tails, of so many degrees of freedom, keep the density positive past the grid; the
+# nodes per driver of the fine grid that carries it; and the depth, in nats below the maximum,
+# to which deeper nodes are raised.
+_FLOOR = 0.03
+_TAIL_DF = 3.0
+_FINE_NODES = {1: 513, 2: 129, 3: 65, 4: 33}
+_DEEPEST = 40.0
+_TINY = float(np.finfo(np.float64).tiny)
+_CHUNK_NUMBERS = 2**22
+# The root mean square error, over all fields and nodes, left in a warp of the most drivers by
+# keeping the main parts of its fields.
+_LOST = 2e-3
+# BLAS computes a matrix-vector product of so many entries in one thread.
+_ONE_THREAD = 2**13
+MAX_DRIVERS = len(_FINE_NODES)
+
+
+class _Fields(NamedTuple):
+    # At each point: sum_i log L_ii, m, L in the layout of the pattern, and scale, the L_jj of
+    # every entry of that layout.
+    log_det: FloatArray
+    mode: FloatArray
+    factor: FloatArray
+    scale: FloatArray
+
+
+class _Marginal(NamedTuple):
+    # At each point t: v = F(t), the density of v given all of v but the last on the fine
+    # grid of the last, the density of v, and log q(t).
+    v: FloatArray
+    last: FloatArray
+    density: FloatArray
+    log_density: FloatArray
+
+
+class LaplaceBlockWarp(_FusedWarp):
+    r"""Warp of a block that is close to Gaussian given one to four drivers.
+
+    In a hierarchical model the scales :math:`\theta` set how wide the other coordinates
+    are. No single covariance then fits the whole target, but at each :math:`\theta` the
+    others, the block :math:`\beta`, are close to a Gaussian with mean :math:`m(\theta)`
+    and precision :math:`L(\theta) L(\theta)^\top`. The warp standardizes them,
+
+    .. math::
+
+        \theta = G(u_D), \qquad \beta = m(\theta) + L(\theta)^{-\top} u_R,
+
+    with :math:`G` the inverse Rosenblatt transform of a fitted marginal
+    :math:`q(\theta)`: one driver at a time is mapped through its conditional quantiles
+    given those before it. The fields :math:`m` and :math:`L` interpolate their values on
+    a grid of nodes. The Jacobian is block triangular,
+
+    .. math::
+
+        \log \lvert \det J_T(u) \rvert = \log \varphi(u_D) - \log q(\theta)
+        - \sum_i \log L_{ii}(\theta),
+
+    with :math:`\varphi` the standard normal density. The map is a bijection with this
+    Jacobian whatever the quality of the fit, so a poor fit slows a :class:`Pullback`
+    kernel and does not change what it samples. The better the fit, the closer the
+    pulled-back density is to :math:`\mathcal N(0, I)`.
+
+    Parameters
+    ----------
+    drivers : array_like of int, shape (k,)
+        The drivers :math:`\theta`, 1 to 4 different coordinates.
+    center : array_like, shape (k,)
+        The center :math:`c` of the drivers' grid.
+    axes : array_like, shape (k, k)
+        The invertible matrix :math:`A` of :math:`\theta = c + A t`, whose columns are
+        the grid's directions.
+    nodes : sequence of array_like
+        The grid's nodes in :math:`t`, one strictly increasing vector of at least 3
+        values for each driver.
+    modes : array_like, shape (\*n, r)
+        :math:`m` at the nodes, with ``n`` the numbers of nodes.
+    factors : array_like, shape (\*n, r, r)
+        :math:`L` at the nodes, lower triangular with a positive diagonal.
+    log_marginal : array_like, shape (\*n)
+        The log of the drivers' marginal density at the nodes, up to a constant. A value
+        more than 40 below the largest counts as 40 below.
+    block : array_like of int, shape (r,), optional
+        The block's coordinates in the order of ``modes`` and ``factors``. By default
+        every coordinate that is not a driver, in increasing order.
+
+    Notes
+    -----
+    :math:`m`, :math:`\log L_{ii}` and :math:`L_{ij} / L_{jj}` are tensor-product
+    splines in :math:`t`, constant past the grid's faces. They are cubic for one to three
+    drivers and quadratic for four, which takes 81 nodes per point.
+
+    The marginal is tabulated on a second, finer grid, in :math:`v = F(t)`, with
+    :math:`F` the distribution function of a Student-:math:`t_3` in each direction,
+    centered at the marginal's mean there, with the marginal's standard deviation as its
+    scale. (The standard deviation of this :math:`t_3` is :math:`\sqrt 3` times larger.)
+    It takes its values from a spline of ``log_marginal`` of the same degree, and 0 past
+    the nodes. Between the points of the fine grid the density of :math:`v` is
+    multilinear, so its conditional distribution functions are quadratics, which invert
+    in closed form. A uniform share of 0.03 in :math:`v` keeps the density positive
+    everywhere, with the tails of the :math:`t_3`. The fine grid has 513 points for one
+    driver, and 129, 65 and 33 per driver for two, three and four.
+
+    Examples
+    --------
+    A funnel, whose coordinates past the first have the variance :math:`e^{x_0}`:
+
+    >>> import numpy as np
+    >>> from telescopic.warps import LaplaceBlockWarp
+    >>> t = np.linspace(-4, 4, 9)
+    >>> factors = np.exp(-1.5 * t)[:, None, None] * np.eye(2)
+    >>> warp = LaplaceBlockWarp([0], [0.0], [[3.0]], [t], np.zeros((9, 2)), factors, -t**2 / 2)
+    >>> x = warp.u_to_x([[1.0, 0.5, -0.5]])
+    >>> bool(np.allclose(warp.x_to_u(x), [[1.0, 0.5, -0.5]]))
+    True
+    """
+
+    def __init__(
+        self,
+        drivers: npt.ArrayLike,
+        center: npt.ArrayLike,
+        axes: npt.ArrayLike,
+        nodes: Sequence[npt.ArrayLike],
+        modes: npt.ArrayLike,
+        factors: npt.ArrayLike,
+        log_marginal: npt.ArrayLike,
+        block: npt.ArrayLike | None = None,
+    ) -> None:
+        drv = _integers("drivers", drivers)
+        k = len(drv)
+        if not 1 <= k <= MAX_DRIVERS:
+            raise ValueError(f"drivers must name 1 to {MAX_DRIVERS} coordinates, not {k}")
+        self._nodes = tuple(vector(f"nodes[{i}]", v) for i, v in enumerate(nodes))
+        if len(self._nodes) != k or any(
+            len(v) < 3 or not np.all(np.diff(v) > 0) for v in self._nodes
+        ):
+            raise ValueError(
+                f"nodes must be {k} strictly increasing vectors of at least 3 values, one for "
+                "each driver"
+            )
+        shape = tuple(len(v) for v in self._nodes)
+        self._modes = _finite("modes", modes, (*shape, None))
+        r = self._modes.shape[-1]
+        self._factors = _finite("factors", factors, (*shape, r, r))
+        if np.any(np.triu(self._factors, 1)):
+            raise ValueError("factors must be lower triangular, with zeros above the diagonal")
+        if not np.all(np.diagonal(self._factors, axis1=-2, axis2=-1) > 0):
+            raise ValueError("factors must have a positive diagonal")
+        self._log_marginal = _finite("log_marginal", log_marginal, shape)
+        self.center = vector("center", center, k)
+        self.axes = _finite("axes", axes, (k, k))
+        # Each row has the units of its driver.
+        size = np.abs(self.axes).max(axis=1, keepdims=True)
+        if not (size > 0).all() or not np.linalg.cond(self.axes / size) < 1e15:
+            raise ValueError(f"axes must be invertible, not {self.axes.tolist()}")
+        self._inverse_axes = np.linalg.inv(self.axes / size) / size.T
+        d = r + k
+        if len(np.unique(drv)) != k or drv.min() < 0 or drv.max() >= d:
+            raise ValueError(
+                f"drivers must be different coordinates in [0, {d}), not {drv.tolist()}"
+            )
+        others = np.setdiff1d(np.arange(d), drv)
+        order = others if block is None else _integers("block", block)
+        if not np.array_equal(np.sort(order), others):
+            raise ValueError(
+                f"block must be every coordinate other than the drivers {drv.tolist()} once, "
+                f"in any order, not {order.tolist()}"
+            )
+        self.drivers, self.block = drv, order
+        self._log_det_axes = float(np.linalg.slogdet(self.axes)[1])
+        flat = self._factors.reshape(-1, r, r)
+        self._pattern = _Pattern(r, *_entries(flat))
+        # L_ij / L_jj, the coefficients of a regression among the block, change little where
+        # the block's scale does.
+        columns = _field_columns(self._modes.reshape(-1, r), flat, self._pattern, by_column=True)
+        # A dense layout holds the zeros above the diagonal too, which need no spline.
+        self._held = np.flatnonzero(self._pattern.rows >= self._pattern.cols)
+        columns = columns[:, np.concatenate([np.arange(1 + r), 1 + r + self._held])]
+        self._fields: _TensorSpline | _LowRankSpline
+        if k < MAX_DRIVERS:
+            self._fields = _TensorSpline(self._nodes, columns.reshape(*shape, -1))
+        else:
+            # Units in which a column's error is one of the pulled-back block.
+            size = np.exp(
+                columns[:, 1 + r :][
+                    :, self._pattern.rows[self._held] == self._pattern.cols[self._held]
+                ].mean(axis=0)
+            )
+            row, col = self._pattern.rows[self._held], self._pattern.cols[self._held]
+            unit = np.concatenate(
+                [[r], 1 / size, np.where(row == col, 1.0, size[row] / size[col])]
+            )
+            self._fields = _LowRankSpline(self._nodes, columns, unit)
+        self._marginal = _DriverMarginal(self._nodes, self._log_marginal)
+
+    @property
+    def ndim(self) -> int:
+        return len(self.block) + len(self.drivers)
+
+    def _forward(self, u: FloatArray) -> tuple[FloatArray, FloatArray, _Pull]:
+        u_d = u[:, self.drivers]
+        with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
+            t = self._marginal.forward(u_d)
+            fields = self._at(t)
+            q = self._marginal.at(t)
+            x = np.empty_like(u)
+            x[:, self.drivers] = self.center + _dot(t[:, None, :], self.axes[None])
+            x[:, self.block] = fields.mode + self._pattern.solve_upper(
+                fields.factor, u[:, self.block]
+            )
+            log_det = self._log_det(u_d, q, fields)
+
+        def pull(grad_x: FloatArray, rows: Any = slice(None)) -> FloatArray:
+            return self._pull(
+                x[rows],
+                u_d[rows],
+                t[rows],
+                grad_x,
+                _Fields(*(f[rows] for f in fields)),
+                _Marginal(*(f[rows] for f in q)),
+            )
+
+        return x, log_det, pull
+
+    def _inverse(
+        self, x: FloatArray, grad_x: FloatArray | None = None
+    ) -> tuple[FloatArray, FloatArray, FloatArray | None]:
+        with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
+            t = _dot((x[:, self.drivers] - self.center)[:, None, :], self._inverse_axes[None])
+            u_d = self._marginal.inverse(t)
+            fields = self._at(t)
+            q = self._marginal.at(t)
+            u = np.empty_like(x)
+            u[:, self.drivers] = u_d
+            u[:, self.block] = self._pattern.times_upper(
+                fields.factor, x[:, self.block] - fields.mode
+            )
+            log_det = self._log_det(u_d, q, fields)
+            grad_u = None if grad_x is None else self._pull(x, u_d, t, grad_x, fields, q)
+        return u, log_det, grad_u
+
+    def _log_det(self, u_d: FloatArray, q: _Marginal, fields: _Fields) -> FloatArray:
+        log_phi = -0.5 * (u_d * u_d).sum(axis=1) - len(self.drivers) * _LOG_SQRT_2PI
+        out: FloatArray = log_phi - q.log_density + self._log_det_axes - fields.log_det
+        return out
+
+    def _at(self, t: FloatArray) -> _Fields:
+        values, r, diagonal = self._fields(t), len(self.block), self._pattern.diagonal
+        entries = np.zeros((len(t), len(self._pattern.rows)))
+        entries[:, self._held] = values[:, 1 + r :]
+        scale = np.exp(entries[:, diagonal])[:, self._pattern.cols]
+        entries[:, diagonal] = 1.0
+        factor = self._shaped(entries * scale)
+        return _Fields(values[:, 0], values[:, 1 : 1 + r], factor, scale)
+
+    def _shaped(self, factor: FloatArray) -> FloatArray:
+        r = len(self.block)
+        return factor.reshape(-1, r, r) if self._pattern.dense else factor
+
+    def _pull(
+        self,
+        x: FloatArray,
+        u_d: FloatArray,
+        t: FloatArray,
+        grad_x: FloatArray,
+        fields: _Fields,
+        q: _Marginal,
+    ) -> FloatArray:
+        # The score in u: L^-1 g for the block and, for the drivers, the gradient in t of
+        # log pi(x(t, u_R)) - sum_i log L_ii - log q, taken through dt / du.
+        # The fields enter it linearly in their slopes, so one contraction gives all of them.
+        pattern = self._pattern
+        with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
+            g_block = grad_x[:, self.block]
+            a = pattern.solve_lower(fields.factor, g_block)
+            w = x[:, self.block] - fields.mode
+            grad_t = _dot(grad_x[:, self.drivers][:, None, :], self.axes.T[None])
+            # The slope of -a^T L^T w, with L_ij = entries_ij L_jj.
+            of_entries = -a[:, pattern.cols] * w[:, pattern.rows] * fields.scale
+            of_entries[:, pattern.diagonal] = -a * pattern.times_upper(fields.factor, w)
+            dual = np.concatenate(
+                [np.full((len(t), 1), -1.0), g_block, of_entries[:, self._held]], axis=1
+            )
+            grad_t += self._fields.gradient(t, dual)
+            grad_u = np.empty_like(grad_x)
+            grad_u[:, self.block] = a
+            grad_u[:, self.drivers] = self._marginal.pull(u_d, t, grad_t, q) - u_d
+        return grad_u
+
+    def __reduce__(self) -> tuple[type, tuple[Any, ...]]:
+        # A pickle holds the values at the nodes; the splines are rebuilt on load.
+        return (
+            LaplaceBlockWarp,
+            (
+                self.drivers,
+                self.center,
+                self.axes,
+                self._nodes,
+                self._modes,
+                self._factors,
+                self._log_marginal,
+                self.block,
+            ),
+        )
+
+    def __repr__(self) -> str:
+        shape = " x ".join(str(len(v)) for v in self._nodes)
+        return (
+            f"LaplaceBlockWarp(drivers={self.drivers.tolist()}, ndim={self.ndim}, nodes={shape})"
+        )
+
+
+class _TensorSpline:
+    # A tensor-product spline of columns at the nodes of a grid, constant past the grid's faces:
+    # cubic, and quadratic with 4 axes, whose products then take 81 nodes instead of 256.
+    # Each axis's basis is evaluated whole, since a grid has few nodes; the products are taken
+    # one point at a time, so that a row's bits do not depend on the batch.
+    def __init__(self, nodes: Sequence[FloatArray], values: FloatArray) -> None:
+        from scipy.interpolate import BSpline, make_interp_spline  # it imports scipy.optimize
+
+        self._ends = [(v[0], v[-1]) for v in nodes]
+        self._bases = []
+        for i, v in enumerate(nodes):
+            degree = min(2 if len(nodes) > 3 else 3, len(v) - 1)
+            spline = make_interp_spline(v, np.moveaxis(values, i, 0), k=degree)
+            values = np.moveaxis(spline.c, 0, i)
+            basis = BSpline(spline.t, np.eye(len(v)), spline.k)
+            self._bases.append((basis, basis.derivative()))
+        self._coef = np.ascontiguousarray(values.reshape(-1, values.shape[-1]))
+
+    def on_grid(self, points: Sequence[FloatArray]) -> FloatArray:
+        # The first column at every point of the grid of the given values of each axis.
+        values = self._coef[:, 0].reshape([basis.c.shape[0] for basis, _ in self._bases])
+        for i, ((low, high), (basis, _)) in enumerate(zip(self._ends, self._bases, strict=True)):
+            at = basis(np.clip(points[i], low, high))
+            values = np.moveaxis(np.tensordot(at, values, axes=(1, i)), 0, i)
+        return values
+
+    def __call__(self, t: FloatArray) -> FloatArray:
+        out = np.empty((len(t), self._coef.shape[1]))
+        for rows in self._chunks(len(t), t.shape[1]):
+            bases, at = self._local(t[rows])
+            weights = _products([value for value, _ in bases])
+            out[rows] = np.matmul(weights[:, None, :], self._coef[at])[:, 0]
+        return out
+
+    def gradient(self, t: FloatArray, dual: FloatArray) -> FloatArray:
+        """The gradient in t of the products of the columns with the rows of dual."""
+        out = np.empty_like(t)
+        for rows in self._chunks(*t.shape):
+            bases, at = self._local(t[rows])
+            along = np.matmul(self._coef[at], dual[rows][:, :, None])[:, :, 0]
+            for i in range(t.shape[1]):
+                weights = _products([each[int(i == j)] for j, each in enumerate(bases)])
+                out[rows, i] = _dot(weights, along)
+        return out
+
+    def _chunks(self, n: int, k: int) -> list[slice]:
+        size = max(1, _CHUNK_NUMBERS // ((self._bases[0][0].k + 1) ** k * self._coef.shape[1]))
+        return [slice(start, start + size) for start in range(0, n, size)]
+
+    def _local(self, t: FloatArray) -> tuple[list[tuple[FloatArray, FloatArray]], IndexArray]:
+        # For each axis, the basis functions that are not zero in the interval of each point,
+        # and their derivatives, 0 past the grid; and the rows of the coefficients that their
+        # products take.
+        bases, at = [], np.zeros((len(t), 1), dtype=np.intp)
+        for i, ((low, high), (basis, slope)) in enumerate(
+            zip(self._ends, self._bases, strict=True)
+        ):
+            inside = np.clip(np.nan_to_num(t[:, i], nan=low), low, high)
+            degree, count = basis.k, basis.c.shape[0]
+            first = np.searchsorted(basis.t[degree + 1 : count], inside, side="right")
+            local = first[:, None] + np.arange(degree + 1)
+            values = np.take_along_axis(basis(inside), local, axis=1)
+            slopes = np.take_along_axis(slope(inside), local, axis=1)
+            slopes[inside != t[:, i]] = 0.0
+            bases.append((values, slopes))
+            at = (at[:, :, None] * count + local[:, None, :]).reshape(len(t), -1)
+        return bases, at
+
+
+class _LowRankSpline:
+    # A tensor-product spline of many columns through their principal components over the
+    # nodes, as many as leave a root mean square error of _LOST, each column in its unit. A
+    # product of the columns is the same as that of the originals where it is 0 at every node,
+    # so the sum of the factors' log diagonals stays that of its parts.
+    def __init__(self, nodes: Sequence[FloatArray], values: FloatArray, unit: FloatArray) -> None:
+        self._mean = values.mean(axis=0)
+        # One BLAS thread, since the last bits depend on their number: the warp that a worker
+        # process loads is the same.
+        threadpool_limits = importlib.import_module("threadpoolctl").threadpool_limits
+        with threadpool_limits(1):
+            left, size, right = np.linalg.svd((values - self._mean) / unit, full_matrices=False)
+        lost = np.sqrt(np.cumsum(size[::-1] ** 2)[::-1] / values.size)
+        kept = max(1, int((lost > _LOST).sum()))
+        # In pieces so small that BLAS does not share a product among threads, whose number
+        # would change its last bits.
+        self._n = values.shape[1]
+        width = max(1, _ONE_THREAD // kept)
+        pieces = np.zeros((kept, -(-self._n // width) * width))
+        pieces[:, : self._n] = right[:kept] * unit
+        self._pieces = np.ascontiguousarray(pieces.reshape(kept, -1, width).transpose(1, 0, 2))
+        self._spline = _TensorSpline(
+            nodes, (left[:, :kept] * size[:kept]).reshape(*(len(v) for v in nodes), kept)
+        )
+
+    def __call__(self, t: FloatArray) -> FloatArray:
+        parts = np.matmul(self._spline(t)[:, None, None, :], self._pieces)
+        out: FloatArray = self._mean + parts.reshape(len(t), -1)[:, : self._n]
+        return out
+
+    def gradient(self, t: FloatArray, dual: FloatArray) -> FloatArray:
+        """The gradient in t of the products of the columns with the rows of dual."""
+        n_pieces, _, width = self._pieces.shape
+        padded = np.zeros((len(t), n_pieces * width))
+        padded[:, : self._n] = dual
+        parts = np.matmul(self._pieces, padded.reshape(len(t), n_pieces, width, 1))
+        return self._spline.gradient(t, parts[..., 0].sum(axis=1))
+
+
+def _products(factors: list[FloatArray]) -> FloatArray:
+    # Every product of one column of each factor, the last factor's column changing fastest.
+    out = factors[0]
+    for each in factors[1:]:
+        out = (out[:, :, None] * each[:, None, :]).reshape(len(out), -1)
+    return out
+
+
+class _DriverMarginal:
+    # The drivers' marginal q(t) and the map between it and N(0, I). In v = F(t), one
+    # Student-t distribution function per axis, the density is multilinear between the
+    # points of a fine grid of [0, 1]^k. self._joint[i] holds the joint density of v_0..v_i
+    # there, so the distribution function of v_i given those before it is the integral of
+    # a function that is linear in each cell.
+    def __init__(self, nodes: Sequence[FloatArray], log_marginal: FloatArray) -> None:
+        k = len(nodes)
+        n = _FINE_NODES[k]
+        # Nodes far below the maximum are raised to a floor that still holds no mass: a spline
+        # through a fall of many more nats, as at a wall, overshoots beside it.
+        top = float(log_marginal.max())
+        spline = _TensorSpline(nodes, np.maximum(log_marginal, top - _DEEPEST)[..., None])
+        fine = [np.linspace(v[0], v[-1], min(65, n)) for v in nodes]
+        mass = np.exp(spline.on_grid(fine) - top)
+        self._location, self._scale = np.empty(k), np.empty(k)
+        for i, v in enumerate(fine):
+            p = mass.sum(axis=tuple(j for j in range(k) if j != i))
+            p /= p.sum()
+            self._location[i] = p @ v
+            self._scale[i] = math.sqrt(p @ (v - self._location[i]) ** 2)
+        grid = np.clip(np.linspace(0, 1, n), 1e-9, 1 - 1e-9)
+        points = [
+            m + s * stdtrit(_TAIL_DF, grid)
+            for m, s in zip(self._location, self._scale, strict=True)
+        ]
+        log_ratio = spline.on_grid(points)
+        for i, (v, p) in enumerate(zip(nodes, points, strict=True)):
+            shape = tuple(n if j == i else 1 for j in range(k))
+            outside = (p < v[0]) | (p > v[-1])
+            log_ratio = log_ratio - np.where(outside, np.inf, self._log_reference(p, i)).reshape(
+                shape
+            )
+        density = np.exp(log_ratio - log_ratio.max())
+        weights = np.full(n, 1.0 / (n - 1))
+        weights[[0, -1]] /= 2
+        joint = [density]
+        for _ in range(k):
+            joint.insert(0, joint[0] @ weights)
+        total = float(joint[0])
+        self._joint = [(1 - _FLOOR) * p / total + _FLOOR for p in joint[1:]]
+        self._cells = n - 1
+
+    def _log_reference(self, t: FloatArray, i: int) -> FloatArray:
+        z = (t - self._location[i]) / self._scale[i]
+        constant = math.lgamma((_TAIL_DF + 1) / 2) - math.lgamma(_TAIL_DF / 2)
+        constant -= 0.5 * math.log(_TAIL_DF * math.pi) + math.log(self._scale[i])
+        out: FloatArray = constant - 0.5 * (_TAIL_DF + 1) * np.log1p(z * z / _TAIL_DF)
+        return out
+
+    def _v(self, t: FloatArray) -> FloatArray:
+        # A point that is not finite keeps its NaN in the reference density.
+        v: FloatArray = np.nan_to_num(stdtr(_TAIL_DF, (t - self._location) / self._scale), nan=0.5)
+        return np.clip(v, _TINY, 1.0)
+
+    def _slice(self, i: int, v: FloatArray, along: int | None = None) -> FloatArray:
+        # The joint density of v_0..v_i on the grid of v_i, at the values v of those before
+        # it, or its derivative along one of them: shape (len(v), n).
+        joint = self._joint[i]
+        if i == 0:
+            return np.broadcast_to(joint, (len(v), len(joint)))
+        cell, share = self._place(v[:, :i])
+        out = np.zeros((len(v), joint.shape[-1]))
+        for corner in itertools.product((0, 1), repeat=i):
+            weight = np.ones(len(v))
+            for j, up in enumerate(corner):
+                if j == along:
+                    weight = weight * (self._cells if up else -self._cells)
+                else:
+                    weight = weight * (share[:, j] if up else 1 - share[:, j])
+            out += weight[:, None] * joint[tuple(cell[:, j] + up for j, up in enumerate(corner))]
+        return out
+
+    def _place(self, v: FloatArray) -> tuple[IndexArray, FloatArray]:
+        # The cell of the fine grid that holds v, and how far through it v is.
+        cell = np.minimum((v * self._cells).astype(np.intp), self._cells - 1)
+        return cell, v * self._cells - cell
+
+    def _whole(self, values: FloatArray) -> FloatArray:
+        # The integral from 0 to 1 of the function that is linear between values.
+        out: FloatArray = 0.5 * (values[:, 1:] + values[:, :-1]).sum(axis=1) / self._cells
+        return out
+
+    def _value(self, values: FloatArray, v: FloatArray) -> FloatArray:
+        # The function that is linear between values at v.
+        rows = np.arange(len(v))
+        cell, share = self._place(v)
+        low, high = values[rows, cell], values[rows, cell + 1]
+        out: FloatArray = low + (high - low) * share
+        return out
+
+    def _below(self, values: FloatArray, v: FloatArray) -> FloatArray:
+        # The integral from 0 to v of the function that is linear between values.
+        rows = np.arange(len(v))
+        cell, share = self._place(v)
+        low, high = values[rows, cell], values[rows, cell + 1]
+        area = 0.5 * share * (2 * low + (high - low) * share)
+        whole = np.cumsum(0.5 * (values[:, 1:] + values[:, :-1]), axis=1)
+        whole = np.where(cell > 0, whole[rows, cell - 1], 0.0)
+        out: FloatArray = (whole + area) / self._cells
+        return out
+
+    def forward(self, u: FloatArray) -> FloatArray:
+        # t of u: the inverse of each conditional distribution function in turn, from the side
+        # of the smaller tail, so that both tails keep their precision.
+        n, k = u.shape
+        v, t, rows = np.empty_like(u), np.empty_like(u), np.arange(n)
+        for i in range(k):
+            upper = u[:, i] > 0
+            f = self._slice(i, v)
+            f = np.where(upper[:, None], f[:, ::-1], f)
+            whole = np.cumsum(0.5 * (f[:, 1:] + f[:, :-1]), axis=1)
+            want = np.nan_to_num(ndtr(-np.abs(u[:, i])), nan=0.5) * whole[:, -1]
+            cell = np.minimum((whole <= want[:, None]).sum(axis=1), self._cells - 1)
+            rest = want - np.where(cell > 0, whole[rows, cell - 1], 0.0)
+            low, high = f[rows, cell], f[rows, cell + 1]
+            root = np.sqrt(np.maximum(low * low + 2 * (high - low) * rest, 0.0))
+            tail = np.clip((cell + 2 * rest / (low + root)) / self._cells, _TINY, 1.0)
+            v[:, i] = np.where(upper, 1 - tail, tail)
+            z = _quantile(tail)
+            t[:, i] = self._location[i] + self._scale[i] * np.where(upper, -z, z)
+        t[np.isnan(u)] = np.nan
+        return t
+
+    def inverse(self, t: FloatArray) -> FloatArray:
+        z = (t - self._location) / self._scale
+        v = self._v(t)
+        u = np.empty_like(v)
+        for i in range(v.shape[1]):
+            upper = z[:, i] > 0
+            f = self._slice(i, v)
+            f = np.where(upper[:, None], f[:, ::-1], f)
+            total = self._whole(f)
+            tail = np.maximum(np.nan_to_num(stdtr(_TAIL_DF, -np.abs(z[:, i])), nan=0.5), _TINY)
+            small = ndtri(np.minimum(self._below(f, tail) / total, 1.0))
+            u[:, i] = np.where(upper, -small, small)
+        u[np.isnan(t)] = np.nan
+        return u
+
+    def at(self, t: FloatArray) -> _Marginal:
+        v = self._v(t)
+        k = v.shape[1]
+        last = self._slice(k - 1, v)
+        density = self._value(last, v[:, -1])
+        log_density: FloatArray = np.log(density)
+        for i in range(k):
+            log_density = log_density + self._log_reference(t[:, i], i)
+        return _Marginal(v, last, density, log_density)
+
+    def pull(self, u: FloatArray, t: FloatArray, grad_t: FloatArray, q: _Marginal) -> FloatArray:
+        # (dt / du)^T (grad_t - grad log q): u = Phi^-1(w) and w_i = F_i(v_i | v_0..v_{i-1}),
+        # so dw / dv is lower triangular and the transposed system is solved from the last
+        # driver to the first.
+        v, last, density = q.v, q.last, q.density
+        k = v.shape[1]
+        z = (t - self._location) / self._scale
+        dv_dt = np.stack([np.exp(self._log_reference(t[:, i], i)) for i in range(k)], axis=1)
+        grad_log_q = -(_TAIL_DF + 1) * z / (_TAIL_DF + z * z) / self._scale
+        rows, cell = np.arange(len(v)), self._place(v[:, -1])[0]
+        slope = (last[rows, cell + 1] - last[rows, cell]) * self._cells
+        for i in range(k):
+            along = slope if i == k - 1 else self._value(self._slice(k - 1, v, i), v[:, -1])
+            grad_log_q[:, i] += along / density * dv_dt[:, i]
+        right = (grad_t - grad_log_q) / dv_dt
+        lower = np.zeros((len(v), k, k))
+        for i in range(k):
+            f = last if i == k - 1 else self._slice(i, v)
+            below, total = self._below(f, v[:, i]), self._whole(f)
+            lower[:, i, i] = self._value(f, v[:, i]) / total
+            for j in range(i):
+                df = self._slice(i, v, j)
+                change = self._below(df, v[:, i]) - below / total * self._whole(df)
+                lower[:, i, j] = change / total
+        for i in range(k - 1, -1, -1):
+            for j in range(i + 1, k):
+                right[:, i] -= lower[:, j, i] * right[:, j]
+            right[:, i] /= lower[:, i, i]
+        out: FloatArray = right * np.exp(-0.5 * u * u - _LOG_SQRT_2PI)
+        return out
+
+
+def _quantile(p: FloatArray) -> FloatArray:
+    # The quantiles of the t_3 in its left tail, whose distribution function is
+    # 2 sqrt(3) / (pi |z|^3) far out, where SciPy's quantiles lose their digits.
+    far = p < 1e-100
+    out: FloatArray = stdtrit(_TAIL_DF, np.where(far, 0.25, p))
+    return np.where(far, -np.cbrt(2 * math.sqrt(3) / (math.pi * p)), out)
+
+
+def _integers(name: str, values: npt.ArrayLike) -> IndexArray:
+    array = real_array(name, values, "a vector of integers", dtype=None)
+    if array.ndim != 1 or array.dtype.kind not in "iu":
+        raise TypeError(f"{name} must be a vector of integers")
+    return array.astype(np.intp)
+
+
+def _finite(name: str, values: npt.ArrayLike, shape: tuple[int | None, ...]) -> FloatArray:
+    text = ", ".join("r" if n is None else str(n) for n in shape)
+    array: FloatArray = real_array(name, values, f"real numbers of shape ({text})")
+    if array.ndim != len(shape) or any(
+        n is not None and n != m for n, m in zip(shape, array.shape, strict=True)
+    ):
+        raise ValueError(f"{name} must have shape ({text}), not {array.shape}")
+    if array.size == 0 or not np.isfinite(array).all():
+        raise ValueError(f"{name} must be finite and not empty")
+    return array

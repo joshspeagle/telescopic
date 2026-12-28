@@ -134,7 +134,6 @@ class ShiftWarp(LogWarp):
     [
         (MALA(1.0, cov=[[1.5]]), "log-densities of -inf"),
         (Pullback(RandomWalk([[1.5]]), ShiftWarp(1)), "log-densities of -inf"),
-        (Pullback(Pullback(RandomWalk([[1.5]]), LogWarp(1)), ShiftWarp(1)), "below its top"),
     ],
 )
 def test_control_variates_fall_back_to_the_plain_estimate(kernel, message):
@@ -533,12 +532,23 @@ def test_control_variates_evaluate_the_target_after_a_gradient_taken_as_zero():
     assert target.n_grad
 
 
-def test_default_estimates_are_plain_with_a_pullback_inside_a_mixture():
-    kernel = Mixture([Pullback(MALA(), ShiftWarp(2)), MALA()], [0.5, 0.5])
+@pytest.mark.parametrize("nested", [False, True])
+def test_control_variates_take_the_scale_of_a_mixtures_first_component(nested):
+    # Through one warp, or through one within another, which add their shifts.
+    warp, inner = ShiftWarp(2), MALA()
+    if nested:
+        inner = Mixture([Pullback(MALA(), warp), MALA()], [0.5, 0.5])
+    kernel = Mixture([Pullback(inner, warp), MALA()], [0.5, 0.5])
     result, _ = gaussian_run(kernel=kernel)
-    np.testing.assert_array_equal(
-        result.estimate(h_sech).replicates, result.measure.per_replicate(h_sech)
-    )
+    x = result.measure.atoms
+    grad = gaussian_grad(x)
+    u = x - (2.0 if nested else 1.0)
+    terms = np.hstack([grad, u * grad + 1])
+    z = np.zeros((result.measure.n_replicates, terms.shape[1]))
+    np.add.at(z, result.measure.replicate, result.measure.weights[:, None] * terms)
+    np.testing.assert_allclose(result._stein, z, rtol=1e-9, atol=1e-9)
+    estimate = result.estimate(h_sech)
+    assert not np.array_equal(estimate.replicates, result.measure.per_replicate(h_sech))
 
 
 def test_default_estimates_are_plain_below_ten_replicates_per_dimension():

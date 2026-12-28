@@ -60,7 +60,11 @@ coefficients. {class}`telescopic.warps.GaussianBlockWarp` extends the funnel's m
 any target whose coordinates other than one are jointly Gaussian given that one, as the
 effects of a hierarchical model are given their scale: it standardizes them by their
 conditional mode and precision, and maps a standard Gaussian onto the marginal of the
-remaining coordinate ([Warps](../guide/kernels.md#warps)).
+remaining coordinate. {class}`telescopic.warps.LaplaceBlockWarp` is for a target with
+one to four scales, given which the other coordinates are only close to Gaussian, as the
+effects of a logistic regression are. At each value of the scales it
+standardizes the others by their Laplace approximation, the Gaussian at their
+conditional mode with the curvature there ([Warps](../guide/kernels.md#warps)).
 
 ## Remedy 2: propose from a fit of the whole target
 
