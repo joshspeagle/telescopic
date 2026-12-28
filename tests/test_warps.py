@@ -1084,7 +1084,9 @@ def test_block_grid_refuses_a_node_whose_factor_leaves_its_pattern(scale):
 def test_block_grid_keeps_the_increasing_order_when_the_sparse_start_fails(monkeypatch):
     # A diagonal pattern forced on start nodes up to v = 3, where the correlation is 0.5.
     monkeypatch.setattr(
-        warps, "_sparse_order", lambda chol: (np.array([1, 0]), np.eye(2, dtype=bool))
+        warps._block_detect,
+        "_sparse_order",
+        lambda chol: (np.array([1, 0]), np.eye(2, dtype=bool)),
     )
     grid = _BlockGrid(_correlated(1.0), np.array([1, 2]), 0, 1.0)
     points = np.zeros((5, 3))
@@ -1497,7 +1499,7 @@ def _record_grids(monkeypatch):
         grids.append(grid)
         return grow(grid, *args)
 
-    monkeypatch.setattr(warps, "_grow", recorded)
+    monkeypatch.setattr(warps._block_detect, "_grow", recorded)
     return grids
 
 

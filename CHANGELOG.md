@@ -18,6 +18,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- `telescopic.warps` is now a package of several modules, with the same import paths.
 - `detect_exponential_warp` takes `delta` in standard deviations of `points`, and
   `min_gamma` and `max_gamma` per conditional standard deviation of the driver. The
   default `max_gamma` is now 10.
