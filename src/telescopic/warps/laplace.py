@@ -627,10 +627,15 @@ class _DriverMarginal:
 
 def _quantile(p: FloatArray) -> FloatArray:
     # The quantiles of the t_3 in its left tail, whose distribution function is
-    # 2 sqrt(3) / (pi |z|^3) far out, where SciPy's quantiles lose their digits.
+    # 2 sqrt(3) / (pi |z|^3) far out, where SciPy's quantiles lose their digits. Those of
+    # SciPy 1.12 are off by 1e-8, which a Newton step takes to rounding.
     far = p < 1e-100
-    out: FloatArray = stdtrit(_TAIL_DF, np.where(far, 0.25, p))
-    return np.where(far, -np.cbrt(2 * math.sqrt(3) / (math.pi * p)), out)
+    near = np.where(far, 0.25, p)
+    z: FloatArray = stdtrit(_TAIL_DF, near)
+    miss = stdtr(_TAIL_DF, z) - near
+    density = 2 / (math.pi * math.sqrt(3) * (1 + z * z / 3) ** 2)
+    z = np.where(np.abs(miss) > 1e-12 * near, z - miss / density, z)
+    return np.where(far, -np.cbrt(2 * math.sqrt(3) / (math.pi * p)), z)
 
 
 def _integers(name: str, values: npt.ArrayLike) -> IndexArray:
