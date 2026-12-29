@@ -107,6 +107,8 @@ include = [
     "/benchmarks/results/logistic-6.json",
     "/benchmarks/results/logistic-300.json",
     "/benchmarks/run.py",
+    "/benchmarks/stan.py",
+    "/benchmarks/results/stan-references-v1.json.gz",
     "/README.md",
     "/CHANGELOG.md",
     "/CITATION.cff",
