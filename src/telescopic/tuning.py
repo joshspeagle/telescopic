@@ -7,7 +7,7 @@ import warnings
 from collections.abc import Callable
 from dataclasses import dataclass
 from functools import cached_property
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 import numpy as np
 import numpy.typing as npt
@@ -87,19 +87,22 @@ MAX_DIFFERENCE_STEP = 0.01
 class TuningReport:
     r"""What a tuning pilot found.
 
-    The automatic mode's ``"warped_block"``, ``"unimodal"`` and ``"multimodal"`` strategies
-    tune without the adaptive Metropolis pilot chains, but for a ``"unimodal"`` whose
-    Laplace fit fails its check (:class:`~telescopic.auto.Auto`). Their report leaves the
-    fields that only those chains give unset: ``acceptance``, ``rhat``, ``n_steps`` and
-    ``initial_width`` are ``None``, and the warnings that read them, of chains that disagree
-    and of a start far wider than the target, do not run.
+    The automatic mode's ``"warped_block"``, ``"warped_laplace"``, ``"unimodal"`` and
+    ``"multimodal"`` strategies tune without the adaptive Metropolis pilot chains, but for a
+    ``"unimodal"`` whose Laplace fit fails its check and a ``"warped_laplace"`` whose fit is
+    not close (:class:`~telescopic.auto.Auto`). Their report leaves the fields that only those
+    chains give unset: ``acceptance``, ``rhat``, ``n_steps`` and ``initial_width`` are
+    ``None``, and the warnings that read them, of chains that disagree and of a start far
+    wider than the target, do not run.
 
     Attributes
     ----------
     mean, cov : ndarray, shapes (d,) and (d, d)
         Mean and covariance of the pilot chains' second halves, pooled; for the last two
         of those strategies, the mode of largest mass and its Laplace covariance, and for
-        ``"warped_block"``, 0 and :math:`I`.
+        the first two, 0 and :math:`I`, or, where ``"warped_laplace"`` keeps the refit of a
+        block whose fit is not close, the mean and the variances of the pilot chains in the
+        warp's coordinates.
     acceptance : ndarray, shape (4,), optional
         Acceptance rates of the chains' second halves.
     rhat : ndarray, shape (d,), optional
@@ -118,8 +121,9 @@ class TuningReport:
         from the automatic mode's own fit.
     strategy : str, optional
         For a kernel that :class:`~telescopic.auto.Auto` chose, the strategy it
-        chose: ``"warped_block"``, ``"warped_exponential"``, ``"warped_shear"``,
-        ``"multimodal"``, ``"unimodal"`` or ``"random_walk"``.
+        chose: ``"warped_block"``, ``"warped_exponential"``, ``"warped_laplace"``,
+        ``"warped_shear"``, ``"multimodal"``, ``"unimodal"``, ``"pilot"`` or
+        ``"random_walk"``.
     notes : tuple of str
         The automatic mode's notes on what it found and chose, its fallbacks among them;
         empty for a kernel it did not choose.
@@ -790,6 +794,61 @@ def find_modes(
     if max_iter is not None:
         max_iter = integer("max_iter", max_iter, "an integer or None", minimum=1)
     starts = _mode_starts(as_initial(initial), root_seed(rng), n_starts)
+    return _climb_from(target, starts, max_iter).kept(max_modes)
+
+
+class _Optima(NamedTuple):
+    # Where the optimizations from n_starts points ended: the modes, their log-densities and
+    # their negative Hessians, and the points that are not modes.
+    n_starts: int
+    modes: list[FloatArray]
+    log_probs: list[float]
+    precisions: list[FloatArray]
+    rejected: list[FloatArray]
+
+    def kept(self, max_modes: int) -> tuple[FloatArray, FloatArray]:
+        # What find_modes returns, with its warnings and its error.
+        modes, log_probs, precisions = self.modes, self.log_probs, self.precisions
+        # An optimum that stopped short beside a kept mode is that mode's, not a missed one.
+        n_far = sum(
+            all(
+                _distance(x - mode, precision) > SEPARATION
+                for mode, precision in zip(modes, precisions, strict=True)
+            )
+            for x in self.rejected
+        )
+        if n_far:
+            warn(
+                f"find_modes: {n_far} of {self.n_starts} optimizations ended at a point that is not "
+                "a mode, because its negative Hessian is not positive definite to working "
+                "precision or the "
+                "optimizer stopped short of the maximum, away from every mode kept; a mode "
+                "may be missing",
+                ConvergenceWarning,
+            )
+        if not modes:
+            raise ValueError(
+                f"none of the {self.n_starts} optimizations ended at a mode, a point with a "
+                "negative Hessian positive definite to working precision and a Newton "
+                "decrement of at most "
+                f"{MAX_DECREMENT}; give the modes and covariances directly"
+            )
+        log_masses = np.asarray(log_probs) - 0.5 * np.linalg.slogdet(np.asarray(precisions))[1]
+        order = np.argsort(-log_masses, kind="stable")
+        if len(order) > max_modes:
+            shares = np.exp(log_masses - logsumexp(log_masses))
+            warn(
+                f"find_modes found {len(order)} modes and drops {len(order) - max_modes}, with "
+                f"{shares[order[max_modes:]].sum():.3g} of the Laplace mass; raise max_modes "
+                "to keep them",
+                ConvergenceWarning,
+            )
+        keep = order[:max_modes]
+        return np.asarray(modes)[keep], np.linalg.inv(np.asarray(precisions)[keep])
+
+
+def _climb_from(target: Target, starts: FloatArray, max_iter: int | None = None) -> _Optima:
+    # The optimizations of find_modes, from the start of highest density to the lowest.
     d = starts.shape[1]
     max_iter = max(100, 2 * d) if max_iter is None else max_iter
     start_log_probs = target.log_prob(starts)
@@ -888,42 +947,7 @@ def find_modes(
         elif log_prob > log_probs[same]:
             modes[same], log_probs[same], precisions[same] = x, log_prob, precision
 
-    # An optimum that stopped short beside a kept mode is that mode's, not a missed one.
-    n_far = sum(
-        all(
-            _distance(x - mode, precision) > SEPARATION
-            for mode, precision in zip(modes, precisions, strict=True)
-        )
-        for x in rejected
-    )
-    if n_far:
-        warn(
-            f"find_modes: {n_far} of {len(starts)} optimizations ended at a point that is not "
-            "a mode, because its negative Hessian is not positive definite to working "
-            "precision or the "
-            "optimizer stopped short of the maximum, away from every mode kept; a mode "
-            "may be missing",
-            ConvergenceWarning,
-        )
-    if not modes:
-        raise ValueError(
-            f"none of the {len(starts)} optimizations ended at a mode, a point with a "
-            "negative Hessian positive definite to working precision and a Newton "
-            "decrement of at most "
-            f"{MAX_DECREMENT}; give the modes and covariances directly"
-        )
-    log_masses = np.asarray(log_probs) - 0.5 * np.linalg.slogdet(np.asarray(precisions))[1]
-    order = np.argsort(-log_masses, kind="stable")
-    if len(order) > max_modes:
-        shares = np.exp(log_masses - logsumexp(log_masses))
-        warn(
-            f"find_modes found {len(order)} modes and drops {len(order) - max_modes}, with "
-            f"{shares[order[max_modes:]].sum():.3g} of the Laplace mass; raise max_modes "
-            "to keep them",
-            ConvergenceWarning,
-        )
-    keep = order[:max_modes]
-    return np.asarray(modes)[keep], np.linalg.inv(np.asarray(precisions)[keep])
+    return _Optima(len(starts), modes, log_probs, precisions, rejected)
 
 
 def laplace_covariance(target: Target, mode: npt.ArrayLike) -> FloatArray:

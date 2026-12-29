@@ -1084,7 +1084,9 @@ def test_block_grid_refuses_a_node_whose_factor_leaves_its_pattern(scale):
 def test_block_grid_keeps_the_increasing_order_when_the_sparse_start_fails(monkeypatch):
     # A diagonal pattern forced on start nodes up to v = 3, where the correlation is 0.5.
     monkeypatch.setattr(
-        warps, "_sparse_order", lambda chol: (np.array([1, 0]), np.eye(2, dtype=bool))
+        warps._block_detect,
+        "_sparse_order",
+        lambda chol: (np.array([1, 0]), np.eye(2, dtype=bool)),
     )
     grid = _BlockGrid(_correlated(1.0), np.array([1, 2]), 0, 1.0)
     points = np.zeros((5, 3))
@@ -1497,7 +1499,7 @@ def _record_grids(monkeypatch):
         grids.append(grid)
         return grow(grid, *args)
 
-    monkeypatch.setattr(warps, "_grow", recorded)
+    monkeypatch.setattr(warps._block_detect, "_grow", recorded)
     return grids
 
 
@@ -1824,7 +1826,8 @@ def test_pullback_chains_that_both_stay_keep_their_own_x_when_they_share_a_u():
     np.testing.assert_array_equal(new_y.x, y)
 
 
-def test_pullback_counts_a_pulled_back_gradient_that_overflows():
+@pytest.mark.parametrize("nested", [False, True])
+def test_pullback_counts_a_pulled_back_gradient_that_overflows(nested):
     # At u = (1000, 1e-200), x = (1000, 1.4e17) and log pi(x) are finite, but the pulled-back
     # gradient exp(500) * 1e300 is not.
     target = Target(
@@ -1834,6 +1837,8 @@ def test_pullback_counts_a_pulled_back_gradient_that_overflows():
     )
     warp = ExponentialScaleWarp(driver=0, gamma=[0.0, 0.5])
     kernel = Pullback(RandomWalk(np.eye(2), scale=1.0), warp)
+    if nested:  # the count still reaches the target
+        kernel = Pullback(kernel, BoxWarp([-np.inf] * 2, [np.inf] * 2))
     points = np.array([[0.0, 1e-200], [0.0, 1e-200]])
     start = State(points, *target.log_prob_and_grad(points))  # a carried gradient
     zeroed = target.n_grad_zeroed

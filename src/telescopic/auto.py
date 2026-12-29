@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field, replace
+from dataclasses import replace
 from typing import Any, cast
 
 import numpy as np
@@ -14,40 +14,29 @@ from telescopic._random import (
     namespace_seed,
     replicate_generator,
     root_seed,
-    tuning_draws,
 )
-from telescopic._types import BoolArray, Distribution, FloatArray, Seed, flag, integer
-from telescopic.initial import Empirical, Normal, as_initial, draw
+from telescopic._strategies import BLOCK_STREAM, _Choice
+from telescopic._types import Distribution, FloatArray, Seed, flag, integer
+from telescopic.initial import as_initial
 from telescopic.kernels import (
-    MALA,
-    Independence,
     Kernel,
-    Mixture,
-    MixtureStudentT,
-    MultivariateT,
     RandomWalk,
     State,
 )
 from telescopic.kernels.independence import _locations
-from telescopic.target import Target, outside_support
+from telescopic.target import Target
 from telescopic.tuning import (
-    N_CHAINS,
     SEPARATION,
     PilotRun,
     TuningReport,
-    _chain_starts,
+    _climb_from,
     _distance,
     _mode_starts,
-    _StepSizeError,
-    find_modes,
     laplace_covariance,
 )
-from telescopic.warnings import ConvergenceWarning, InputWarning, warn
+from telescopic.warnings import InputWarning, warn
 from telescopic.warps import (
-    Pullback,
-    Warp,
     _detect_gaussian_block,
-    _PullbackTarget,
     detect_exponential_warp,
     detect_polynomial_shear,
 )
@@ -65,26 +54,6 @@ MASS_DROP = 10.0
 # Laplace variance exceeds 1e7 times the squared width of the density itself is too flat
 # for a Laplace fit (#256).
 NECK_CURVATURE = 1e7
-# Multimodal: MALA and an independence proposal over the modes, its components
-# Student-t_5 at 1.25 times each Laplace covariance with a uniform weight floor of 0.1;
-# the start is a Gaussian mixture over the modes at 1.25 times their covariances.
-MULTIMODAL_WEIGHTS = (0.55, 0.45)
-MODE_SCALE = 1.25
-WEIGHT_FLOOR = 0.1
-# Unimodal: MALA with the Laplace covariance, mixed with a Student-t_4 independence
-# proposal at 1.4 times it up to 8 dimensions; the start is a Gaussian at 1.3 times it.
-UNIMODAL_INDEPENDENCE = ((4, 0.10), (8, 0.05))
-UNIMODAL_PROPOSAL_SCALE = 1.4
-UNIMODAL_START_SCALE = 1.3
-# Warped: MALA and an independence proposal through the warp, the start being the last
-# 20 states of 32 uncoupled chains of the tuned kernel run for 25 steps.
-WARPED_WEIGHTS = (0.85, 0.15)
-WARMUP_CHAINS = 32
-WARMUP_STEPS = 25
-WARMUP_BURN = 5
-# The spike check of the Gaussian block warp draws from the replicate of the tuning
-# namespace after those of the warmup's start (1) and its chains (2 to 33).
-BLOCK_STREAM = 2 + WARMUP_CHAINS
 
 
 class Auto(Kernel):
@@ -92,7 +61,7 @@ class Auto(Kernel):
 
     ``kernel="auto"``, the default, or ``kernel=Auto(...)``, makes this choice the
     sampler's first tuning step. From draws of the initial distribution given,
-    :math:`\pi_0`, it chooses one of six strategies:
+    :math:`\pi_0`, it chooses one of eight strategies:
 
     1. ``"random_walk"``, for a target without a gradient: random-walk Metropolis,
        tuned as for ``kernel="rwmh"``, from :math:`\pi_0`.
@@ -106,15 +75,29 @@ class Auto(Kernel):
     3. ``"warped_exponential"``: otherwise in 2 or more dimensions, when
        :func:`~telescopic.warps.detect_exponential_warp` finds a funnel's exponential
        scaling at the draws, the same mixture through that warp.
-    4. ``"warped_shear"``: in 2 or more dimensions, when the target has one mode and
-       :func:`~telescopic.warps.detect_polynomial_shear` finds a curved ridge there, the
-       same mixture through the shear.
-    5. ``"multimodal"``: with several modes, a mixture of MALA with the Laplace
+    4. ``"warped_laplace"``: otherwise in 2 or more dimensions, when the mode search finds
+       no mode, or one whose Gaussian fits the target poorly, and
+       :func:`~telescopic.warps.detect_laplace_block_warp` finds one to three coordinates
+       given which the others are close to Gaussian, as the scales of a hierarchical model
+       with a likelihood that is not Gaussian. MALA and an independence proposal, with
+       weight 0.5 each, run through the :class:`~telescopic.warps.LaplaceBlockWarp`. Where
+       fewer than half of the draws of its fit are effective, a tenth of the steps are those
+       of :class:`~telescopic.kernels.HMC` without the warp.
+    5. ``"warped_shear"``: otherwise in 2 or more dimensions, when the target has one mode
+       and :func:`~telescopic.warps.detect_polynomial_shear` finds a curved ridge there,
+       the mixture of ``"warped_block"``, with weights 0.85 and 0.15, through the shear. A
+       ridge whose Gaussian fits poorly can already have taken strategy 4.
+    6. ``"multimodal"``: with several modes, a mixture of MALA with the Laplace
        covariance of the mode of largest mass (weight 0.55) and an independence
        proposal over all the modes
        (:meth:`~telescopic.kernels.MixtureStudentT.from_modes`, weight 0.45).
-    6. ``"unimodal"``: with one mode, MALA with its Laplace covariance, mixed up to 8
+    7. ``"unimodal"``: with one mode, MALA with its Laplace covariance, mixed up to 8
        dimensions with a Student-:math:`t_4` independence proposal at the mode.
+    8. ``"pilot"``: with no warp and no mode, MALA (weight 0.85) and an independence
+       proposal (0.15), tuned on pilot chains that start where a warm-up of Hamiltonian
+       chains ended. Before, the Laplace block is looked for again from the states of the
+       warm-up, with one to four coordinates that set the scale of the others, and the
+       strategy is ``"warped_laplace"`` when one is found.
 
     The modes are those of :func:`~telescopic.tuning.find_modes` from the draws of
     :math:`\pi_0`, together with the modes given. A mode whose basin holds none of these
@@ -122,21 +105,49 @@ class Auto(Kernel):
     the estimates can be confidently wrong. Supply the modes you know.
 
     The fitted initial distribution replaces :math:`\pi_0` for the pilot pairs and the
-    replicates: a Gaussian at 1.3 times the Laplace covariance of the one mode, a
-    Gaussian mixture over the modes at 1.25 times theirs with the proposal's weights,
-    or, through a warp, the last 20 states of 32 uncoupled chains of the tuned kernel
-    run for 25 steps. :math:`\pi_0` serves only to inspect the target, to tune the
-    kernel of a random walk and to replace a draw of a warp's start where the density
-    is zero. For ``"unimodal"`` and ``"multimodal"``, the Laplace covariance is MALA's,
-    and its step size is tuned by dual averaging from 4 draws of the fitted start, a
-    draw of density zero replaced by the mode, without adaptive Metropolis pilot chains
-    (:class:`~telescopic.tuning.TuningReport` gives the fields this leaves unset). For
-    ``"warped_block"`` likewise, the pullback being close to :math:`\mathcal N(0, I)`,
-    MALA's covariance and the scale of its :math:`t_5` independence proposal are
-    :math:`I`. The other strategies tune every unset
-    parameter as the kernel's own ``tune`` does: the random walk's covariance, and
-    through another warp MALA's covariance and the independence proposal, from adaptive
+    replicates: a Gaussian at 1.3 times the Laplace covariance of the one mode, a Gaussian
+    mixture over the modes at 1.25 times theirs with the proposal's weights, or, through a
+    warp and for ``"pilot"``, the last 20 states of 32 uncoupled chains of the tuned kernel
+    run for 25 steps. :math:`\pi_0` serves only to inspect the target, to start the
+    warm-up, to tune the kernel of a random walk and to replace a draw of a warp's start
+    where the density is zero. For ``"unimodal"`` and ``"multimodal"``, the Laplace
+    covariance is MALA's, and its step size is tuned by dual averaging from 4 draws of the
+    fitted start, a draw of density zero replaced by the mode, without adaptive Metropolis
+    pilot chains (:class:`~telescopic.tuning.TuningReport` gives the fields this leaves
+    unset). For ``"warped_block"`` likewise, the pullback being close to
+    :math:`\mathcal N(0, I)`, MALA's covariance and the scale of its :math:`t_5`
+    independence proposal are :math:`I`. ``"warped_laplace"`` takes :math:`I` too, and as
+    its proposal :math:`\mathcal N(0, I)` or the :math:`t_5`, whichever the target accepts
+    more often in 256 independent draws of each; each of its 32 chains starts where 8 draws
+    of that proposal alone lead. Where fewer than half of the draws of the fit are effective,
+    it takes the mean and the variances of pilot chains in the warp's coordinates instead if
+    proposals are then accepted sooner. The other strategies tune every unset parameter as the
+    kernel's own ``tune`` does: the random walk's covariance, and through another warp and
+    for ``"pilot"`` MALA's covariance and the independence proposal, from adaptive
     Metropolis pilot chains, then MALA's step size by dual averaging.
+
+    The fits that decide for ``"warped_laplace"`` are measured by independent draws: their
+    importance weights :math:`w` give the effective share
+    :math:`(\sum w)^2 / (n \sum w^2)`, which is 1 for an exact fit. A mode's Gaussian with
+    0.5 or more in 256 draws is kept and no Laplace block looked for. A block's warp is
+    used when its share, in 1,024 draws, exceeds 0.2 and that of the mode's Gaussian; not,
+    though, when the mean of :math:`w`, the mass that the draws show, is more than :math:`e`
+    times larger for that Gaussian, or :math:`e^3` times where its share is at most 0.2. The
+    points where the mode search ended also serve to look for a second mode of the block.
+
+    The warm-up runs where neither a warp nor a mode is found. From the first draws of
+    :math:`\pi_0`, 16 uncoupled chains of Hamiltonian Monte Carlo run for 320 iterations of 1
+    to 32 leapfrog steps each, and adapt their step sizes and a shared diagonal metric. The
+    number of iterations is doubled, up to 2,560, while the median log-density of most chains
+    is higher over the last quarter of them than over the quarter before it. A block close to
+    Gaussian is then looked for from their later states. Its warp is used when at least half of
+    1,024 independent draws of its fit are effective, or, where pairs of ``"pilot"`` do not
+    meet soon, when the target accepts at least 0.2 of them. Otherwise, or without a warp,
+    ``"pilot"`` is used, tuned from the chains' last states. A chain of the warm-up that
+    stops moving, or ends more than :math:`10d` below the median log-density of the chains,
+    is left out with a note, and with a warning where it still moved or its density is as
+    high as another's. In one dimension, and with
+    ``detect_warps=False``, ``"pilot"`` is used without this search.
 
     The Laplace fit of ``"unimodal"`` and ``"multimodal"`` is checked with 32 such chains
     from the fitted start. Where some of them do not move in their last 19 steps, or the step
@@ -152,24 +163,23 @@ class Auto(Kernel):
     with mass that the kernel rarely visits.
 
     When a strategy fails, it falls back and emits an
-    :class:`~telescopic.warnings.InputWarning` naming the strategy it uses instead: a
-    warp that maps a draw of :math:`\pi_0` to a point that is not finite gives way to the
-    mode search; a found mode along some direction of which the variance of the draws
-    exceeds :math:`10^7` times the Laplace variance, each coordinate scaled by the draws'
-    standard deviation, where the gradient probes also find a funnel, is dropped as a
-    funnel's neck; one is dropped as too flat for its Laplace start where the log-density
-    falls by more than 0.5 within :math:`10^{-3.5}` Laplace standard deviations along an
-    axis; and a mode search left with no mode, with none given, gives way
-    to ``"random_walk"``. A Gaussian block whose warp the detector refuses because more
-    than :math:`10^{-6}` of the driver's mass lies beyond its grid's refined cells warns
-    too, with a :class:`~telescopic.warnings.ConvergenceWarning` from
+    :class:`~telescopic.warnings.InputWarning` naming the strategy it uses instead: a warp
+    that maps a draw of :math:`\pi_0` to a point that is not finite gives way to the mode
+    search; a found mode along some direction of which the variance of the draws exceeds
+    :math:`10^7` times the Laplace variance, each coordinate scaled by the draws' standard
+    deviation, where the gradient probes also find a funnel, is dropped as a funnel's neck;
+    one is dropped as too flat for its Laplace start where the log-density falls by more
+    than 0.5 within :math:`10^{-3.5}` Laplace standard deviations along an axis; and a mode
+    search left with no mode, with none given and no warp found, gives way to ``"pilot"``.
+    A Gaussian block whose warp the detector refuses because more than :math:`10^{-6}` of
+    the driver's mass lies beyond its grid's refined cells warns too, with a
+    :class:`~telescopic.warnings.ConvergenceWarning` from
     :func:`~telescopic.warps.detect_gaussian_block_warp`: the strategies after it gave
-    invalid intervals for the driver on such targets. Whenever the detector grew a
-    grid that ends at no edge of the support, accepted or not, the report's ``marginal``
-    holds the detector's marginal of the
-    driver at up to three quantiles, and the run warns when its estimates miss it
-    (:func:`~telescopic.diagnostics.issues`). An error in tuning the chosen
-    kernel raises, as it does for that kernel given directly.
+    invalid intervals for the driver on such targets. Whenever the detector grew a grid
+    that ends at no edge of the support, accepted or not, the report's ``marginal`` holds
+    the detector's marginal of the driver at up to three quantiles, and the run warns when
+    its estimates miss it (:func:`~telescopic.diagnostics.issues`). An error in tuning the
+    chosen kernel raises, as it does for that kernel given directly.
 
     It draws only from the tuning namespace of the seed, so the estimates stay
     unbiased, and it is deterministic under the seed: :meth:`CoupledSampler.resume
@@ -186,9 +196,9 @@ class Auto(Kernel):
     max_modes : int
         The most modes the search keeps, at least 1; the modes given are kept besides.
     detect_warps : bool
-        Whether to look for a Gaussian block, an exponential or a shear warp. The first
-        two are looked for only when no modes are given. With ``lower`` or ``upper``
-        they are looked for on the unbounded scale.
+        Whether to look for a Gaussian block, an exponential, a Laplace block or a shear
+        warp. The first three are looked for only when no modes are given. With ``lower``
+        or ``upper`` they are looked for on the unbounded scale.
 
     Notes
     -----
@@ -196,23 +206,30 @@ class Auto(Kernel):
     and for a target with a gradient: :math:`n(2d + 1)` gradient evaluations at the first
     :math:`n` = ``min(16, max(8, 2d))`` draws of finite density and :math:`2(d + 1)` for
     the block detector, and when the curvature of the quadratic coordinates changes, up to
-    :math:`(d + 1)^2` per test of the block, and when it finds one, :math:`d` per node of the
-    driver's grid, which had 50 to 2,000 nodes on the targets measured, and 960 log-density
-    evaluations for its spike check;
-    about :math:`16d` gradient evaluations for the exponential warp, and :math:`3d` more
-    per coordinate that they show to scale others,
-    the L-BFGS-B searches of :func:`~telescopic.tuning.find_modes`
-    from all the draws, :math:`2d + 1` log-density evaluations per mode found and
-    :math:`2d` gradients per mode given, the shear probe's at one mode, and the 32 chains of
-    25 steps. The kernel's tuning follows: for ``"warped_block"``, ``"unimodal"`` whose fit
-    passes its check and ``"multimodal"``, the 1000 steps of dual averaging on 4 chains;
-    otherwise the kernel's own ``tune``, whose adaptive Metropolis pilot runs rounds of
-    :math:`\max(2000, 200d, 10d^2)` steps on 4 chains first, one unless its start is far
-    narrower than the target.
+    :math:`(d + 1)^2` per test of the block, and when it finds one, :math:`d` per node of
+    the driver's grid, which had 50 to 2,000 nodes on the targets measured, and 960
+    log-density evaluations for its spike check; about :math:`16d` gradient evaluations for
+    the exponential warp, and :math:`3d` more per coordinate that they show to scale
+    others, the L-BFGS-B searches of :func:`~telescopic.tuning.find_modes` from all the
+    draws, :math:`2d + 1` log-density evaluations per mode found and :math:`2d` gradients
+    per mode given, the shear probe's at one mode, and the 32 chains of 25 steps. Looking
+    for a Laplace block adds the gradient evaluations of
+    :func:`~telescopic.warps.detect_laplace_block_warp` and, beside its log-density
+    evaluations, up to 768: 256 for the Gaussian at the mode and 512 to choose the
+    independence proposal. The warm-up costs about 84,000 gradient evaluations, 16.5 for
+    each of the 320 iterations of its 16 chains, and up to 8 times that where most
+    chains still climb, or seem to by chance, and the look for a Laplace block after it
+    adds its own. The kernel's tuning follows: for ``"warped_block"``,
+    ``"warped_laplace"``, ``"unimodal"`` whose fit passes its check and ``"multimodal"``,
+    the 1000 steps of dual averaging on 4 chains, after an adaptive Metropolis pilot where
+    ``"warped_laplace"`` refits a block found after a warm-up; otherwise the kernel's own ``tune``,
+    whose adaptive Metropolis pilot runs rounds of :math:`\max(2000, 200d, 10d^2)` steps on
+    4 chains first, one unless its start is far narrower than the target.
 
-    The strategies, their constants and the fitted starts are those of the planner of
-    Biprateep Dey (pull request #220 of telescopic), without its own pilot, its control
-    variates, its step-size scan and its strategy for singular necks.
+    The strategies but ``"warped_laplace"`` and ``"pilot"``, their constants and the fitted
+    starts are those of the planner of Biprateep Dey (pull request #220 of telescopic),
+    without its own pilot, its control variates, its step-size scan and its strategy for
+    singular necks.
 
     Examples
     --------
@@ -370,8 +387,12 @@ class Auto(Kernel):
                     notes.append(f"found {warp!r} from gradient probes at {len(points)} draws")
                     return (*warped, "warped_exponential")
         found = self._modes(choice, dist, points, len(draws))
+        if self.detect_warps and self.modes is None and d >= 2:
+            plan = choice.laplace_block(found, points)
+            if plan is not None:
+                return plan
         if found is None:
-            return None
+            return choice.after_warm_up(draws, self.detect_warps and d >= 2)
         modes, covs = found
         if self.detect_warps and len(modes) == 1 and d >= 2:
             shear = detect_polynomial_shear(target, modes[0], np.linalg.inv(covs[0]), covs[0])
@@ -400,12 +421,15 @@ class Auto(Kernel):
         found: FloatArray = np.zeros((0, d))
         found_covs: FloatArray = np.zeros((0, d, d))
         try:
-            found, found_covs = find_modes(
-                target, dist, choice.plan_root, max_modes=self.max_modes
-            )
+            optima = _climb_from(target, _mode_starts(dist, choice.plan_root))
+            choice.ends = np.array([*optima.modes, *optima.rejected])
+            found, found_covs = optima.kept(self.max_modes)
         except ValueError as error:
             if not given:
-                choice.fallbacks.append(f"found no mode ({error})")
+                reason = f"found no mode ({error})"
+                choice.fallbacks.append(reason)
+                if choice.ends is not None:  # the search ended, at no mode
+                    choice.modeless.append(reason)
                 return None
             notes.append(f"the search found no mode ({error})")
         # A funnel's neck is a true local maximum of extreme curvature; centering there
@@ -427,10 +451,13 @@ class Auto(Kernel):
             (flat, "near-zero curvature"),
         ):
             if dropped.any():
-                choice.fallbacks.append(
+                reason = (
                     f"dropped {int(dropped.sum())} found mode{'' if dropped.sum() == 1 else 's'} "
                     f"of {kind}"
                 )
+                choice.fallbacks.append(reason)
+                if dropped is neck:
+                    choice.modeless.append(reason)
         found, found_covs = found[~(neck | flat)], found_covs[~(neck | flat)]
         if not given and not len(found):
             return None
@@ -497,174 +524,3 @@ def _is_flat(target: Target, mode: FloatArray, cov: FloatArray) -> bool:
     log_probs = target.log_prob(np.concatenate([mode[None, :], mode + offsets, mode - offsets]))
     after, before = np.split(log_probs[0] - log_probs[1:], 2)
     return bool((np.minimum(after, before) > 0.5).any())
-
-
-@dataclass
-class _Choice:
-    # One choice: the target; the seed of the chosen kernel's tuning, and that of the
-    # choice's own streams, replicates of the tuning namespace below the seed of that
-    # namespace, which that tuning never reads; and what the report and the warning say.
-    target: Target
-    root: Any
-    plan_root: Any
-    notes: list[str] = field(default_factory=list)
-    fallbacks: list[str] = field(default_factory=list)
-    marginal: tuple[int, FloatArray, FloatArray] | None = None
-
-    def laplace(
-        self, modes: FloatArray, covs: FloatArray
-    ) -> tuple[Kernel, TuningReport | None, Distribution, str]:
-        # The tuned kernel, its report, the start and the strategy of the multimodal or the
-        # unimodal strategy, from the modes in decreasing order of mass and their Laplace
-        # covariances. The Laplace fit gives MALA's covariance, so no adaptive Metropolis
-        # pilot runs: dual averaging starts from the draws of the start that the pilot chains
-        # would have started from (#235, #257: the same variance and meeting times at a
-        # lower cost).
-        target, d = self.target, modes.shape[1]
-        others: list[Kernel] = []
-        weights: Any = None
-        if len(modes) > 1:
-            proposal = MixtureStudentT.from_modes(
-                target, modes, covs=covs, scale=MODE_SCALE, weight_floor=WEIGHT_FLOOR
-            )
-            start: Distribution = MixtureStudentT(
-                modes, MODE_SCALE * covs, weights=proposal.weights, df=None
-            )
-            others, weights, strategy = [Independence(proposal)], MULTIMODAL_WEIGHTS, "multimodal"
-        else:
-            start, strategy = Normal(modes[0], UNIMODAL_START_SCALE * covs[0]), "unimodal"
-            weight = next((w for most, w in UNIMODAL_INDEPENDENCE if d <= most), None)
-            if weight is not None:
-                t4 = MultivariateT(modes[0], UNIMODAL_PROPOSAL_SCALE * covs[0], df=4)
-                others, weights = [Independence(t4)], [1 - weight, weight]
-        starts = _chain_starts(start, self.root, 1)[:, 0]
-        # A draw of density 0, as where a bounded support cuts the Laplace start, may never
-        # move and would drive the step size to 0: it starts at the mode instead, and so does
-        # one where a finite penalty stands for it.
-        starts[outside_support(target, starts, modes[0])] = modes[0]
-        generator = replicate_generator(self.plan_root, TUNING, 1)
-        x = np.array([draw(start, generator, d) for _ in range(WARMUP_CHAINS)])
-        x[outside_support(target, x, modes[0])] = modes[0]
-        one = len(modes) == 1
-        try:
-            mala = MALA(cov=covs[0])._with_tuned_step_size(target, starts, self.root, strict=one)
-            kernel: Kernel = Mixture([mala, *others], weights) if others else mala
-            states, stuck = self.warmup(kernel, x)
-            misfit = bool(stuck.any())
-        except _StepSizeError:
-            if not one:
-                raise
-            misfit = True
-        if misfit and one:
-            # The Laplace fit reaches places that its own steps never leave, so it is not the
-            # target's shape: a pilot fits the kernel, as through a warp. Its start is that
-            # fit, so its width says nothing of the user's.
-            self.notes.append(
-                "the Laplace fit is not the target's shape: a pilot fitted the kernel"
-            )
-            kernel, report = _mixture().tune(target, Empirical(x), self.root)
-            report = replace(cast(TuningReport, report), initial_width=None)
-            return kernel, report, self.start(*self.warmup(kernel, x)), strategy
-        if misfit:
-            start = self.start(states, stuck)
-        return kernel, TuningReport(modes[0], covs[0]), start, strategy
-
-    def warped(
-        self, warp: Warp, center: FloatArray, points: FloatArray, cov: FloatArray | None = None
-    ) -> tuple[Kernel, TuningReport | None, Distribution] | None:
-        # The warped strategy: the kernel through the warp, tuned from a Gaussian in u about
-        # center mapped to x, its report, and the start of warmup draws; None, with the
-        # fallback recorded, when the warp cannot be used. With cov, the pullback's
-        # covariance, only the step size is tuned; without it, the Gaussian has the Laplace
-        # covariance and a pilot fits the kernel's.
-        target = self.target
-        u_points = warp.x_to_u(points)
-        if not np.isfinite(u_points).all():
-            self.fallbacks.append(
-                f"found {warp!r}, which maps a draw of the initial distribution to a point "
-                "that is not finite"
-            )
-            return None
-        pulled = _PullbackTarget(target, warp, cache=False)
-        if not pulled.log_prob(center[None, :])[0] > -np.inf:
-            center = np.median(u_points, axis=0)
-        width = cov
-        if width is None:
-            try:
-                width = laplace_covariance(pulled, center)
-            except ValueError as error:
-                self.fallbacks.append(f"found {warp!r}, but in its unwarped coordinates {error}")
-                return None
-        generator = replicate_generator(self.plan_root, TUNING, 1)
-        u = (
-            center
-            + generator.standard_normal((WARMUP_CHAINS, len(center))) @ np.linalg.cholesky(width).T
-        )
-        with np.errstate(over="ignore", invalid="ignore"):
-            x = warp.u_to_x(u)
-        # A start of density 0, or not finite, is replaced by a draw of the initial
-        # distribution.
-        outside = ~np.isfinite(x).all(axis=1)
-        inside = points[np.argmax(target.log_prob(points))]
-        outside[~outside] = outside_support(target, x[~outside], inside)
-        if outside.any():
-            points = points[~outside_support(target, points, inside)]
-            x[outside] = points[generator.integers(len(points), size=int(outside.sum()))]
-        report: TuningReport | None
-        if cov is None:
-            tuned, report = Pullback(_mixture(), warp).tune(target, Empirical(x), self.root)
-        else:  # no adaptive Metropolis pilot, as in laplace
-            mala = MALA(cov=cov)._with_tuned_step_size(
-                pulled, warp.x_to_u(x[:N_CHAINS]), self.root
-            )
-            proposal = Independence(MultivariateT(center, cov, df=5))
-            tuned = Pullback(Mixture([mala, proposal], WARPED_WEIGHTS), warp)
-            report = TuningReport(center, cov)
-        return tuned, report, self.start(*self.warmup(tuned, x))
-
-    def warmup(self, tuned: Kernel, x: FloatArray) -> tuple[FloatArray, BoolArray]:
-        # The last states of uncoupled chains of the tuned kernel from the rows of x, of shape
-        # (steps, chains, d), and which chains did not move in them.
-        draws = tuning_draws(self.plan_root, len(x), 2)
-        state = tuned.init_state(self.target, x)
-        kept = []
-        for step in range(WARMUP_STEPS):
-            state, _ = tuned.step(self.target, state, draws)
-            if step >= WARMUP_BURN:
-                kept.append(state.x.copy())
-        states = np.asarray(kept)
-        return states, (states == states[0]).all(axis=(0, 2))
-
-    def start(self, states: FloatArray, stuck: BoolArray) -> Distribution:
-        # The start at the states of the warmup chains that moved. The tuned step can be far too
-        # large at a draw out in a tail, and pairs that start there never meet. A chain stuck
-        # where the density is as high as where the others move may sit in a region that the
-        # kernel misses, so it warns.
-        if stuck.any():
-            count = f"{int(stuck.sum())} of the {len(stuck)}"
-            message = (
-                f"{count} warmup chains of the automatic mode's tuned kernel did not move in "
-                f"their last {len(states) - 1} steps"
-            )
-            if stuck.all():
-                message += (
-                    ": the kernel does not fit the target, and its pairs may never meet; try "
-                    'kernel="rwmh", or an initial distribution closer to the target'
-                )
-                warn(message, ConvergenceWarning)
-            else:
-                message += ", and its start leaves them out"
-                log_probs = self.target.log_prob(states[-1])
-                states = states[:, ~stuck]
-                if log_probs[stuck].max() >= log_probs[~stuck].min():
-                    message += (
-                        ": if the region where they sit holds mass, the kernel rarely visits it "
-                        'and the error bars are too small; compare with kernel="rwmh"'
-                    )
-                    warn(message, ConvergenceWarning)
-            self.notes.append(message)
-        return Empirical(states.reshape(-1, states.shape[2]))
-
-
-def _mixture() -> Kernel:
-    return Mixture([MALA(), Independence()], WARPED_WEIGHTS)

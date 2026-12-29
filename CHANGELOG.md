@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `telescopic.warps.LaplaceBlockWarp` standardizes the coordinates that are close to
+  Gaussian given one to four others, as the effects of a logistic regression given their
+  scales, through their Laplace approximation on a small grid.
+  `telescopic.warps.detect_laplace_block_warp(target, points, rng=None)` finds up to three
+  of these others and builds the warp from gradients.
 - `telescopic.testing.check_warp` compares a warp of your own with finite differences and
   returns a `WarpReport` that names what is wrong; the guide *Choose a kernel* has a
   section on writing one (#93).
@@ -18,6 +23,19 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- The automatic mode has a new strategy, `warped_laplace`. It runs through a
+  `LaplaceBlockWarp` where the mode search finds no mode, or one whose Gaussian fits the
+  target poorly, and the warp fits better, as on hierarchical models with a likelihood
+  that is not Gaussian or with two to four scales. Where the warp's fit is not close, a
+  tenth of the steps are `HMC` without it.
+- With a gradient, the automatic mode no longer falls back to the random walk where it
+  finds neither a warp nor a mode. It runs a warm-up of Hamiltonian chains, 84,000 to
+  680,000 gradient evaluations, and looks for a `LaplaceBlockWarp` of one to four drivers from their
+  states. Without one, it tunes MALA mixed with an independence proposal from their last
+  states, the new strategy `pilot`.
+- `estimate` also takes control variates where the kernel is a `Mixture` whose first
+  component is a `Pullback`, or a `Pullback` within another, on the scale of their warps.
+- `telescopic.warps` is now a package of several modules, with the same import paths.
 - `detect_exponential_warp` takes `delta` in standard deviations of `points`, and
   `min_gamma` and `max_gamma` per conditional standard deviation of the driver. The
   default `max_gamma` is now 10.

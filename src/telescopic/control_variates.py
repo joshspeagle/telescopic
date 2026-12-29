@@ -43,7 +43,8 @@ def control_variate_estimate(
     support and vanishes at its edge (Assaraf & Caffarel 1999; Mira, Solgi & Imparato
     2013). :math:`u = x` for a plain kernel; for a :class:`~telescopic.warps.Pullback`,
     :math:`u = T^{-1}(x)` and :math:`\tilde\pi` is the pulled-back density, which
-    vanishes at the edge of a box that the warp maps onto. The replicates fall into 4
+    vanishes at the edge of a box that the warp maps onto; the scale of a
+    :class:`~telescopic.kernels.Mixture` is that of its first component. The replicates fall into 4
     folds by their position modulo 4, and the replicates :math:`a_r = \hat\pi_r(h)` of
     fold :math:`I` are adjusted by weights fitted on the other three,
 
@@ -120,8 +121,7 @@ def control_variate_estimate(
         Returning the plain estimate of :meth:`~telescopic.Result.estimate`: where the
         run evaluated a log-density of ``-inf``, or one more than :math:`10^5` below those
         of its starts (``result.n_outside_support``), so that its support may end where
-        the density does not vanish; where the kernel holds a ``Pullback`` below its top;
-        where some fold has at most :math:`2d + 2` training replicates. Keeping the
+        the density does not vanish; where some fold has at most :math:`2d + 2` training replicates. Keeping the
         estimate: where the Stein terms of some training folds do not average to 0, which
         leaves those folds unadjusted.
 
@@ -261,14 +261,6 @@ def _plain_reason(result: Result) -> str:
             f"than {PENALTY:g} below those of its starts, as a finite penalty is, so its "
             "support may end where the density does not vanish, which biases Stein "
             "control variates. Run through a Pullback whose warp maps onto the support"
-        )
-    # A Pullback's description starts its kernel's; a loaded kernel is its description.
-    kernel = result.kernel
-    text = kernel if isinstance(kernel, str) else repr(kernel)
-    if "Pullback(" in text.removeprefix("Pullback("):
-        return (
-            "the kernel holds a Pullback below its top, whose scale the control "
-            "variates cannot take"
         )
     n = result.measure.n_replicates
     if n - -(-n // _FOLDS) <= 2 * result.ndim + 2:

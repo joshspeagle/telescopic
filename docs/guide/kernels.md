@@ -453,11 +453,21 @@ $x$ bit for bit; a warp that fits badly makes pairs meet later.
   parameters, the detector orders the block by minimum degree so that $L$ stays sparse,
   and keeps that order if the factors stay in its pattern over the whole grid. A step
   then costs in proportion to the entries of $L$ rather than to $r^2$.
+- {class}`telescopic.warps.LaplaceBlockWarp` is for a target whose other coordinates are
+  close to Gaussian given one to four drivers $\theta$, as the effects of a logistic
+  regression are given their scales. It sets $\theta = G(u_D)$ and
+  $x_R = m(\theta) + L(\theta)^{-\top} u_R$, with the same $m$ and $L$ as above: the mode
+  of the block and the factor of its precision there, which is the Laplace approximation
+  of the block at $\theta$. $G$ maps one driver at a time through the quantiles of its
+  fitted distribution given those before it (the Rosenblatt transform). The warp
+  interpolates $m$, $L$ and the marginal of $\theta$ between the nodes of a small grid.
+  The target in $u$ is close to the standard Gaussian where the block is close to Gaussian,
+  and a poor fit only makes pairs meet later.
 - {class}`telescopic.warps.BoxWarp` maps $\mathbb R^d$ onto a box, by a softplus for a
   coordinate with one bound and a logistic function for one with two. The `lower` and
   `upper` arguments of {func}`telescopic.sample` wrap the kernel in it
   ([Declared bounds](log-density.md#declared-bounds)).
-- Three detectors look for these shapes from gradient evaluations and return a warp, or
+- Four detectors look for these shapes from gradient evaluations and return a warp, or
   `None`. Call them before the run, on initial or pilot draws or on a mode and its
   negative Hessian, found with random numbers of their own. The estimates are then
   unbiased whatever they return, but for the case of the next point.
@@ -469,6 +479,15 @@ $x$ bit for bit; a warp that fits badly makes pairs meet later.
   driver. It then builds the warp on a grid of the driver, from $d$ evaluations for each
   node, and returns `None` where no block is Gaussian to working precision or the
   driver's marginal density exceeds the warp's by more than 1 nat.
+  {func}`~telescopic.warps.detect_laplace_block_warp` needs no exact Gaussian. It takes as
+  drivers the coordinates that leave the others closest to Gaussian, finds the mode of the
+  others at each node of the drivers' grid by Newton's method, and measures the fit with
+  1,024 independent draws. It adds drivers, up to three, until 50% of the draws are
+  effective, and returns the best warp found. Draws of a fit cannot show mass that the fit
+  misses, so the detector also looks elsewhere. It returns `None` where an end of the grid
+  leaves mass past it, as for a scale with a tail so long that Newton's method no longer
+  finds the block's mode in it, and where the points lead to a second mode of the block or
+  of the drivers.
 - A Gaussian block warp can keep the chains from mass that lies beyond its grid. Its
   detector therefore returns `None`, with a
   {class}`~telescopic.warnings.ConvergenceWarning`, when more than $10^{-6}$ of the
@@ -679,18 +698,58 @@ Auto first considers the applicable warp and mode-based strategies.
 
 | Strategy | When | Kernel | Initial distribution |
 |---|---|---|---|
-| `random_walk` | the target has no gradient, or Auto falls back after finding no viable mode | `RandomWalk` | the one given |
+| `random_walk` | the target has no gradient | `RandomWalk` | the one given |
 | `warped_block` | in 2 or more dimensions, with no modes given, {func}`~telescopic.warps.detect_gaussian_block_warp` finds every coordinate but one jointly Gaussian given that one | `Pullback` of 0.85 MALA and 0.15 `Independence` | up to 640 warmup states of the tuned kernel |
 | `warped_exponential` | in 2 or more dimensions, with no modes given, {func}`~telescopic.warps.detect_exponential_warp` finds a funnel | the same, through the exponential warp | up to 640 warmup states of the tuned kernel |
-| `warped_shear` | in 2 or more dimensions, one mode, and {func}`~telescopic.warps.detect_polynomial_shear` finds a ridge there | the same, through the shear | up to 640 warmup states of the tuned kernel |
+| `warped_laplace` | otherwise in 2 or more dimensions, with no modes given, the search finds no mode, or one whose Gaussian fits poorly, and {func}`~telescopic.warps.detect_laplace_block_warp` finds the others close to Gaussian given one to three coordinates; or, after a warm-up, a second search finds them close to Gaussian given one to four | `Pullback` of 0.5 MALA and 0.5 `Independence`, with a tenth of `HMC` without the warp where the fit is not close | up to 640 warmup states of the tuned kernel |
+| `warped_shear` | otherwise in 2 or more dimensions, one mode, and {func}`~telescopic.warps.detect_polynomial_shear` finds a ridge there | `Pullback` of 0.85 MALA and 0.15 `Independence`, through the shear | up to 640 warmup states of the tuned kernel |
 | `multimodal` | several modes | 0.55 MALA with the Laplace covariance of the largest mode, 0.45 `Independence` with a `MixtureStudentT` over the modes | a Gaussian mixture over the modes, at 1.25 times their Laplace covariances |
-| `unimodal` | one mode | MALA with its Laplace covariance, mixed up to 8 dimensions with a Student-$t_4$ `Independence` at the mode | a Gaussian at the mode, at 1.3 times its Laplace covariance; or, where the Laplace fit is not the target's shape, the kernel and the start of `warped_shear` without a warp |
+| `unimodal` | one mode | MALA with its Laplace covariance, mixed up to 8 dimensions with a Student-$t_4$ `Independence` at the mode | a Gaussian at the mode, at 1.3 times its Laplace covariance; or, where the Laplace fit is not the target's shape, a kernel and a start like those of `pilot`, without its warm-up |
+| `pilot` | no warp and no mode | 0.85 MALA and 0.15 `Independence`, tuned from the end of a warm-up of Hamiltonian chains | up to 640 warmup states of the tuned kernel |
 
-Three strategies run no adaptive Metropolis chains, but for the exception below, and tune
-only MALA's step size, by dual averaging on four chains from the fitted initial
-distribution. `multimodal` and `unimodal`
-take the covariance from the Laplace fit, and `warped_block` takes $I$, since its target is
-close to $\mathcal N(0, I)$ on the unwarped scale. Their `result.tuning` holds that
+The strategy `warped_laplace` is for hierarchical models whose likelihood is not Gaussian,
+such as a logistic regression with random effects, and for models with two to four
+scales. It decides by the fit it measures: from independent draws of a fit, with importance
+weights $w$, the effective share is $(\sum w)^2 / (n \sum w^2)$, which is 1 for an exact
+fit. Auto looks for a Laplace block when the share of the one mode's Gaussian is below 0.5,
+or when no mode was found, as in a hierarchical model whose density grows without bound as
+a scale goes to 0. It uses the block's warp when its share exceeds both 0.2 and that of the
+mode's Gaussian, unless the warp misses mass that this Gaussian has. The mean of $w$
+estimates the mass where the draws land. A warp whose mean weight is more than $e$ times
+smaller than that of the Gaussian is not used, or more than $e^3$ times smaller where the
+Gaussian's share is at most 0.2 and its mean weight is noisy. The notes give the drivers and
+the share, or why there is no warp. The mode search has run by then, and its warning that
+some optimizations ended at no mode can come before a good fit of the block. The share says
+nothing about a region that the fit does not reach, such as a mode that the search missed.
+
+A curved ridge with one mode, such as a banana, can take `warped_laplace` too, when the
+Gaussian at its mode fits poorly. The shear is tried after it.
+
+The strategy `pilot` is for a target on which the draws of the initial distribution show
+neither a warp nor a mode. Auto first runs a
+warm-up of 16 uncoupled Hamiltonian Monte Carlo chains from these draws, of 320 iterations
+with 1 to 32 leapfrog steps each. It costs about 84,000 gradient evaluations. While most of
+the chains still climb in log-density at the end, as where the scales of a target differ
+much, the number of iterations is doubled, up to 2,560 and 680,000 evaluations. Auto then
+looks for a Laplace block again, now from the states of the warm-up and with one to four
+drivers. It uses the block's warp (`warped_laplace`) when at least half of 1,024 independent
+draws of its fit are effective. With fewer, it uses the warp if the target accepts at least
+0.2 of them and most of 16 pairs of the kernel of `pilot` do not meet within 200 steps.
+Where fewer than half of the draws of a Laplace block's warp are effective, in this search
+or the first, adaptive Metropolis chains in $u$ also fit the mean and variance of each
+coordinate, and the kernel takes them if its proposals are then accepted sooner, unless the
+chains were caught in a place of little mass. A tenth of
+the steps are then Hamiltonian ones without the warp, which move a chain where the warp fits
+badly and its own steps are hardly ever accepted. Without such a warp it
+uses `pilot`, tuned from the chains' last states, whose pairs can meet late, and the notes
+say why there is none. In one dimension, and with `detect_warps=False`, Auto uses `pilot`
+without this search.
+
+Four strategies run no adaptive Metropolis chains, but for the exceptions above and below,
+and tune only MALA's step size, by dual averaging on four chains from the fitted initial
+distribution. `multimodal` and `unimodal` take the covariance from the Laplace fit, and
+`warped_block` and `warped_laplace` take $I$, since their target is close to
+$\mathcal N(0, I)$ on the unwarped scale. Their `result.tuning` holds that
 covariance as `cov` and its center as `mean`. Its `acceptance`, `rhat`, `n_steps` and
 `initial_width` are `None`, so the warnings about disagreeing tuning chains and about a
 start far wider than the target do not run. The other strategies tune on the
@@ -743,19 +802,19 @@ $-4$, and the run warns that one replicate holds most of a variance. The second 
 covers both modes, and its estimate is close to 0 with a small error bar.
 
 Auto continues to the next applicable strategy when it finds no suitable warp.
-It can emit an {class}`~telescopic.warnings.InputWarning` when it falls back or
-discards a mode. It skips a warp that maps a draw to a non-finite point. It also drops
-modes whose curvature is extreme for the spread of the draws in a funnel, and modes
-whose Laplace covariance is far wider than the density itself, as at the mode of
-$e^{-x^4}$. If mode
-search finds no viable mode and none was supplied, Auto falls back to the random walk.
-With `lower` or `upper`, it works on the unbounded scale: it maps the modes there, and
-looks for the warps there, so a hierarchical model whose scale is declared positive can
-run through the Gaussian block warp.
+It can emit an {class}`~telescopic.warnings.InputWarning` when it falls back or discards a
+mode. It skips a warp that maps a draw to a non-finite point. It also drops modes whose
+curvature is extreme for the spread of the draws in a funnel, and modes whose Laplace
+covariance is far wider than the density itself, as at the mode of $e^{-x^4}$. If the mode
+search is left with no mode and none was given, Auto looks for a Laplace block and then
+goes on to the warm-up of `pilot`, with an `InputWarning`. When it finds a block, a note
+replaces the warning, but for a mode dropped as too flat. With `lower` or `upper`, it
+works on the unbounded scale: it maps the modes there, and looks for the warps there, so a
+hierarchical model whose scale is declared positive can run through a block warp.
 
-`result.summary()` prints the strategy and tuning notes. When Auto tried the Gaussian
-block detector, the notes include the outcome, the reason for a rejection, and the
-number of detector evaluations. `result.n_log_prob` counts production evaluations.
+`result.summary()` prints the strategy and tuning notes. When Auto tried a block detector,
+the notes include the outcome, the reason for a rejection, and, for a warp it found, the
+number of gradient evaluations. `result.n_log_prob` counts production evaluations.
 A saved result keeps the strategy and the notes. A sampler that
 resumes a run chooses again from its seed, which gives the same kernel; it raises if the kernel's class
 differs from the run's, and warns if only its parameters do, or if it is given the run's
