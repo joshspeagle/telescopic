@@ -20,6 +20,8 @@ All notable changes to this project are documented here. The format follows
   distribution, which `n_log_prob` does not count.
 - Tuning warns when a step size collapses, as HMC's does at an undeclared edge of the
   support.
+- A benchmark of the automatic mode on 40 published Stan models, with its rules and
+  results, in `benchmarks/stan-posteriordb.md` (#94).
 
 ### Changed
 
