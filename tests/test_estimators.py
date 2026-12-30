@@ -119,9 +119,14 @@ def test_the_estimator_weights_refuse_invalid_settings(settings, error, message)
         correction_coefficients([5, 6, 7], *settings)
 
 
-@pytest.mark.parametrize("t", [[5, 6.5], [1e19]], ids=["fraction", "beyond int64"])
+@pytest.mark.parametrize(
+    "t",
+    [[5, 6.5], [1e19], np.array([2**63 + 5], dtype=np.uint64)],
+    ids=["fraction", "beyond int64", "unsigned beyond int64"],
+)
 def test_the_estimator_weights_refuse_times_that_are_not_integers(t):
-    # 6.5 was truncated to 6, and 1e19 cast to -2**63, which gave c_t = 0 for 1.
+    # 6.5 was truncated to 6, and 1e19 and 2**63 + 5 cast to negative times, which gave
+    # c_t = 0 for 1.
     with pytest.raises(ValueError, match="t must be integers"):
         correction_coefficients(t, 0, 5, 1, 1)
 
@@ -133,6 +138,15 @@ def test_the_estimator_weights_are_exact_up_to_the_largest_int64():
     counts = [sum((u - s) % lag == 0 for s in range(k, m + 1, thin)) for u in t.tolist()]
     expected = np.array(counts) / len(range(k, m + 1, thin))
     np.testing.assert_array_equal(correction_coefficients(t, k, m, lag, thin), expected)
+
+
+def test_the_estimator_weights_are_exact_for_a_lag_beyond_3e9():
+    # The congruence's product, here (lag - 1)**2, overflowed int64: the last weight was 0.
+    lag, thin = 3037000501, 3037000500
+    c = correction_coefficients([lag, lag + 1, thin + lag], 0, thin, lag, thin)
+    np.testing.assert_array_equal(c, [0.5, 0, 0.5])
+    # A single time took another path to int64.
+    assert correction_coefficients(thin + lag, 0, thin, lag, thin) == 0.5
 
 
 @pytest.mark.parametrize(

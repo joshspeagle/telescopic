@@ -102,6 +102,8 @@ All notable changes to this project are documented here. The format follows
   coordinates have very different scales.
 - `Result.plot_meeting_times` draws at most $2\sqrt n$ bars for $n$ pairs; on NumPy 1.26
   one late pair gave thousands.
+- `correction_coefficients` is exact for lags beyond $3 \times 10^9$, where its arithmetic
+  could overflow, and refuses unsigned times beyond int64, where it returned 0.
 
 ### Documentation
 
