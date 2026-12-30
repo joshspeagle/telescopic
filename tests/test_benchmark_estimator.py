@@ -8,7 +8,7 @@ from telescopic.engine import Settings
 
 
 def test_complete_intervals_use_all_replicates_for_cost_and_standard_error() -> None:
-    estimand = targets.rotated_gaussian(2).estimands[0]
+    estimand = targets.summary(targets.load("rotated_gaussian", 2))[0]
     records = [
         estimator.RunRecord(
             12,
@@ -45,7 +45,7 @@ def test_complete_intervals_use_all_replicates_for_cost_and_standard_error() -> 
 
 
 def test_censored_run_retains_cost_and_suppresses_aggregate_metrics() -> None:
-    estimand = targets.rotated_gaussian(2).estimands[0]
+    estimand = targets.summary(targets.load("rotated_gaussian", 2))[0]
     records = [
         estimator.RunRecord(
             12,
@@ -69,21 +69,21 @@ def test_censored_run_retains_cost_and_suppresses_aggregate_metrics() -> None:
 
 
 def test_frozen_random_walk_runner_scores_deterministic_independent_runs() -> None:
-    case = targets.rotated_gaussian(2)
+    case = targets.load("rotated_gaussian", 2)
     settings = Settings(20, 100, 20, 1, 500, True)
     kwargs = {"start": "matched", "proposal": "oracle", "runs": 3, "replicates": 15, "seed": 702}
     records = estimator.random_walk_runs(case, settings, **kwargs)
     assert records == estimator.random_walk_runs(case, settings, **kwargs)
     assert all(record.evaluations > 0 and record.censored == 0 for record in records)
     assert all(not record.assessed_warnings for record in records)
-    for estimand in case.estimands:
+    for estimand in targets.summary(case):
         values = [record.estimates[estimand.name].replicates for record in records]
         assert all(len(row) == 15 for row in values)
         assert len({tuple(row) for row in values}) == 3
 
 
 def test_frozen_random_walk_runner_keeps_a_censored_run_without_intervals() -> None:
-    case = targets.rotated_gaussian(10)
+    case = targets.load("rotated_gaussian", 10)
     settings = Settings(0, 1, 1, 1, 2, True)
     (record,) = estimator.random_walk_runs(
         case, settings, start="wide", proposal="identity", runs=1, replicates=10, seed=702
@@ -95,7 +95,7 @@ def test_frozen_random_walk_runner_keeps_a_censored_run_without_intervals() -> N
 
 
 def test_stationary_batch_means_counts_reference_cost_separately() -> None:
-    case = targets.rotated_gaussian(2)
+    case = targets.load("rotated_gaussian", 2)
     _, kernel = estimator.research.random_walk_setup(case, "matched", "oracle")
     result = estimator.batch_means_reference(case, kernel, batches=4, batch_size=25, seed=703)
     variances, cost = result
@@ -103,5 +103,5 @@ def test_stationary_batch_means_counts_reference_cost_separately() -> None:
         case, kernel, batches=4, batch_size=25, seed=703
     )
     assert cost == 101
-    assert variances.keys() == {estimand.name for estimand in case.estimands}
+    assert variances.keys() == {estimand.name for estimand in targets.summary(case)}
     assert all(variance > 0 for variance in variances.values())

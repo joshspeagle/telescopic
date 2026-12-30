@@ -30,7 +30,8 @@ the same pull request. The documentation states only what the code does now.
 | `_io.py` (saving and loading) | `guide/save-load-merge.md` | | `api.md` (Results) |
 | `diagnostics.py`, `warnings.py` | `guide/meeting-times.md`, `guide/troubleshooting.md` | `tutorials/failure-modes.md`, `tutorials/choosing-settings.md`, `gallery/radial-velocity.md`, `gallery/hierarchical-gibbs.md`, `gallery/jax-gradients.md`, `gallery/funnel.md`, `gallery/burn-in.md` | `concepts/error-bars.md`, `concepts/meeting-times.md`, `theory.md`, `reference/result-fields.md`, `reference/warnings.md`, `reference/glossary.md`, `reference/notation.md`, `reference/faq.md`, `api.md` (Diagnostics, plots and checks; Warnings) |
 | `plotting.py` | `guide/plots.md`, `guide/meeting-times.md` | `tutorials/how-it-works.md`, `tutorials/choosing-settings.md`, `tutorials/failure-modes.md`, `gallery/radial-velocity.md`, `gallery/hierarchical-gibbs.md`, `gallery/funnel.md` | `concepts/meeting-times.md`, `api.md` (Diagnostics, plots and checks) |
-| `examples.py` | `guide/kernels.md`, `guide/step-size.md`, `guide/troubleshooting.md`, `guide/faster.md` | every tutorial and gallery page that uses the target | `api.md` (Examples) |
+| `examples.py` | `guide/kernels.md`, `guide/step-size.md`, `guide/troubleshooting.md`, `guide/faster.md` | every tutorial and gallery page that uses the target | `api.md` (Test suite and examples) |
+| `testsuite/` | `guide/test-suite.md` | | `api.md` (Test suite and examples) |
 | `testing.py` | `guide/custom-kernels.md`, `guide/kernels.md` | | `api.md` (Diagnostics, plots and checks) |
 | `_gradient_check.py` | `guide/log-density.md`, `guide/settings.md` | `tutorials/gradients.md`, `gallery/jax-gradients.md` | `api.md` (Running; Diagnostics, plots and checks) |
 | `_target_check.py` | `guide/save-load-merge.md`, `guide/settings.md` | | `reference/result-fields.md`, `api.md` (Running) |

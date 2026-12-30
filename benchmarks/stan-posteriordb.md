@@ -55,15 +55,16 @@ are 30% too small in 89%. The average of the other runs is weighted by their pre
 
 ## Run it
 
-BridgeStan needs a C++ compiler.
+The models, their references and these rules are part of `telescopic.testsuite`. BridgeStan, in the
+extra `telescopic[stan]`, needs a C++ compiler.
 
-```bash
-pip install bridgestan
-git clone --depth 1 https://github.com/stan-dev/posteriordb
-export PYTHONPATH=src
-python -m benchmarks.stan run posteriordb WORK dogs nes_logit  # every model when none is named
-python -m benchmarks.stan score WORK
-python -m benchmarks.stan score benchmarks/results/stan-posteriordb-laplace.json.gz
+```python
+from telescopic import testsuite
+
+report = testsuite.run(["dogs", "nes_logit"], folder="WORK")  # "stan" runs every model
+print(report.table())
+path = "benchmarks/results/stan-posteriordb-laplace.json.gz"
+print(testsuite.Report.load(path).table())
 ```
 
 ## Result

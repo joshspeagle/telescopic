@@ -22,6 +22,13 @@ All notable changes to this project are documented here. The format follows
   support.
 - A benchmark of the automatic mode on 40 published Stan models, with its rules and
   results, in `benchmarks/stan-posteriordb.md` (#94).
+- `telescopic.testsuite` holds 54 problems with known answers: the examples, the synthetic
+  targets of the benchmarks and those Stan models. `load` gives one as a `Problem`, whose
+  `check` compares a run, or estimates from any sampler, with the reference. `run` runs a
+  set from fixed seeds and judges it by the rules of the Stan benchmark. The Stan models
+  need the new extra `telescopic[stan]` and a C++ compiler.
+- `examples.banana` takes the dimension `d`, and the examples other than `pumps` have
+  exact `draws`.
 
 ### Changed
 
@@ -38,6 +45,8 @@ All notable changes to this project are documented here. The format follows
 - `estimate` also takes control variates where the kernel is a `Mixture` whose first
   component is a `Pullback`, or a `Pullback` within another, on the scale of their warps.
 - `telescopic.warps` is now a package of several modules, with the same import paths.
+- The class `telescopic.examples.Example` is now `telescopic.testsuite.Problem`, which has
+  its attributes and more. The old name still works.
 - `detect_exponential_warp` takes `delta` in standard deviations of `points`, and
   `min_gamma` and `max_gamma` per conditional standard deviation of the driver. The
   default `max_gamma` is now 10.

@@ -7,9 +7,8 @@ import numpy as np
 import pytest
 from scipy import integrate, interpolate, special
 
-from benchmarks import hierarchical, logistic, registered, targets
 from references import P_MIN, assert_z_scores, dense, gaussian_log_prob
-from telescopic import Result, Target, auto, engine, examples, initial, sample, warps
+from telescopic import Result, Target, auto, engine, examples, initial, sample, testsuite, warps
 from telescopic._random import TUNING, namespace_seed, root_seed
 from telescopic.initial import as_initial
 from telescopic.kernels import (
@@ -24,6 +23,7 @@ from telescopic.kernels import (
     State,
 )
 from telescopic.testing import check_coupling, check_warp, fixed_draws, random_draws
+from telescopic.testsuite import _normal_means
 from telescopic.tuning import adaptive_metropolis, find_modes
 from telescopic.warnings import ConvergenceWarning
 from telescopic.warps import (
@@ -619,12 +619,12 @@ def _exact_block_nodes(example, d, driver, v, block=None):
 
 
 def _normal_means_warp(block=None):
-    # normal_means:10 (benchmarks.hierarchical), driver log tau, from exact node values,
+    # normal_means:10 (telescopic.testsuite), driver log tau, from exact node values,
     # from log tau = -8: below, the conditioning of -H_RR, tau^-2 > e^16, leaves rounding
     # of 1e-5 in the reference's slopes, which decides the sign of its end curvature and
     # so the kind of its left tail by platform. In the order of block, whose factors are
     # sparse when mu, coordinate 0, comes late.
-    case = hierarchical.normal_means(10)
+    case = testsuite.load("normal_means", d=10)
     nodes = np.linspace(-8.0, 4.0, 241)
     fields = _exact_block_nodes(case, 10, 1, nodes, block)
     return case, GaussianBlockWarp(1, nodes, *fields, block)
@@ -652,7 +652,7 @@ def _probe_points(case, seed):
     # The draws at which the automatic mode probes the target under seed.
     target = Target(case.log_prob, grad=case.grad, vectorize=True)
     plan_root = namespace_seed(root_seed(seed), TUNING)
-    return target, auto._starts(target, as_initial(case.matched), plan_root)
+    return target, auto._starts(target, as_initial(case.starts["matched"]), plan_root)
 
 
 @pytest.mark.parametrize("make", [lambda: _normal_means_warp()[1], _random_block_warp])
@@ -1024,8 +1024,8 @@ def test_detect_gaussian_block_warp_recovers_normal_means_and_the_funnel():
     # mu second to last, so the factors hold 7 entries in mu's row and 1 in the last
     # theta's, with no fill; the funnel's is diagonal.
     for case, driver, entries in (
-        (hierarchical.normal_means(10), 1, 8),
-        (targets.funnel(10), 0, 0),
+        (testsuite.load("normal_means", d=10), 1, 8),
+        (testsuite.load("funnel", d=10), 0, 0),
     ):
         target, points = _probe_points(case, 0)
         saved = points.copy()
@@ -1203,7 +1203,7 @@ def _student_t_grad(x):
 
 
 def _logistic():
-    case = logistic.logistic(6)
+    case = testsuite.load("logistic", d=6)
     return case.log_prob, case.grad, 6
 
 
@@ -1308,13 +1308,13 @@ def test_detect_gaussian_block_warp_never_probes_from_a_node_too_narrow_to_inver
 
 def _heavy_left_tail(power):
     # The normal means model with tau^-power times its prior on tau, and 16 draws of its start.
-    case = hierarchical.normal_means(10)
+    case = testsuite.load("normal_means", d=10)
     tilt = power * (np.arange(10) == 1)
     target = Target(
         lambda x: case.log_prob(x) - x @ tilt, grad=lambda x: case.grad(x) - tilt, vectorize=True
     )
     draws = np.random.default_rng(87)
-    return target, np.array([case.matched.rvs(random_state=draws) for _ in range(16)])
+    return target, np.array([case.starts["matched"].rvs(random_state=draws) for _ in range(16)])
 
 
 def test_detect_gaussian_block_warp_refuses_mass_past_a_grid_end_it_cannot_check():
@@ -1338,10 +1338,10 @@ def test_detect_gaussian_block_warp_refuses_mass_past_a_grid_end_it_cannot_check
     assert driver == 1
     np.testing.assert_array_equal(p, [0.25, 0.5])
     sigma2 = np.linspace(0.7, 2.0, 8) ** 2
-    y = 1 + np.sqrt(4 + sigma2) * np.random.default_rng(hierarchical.DATA_SEED).standard_normal(8)
+    y = 1 + np.sqrt(4 + sigma2) * np.random.default_rng(_normal_means.DATA_SEED).standard_normal(8)
     v = np.linspace(-500.0, 6.0, 500001)
     precision = 1 / (np.exp(2 * v)[:, None] + sigma2)
-    mean_variance = 1 / (1 / hierarchical.MEAN_SCALE**2 + precision.sum(1))
+    mean_variance = 1 / (1 / _normal_means.MEAN_SCALE**2 + precision.sum(1))
     shift = mean_variance * (precision * y).sum(1)
     log_marginal = (
         0.5 * np.log(precision).sum(1)
@@ -1349,7 +1349,7 @@ def test_detect_gaussian_block_warp_refuses_mass_past_a_grid_end_it_cannot_check
         - 0.5 * (y**2 * precision).sum(1)
         + 0.5 * shift**2 / mean_variance
         + 0.1 * v
-        - 0.5 * np.exp(2 * v) / hierarchical.GROUP_SCALE**2
+        - 0.5 * np.exp(2 * v) / _normal_means.GROUP_SCALE**2
     )
     cdf = integrate.cumulative_trapezoid(np.exp(log_marginal - log_marginal.max()), v, initial=0)
     np.testing.assert_allclose(np.interp(q, v, cdf / cdf[-1]), p, atol=2e-3)
@@ -1434,8 +1434,8 @@ def test_detect_gaussian_block_warp_blames_no_rounding_where_a_support_boundary_
 
 def test_detect_gaussian_block_warp_extends_a_slow_tail_without_a_fixed_limit():
     # The design's prototype, with a fixed limit of the grid, gave up on this case (#261).
-    case = hierarchical.normal_means(32)
-    target, points = _probe_points(case, np.random.SeedSequence([registered.TUNING_SEED, 11]))
+    case = testsuite.load("normal_means", d=32)
+    target, points = _probe_points(case, np.random.SeedSequence([20261101, 11]))
     warp, reason, _ = warps._detect_gaussian_block(target, points, np.random.default_rng(0))
     assert warp is not None, reason
     assert "30 nats below the maximum" in reason
@@ -1709,7 +1709,7 @@ def test_detect_gaussian_block_warp_accepts_a_non_centered_model_from_a_wide_sta
 
 
 def test_detect_gaussian_block_warp_is_deterministic_under_its_seed():
-    case = targets.funnel(4)
+    case = testsuite.load("funnel", d=4)
     target, points = _probe_points(case, 3)
     first = detect_gaussian_block_warp(target, points, rng=5)
     second = detect_gaussian_block_warp(target, points, rng=np.random.SeedSequence(5))
@@ -1725,8 +1725,8 @@ def test_detect_gaussian_block_warp_is_deterministic_under_its_seed():
 def test_detected_gaussian_block_warp_has_no_spike_next_to_its_left_end():
     # The prototype's interior spikes sat within about 2 units of u_D of its left end knot
     # (#268). Holes, where the residual falls, are not spikes, and are checked otherwise.
-    case = hierarchical.normal_means(10)
-    target, points = _probe_points(case, registered.TUNING_SEED)
+    case = testsuite.load("normal_means", d=10)
+    target, points = _probe_points(case, 20261101)
     warp = detect_gaussian_block_warp(target, points, rng=0)
     pulled = _PullbackTarget(target, warp, cache=False)
     rng = np.random.default_rng(89)

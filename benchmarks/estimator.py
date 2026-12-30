@@ -22,6 +22,7 @@ from telescopic.initial import Normal
 from telescopic.kernels import Kernel
 from telescopic.results import Result
 from telescopic.target import Target
+from telescopic.testsuite import Problem
 
 
 @dataclass(frozen=True)
@@ -45,7 +46,7 @@ class RunRecord:
 
 
 def random_walk_runs(
-    case: targets.BenchmarkCase,
+    case: Problem,
     settings: Settings,
     *,
     start: Literal["matched", "wide"],
@@ -60,7 +61,7 @@ def random_walk_runs(
 
 
 def run_frozen(
-    case: targets.BenchmarkCase,
+    case: Problem,
     settings: Settings,
     initial: Normal,
     kernel: Kernel,
@@ -79,6 +80,7 @@ def run_frozen(
         raise ValueError("estimator benchmarks require full storage and an iteration cap")
     target = Target(case.log_prob, grad=case.grad, vectorize=True)
     indices = np.arange(replicates)
+    estimands = targets.scored(case)
     records = []
     for child in np.random.SeedSequence(seed).spawn(runs):
         output = run(
@@ -102,7 +104,7 @@ def run_frozen(
             assessed_warnings.append("tail")
         estimates = {}
         if not result.n_censored:
-            for estimand in case.scored_estimands:
+            for estimand in estimands:
                 estimate = result.estimate(estimand.function)
                 lower, upper = estimate.interval
                 estimates[estimand.name] = IntervalRecord(
@@ -122,7 +124,7 @@ def run_frozen(
 
 
 def batch_means_reference(
-    case: targets.BenchmarkCase,
+    case: Problem,
     kernel: Kernel,
     *,
     batches: int,
@@ -136,23 +138,24 @@ def batch_means_reference(
     """
     batches = integer("batches", batches, minimum=2)
     batch_size = integer("batch_size", batch_size, minimum=1)
+    estimands = targets.summary(case)
     rng = np.random.default_rng(seed)
     target = Target(case.log_prob, grad=case.grad, vectorize=True)
-    if case.draw_exact is None:
+    if case.draws is None:
         raise ValueError("stationary batch means require a target with exact draws")
-    point = case.draw_exact(rng, 1)
+    point = case.draws(1, rng)
     state = kernel.init_state(target, point)
     draws = testing.random_draws(1, rng)
-    block = np.empty((batch_size, case.dimension))
-    means = np.empty((batches, len(case.estimands)))
+    block = np.empty((batch_size, case.ndim))
+    means = np.empty((batches, len(estimands)))
     for batch in range(batches):
         for index in range(batch_size):
             state, _ = kernel.step(target, state, draws)
             block[index] = state.x[0]
-        means[batch] = [estimand.function(block).mean() for estimand in case.estimands]
+        means[batch] = [estimand.function(block).mean() for estimand in estimands]
     variance = batch_size * means.var(axis=0, ddof=1)
     return dict(
-        zip((e.name for e in case.estimands), variance.tolist(), strict=True)
+        zip((e.name for e in estimands), variance.tolist(), strict=True)
     ), target.n_log_prob + target.n_grad
 
 
@@ -248,7 +251,7 @@ def summarize(
 def main() -> None:
     """Print a JSON experiment record with independently seeded runs."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("target", choices=research.TARGETS)
+    parser.add_argument("target", choices=targets.NAMES)
     parser.add_argument("dimension", type=int)
     parser.add_argument("--start", choices=("matched", "wide"), default="matched")
     parser.add_argument("--proposal", choices=("oracle", "identity"), default="oracle")
@@ -266,8 +269,8 @@ def main() -> None:
         parser.error("reference and estimator seeds must differ")
     settings = Settings(args.k, args.m, args.lag, 1, args.max_iter, True)
     with research.threadpoolctl.threadpool_limits(limits=1):
-        case = research.TARGETS[args.target](args.dimension)
-        if args.reference_seed is not None and case.draw_exact is None:
+        case = targets.load(args.target, args.dimension)
+        if args.reference_seed is not None and case.draws is None:
             parser.error("reference-seed requires a benchmark with exact stationary draws")
         records = random_walk_runs(
             case,
@@ -291,20 +294,18 @@ def main() -> None:
             )
         scores = {
             item.name: summarize(records, item, asymptotic_variance=reference.get(item.name))
-            for item in case.scored_estimands
+            for item in targets.scored(case)
         }
         report = {
             **setup(),
             **vars(args),
             "method": "random_walk",
             "setup_evaluations": 0,
-            "matched_covariance_source": case.covariance_source,
+            "matched_covariance_source": targets.covariance_source(case),
             "reference_asymptotic_variance": reference,
             "reference_evaluations": reference_cost,
-            "summary": {item.name: scores[item.name] for item in case.estimands},
-            "mode_probabilities": {
-                item.name: scores[item.name] for item in case.mode_probabilities
-            },
+            "summary": {item.name: scores[item.name] for item in targets.summary(case)},
+            "mode_probabilities": {item.name: scores[item.name] for item in targets.modes(case)},
             "records": [asdict(record) for record in records],
         }
     print(json.dumps(report, allow_nan=False, indent=2))

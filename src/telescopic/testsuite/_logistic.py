@@ -1,15 +1,15 @@
-"""Deterministic logistic regression designs for the research benchmark."""
+"""A logistic regression on synthetic data."""
 
 import hashlib
 import json
 from dataclasses import dataclass
-from pathlib import Path
+from importlib.resources import files
 
 import numpy as np
 from scipy import special
 
-from benchmarks import targets
-from benchmarks.targets import Array
+from telescopic._types import FloatArray
+from telescopic.testsuite._problem import Problem, Reference, gaussian_starts, stan_default
 
 DATA_SEED = 1
 PRIOR_VARIANCE = 25.0
@@ -20,10 +20,10 @@ ESTIMAND_INDICES = (0, 5)
 class LogisticDesign:
     """Synthetic binary responses and their design matrix, including an intercept."""
 
-    matrix: Array
-    outcomes: Array
+    matrix: FloatArray
+    outcomes: FloatArray
 
-    def log_prob(self, points: Array) -> Array:
+    def log_prob(self, points: FloatArray) -> FloatArray:
         """Return log posterior densities at unitless points of shape (..., d)."""
         linear = points @ self.matrix.T
         margin = np.where(self.outcomes, -linear, linear)
@@ -31,7 +31,7 @@ class LogisticDesign:
             2 * PRIOR_VARIANCE
         )
 
-    def grad(self, points: Array) -> Array:
+    def grad(self, points: FloatArray) -> FloatArray:
         """Return the log posterior score of the same shape as points."""
         residual = self.outcomes - special.expit(points @ self.matrix.T)
         return residual @ self.matrix - points / PRIOR_VARIANCE
@@ -56,46 +56,46 @@ def design_digest(data: LogisticDesign) -> str:
     return hashlib.sha256(encoded.tobytes()).hexdigest()
 
 
-def logistic(dimension: int) -> targets.BenchmarkCase:
-    """Build a logistic benchmark from independently measured posterior moments."""
-    data = design(dimension)
-    path = Path(__file__).with_name("results") / f"logistic-{dimension}.json"
-    with path.open(encoding="utf-8") as stream:
-        reference = json.load(stream)
+def logistic(d: int = 6) -> Problem:
+    """A logistic regression with moments measured by a separate Polya-Gamma sampler."""
+    data = design(d)
+    path = files("telescopic.testsuite") / "data" / f"logistic-{d}.json"
+    measured = json.loads(path.read_text(encoding="utf-8"))
     if (
-        not reference["converged"]
-        or reference["dimension"] != dimension
-        or reference["prior_variance"] != PRIOR_VARIANCE
-        or reference["dataset_sha256"] != design_digest(data)
-        or tuple(reference["indices"]) != ESTIMAND_INDICES
+        not measured["converged"]
+        or measured["dimension"] != d
+        or measured["prior_variance"] != PRIOR_VARIANCE
+        or measured["dataset_sha256"] != design_digest(data)
+        or tuple(measured["indices"]) != ESTIMAND_INDICES
     ):
         raise ValueError(
             "logistic reference must match the design and estimands and pass diagnostics"
         )
-    intercept, last_signal = ESTIMAND_INDICES
-    estimands = (
-        targets.Estimand(
-            "intercept_mean",
-            lambda points: points[..., intercept],
-            reference["mean"][0],
-            reference["variance"][0],
-            reference["mean_standard_error"][0],
-        ),
-        targets.Estimand(
-            "last_signal_mean",
-            lambda points: points[..., last_signal],
-            reference["mean"][1],
-            reference["variance"][1],
-            reference["mean_standard_error"][1],
-        ),
-    )
-    return targets._case(
+    columns = list(ESTIMAND_INDICES)
+    names = ["intercept", "last signal"]
+    mean, variance = np.array(measured["mean"]), np.array(measured["variance"])
+    start_mean = np.array(measured["start_mean"])
+    return Problem(
         "logistic",
         data.log_prob,
         data.grad,
-        None,
-        np.asarray(reference["start_mean"]),
-        np.diag(reference["start_variance"]),
-        estimands,
-        covariance_source="independent_gibbs_marginal_variances",
+        stan_default(d),
+        start_mean,
+        starts=gaussian_starts(stan_default(d), start_mean, np.diag(measured["start_variance"])),
+        reference={
+            "means": Reference(
+                names,
+                lambda x: x[..., columns],
+                mean,
+                np.array(measured["mean_standard_error"]),
+                variance,
+            ),
+            "second moments": Reference(
+                names,
+                lambda x: (x[..., columns] - mean) ** 2,
+                variance,
+                np.array(measured["variance_standard_error"]),
+            ),
+        },
+        source="four chains of a Polya-Gamma Gibbs sampler",
     )

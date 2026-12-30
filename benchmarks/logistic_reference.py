@@ -19,13 +19,13 @@ from pathlib import Path
 import numpy as np
 from scipy import linalg
 
-from benchmarks import logistic
-from benchmarks.targets import Array
+from telescopic._types import FloatArray
+from telescopic.testsuite import _logistic as logistic
 
 SEEDS = (91001, 91002, 91003, 91004)
 
 
-def chain(dimension: int, seed: int, warmup: int, draws: int) -> Array:
+def chain(dimension: int, seed: int, warmup: int, draws: int) -> FloatArray:
     """Return retained coefficients of shape (draws, dimension) from one Gibbs chain."""
     polyagamma = importlib.import_module("polyagamma")
     data = logistic.design(dimension)

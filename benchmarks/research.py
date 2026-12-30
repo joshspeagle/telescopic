@@ -9,38 +9,23 @@ log-density request would exceed its allowance.
 import argparse
 import importlib
 import json
-from collections.abc import Callable
 from dataclasses import asdict, dataclass
-from functools import partial
 from pathlib import Path
 from typing import Literal
 
 import numpy as np
 
 import telescopic
-from benchmarks import hierarchical, logistic, parallax, supernova, targets
+from benchmarks import targets
 from benchmarks.run import setup
 from telescopic._types import FloatArray, integer
 from telescopic.engine import run
 from telescopic.initial import Normal
 from telescopic.kernels import Kernel, RandomWalk
 from telescopic.target import Target
+from telescopic.testsuite import Problem
 
 threadpoolctl = importlib.import_module("threadpoolctl")
-
-TARGETS: dict[str, Callable[[int], targets.BenchmarkCase]] = {
-    "rotated_gaussian": targets.rotated_gaussian,
-    "banana": targets.banana,
-    "funnel": targets.funnel,
-    "mixture": targets.mixture,
-    "mixture_equal_6": partial(targets.mixture, separation=6.0, narrow_scale=1.0),
-    "mixture_equal_12": partial(targets.mixture, separation=12.0, narrow_scale=1.0),
-    "four_mode": targets.four_mode,
-    "normal_means": hierarchical.normal_means,
-    "logistic": logistic.logistic,
-    "supernova": supernova.supernova,
-    "parallax": parallax.parallax,
-}
 
 
 @dataclass(frozen=True)
@@ -58,7 +43,7 @@ class _BudgetExhausted(Exception):
 
 
 class _BudgetTarget(Target):
-    def __init__(self, case: targets.BenchmarkCase, budget: int) -> None:
+    def __init__(self, case: Problem, budget: int) -> None:
         self.budget = budget
         self.score = case.grad
         super().__init__(case.log_prob, grad=self._budgeted_grad, vectorize=True)
@@ -77,7 +62,7 @@ class _BudgetTarget(Target):
 
 
 def random_walk_setup(
-    case: targets.BenchmarkCase,
+    case: Problem,
     start: Literal["matched", "wide"],
     proposal: Literal["oracle", "identity"],
 ) -> tuple[Normal, RandomWalk]:
@@ -86,13 +71,13 @@ def random_walk_setup(
         raise ValueError("start must be 'matched' or 'wide'")
     if proposal not in ("oracle", "identity"):
         raise ValueError("proposal must be 'oracle' or 'identity'")
-    initial = case.matched if start == "matched" else case.wide
-    covariance = case.matched.cov if proposal == "oracle" else np.eye(case.dimension)
+    initial = case.starts[start]
+    covariance = case.starts["matched"].cov if proposal == "oracle" else np.eye(case.ndim)
     return initial, RandomWalk(covariance)
 
 
 def random_walk_pilot(
-    case: targets.BenchmarkCase,
+    case: Problem,
     *,
     start: Literal["matched", "wide"],
     proposal: Literal["oracle", "identity"],
@@ -110,7 +95,7 @@ def random_walk_pilot(
 
 
 def meeting_pilot(
-    case: targets.BenchmarkCase,
+    case: Problem,
     initial: Normal,
     kernel: Kernel,
     *,
@@ -176,7 +161,7 @@ def require_source_checkout() -> None:
 def main() -> None:
     """Print a JSON record for one seed and benchmark configuration."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("target", choices=TARGETS)
+    parser.add_argument("target", choices=targets.NAMES)
     parser.add_argument("dimension", type=int)
     parser.add_argument("--start", choices=("matched", "wide"), default="matched")
     parser.add_argument("--proposal", choices=("oracle", "identity"), default="oracle")
@@ -186,7 +171,7 @@ def main() -> None:
     args = parser.parse_args()
     require_source_checkout()
     with threadpoolctl.threadpool_limits(limits=1):
-        case = TARGETS[args.target](args.dimension)
+        case = targets.load(args.target, args.dimension)
         records = random_walk_pilot(
             case,
             start=args.start,
@@ -200,7 +185,7 @@ def main() -> None:
             **vars(args),
             "method": "random_walk",
             "setup_evaluations": 0,
-            "matched_covariance_source": case.covariance_source,
+            "matched_covariance_source": targets.covariance_source(case),
             "summary": summarize_pilot(records),
             "records": [asdict(record) for record in records],
         }

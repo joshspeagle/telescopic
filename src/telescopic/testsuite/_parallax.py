@@ -3,16 +3,16 @@
 from functools import cache
 
 import numpy as np
-from scipy import integrate, optimize, special
+from scipy import special
 
-from benchmarks import targets
+from telescopic._types import FloatArray
+from telescopic.testsuite._problem import Problem, gaussian_starts, moments, stan_default
 
-Array = targets.Array
 DATA_SEED = 85
 LOG_SCALE_SD = 0.5
 
 
-def _data(count: int) -> tuple[Array, Array]:
+def _data(count: int) -> tuple[FloatArray, FloatArray]:
     rng = np.random.default_rng(DATA_SEED)
     distance = rng.gamma(3.0, 1.25, count)
     error = np.linspace(0.12, 0.32, count)
@@ -20,7 +20,7 @@ def _data(count: int) -> tuple[Array, Array]:
     return observed, error
 
 
-def _inner_rule(order: int) -> tuple[Array, Array]:
+def _inner_rule(order: int) -> tuple[FloatArray, FloatArray]:
     nodes, weights = special.roots_legendre(order)
     edges = np.linspace(-8.0, 8.0, 129)
     width = np.diff(edges) / 2
@@ -34,7 +34,10 @@ def _inner_rule(order: int) -> tuple[Array, Array]:
 @cache
 def _reference(
     count: int, order: int, outer_limit: float, outer_rtol: float
-) -> tuple[Array, Array, Array, Array]:
+) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]:
+    # Imported at first use, which keeps import telescopic free of them.
+    from scipy import integrate, optimize
+
     observed, error = _data(count)
     log_r, weights = _inner_rule(order)
     distance = np.exp(log_r)
@@ -42,7 +45,7 @@ def _reference(
     base = log_likelihood + 3 * log_r + np.log(weights)
     second_log_r = log_r**2
 
-    def conditional(log_scale: float) -> tuple[Array, Array]:
+    def conditional(log_scale: float) -> tuple[FloatArray, FloatArray]:
         # dr/dlog_r is included in the power three.
         log_mass = base - 3 * log_scale - distance * np.exp(-log_scale)
         normalizers = special.logsumexp(log_mass, axis=1)
@@ -59,7 +62,7 @@ def _reference(
         raise RuntimeError("failed to locate the parallax scale posterior mode")
     anchor = -fit.fun
 
-    def integrand(log_scale: float) -> Array:
+    def integrand(log_scale: float) -> FloatArray:
         log_mass, normalizers = conditional(log_scale)
         marginal_log_mass = normalizers.sum() - 0.5 * (log_scale / LOG_SCALE_SD) ** 2
         marginal_mass = np.exp(marginal_log_mass - anchor)
@@ -97,21 +100,21 @@ def _reference(
 
 
 def parallax(
-    dimension: int, *, order: int = 8, outer_limit: float = 5.0, outer_rtol: float = 1e-8
-) -> targets.BenchmarkCase:
-    """Build the parallax posterior in (log population scale, log distances).
+    d: int = 51, *, order: int = 8, outer_limit: float = 5.0, outer_rtol: float = 1e-8
+) -> Problem:
+    """The parallax posterior in (log population scale, log distances).
 
     Distances and scale are in kpc, with a Gamma(shape=3, scale) distance
     prior. Measurements and errors are in mas. The log scale prior is
     Normal(0, 0.5**2). Log coordinates preserve positive physical support.
     """
-    if dimension not in (51, 501):
-        raise ValueError("parallax dimension must be 51 or 501")
-    count = dimension - 1
+    if d not in (51, 501):
+        raise ValueError("d must be 51 or 501")
+    count = d - 1
     observed, error = _data(count)
     inverse_variance = 1 / error**2
 
-    def log_prob(points: Array) -> Array:
+    def log_prob(points: FloatArray) -> FloatArray:
         scale, log_r = points[..., 0], points[..., 1:]
         with np.errstate(over="ignore", invalid="ignore"):
             scaled_log_r = log_r - scale[..., None]
@@ -120,7 +123,7 @@ def parallax(
             terms = np.where(np.isposinf(energy), -np.inf, 3 * scaled_log_r - energy)
             return np.sum(terms, axis=-1) - 0.5 * (scale / LOG_SCALE_SD) ** 2
 
-    def grad(points: Array) -> Array:
+    def grad(points: FloatArray) -> FloatArray:
         scale, log_r = points[..., 0], points[..., 1:]
         score = np.empty_like(points)
         with np.errstate(over="ignore", invalid="ignore"):
@@ -133,26 +136,20 @@ def parallax(
         return score
 
     mean, variance, physical_mean, physical_var = _reference(count, order, outer_limit, outer_rtol)
-    return targets._case(
+    known = moments(
+        np.concatenate([mean, physical_mean]),
+        np.concatenate([variance, physical_var]),
+        ["log scale", *(f"log distance[{i}]" for i in range(count)), "scale", "distance[0]"],
+    )
+    return Problem(
         "parallax",
         log_prob,
         grad,
-        None,
+        stan_default(d),
         mean,
-        np.diag(variance),
-        (
-            targets.Estimand(
-                "population_scale_kpc",
-                lambda points: np.exp(points[..., 0]),
-                float(physical_mean[0]),
-                float(physical_var[0]),
-            ),
-            targets.Estimand(
-                "first_distance_kpc",
-                lambda points: np.exp(points[..., 1]),
-                float(physical_mean[1]),
-                float(physical_var[1]),
-            ),
-        ),
-        covariance_source="nested_quadrature_marginal_variances",
+        starts=gaussian_starts(stan_default(d), mean, np.diag(variance)),
+        reference=known,
+        # The scale and the first distance in kpc follow the point.
+        constrain=lambda x: np.concatenate([x, np.exp(x[..., :2])], axis=-1),
+        source="nested quadrature",
     )

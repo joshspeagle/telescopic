@@ -8,9 +8,8 @@ import pytest
 from scipy import special
 from threadpoolctl import threadpool_limits
 
-from benchmarks import hierarchical
 from references import GERMINATED, SOWN, assert_z_scores, gaussian_log_prob
-from telescopic import CoupledSampler, Target, _strategies, auto, examples, sample
+from telescopic import CoupledSampler, Target, _strategies, auto, examples, sample, testsuite
 from telescopic._random import root_seed, tuning_draws
 from telescopic._warmup import _climbs, warm_up
 from telescopic.initial import Empirical, Normal, Uniform
@@ -536,7 +535,7 @@ def test_the_detector_finds_the_two_scales_of_a_random_effects_model():
 def test_the_detector_refuses_a_scale_whose_tail_it_cannot_reach():
     # A scale prior of tau^-0.9 leaves the marginal of log tau a left tail that falls by 0.1
     # per unit; the block narrows with it until the finite differences fail.
-    case = hierarchical.normal_means(10)
+    case = testsuite.load("normal_means", d=10)
 
     def grad(x):
         g = case.grad(x)

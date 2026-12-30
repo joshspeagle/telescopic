@@ -1,4 +1,4 @@
-"""A synthetic Type Ia supernova distance-modulus benchmark."""
+"""The cosmology of synthetic Type Ia supernova distances."""
 
 from dataclasses import dataclass
 from functools import cache
@@ -6,9 +6,9 @@ from functools import cache
 import numpy as np
 from scipy import special
 
-from benchmarks import targets
+from telescopic._types import FloatArray
+from telescopic.testsuite._problem import Problem, gaussian_starts, moments, stan_default
 
-Array = targets.Array
 DATA_SEED = 84
 OMEGA_LOGIT_CENTER = float(special.logit(0.3))
 OMEGA_LOGIT_SCALE = 0.9
@@ -22,30 +22,34 @@ MAG_FACTOR = 5 / np.log(10)
 class Distance:
     """Gauss-Legendre rule for luminosity distances at fixed redshifts."""
 
-    def __init__(self, redshift: Array, order: int) -> None:
+    def __init__(self, redshift: FloatArray, order: int) -> None:
         nodes, weights = special.roots_legendre(order)
         log_redshift = np.log1p(redshift[:, None] * (nodes + 1) / 2)
         object.__setattr__(self, "log_redshift", log_redshift)
         object.__setattr__(self, "log_weights", np.log(weights / 2))
         object.__setattr__(self, "log_factor", np.log((1 + redshift) * redshift))
 
-    log_redshift: Array
-    log_weights: Array
-    log_factor: Array
+    log_redshift: FloatArray
+    log_weights: FloatArray
+    log_factor: FloatArray
 
-    def _terms(self, logit: Array, w: Array) -> tuple[Array, Array, Array, Array]:
+    def _terms(
+        self, logit: FloatArray, w: FloatArray
+    ) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]:
         q = logit[..., None, None]
         matter = -np.logaddexp(0, -q) + 3 * self.log_redshift
         dark = -np.logaddexp(0, q) + 3 * (1 + w[..., None, None]) * self.log_redshift
         expansion = np.logaddexp(matter, dark)
         return self.log_weights - 0.5 * expansion, expansion, matter, dark
 
-    def magnitude(self, logit: Array, w: Array) -> Array:
+    def magnitude(self, logit: FloatArray, w: FloatArray) -> FloatArray:
         """Return distance magnitudes of shape (..., n)."""
         terms, _, _, _ = self._terms(logit, w)
         return np.asarray(MAG_FACTOR * (self.log_factor + special.logsumexp(terms, axis=-1)))
 
-    def evaluate(self, logit: Array, w: Array) -> tuple[Array, Array, Array]:
+    def evaluate(
+        self, logit: FloatArray, w: FloatArray
+    ) -> tuple[FloatArray, FloatArray, FloatArray]:
         """Return magnitudes and derivatives with respect to logit and w."""
         terms, expansion, matter, dark = self._terms(logit, w)
         integral = special.logsumexp(terms, axis=-1)
@@ -59,23 +63,23 @@ class Distance:
         )
 
 
-def _logit(coordinate: Array) -> Array:
+def _logit(coordinate: FloatArray) -> FloatArray:
     return np.asarray(OMEGA_LOGIT_CENTER + OMEGA_LOGIT_SCALE * coordinate)
 
 
-def _omega(coordinate: Array) -> Array:
+def _omega(coordinate: FloatArray) -> FloatArray:
     return special.expit(_logit(coordinate))
 
 
-def _w(coordinate: Array) -> Array:
+def _w(coordinate: FloatArray) -> FloatArray:
     return -1 + W_SCALE * coordinate
 
 
-def _scatter_variance(coordinate: Array) -> Array:
+def _scatter_variance(coordinate: FloatArray) -> FloatArray:
     return 0.01 * np.exp(2 * SCATTER_SCALE * coordinate)
 
 
-def _data() -> tuple[Array, Array, Array]:
+def _data() -> tuple[FloatArray, FloatArray, FloatArray]:
     redshift = np.geomspace(0.02, 1.1, 32)
     sigma = np.linspace(0.09, 0.14, len(redshift))
     magnitude = Distance(redshift, 64).magnitude(
@@ -92,12 +96,12 @@ def _data() -> tuple[Array, Array, Array]:
 
 def _quadrature(
     distances: Distance,
-    y: Array,
-    measurement_variance: Array,
+    y: FloatArray,
+    measurement_variance: FloatArray,
     order: int,
-    center: Array,
-    factor: Array,
-) -> tuple[Array, Array, Array, Array]:
+    center: FloatArray,
+    factor: FloatArray,
+) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]:
     nodes, weights = special.roots_hermitenorm(order)
     log_weights = np.log(weights)
     first = np.repeat(nodes, order)
@@ -158,7 +162,9 @@ def _quadrature(
 
 
 @cache
-def _reference(order: int, distance_order: int) -> tuple[Array, Array, Array, Array]:
+def _reference(
+    order: int, distance_order: int
+) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]:
     redshift, y, measurement_variance = _data()
     distances = Distance(redshift, distance_order)
     center, covariance, _, _ = _quadrature(
@@ -169,23 +175,21 @@ def _reference(order: int, distance_order: int) -> tuple[Array, Array, Array, Ar
     return _quadrature(distances, y, measurement_variance, order, center[axes], factor)
 
 
-def supernova(
-    dimension: int, *, order: int = 128, distance_order: int = 24
-) -> targets.BenchmarkCase:
-    """Build the four-coordinate flat wCDM posterior and quadrature reference.
+def supernova(d: int = 4, *, order: int = 128, distance_order: int = 24) -> Problem:
+    """The four-coordinate flat wCDM posterior and quadrature reference.
 
     The coordinates map standard normal priors to matter density in (0, 1),
     equation of state w, an additive magnitude offset and positive intrinsic
     scatter. Hubble-constant and zero-point factors are absorbed in the offset.
     """
-    if dimension != 4:
-        raise ValueError("supernova dimension must be 4")
+    if d != 4:
+        raise ValueError("d must be 4")
     redshift, y, measurement_variance = _data()
     distances = Distance(redshift, distance_order)
 
     log_measurement_variance = np.log(measurement_variance)
 
-    def log_prob(points: Array) -> Array:
+    def log_prob(points: FloatArray) -> FloatArray:
         with np.errstate(over="ignore", invalid="ignore"):
             prior_energy = (points**2).sum(axis=-1)
             usable = np.isfinite(prior_energy)
@@ -197,7 +201,7 @@ def supernova(
             scaled = residual * np.exp(-0.5 * log_variance)
             return np.asarray(-0.5 * ((log_variance + scaled**2).sum(axis=-1) + prior_energy))
 
-    def grad(points: Array) -> Array:
+    def grad(points: FloatArray) -> FloatArray:
         magnitude, logit_gradient, w_gradient = distances.evaluate(
             _logit(points[..., 0]), _w(points[..., 1])
         )
@@ -220,26 +224,25 @@ def supernova(
         return score - points
 
     mean, covariance, physical_mean, physical_variance = _reference(order, distance_order)
-    return targets._case(
+    known = moments(
+        np.concatenate([mean, physical_mean]),
+        np.concatenate([np.diag(covariance), physical_variance]),
+        ["x[0]", "x[1]", "x[2]", "x[3]", "matter density", "w"],
+    )
+
+    def constrain(x: FloatArray) -> FloatArray:
+        physical = np.stack([_omega(x[..., 0]), _w(x[..., 1])], axis=-1)
+        return np.concatenate([x, physical], axis=-1)
+
+    return Problem(
         "supernova",
         log_prob,
         grad,
-        None,
+        stan_default(4),
         mean,
         covariance,
-        (
-            targets.Estimand(
-                "omega_m",
-                lambda points: _omega(points[..., 0]),
-                float(physical_mean[0]),
-                float(physical_variance[0]),
-            ),
-            targets.Estimand(
-                "w",
-                lambda points: _w(points[..., 1]),
-                float(physical_mean[1]),
-                float(physical_variance[1]),
-            ),
-        ),
-        covariance_source="gauss_hermite_quadrature",
+        starts=gaussian_starts(stan_default(4), mean, covariance),
+        reference=known,
+        constrain=constrain,
+        source="Gauss-Hermite quadrature",
     )

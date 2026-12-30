@@ -6,7 +6,8 @@ import numpy as np
 import pytest
 from scipy import special
 
-from benchmarks import estimator, logistic, targets
+from benchmarks import estimator, targets
+from telescopic.testsuite import _logistic as logistic
 
 
 def test_six_parameter_design_reproduces_original_experiment() -> None:
@@ -23,12 +24,12 @@ def test_six_parameter_design_reproduces_original_experiment() -> None:
 def test_logistic_case_uses_the_independent_reference_for_its_recorded_design(
     dimension: int,
 ) -> None:
-    case = logistic.logistic(dimension)
-    assert case.draw_exact is None
-    assert case.covariance_source == "independent_gibbs_marginal_variances"
-    np.testing.assert_allclose(case.wide.cov, 100 * case.matched.cov)
-    assert all(estimand.mean_standard_error > 0 for estimand in case.estimands)
-    point = case.matched.mean
+    case = targets.load("logistic", dimension)
+    assert case.draws is None
+    assert targets.covariance_source(case) == "independent_gibbs_marginal_variances"
+    np.testing.assert_allclose(case.starts["wide"].cov, 100 * case.starts["matched"].cov)
+    assert all(estimand.mean_standard_error > 0 for estimand in targets.summary(case))
+    point = case.starts["matched"].mean
     offsets = np.eye(dimension)[[0, 5]] * 1e-5
     central = (case.log_prob(point + offsets) - case.log_prob(point - offsets)) / 2e-5
     np.testing.assert_allclose(case.grad(point)[[0, 5]], central, atol=1e-7, rtol=1e-6)
@@ -38,7 +39,9 @@ def test_archived_six_parameter_reference_agrees_with_importance_sampling() -> N
     # #91's importance reference used seed 9799 and 1,000,000 proposals.
     means = [-0.6401618240399656, 2.905689922799669]
     errors = [0.00029987107756111937, 0.0005871813642581041]
-    for estimand, mean, error in zip(logistic.logistic(6).estimands, means, errors, strict=True):
+    for estimand, mean, error in zip(
+        targets.summary(targets.load("logistic", 6)), means, errors, strict=True
+    ):
         combined = np.hypot(estimand.mean_standard_error, error)
         assert abs(estimand.mean - mean) < 3 * combined
 
@@ -62,4 +65,4 @@ def test_pooled_z_includes_reference_uncertainty() -> None:
 def test_loader_rejects_reference_after_model_or_estimand_change(monkeypatch, name, value) -> None:
     monkeypatch.setattr(logistic, name, value)
     with pytest.raises(ValueError, match="reference must match"):
-        logistic.logistic(6)
+        targets.load("logistic", 6)

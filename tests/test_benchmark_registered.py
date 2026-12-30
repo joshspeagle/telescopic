@@ -13,7 +13,7 @@ def test_case_ids_cover_the_agreed_suite_and_preserve_the_radial_velocity_gap() 
     assert cases["rotated_gaussian:1000"].budget == 1_000_000
     assert cases["mixture_equal_12:32"].budget == 100_000
     assert cases["parallax:501"].budget == 200_000
-    assert all(case.name in registered.research.TARGETS for case in cases.values())
+    assert all(case.name in registered.targets.NAMES for case in cases.values())
 
 
 def test_selected_cells_keep_their_budgets_and_share_registered_seeds(monkeypatch, capsys) -> None:

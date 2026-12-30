@@ -37,6 +37,8 @@ parallel = ["cloudpickle>=3.0"]
 pandas = ["pandas>=2.1"]
 # ArviZ 1.0, whose data structure is xarray's DataTree, needs Python 3.12 and NumPy 2.
 arviz = ["arviz>=1.0; python_version >= '3.12'"]
+# The Stan models of telescopic.testsuite. Not in all: it also takes a C++ compiler.
+stan = ["bridgestan>=2.5"]
 all = ["telescopic[plot,progress,parallel,pandas,arviz]"]
 
 [project.urls]
@@ -99,16 +101,8 @@ include = [
     "/benchmarks/compare.py",
     "/benchmarks/uncoupled.py",
     "/benchmarks/registered.py",
-    "/benchmarks/hierarchical.py",
-    "/benchmarks/logistic.py",
-    "/benchmarks/supernova.py",
-    "/benchmarks/parallax.py",
     "/benchmarks/logistic_reference.py",
-    "/benchmarks/results/logistic-6.json",
-    "/benchmarks/results/logistic-300.json",
     "/benchmarks/run.py",
-    "/benchmarks/stan.py",
-    "/benchmarks/results/stan-references-v1.json.gz",
     "/README.md",
     "/CHANGELOG.md",
     "/CITATION.cff",
