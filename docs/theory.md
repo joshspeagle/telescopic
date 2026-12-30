@@ -118,24 +118,34 @@ so telescopic also counts those, and the wall time.
 
 - **Unbiasedness:** $\mathbb E[H^{(L)}_{k:m}] = \pi(h)$ for every $0 \le k \le m$,
   $L \ge 1$ and every $\pi_0$ from which the chain converges, provided that the coupling
-  preserves both marginals, the pair stays together after meeting, and one of three
-  published sets of conditions holds. In practice they ask for meeting times with light
-  tails and for an $h$ with enough moments under the chain. A run checks the first from
-  500 replicates, for a tail that shows up in it: `result.diagnostics()["tail_index"]`
-  estimates the tail index and the `tail` warning fires below 2
+  preserves both marginals, the pair stays together after meeting, and one of the two sets
+  of conditions below holds. In practice they ask for meeting times with light tails and
+  for an $h$ with enough moments. From 500 replicates on, a run checks the tail of the
+  meeting times that it has seen: `result.diagnostics()["tail_index"]` estimates the tail
+  index and the `tail` warning fires below 2, the threshold of a finite variance for a
+  bounded $h$
   ([Heavy-tailed meeting times](reference/warnings.md#heavy-tailed-meeting-times-tail)).
-  The precise conditions are:
-  - JOA20, Prop. 3.1: the chain started from $\pi_0$ converges in the sense of their
-    Assumption 2.1, $\mathbb E[h(X_t)] \to \pi(h)$ as $t \to \infty$ with
-    $\sup_t \mathbb E|h(X_t)|^{2+\eta} < \infty$ for some $\eta > 0$, and $\tau$ has
-    geometric tails;
-  - Middleton et al. (2020, Thm. 1): the same convergence assumption, and polynomial
-    tails, $P(\tau > t) \le K t^{-\kappa}$ with $\kappa > 2(2/\eta + 1)$;
-  - Douc et al. (2022, Thm. 17): $P$ is $\pi$-irreducible,
-    $\mathbb E_{\pi\otimes\pi}[\tau^\kappa] < \infty$ with $\kappa > 1$,
-    $h \in L^p(\pi)$ with $p > \kappa/(\kappa-1)$, and $d\pi_0/d\pi \le M$, which replace
-    the convergence assumption. Under these, the variance is finite if $\kappa > 2$ and
-    $p > 2\kappa/(\kappa - 2)$.
+
+  Both sets ask for $p > 1$ moments of $h$ and bound the tail of the meeting time by an
+  exponent $\kappa$. The estimate is unbiased if $\kappa > p/(p-1)$. Its variance is finite
+  if also $p > 2$ and $\kappa > 2p/(p-2)$. For a bounded $h$ the thresholds are 1 and 2.
+  - Along the chain: $\mathbb E[h(X_t)] \to \pi(h)$ as $t \to \infty$,
+    $\sup_t \mathbb E|h(X_t)|^p < \infty$, and $P(\tau > t) \le K t^{-\kappa}$. Middleton
+    et al. (2020, Thm. 1) prove the finite variance, with $p = 2 + \eta$ and
+    $\kappa > 2(2/\eta + 1)$, and JOA20 (Prop. 3.1) for geometric tails, which meet every
+    threshold.
+  - Under the target: $P$ leaves $\pi$ invariant, $h \in L^p(\pi)$, $d\pi_0/d\pi \le M$,
+    $X_0$ and $Y_0$ are independent, as in every run, and
+    $\mathbb E[\tau'^\kappa] < \infty$ for the meeting time $\tau'$ of two chains started
+    independently from $\pi$ and coupled without a lag. The convergence of
+    $\mathbb E[h(X_t)]$ follows from these conditions. Douc et al. (2022, Thm. 17) prove
+    both statements, and also ask that $P$ is $\pi$-irreducible.
+
+  The thresholds of the first set are the lowest possible. At $p/(p-1)$ or below, some
+  chains meet its other conditions and their estimates have no finite mean. At $2p/(p-2)$ or
+  below, some meet them and their estimates have an infinite second moment. The
+  repository proves both sets, for every lag, and these limits in Lean, in
+  [`proofs/`](https://github.com/joshspeagle/telescopic/tree/main/proofs).
 
   A fast meeting does not show convergence. A kernel that cannot leave the region where
   it starts, such as a Gibbs sampler on two squares that share no coordinate value, meets

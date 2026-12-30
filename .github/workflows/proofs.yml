@@ -1,0 +1,43 @@
+name: Proofs
+
+on:
+  push:
+    branches: ["**"]
+    paths: ["proofs/**", "!proofs/README.md", ".github/workflows/proofs.yml"]
+  pull_request:
+    paths: ["proofs/**", "!proofs/README.md", ".github/workflows/proofs.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+jobs:
+  lean:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: proofs
+    steps:
+      - uses: actions/checkout@v7
+      # Installs Lean, fetches the compiled Mathlib and runs `lake build`. The build is not
+      # saved in the repository's cache, which its gigabytes would soon fill.
+      - uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: proofs
+          use-mathlib-cache: true
+          use-github-cache: false
+          build: true
+          build-args: --wfail
+          test: false
+          lint: false
+      # No unfinished proof, no added axiom, no file outside the build.
+      - run: lake lean Audit.lean
+      # No result whose words or Lean version changed alone.
+      - run: lake lean Statements.lean
+      # STATEMENTS.md is what the sources generate.
+      - run: ACCEPT=1 lake lean Statements.lean && git diff --exit-code STATEMENTS.md

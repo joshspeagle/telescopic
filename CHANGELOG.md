@@ -29,6 +29,9 @@ All notable changes to this project are documented here. The format follows
   need the new extra `telescopic[stan]` and a C++ compiler.
 - `examples.banana` takes the dimension `d`, and the examples other than `pumps` have
   exact `draws`.
+- The repository has a folder `proofs/` with Lean 4 proofs of the conditions under which the
+  estimate of a replicate is unbiased and has a finite variance, and that the
+  thresholds on the tail of the meeting times cannot be lowered. It is not part of the package.
 
 ### Changed
 
@@ -108,6 +111,8 @@ All notable changes to this project are documented here. The format follows
   coordinates have very different scales.
 - `Result.plot_meeting_times` draws at most $2\sqrt n$ bars for $n$ pairs; on NumPy 1.26
   one late pair gave thousands.
+- `correction_coefficients` is exact for lags beyond $3 \times 10^9$, where its arithmetic
+  could overflow, and refuses unsigned times beyond int64, where it returned 0.
 
 ### Documentation
 
@@ -117,6 +122,9 @@ All notable changes to this project are documented here. The format follows
   `check_coupling` does not test, and that a log-density must return `-inf` outside its
   support.
 - Describe the package as alpha software in the README.
+- State the conditions for unbiased estimates and a finite variance in Theory as one pair
+  of thresholds on the tail of the meeting times, with a weaker one for unbiasedness, and
+  give the tail index that a function with few moments needs beside the `tail` warning.
 
 ## [0.5.0] - 2026-12-11
 
