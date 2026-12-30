@@ -98,8 +98,12 @@ pair in $R$, as with an independence proposal whose weights are unbounded
 finite variance of the estimates ([Theory](../theory.md#guarantees-and-their-limits)).
 Meeting times with a polynomial tail can break both: a tail index below 2 means an
 infinite variance of the meeting times, the estimates may have one too, and then their
-error bars are not reliable at any number of replicates. **Remedy:** look at the
-survival function of `plot_meeting_times`, whose tail is straight on its log scale for
+error bars are not reliable at any number of replicates. The threshold 2 is that of a
+bounded function. The estimate of an $h$ whose moments of every order below $p$ are bounded
+along the chain, for $p > 2$, has a finite variance if the index is above $2p/(p - 2)$. If
+the chain has the tails of Student's t with 5 degrees of freedom, this is $10/3$ for the mean
+and 10 for the second moment. An index between 2 and that threshold gives no warning. **Remedy:** look at
+the survival function of `plot_meeting_times`, whose tail is straight on its log scale for
 geometric meeting times, and at the kernel ([Kernels](../guide/kernels.md)).
 
 ### Disagreeing tuning chains (`tuning`)

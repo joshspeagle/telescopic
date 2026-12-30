@@ -108,6 +108,9 @@ All notable changes to this project are documented here. The format follows
   `check_coupling` does not test, and that a log-density must return `-inf` outside its
   support.
 - Describe the package as alpha software in the README.
+- State the conditions for unbiased estimates and a finite variance in Theory as one pair
+  of thresholds on the tail of the meeting times, with a weaker one for unbiasedness, and
+  give the tail index that a function with few moments needs beside the `tail` warning.
 
 ## [0.5.0] - 2026-12-11
 
