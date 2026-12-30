@@ -367,7 +367,9 @@ class _TensorSpline:
         out = np.empty_like(t)
         for rows in self._chunks(*t.shape):
             bases, at = self._local(t[rows])
-            along = np.matmul(self._coef[at], dual[rows][:, :, None])[:, :, 0]
+            # The last bits of a BLAS product here depend on where a point's matrix lies in
+            # memory, and those of einsum on the memory order of dual.
+            along = np.einsum("nij,nj->ni", self._coef[at], np.ascontiguousarray(dual[rows]))
             for i in range(t.shape[1]):
                 weights = _products([each[int(i == j)] for j, each in enumerate(bases)])
                 out[rows, i] = _dot(weights, along)
