@@ -26,6 +26,7 @@ Rhee (2014) and Jacob, O'Leary & Atchadé (2020).
 | `tests/` | the pytest suite; `slow` marks statistical tests |
 | `docs/` | the Sphinx site in MyST Markdown, with its own theme (`docs/_themes/`, `docs/_ext/`); `docs/start/`, `docs/concepts/`, `docs/tutorials/`, `docs/gallery/` and `docs/guide/` hold the pages of the sections Start, Concepts, Tutorials, Gallery and How-to guides, and `docs/reference/` those of Reference other than the API reference, Citing and the Changelog, executed as notebooks where they have code cells; `docs/_scripts/brand.py` writes the identity, and `docs/_scripts/figures.py` the generated figures in `docs/_static/figures/`; `docs/design/` holds the spec, the plans and the design of the identity, read in the repository and not built |
 | `benchmarks/` | timing and efficiency scripts, run by hand |
+| `proofs/` | Lean 4 proofs of the mathematics behind the estimators; not shipped in the package and not run by the gate |
 | `scripts/` | `verify.sh`, the gate that runs what CI runs; `docstring_seeds.py`, which reruns the docstring examples at other seeds |
 | `notes/` | not tracked: a local working folder for experiments and drafts; the record goes to GitHub |
 | `research_notes/`, `reports/` | the landscape census behind the design |

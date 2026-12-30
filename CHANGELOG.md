@@ -22,6 +22,9 @@ All notable changes to this project are documented here. The format follows
   support.
 - A benchmark of the automatic mode on 40 published Stan models, with its rules and
   results, in `benchmarks/stan-posteriordb.md` (#94).
+- The repository has a folder `proofs/` with Lean 4 proofs of the conditions under which the
+  estimate of a replicate is unbiased and has a finite variance, and that the
+  thresholds on the tail of the meeting times cannot be lowered. It is not part of the package.
 
 ### Changed
 

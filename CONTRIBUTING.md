@@ -119,6 +119,12 @@ census of published methods and software behind the design.
   Seeds are never tuned to make a test pass.
 - **A test earns its place** by catching a plausible bug that no other test catches.
 
+## Proofs
+
+[`proofs/`](https://github.com/joshspeagle/telescopic/tree/main/proofs) holds Lean 4 proofs
+of the mathematics behind the estimators. Work on the Python package does not need Lean. A
+change to code that the proofs describe follows *When the code changes* in the folder's README.
+
 ## Style
 
 - `ruff check` and `ruff format` (line length 99) and `mypy --strict` on `src/`.
