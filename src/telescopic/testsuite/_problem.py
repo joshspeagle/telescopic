@@ -66,7 +66,7 @@ class Reference:
 
 @dataclass(frozen=True, eq=False)
 class Comparison:
-    """Estimates beside a problem's reference values, from :meth:`Problem.check`.
+    """Estimates beside a problem's reference values, from :meth:`~telescopic.testsuite.Problem.check`.
 
     Attributes
     ----------

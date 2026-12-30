@@ -195,7 +195,7 @@ def verdict(runs: list[dict[str, Any]], problem: Problem) -> dict[str, Any]:
 
 @dataclass(eq=False)
 class Report:
-    """The runs of :func:`run` and their verdicts.
+    """The runs of :func:`~telescopic.testsuite.run` and their verdicts.
 
     Attributes
     ----------
