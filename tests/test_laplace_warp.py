@@ -323,15 +323,29 @@ def test_a_pickled_warp_is_the_same_map():
     assert repr(copy) == repr(warp) == "LaplaceBlockWarp(drivers=[4, 1], ndim=6, nodes=5 x 5)"
 
 
-def test_a_warp_of_four_drivers_does_not_depend_on_the_number_of_blas_threads():
+@pytest.mark.parametrize("k", [3, 4])
+def test_a_warp_of_many_drivers_does_not_depend_on_the_number_of_blas_threads(k):
     # A worker process builds the pickled warp again, with its own number of threads.
-    warp = _random_warp(4, 40)
-    x = warp.u_to_x(np.random.default_rng(97).standard_normal((20, 44)))
+    warp = _random_warp(k, 40)
+    x = warp.u_to_x(np.random.default_rng(97).standard_normal((20, k + 40)))
+    data = pickle.dumps(warp)
     with threadpool_limits(1):
-        data = pickle.dumps(warp)
-        alone = pickle.loads(data).x_to_u(x)
+        alone = pickle.loads(data)
     with threadpool_limits(4):
-        np.testing.assert_array_equal(pickle.loads(data).x_to_u(x), alone)
+        shared = pickle.loads(data)
+        np.testing.assert_array_equal(shared.x_to_u(x), alone.x_to_u(x))
+    for one, other in zip(shared._marginal._joint, alone._marginal._joint, strict=True):
+        np.testing.assert_array_equal(one, other)
+
+
+def test_a_node_far_out_does_not_cost_the_map_its_precision():
+    t = np.append(np.linspace(-4.0, 4.0, 9), 1000.0)
+    log_marginal = np.append(-(t[:-1] ** 2) / 2, -40.0)
+    warp = LaplaceBlockWarp(
+        [0], [0.0], [[1.0]], [t], np.zeros((10, 1)), np.ones((10, 1, 1)), log_marginal
+    )
+    u = np.random.default_rng(97).standard_normal((200, 2))
+    np.testing.assert_allclose(warp.x_to_u(warp.u_to_x(u)), u, rtol=0, atol=1e-11)
 
 
 def _arguments(**changes):
@@ -381,20 +395,17 @@ def test_the_warp_rejects_invalid_arguments_by_name(changes, error, match):
 # The marginal of the drivers.
 
 
-def test_the_marginal_map_of_a_funnel_is_that_of_its_fitted_mixture():
-    # From exact nodes of Neal's funnel, v ~ N(0, 9): the fitted marginal is 0.97 of it and
-    # 0.03 of a t_3 centered at its mean with its standard deviation, 3, as the scale, which
-    # gives u_D at every v. The
-    # factor e^(-v/2) I is interpolated in its logarithm, exactly, so that given v the
-    # block is N(0, I) in u.
+def test_the_marginal_map_of_a_funnel_is_that_of_its_driver():
+    # From exact nodes of Neal's funnel, v ~ N(0, 9), so that u_D = v / 3. The factor
+    # e^(-v/2) I is interpolated in its logarithm, exactly, so that given v the block is
+    # N(0, I) in u.
     v = np.linspace(-16.0, 16.0, 33)
     factors = np.exp(-v / 2)[:, None, None] * np.eye(3)
     warp = LaplaceBlockWarp([0], [0.0], [[1.0]], [v], np.zeros((33, 3)), factors, -(v**2) / 18)
     u = np.zeros((25, 4))
     u[:, 0] = np.linspace(-3.0, 3.0, 25)
     z = warp.u_to_x(u)[:, 0] / 3
-    share = 0.97 * special.ndtr(z) + 0.03 * special.stdtr(3, z)
-    np.testing.assert_allclose(special.ndtri(share), u[:, 0], rtol=0, atol=2e-3)
+    np.testing.assert_allclose(z, u[:, 0], rtol=0, atol=2e-3)
     funnel = examples.funnel(4)
     target = Target(funnel.log_prob, grad=funnel.grad, vectorize=True)
     blocks = np.random.default_rng(97).standard_normal((20, 25, 4))
@@ -402,6 +413,60 @@ def test_the_marginal_map_of_a_funnel_is_that_of_its_fitted_mixture():
     pulled = _PullbackTarget(target, warp, cache=False).log_prob(blocks.reshape(-1, 4))
     residual = pulled + 0.5 * (blocks**2).sum(axis=2).ravel()
     assert np.ptp(residual.reshape(20, 25), axis=0).max() <= 1e-9
+
+
+def test_the_target_keeps_its_tails_through_the_warp_that_the_detector_finds():
+    # Given x_0 ~ N(1, 1/2) the banana's other coordinate is Gaussian, so the fit is exact. A
+    # share of 0.03 of the t_3 in the marginal put this residual below -9,000 at u_0 = -4 and 4,
+    # and the intervals, which the few chains out there decide, covered in half of the runs.
+    banana = examples.banana()
+    target = Target(banana.log_prob, grad=banana.grad, vectorize=True)
+    points = np.random.default_rng(1).standard_normal((16, 2))
+    warp = detect_laplace_block_warp(target, points, rng=2)
+    assert warp.drivers.tolist() == [0]
+    u = np.zeros((17, 2))
+    u[:, 0] = np.linspace(-4.0, 4.0, 17)
+    residual = _PullbackTarget(target, warp, cache=False).log_prob(u) + 0.5 * u[:, 0] ** 2
+    assert np.ptp(residual) <= 0.1
+
+
+@pytest.mark.parametrize("k", [1, 2, 3, 4])
+def test_the_tails_stay_as_the_fine_grid_grows_coarser_with_more_drivers(k):
+    # An exact fit of N(0, I). With four drivers, points placed evenly in v alone put the
+    # residual at -16 at u_0 = 4.
+    t = np.linspace(-5.0, 5.0, 9)
+    nodes = np.stack(np.meshgrid(*[t] * k, indexing="ij"), axis=-1)
+    shape = nodes.shape[:-1]
+    warp = LaplaceBlockWarp(
+        range(k),
+        np.zeros(k),
+        np.eye(k),
+        [t] * k,
+        np.zeros((*shape, 1)),
+        np.ones((*shape, 1, 1)),
+        -0.5 * (nodes**2).sum(axis=-1),
+    )
+    u = np.zeros((17, k + 1))
+    u[:, 0] = np.linspace(-4.0, 4.0, 17)
+    x = warp.u_to_x(u)
+    residual = -0.5 * (x**2).sum(axis=1) + warp.log_det_jacobian(u) + 0.5 * u[:, 0] ** 2
+    assert np.ptp(residual) <= 0.4
+
+
+def test_past_the_grid_the_marginal_continues_from_the_face_with_the_tails_of_a_t3():
+    # Of a grid that ends at 2 standard deviations, with exact nodes of N(0, 1).
+    t = np.linspace(-2.0, 2.0, 9)
+    warp = LaplaceBlockWarp(
+        [0], [0.0], [[1.0]], [t], np.zeros((9, 1)), np.ones((9, 1, 1)), -(t**2) / 2
+    )
+    x = np.zeros((6, 2))
+    x[:, 0] = [2.0, 2.1, 3.0, 5.0, 20.0, 100.0]
+    # The density of x_0 under N(0, 1) in u_0: the block's coordinate is its own u.
+    u = warp.x_to_u(x)
+    log_q = -0.5 * u[:, 0] ** 2 - warp.log_det_jacobian(u)
+    scale = warp._marginal._scale[0]
+    log_t3 = -2 * np.log1p((x[:, 0] / scale) ** 2 / 3)
+    np.testing.assert_allclose(log_q - log_q[0], log_t3 - log_t3[0], rtol=0, atol=2e-2)
 
 
 @pytest.mark.parametrize(("sizes", "points"), [((8,), 2001), ((6, 5), 201), ((4, 4, 4), 61)])
@@ -606,13 +671,30 @@ def test_the_detector_refuses_drivers_with_mass_off_the_grid(prior, sizes, cente
     # it would be confidently wrong.
     target = _effects(prior, sizes)
     k = len(sizes)
-    for seed in range(3):
+    for seed in range(8):
         rng = np.random.default_rng(seed)
         points = rng.standard_normal((16, k + sum(sizes)))
         points[:, :k] = center + width * points[:, :k]
         warp, reason, _ = _detect_laplace_block(target, points, rng)
         assert warp is None
         assert re.search(match, reason)
+
+
+def test_the_grid_reaches_the_corners_where_one_scale_sets_the_width_of_another():
+    # s_1 ~ N(0, 1) and s_2 ~ N(0, e^(0.6 s_1)): at s = (3, 5) the marginal lies 13 nats above
+    # what its falls along the two axes from the maximum add up to. A fit without those corners
+    # has a share of 0.77 to 0.91, and holds the chains that reach the mass there.
+    def prior(s):
+        a, b, precision = s[:, 0], s[:, 1], np.exp(-0.6 * s[:, 0])
+        grad = np.stack([-a + 0.3 * b * b * precision - 0.3, -b * precision], axis=1)
+        return -(a**2) / 2 - b * b * precision / 2 - 0.3 * a, grad
+
+    target = _effects(prior, (4, 4))
+    for seed in range(3):
+        rng = np.random.default_rng(seed)
+        warp, _, fit = _detect_laplace_block(target, rng.standard_normal((16, 10)), rng)
+        assert sorted(warp.drivers.tolist()) == [0, 1]
+        assert fit.effective >= 0.95
 
 
 @pytest.mark.parametrize("far", [3.0, 5.0])
@@ -1209,9 +1291,11 @@ def test_auto_looks_for_a_block_in_the_bulk_where_the_pilots_pairs_do_not_meet(
 
 def _quietly(run):
     # The mode search can end at points that are not modes, and a few replicates in the long
-    # left tail of a log scale can hold much of a variance.
+    # left tail of a log scale can hold much of a variance. A rare proposal lies so far out in
+    # that tail, at log scales below -355, that the gradient of Scales overflows.
     with warnings.catch_warnings():
         warnings.filterwarnings("ignore", "find_modes|replicate .* holds", ConvergenceWarning)
+        warnings.filterwarnings("ignore", "gradients that were not finite", InputWarning)
         return run()
 
 

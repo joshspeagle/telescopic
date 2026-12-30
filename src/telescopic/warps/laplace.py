@@ -12,16 +12,18 @@ import numpy as np
 import numpy.typing as npt
 from scipy.special import ndtr, ndtri, stdtr, stdtrit
 
-from telescopic._types import FloatArray, IndexArray, real_array, vector
+from telescopic._types import BoolArray, FloatArray, IndexArray, real_array, vector
 from telescopic.warps._base import _FusedWarp, _Pull
 from telescopic.warps.block import _LOG_SQRT_2PI, _dot, _entries, _field_columns, _Pattern
 
-# The fitted marginal of the drivers holds this share of its reference distribution, whose
-# Student-t tails, of so many degrees of freedom, keep the density positive past the grid; the
-# nodes per driver of the fine grid that carries it; and the depth, in nats below the maximum,
-# to which deeper nodes are raised.
-_FLOOR = 0.03
+# The degrees of freedom of the Student-t reference distribution, whose tails the fitted
+# marginal of the drivers takes past the grid; the share of the reference in that marginal,
+# which keeps the map invertible to rounding where the grid gives next to none, and is so small
+# because the target loses its own tails in u where the share holds more; the nodes per driver
+# of the fine grid that carries the marginal; and the depth, in nats below the maximum, to
+# which deeper nodes are raised.
 _TAIL_DF = 3.0
+_FLOOR = 1e-6
 _FINE_NODES = {1: 513, 2: 129, 3: 65, 4: 33}
 _DEEPEST = 40.0
 _TINY = float(np.finfo(np.float64).tiny)
@@ -41,6 +43,28 @@ class _Fields(NamedTuple):
     mode: FloatArray
     factor: FloatArray
     scale: FloatArray
+
+
+class _Edges(NamedTuple):
+    # The edges of the cells of a grid of [0, 1], as distances from 0 and, in the reverse
+    # order, from 1, and the cells' widths.
+    below: FloatArray
+    above: FloatArray
+    width: FloatArray
+
+    def place(
+        self, v: FloatArray, upper: BoolArray | None = None
+    ) -> tuple[IndexArray, FloatArray]:
+        # The cell that holds the point at the distance v from 0, or from 1 where upper is
+        # true, counted from that end, and how far through it the point is.
+        last = len(self.width) - 1
+        cell = np.minimum(np.searchsorted(self.below, v, side="right") - 1, last)
+        share = (v - self.below[cell]) / self.width[cell]
+        if upper is not None and upper.any():
+            other = np.minimum(np.searchsorted(self.above, v, side="right") - 1, last)
+            cell = np.where(upper, other, cell)
+            share = np.where(upper, (v - self.above[other]) / self.width[::-1][other], share)
+        return cell, np.minimum(share, 1.0)
 
 
 class _Marginal(NamedTuple):
@@ -112,12 +136,14 @@ class LaplaceBlockWarp(_FusedWarp):
     :math:`F` the distribution function of a Student-:math:`t_3` in each direction,
     centered at the marginal's mean there, with the marginal's standard deviation as its
     scale. (The standard deviation of this :math:`t_3` is :math:`\sqrt 3` times larger.)
-    It takes its values from a spline of ``log_marginal`` of the same degree, and 0 past
-    the nodes. Between the points of the fine grid the density of :math:`v` is
-    multilinear, so its conditional distribution functions are quadratics, which invert
-    in closed form. A uniform share of 0.03 in :math:`v` keeps the density positive
-    everywhere, with the tails of the :math:`t_3`. The fine grid has 513 points for one
-    driver, and 129, 65 and 33 per driver for two, three and four.
+    It takes its values from a spline of ``log_marginal`` of the same degree. Past a face
+    of the grid the density of :math:`v` stays as on the face, so the marginal continues
+    from there with the tails of the :math:`t_3`. Between the points of the fine grid the
+    density of :math:`v` is multilinear, so its conditional distribution functions are
+    quadratics, which invert in closed form. A uniform share of :math:`10^{-6}` in
+    :math:`v` bounds it from below. The fine grid has 513 points for one driver, and 129,
+    65 and 33 per driver for two, three and four, even in the sum of their ranks in
+    :math:`t` and in :math:`v`, so that about half resolve the tails and half the bulk.
 
     Examples
     --------
@@ -466,35 +492,58 @@ class _DriverMarginal:
         # through a fall of many more nats, as at a wall, overshoots beside it.
         top = float(log_marginal.max())
         spline = _TensorSpline(nodes, np.maximum(log_marginal, top - _DEEPEST)[..., None])
-        fine = [np.linspace(v[0], v[-1], min(65, n)) for v in nodes]
-        mass = np.exp(spline.on_grid(fine) - top)
+        # The mean and the width along each axis, from points as dense as the nodes, so that a
+        # node far out does not leave the bulk between two of them.
+        m = min(65, n)
+        fine = [np.interp(np.linspace(0, len(v) - 1, m), np.arange(len(v)), v) for v in nodes]
+        mass = np.exp(self._on_grid(spline, fine) - top)
+        for i, v in enumerate(fine):
+            mass *= np.gradient(v).reshape([-1 if j == i else 1 for j in range(k)])
         self._location, self._scale = np.empty(k), np.empty(k)
         for i, v in enumerate(fine):
             p = mass.sum(axis=tuple(j for j in range(k) if j != i))
             p /= p.sum()
             self._location[i] = p @ v
             self._scale[i] = math.sqrt(p @ (v - self._location[i]) ** 2)
-        grid = np.clip(np.linspace(0, 1, n), 1e-9, 1 - 1e-9)
-        points = [
-            m + s * stdtrit(_TAIL_DF, grid)
-            for m, s in zip(self._location, self._scale, strict=True)
-        ]
-        log_ratio = spline.on_grid(points)
-        for i, (v, p) in enumerate(zip(nodes, points, strict=True)):
-            shape = tuple(n if j == i else 1 for j in range(k))
-            outside = (p < v[0]) | (p > v[-1])
-            log_ratio = log_ratio - np.where(outside, np.inf, self._log_reference(p, i)).reshape(
-                shape
-            )
-        density = np.exp(log_ratio - log_ratio.max())
-        weights = np.full(n, 1.0 / (n - 1))
-        weights[[0, -1]] /= 2
+        points = [self._fine_points(i, v[0], v[-1], n - 2) for i, v in enumerate(nodes)]
+        log_ratio = self._on_grid(spline, points)
+        for i, t in enumerate(points):
+            shape = [-1 if j == i else 1 for j in range(k)]
+            log_ratio = log_ratio - self._log_reference(t, i).reshape(shape)
+        # Past a face of the grid the ratio to the reference stays as on the face.
+        density = np.pad(np.exp(log_ratio - log_ratio.max()), 1, mode="edge")
+        self._edges = [self._edges_of(i, t) for i, t in enumerate(points)]
         joint = [density]
-        for _ in range(k):
-            joint.insert(0, joint[0] @ weights)
+        for edges in self._edges[::-1]:
+            values = joint[0]
+            joint.insert(0, 0.5 * (values[..., 1:] + values[..., :-1]) @ edges.width)
         total = float(joint[0])
         self._joint = [(1 - _FLOOR) * p / total + _FLOOR for p in joint[1:]]
-        self._cells = n - 1
+
+    @staticmethod
+    def _on_grid(spline: _TensorSpline, points: Sequence[FloatArray]) -> FloatArray:
+        # With one BLAS thread, since the last bits depend on their number: the warp that a
+        # worker process loads is the same.
+        with importlib.import_module("threadpoolctl").threadpool_limits(1):
+            return spline.on_grid(points)
+
+    def _fine_points(self, i: int, low: float, high: float, n: int) -> FloatArray:
+        # From face to face, even in the sum of their ranks in t and in v: about half resolve
+        # the tails, and half the bulk where a long tail stretches the grid.
+        t = np.linspace(low, high, 4097)
+        v = stdtr(_TAIL_DF, (t - self._location[i]) / self._scale[i])
+        rank = (t - low) / (high - low) + (v - v[0]) / (v[-1] - v[0])
+        points: FloatArray = np.interp(np.linspace(0, rank[-1], n), rank, t)
+        return points
+
+    def _edges_of(self, i: int, t: FloatArray) -> _Edges:
+        # Each distance from the end of [0, 1] that is nearer, so that both tails keep their
+        # precision.
+        z = (t - self._location[i]) / self._scale[i]
+        below = np.concatenate([[0.0], stdtr(_TAIL_DF, z), [1.0]])
+        above = np.concatenate([[1.0], stdtr(_TAIL_DF, -z), [0.0]])
+        width = np.where(below[1:] < 0.5, np.diff(below), -np.diff(above))
+        return _Edges(below, above[::-1], width)
 
     def _log_reference(self, t: FloatArray, i: int) -> FloatArray:
         z = (t - self._location[i]) / self._scale[i]
@@ -514,45 +563,47 @@ class _DriverMarginal:
         joint = self._joint[i]
         if i == 0:
             return np.broadcast_to(joint, (len(v), len(joint)))
-        cell, share = self._place(v[:, :i])
+        places = [self._edges[j].place(v[:, j]) for j in range(i)]
         out = np.zeros((len(v), joint.shape[-1]))
         for corner in itertools.product((0, 1), repeat=i):
             weight = np.ones(len(v))
             for j, up in enumerate(corner):
+                cell, share = places[j]
                 if j == along:
-                    weight = weight * (self._cells if up else -self._cells)
+                    weight = weight * (1 if up else -1) / self._edges[j].width[cell]
                 else:
-                    weight = weight * (share[:, j] if up else 1 - share[:, j])
-            out += weight[:, None] * joint[tuple(cell[:, j] + up for j, up in enumerate(corner))]
+                    weight = weight * (share if up else 1 - share)
+            at = tuple(cell + up for (cell, _), up in zip(places, corner, strict=True))
+            out += weight[:, None] * joint[at]
         return out
 
-    def _place(self, v: FloatArray) -> tuple[IndexArray, FloatArray]:
-        # The cell of the fine grid that holds v, and how far through it v is.
-        cell = np.minimum((v * self._cells).astype(np.intp), self._cells - 1)
-        return cell, v * self._cells - cell
+    def _areas(self, i: int, values: FloatArray, upper: BoolArray) -> tuple[FloatArray, ...]:
+        # The values on the grid of v_i and its cells' widths, in rows from above where upper
+        # is true, and the integral from that end to the far edge of each cell.
+        width = self._edges[i].width
+        turned = upper[:, None]
+        values = np.where(turned, values[:, ::-1], values)
+        widths = np.where(turned, width[::-1], width)
+        return values, widths, np.cumsum(0.5 * (values[:, 1:] + values[:, :-1]) * widths, axis=1)
 
-    def _whole(self, values: FloatArray) -> FloatArray:
-        # The integral from 0 to 1 of the function that is linear between values.
-        out: FloatArray = 0.5 * (values[:, 1:] + values[:, :-1]).sum(axis=1) / self._cells
-        return out
-
-    def _value(self, values: FloatArray, v: FloatArray) -> FloatArray:
-        # The function that is linear between values at v.
+    def _below(
+        self, i: int, values: FloatArray, v: FloatArray, upper: BoolArray
+    ) -> tuple[FloatArray, FloatArray]:
+        # The integrals of the function of v_i that is linear between values, over the length v
+        # from the lower end, or from the upper one, and over the whole.
         rows = np.arange(len(v))
-        cell, share = self._place(v)
+        values, widths, areas = self._areas(i, values, upper)
+        cell, share = self._edges[i].place(v, upper)
+        low, high = values[rows, cell], values[rows, cell + 1]
+        area = 0.5 * share * widths[rows, cell] * (2 * low + (high - low) * share)
+        return np.where(cell > 0, areas[rows, cell - 1], 0.0) + area, areas[:, -1]
+
+    def _value(self, i: int, values: FloatArray, v: FloatArray) -> FloatArray:
+        # The function of v_i that is linear between values, at v.
+        rows = np.arange(len(v))
+        cell, share = self._edges[i].place(v)
         low, high = values[rows, cell], values[rows, cell + 1]
         out: FloatArray = low + (high - low) * share
-        return out
-
-    def _below(self, values: FloatArray, v: FloatArray) -> FloatArray:
-        # The integral from 0 to v of the function that is linear between values.
-        rows = np.arange(len(v))
-        cell, share = self._place(v)
-        low, high = values[rows, cell], values[rows, cell + 1]
-        area = 0.5 * share * (2 * low + (high - low) * share)
-        whole = np.cumsum(0.5 * (values[:, 1:] + values[:, :-1]), axis=1)
-        whole = np.where(cell > 0, whole[rows, cell - 1], 0.0)
-        out: FloatArray = (whole + area) / self._cells
         return out
 
     def forward(self, u: FloatArray) -> FloatArray:
@@ -562,15 +613,14 @@ class _DriverMarginal:
         v, t, rows = np.empty_like(u), np.empty_like(u), np.arange(n)
         for i in range(k):
             upper = u[:, i] > 0
-            f = self._slice(i, v)
-            f = np.where(upper[:, None], f[:, ::-1], f)
-            whole = np.cumsum(0.5 * (f[:, 1:] + f[:, :-1]), axis=1)
-            want = np.nan_to_num(ndtr(-np.abs(u[:, i])), nan=0.5) * whole[:, -1]
-            cell = np.minimum((whole <= want[:, None]).sum(axis=1), self._cells - 1)
-            rest = want - np.where(cell > 0, whole[rows, cell - 1], 0.0)
-            low, high = f[rows, cell], f[rows, cell + 1]
-            root = np.sqrt(np.maximum(low * low + 2 * (high - low) * rest, 0.0))
-            tail = np.clip((cell + 2 * rest / (low + root)) / self._cells, _TINY, 1.0)
+            f, widths, areas = self._areas(i, self._slice(i, v), upper)
+            want = np.nan_to_num(ndtr(-np.abs(u[:, i])), nan=0.5) * areas[:, -1]
+            cell = np.minimum((areas <= want[:, None]).sum(axis=1), areas.shape[1] - 1)
+            rest = want - np.where(cell > 0, areas[rows, cell - 1], 0.0)
+            low, slope = f[rows, cell], (f[rows, cell + 1] - f[rows, cell]) / widths[rows, cell]
+            root = np.sqrt(np.maximum(low * low + 2 * slope * rest, 0.0))
+            start = np.where(upper, self._edges[i].above[cell], self._edges[i].below[cell])
+            tail = np.clip(start + 2 * rest / (low + root), _TINY, 1.0)
             v[:, i] = np.where(upper, 1 - tail, tail)
             z = _quantile(tail)
             t[:, i] = self._location[i] + self._scale[i] * np.where(upper, -z, z)
@@ -583,11 +633,9 @@ class _DriverMarginal:
         u = np.empty_like(v)
         for i in range(v.shape[1]):
             upper = z[:, i] > 0
-            f = self._slice(i, v)
-            f = np.where(upper[:, None], f[:, ::-1], f)
-            total = self._whole(f)
             tail = np.maximum(np.nan_to_num(stdtr(_TAIL_DF, -np.abs(z[:, i])), nan=0.5), _TINY)
-            small = ndtri(np.minimum(self._below(f, tail) / total, 1.0))
+            below, total = self._below(i, self._slice(i, v), tail, upper)
+            small = ndtri(np.minimum(below / total, 1.0))
             u[:, i] = np.where(upper, -small, small)
         u[np.isnan(t)] = np.nan
         return u
@@ -596,7 +644,7 @@ class _DriverMarginal:
         v = self._v(t)
         k = v.shape[1]
         last = self._slice(k - 1, v)
-        density = self._value(last, v[:, -1])
+        density = self._value(k - 1, last, v[:, -1])
         log_density: FloatArray = np.log(density)
         for i in range(k):
             log_density = log_density + self._log_reference(t[:, i], i)
@@ -611,21 +659,21 @@ class _DriverMarginal:
         z = (t - self._location) / self._scale
         dv_dt = np.stack([np.exp(self._log_reference(t[:, i], i)) for i in range(k)], axis=1)
         grad_log_q = -(_TAIL_DF + 1) * z / (_TAIL_DF + z * z) / self._scale
-        rows, cell = np.arange(len(v)), self._place(v[:, -1])[0]
-        slope = (last[rows, cell + 1] - last[rows, cell]) * self._cells
+        rows, cell = np.arange(len(v)), self._edges[-1].place(v[:, -1])[0]
+        slope = (last[rows, cell + 1] - last[rows, cell]) / self._edges[-1].width[cell]
         for i in range(k):
-            along = slope if i == k - 1 else self._value(self._slice(k - 1, v, i), v[:, -1])
+            along = slope if i == k - 1 else self._value(k - 1, self._slice(k - 1, v, i), v[:, -1])
             grad_log_q[:, i] += along / density * dv_dt[:, i]
         right = (grad_t - grad_log_q) / dv_dt
         lower = np.zeros((len(v), k, k))
+        up = np.zeros(len(v), dtype=bool)
         for i in range(k):
             f = last if i == k - 1 else self._slice(i, v)
-            below, total = self._below(f, v[:, i]), self._whole(f)
-            lower[:, i, i] = self._value(f, v[:, i]) / total
+            below, total = self._below(i, f, v[:, i], up)
+            lower[:, i, i] = self._value(i, f, v[:, i]) / total
             for j in range(i):
-                df = self._slice(i, v, j)
-                change = self._below(df, v[:, i]) - below / total * self._whole(df)
-                lower[:, i, j] = change / total
+                change, whole = self._below(i, self._slice(i, v, j), v[:, i], up)
+                lower[:, i, j] = (change - below / total * whole) / total
         for i in range(k - 1, -1, -1):
             for j in range(i + 1, k):
                 right[:, i] -= lower[:, j, i] * right[:, j]

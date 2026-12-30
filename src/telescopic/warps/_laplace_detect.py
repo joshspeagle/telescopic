@@ -180,6 +180,9 @@ def _detect(
             why = _missed(built, points, ends)
             if not why:
                 return result(built)
+            if best is not None and _better(built.fit, best.fit):
+                # The warp of fewer drivers fits worse than this one, which misses mass.
+                best = None
         if why in (_RISES, _OTHER):
             # The marginal of these drivers has mass far from here, which a warp of fewer
             # misses too and a further driver does not bring closer.
@@ -251,6 +254,9 @@ def detect_laplace_block_warp(
     - Newton's method started from the points finds a second mode of the others, at a distance
       of more than 2 from the first in the metric of the first mode's precision.
 
+    A warp refused for one of the last three reasons also rules out those of fewer drivers
+    that fit worse than it.
+
     A mode whose basin holds none of the points is not seen. A NaN log-density counts as
     zero density here.
 
@@ -281,7 +287,8 @@ def detect_laplace_block_warp(
     for the curvature in each round of step 1, :math:`r + 1` for each iteration of Newton's
     method, at each value of a driver tried and at each node of the grid, and up to 8 to
     bring a node's mode close first. The grid is a product, so its nodes, and the cost,
-    multiply with each driver. The draws cost 256 log-density evaluations for each driver
+    multiply with each driver: a node is computed where it is expected at most 18 nats below
+    the maximum, which heavy tails make true of most of the grid. The draws cost 256 log-density evaluations for each driver
     tried and 1,024 for each warp. The checks for mass elsewhere can cost several times the
     gradients of the grid.
 

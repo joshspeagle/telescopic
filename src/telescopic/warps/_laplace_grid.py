@@ -108,19 +108,24 @@ def _grid(surface: _Surface, sides: list[_Side], axes: FloatArray) -> tuple[_Mod
     index = np.indices(shape).reshape(k, -1).T
     center = np.array([int(np.flatnonzero(v == 0)[0]) for v in nodes])
     t = np.column_stack([v[index[:, i]] for i, v in enumerate(nodes)])
-    low = np.sum([side.values[index[:, i]] for i, side in enumerate(sides)], axis=0)
-    wanted = low > -_CORNER
+    along = np.sum([side.values[index[:, i]] for i, side in enumerate(sides)], axis=0)
+    top = float(surface.best.log_marginal[0])
     n, r = len(index), len(surface.conditional.block)
     grid = _Modes(
         np.empty((n, r)), np.empty((n, r, r)), np.full(n, -np.inf), np.zeros(n, dtype=bool)
     )
     away = index - center
     distance = np.abs(away).sum(axis=1)
+    wanted = distance == 0
     toward = index.copy()
     farthest = np.argmax(np.abs(away), axis=1)
     rows = np.arange(n)
     toward[rows, farthest] -= np.sign(away[rows, farthest])
     parent: IndexArray = np.asarray(np.ravel_multi_index(tuple(toward.T), shape))
+    # The height of the marginal over its maximum: that found, or expected from the height of the
+    # neighbor and the fall along the axes from it. Where one driver sets the width of another, a
+    # corner lies far higher than the falls along the axes from the center add up to.
+    height, fall = np.zeros(n), along - along[parent]
     for ring in range(distance.max() + 1):
         cells = np.flatnonzero(distance == ring)
         if ring == 0:
@@ -129,6 +134,8 @@ def _grid(surface: _Surface, sides: list[_Side], axes: FloatArray) -> tuple[_Mod
             continue
         for field in grid[:2]:
             field[cells] = field[parent[cells]]
+        height[cells] = height[parent[cells]] + fall[cells]
+        wanted[cells] = height[cells] > -_CORNER
         cells = cells[wanted[cells]]
         if not len(cells):
             continue
@@ -136,10 +143,10 @@ def _grid(surface: _Surface, sides: list[_Side], axes: FloatArray) -> tuple[_Mod
         good = cells[found.found]
         for field, value in zip(grid, found, strict=True):
             field[good] = value[found.found]
+        height[good] = grid.log_marginal[good] - top
     # A node left out lies at most as high as its neighbors' fall suggests.
-    top = float(surface.best.log_marginal[0])
-    floor = min(-2 * _DROP, float((grid.log_marginal[grid.found] - top).min()))
-    grid.log_marginal[~grid.found] = top + np.minimum(low[~grid.found], floor)
+    floor = min(-2 * _DROP, float(height[grid.found].min()))
+    grid.log_marginal[~grid.found] = top + np.minimum(height[~grid.found], floor)
     return grid, wanted
 
 
