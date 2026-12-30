@@ -56,20 +56,23 @@ reference lists its generated pages.
    resolves to nothing.
 3. **The specification.** A change that departs from `docs/design/spec.md` edits it in
    the same commit and records the decision in the pull request.
-4. **Numbers.** A figure quoted in the documentation comes from a script in
+4. **Proofs.** A change to code listed in *When the code changes* of `proofs/README.md`
+   follows that section. A change to the conditions in *Guarantees and their limits* of
+   `theory.md` updates the results that `proofs/README.md` lists for them.
+5. **Numbers.** A figure quoted in the documentation comes from a script in
    `benchmarks/`, from `docs/_scripts/figures.py`, which draws the generated figures and
    checks their text, from a tutorial's own executed cell, or from an experiment whose
    script and output are posted on its issue (before #241, in `notes/experiments/` at
    commit 46da27f). Change the figure when its source changes.
-5. **CHANGELOG.** A change that a user can see has a line under *Unreleased*.
-6. **Register.** Pages use the notation of `docs/theory.md`, American English spelling,
+6. **CHANGELOG.** A change that a user can see has a line under *Unreleased*.
+7. **Register.** Pages use the notation of `docs/theory.md`, American English spelling,
    no em dashes and no machine-specific paths. Outside `docs/design/`, they do not cite
    `notes/`, decision numbers or the specification's requirement numbers, which are
    internal.
-7. **Identity.** A change to a color, a font, a size or the mark is made in
+8. **Identity.** A change to a color, a font, a size or the mark is made in
    `docs/_scripts/brand.py`, and a change to the package that moves the landing page's
    coupled pair is saved with `docs/_scripts/hero_pair.py`; a change to the package that
    moves a generated figure is redrawn with `docs/_scripts/figures.py`; `CONTRIBUTING.md`
    (Documentation) gives the commands, and the three scripts' `--check` pass.
-8. **Build.** `scripts/verify.sh --docs` passes: the build runs the tutorials, treats
+9. **Build.** `scripts/verify.sh --docs` passes: the build runs the tutorials, treats
    warnings as errors and checks every cross-reference.
