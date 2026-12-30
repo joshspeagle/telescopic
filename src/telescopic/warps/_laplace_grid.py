@@ -19,7 +19,7 @@ _WARP_DRAWS = 1024
 # The grid: a side ends this many nats below the maximum of the marginal, and a corner about
 # that many; the most nodes of a side; the first step, by the number of drivers, in standard
 # deviations, and its growth in a long tail; the most mass that may lie past an end. The grid
-# of four drivers was refined on the motorcycle model of benchmarks/stan.py: from first steps
+# of four drivers was refined on the motorcycle model of telescopic.testsuite: from first steps
 # of 1.5 that grow by 1.4, its warp's independent draws were accepted half as often, and again
 # where its corners ended at 12 nats.
 _DROP = 12.0

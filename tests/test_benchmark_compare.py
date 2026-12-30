@@ -9,7 +9,7 @@ from telescopic.kernels import HMC
 
 
 def test_hmc_caps_density_and_gradient_callbacks_including_censored_work() -> None:
-    case = targets.rotated_gaussian(2)
+    case = targets.load("rotated_gaussian", 2)
     density_rows = gradient_rows = 0
 
     def log_prob(points):
@@ -23,8 +23,10 @@ def test_hmc_caps_density_and_gradient_callbacks_including_censored_work() -> No
         return case.grad(points)
 
     counted = replace(case, log_prob=log_prob, grad=grad)
-    kernel = HMC(cov=case.matched.cov, step_size=0.3, n_steps=3)
-    records = research.meeting_pilot(counted, case.matched, kernel, pairs=8, budget=17, seed=702)
+    kernel = HMC(cov=case.starts["matched"].cov, step_size=0.3, n_steps=3)
+    records = research.meeting_pilot(
+        counted, case.starts["matched"], kernel, pairs=8, budget=17, seed=702
+    )
     assert sum(row.evaluations for row in records) == density_rows + gradient_rows
     assert sum(row.gradient_evaluations for row in records) == gradient_rows > 0
     assert all(row.evaluations <= 17 for row in records)
@@ -32,7 +34,7 @@ def test_hmc_caps_density_and_gradient_callbacks_including_censored_work() -> No
 
 
 def test_comparison_charges_shipped_hmc_tuning_and_preserves_the_random_walk() -> None:
-    case = targets.rotated_gaussian(2)
+    case = targets.load("rotated_gaussian", 2)
     report = compare.compare_case(
         case,
         methods=["random_walk", "hmc"],
@@ -63,7 +65,7 @@ def test_comparison_charges_shipped_hmc_tuning_and_preserves_the_random_walk() -
 def test_comparison_refuses_tuning_seed_reuse() -> None:
     with pytest.raises(ValueError, match="seeds must differ"):
         compare.compare_case(
-            targets.rotated_gaussian(2),
+            targets.load("rotated_gaussian", 2),
             methods=["hmc"],
             start="matched",
             pairs=1,
@@ -76,7 +78,7 @@ def test_comparison_refuses_tuning_seed_reuse() -> None:
 def test_optional_hmc_estimation_charges_tuning_once() -> None:
     from telescopic.engine import Settings
 
-    case = targets.rotated_gaussian(2)
+    case = targets.load("rotated_gaussian", 2)
     report = compare.compare_case(
         case,
         methods=["hmc"],
@@ -111,7 +113,7 @@ def test_optional_hmc_estimation_charges_tuning_once() -> None:
 
 
 def test_comparison_reports_all_callbacks_including_setup() -> None:
-    case = targets.rotated_gaussian(2)
+    case = targets.load("rotated_gaussian", 2)
     density = gradient = 0
 
     def log_prob(points):
@@ -140,7 +142,7 @@ def test_comparison_reports_all_callbacks_including_setup() -> None:
 
 
 def test_additional_meeting_seeds_share_one_setup() -> None:
-    case = targets.rotated_gaussian(2)
+    case = targets.load("rotated_gaussian", 2)
     common = {
         "methods": ["hmc"],
         "start": "matched",
@@ -162,13 +164,13 @@ def test_primary_mode_reuses_the_reference_normalized_summary(monkeypatch) -> No
     from benchmarks import estimator
     from telescopic.engine import Settings
 
-    case = targets.mixture(2, separation=6.0, narrow_scale=1.0)
+    case = targets.load("mixture_equal_6", 2)
     record = estimator.RunRecord(
         100,
         0,
         [],
         [],
-        {item.name: estimator.IntervalRecord([0.0, 1.0], True) for item in case.scored_estimands},
+        {item.name: estimator.IntervalRecord([0.0, 1.0], True) for item in targets.scored(case)},
     )
     monkeypatch.setattr(estimator, "run_frozen", lambda *args, **kwargs: [record])
     monkeypatch.setattr(
@@ -205,7 +207,7 @@ def test_identity_hmc_tunes_with_the_identity_covariance(monkeypatch) -> None:
         return original(**kwargs)
 
     monkeypatch.setattr(compare, "HMC", capture)
-    case = targets.funnel(2)
+    case = targets.load("funnel", 2)
     result = compare.compare_case(
         case,
         methods=["hmc_identity"],

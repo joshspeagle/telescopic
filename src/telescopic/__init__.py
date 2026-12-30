@@ -12,6 +12,7 @@ from telescopic import (
     initial,
     kernels,
     testing,
+    testsuite,
     tuning,
     warps,
 )
@@ -45,6 +46,7 @@ __all__ = [
     "kernels",
     "sample",
     "testing",
+    "testsuite",
     "tuning",
     "warps",
 ]

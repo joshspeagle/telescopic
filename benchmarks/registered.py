@@ -4,7 +4,7 @@ import argparse
 import json
 from dataclasses import dataclass
 
-from benchmarks import compare, research
+from benchmarks import compare, research, targets
 from benchmarks.run import setup
 
 TUNING_SEED = 20261101
@@ -75,7 +75,7 @@ def main() -> None:
         provenance = setup()
         for label in dict.fromkeys(args.case):
             cell = cases[label]
-            case = research.TARGETS[cell.name](cell.dimension)
+            case = targets.load(cell.name, cell.dimension)
             result = compare.compare_case(
                 case,
                 methods=methods,

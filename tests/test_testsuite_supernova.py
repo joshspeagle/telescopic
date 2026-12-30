@@ -4,7 +4,8 @@ import numpy as np
 import pytest
 from scipy import integrate, special
 
-from benchmarks import supernova
+from benchmarks import targets
+from telescopic.testsuite import _supernova as supernova
 
 
 @pytest.mark.slow
@@ -13,10 +14,14 @@ def test_synthetic_data_and_reference_are_reproducible_under_refinement() -> Non
         np.testing.assert_array_equal(original, repeated)
     case = supernova.supernova(4, order=128, distance_order=24)
     refined = supernova.supernova(4, order=256, distance_order=48)
-    np.testing.assert_allclose(case.matched.mean, refined.matched.mean, atol=5e-7, rtol=0)
-    np.testing.assert_allclose(case.matched.cov, refined.matched.cov, atol=5e-7, rtol=0)
-    np.testing.assert_allclose(case.wide.cov, 100 * case.matched.cov)
-    for estimand, other in zip(case.estimands, refined.estimands, strict=True):
+    np.testing.assert_allclose(
+        case.starts["matched"].mean, refined.starts["matched"].mean, atol=5e-7, rtol=0
+    )
+    np.testing.assert_allclose(
+        case.starts["matched"].cov, refined.starts["matched"].cov, atol=5e-7, rtol=0
+    )
+    np.testing.assert_allclose(case.starts["wide"].cov, 100 * case.starts["matched"].cov)
+    for estimand, other in zip(targets.summary(case), targets.summary(refined), strict=True):
         np.testing.assert_allclose(
             [estimand.mean, estimand.variance], [other.mean, other.variance], atol=1e-7, rtol=0
         )

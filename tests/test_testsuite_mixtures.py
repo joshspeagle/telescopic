@@ -5,31 +5,32 @@ import pytest
 from scipy import stats
 
 from benchmarks import targets
+from telescopic import testsuite
 
 
 @pytest.fixture(params=["rotated_gaussian", "banana", "funnel", "mixture", "four_mode"])
-def case(request: pytest.FixtureRequest) -> targets.BenchmarkCase:
-    return getattr(targets, request.param)(10)
+def case(request: pytest.FixtureRequest) -> testsuite.Problem:
+    return targets.load(request.param, 10)
 
 
-def test_exact_draws_agree_with_analytic_expectations(case: targets.BenchmarkCase) -> None:
+def test_exact_draws_agree_with_analytic_expectations(case: testsuite.Problem) -> None:
     size = 20_000
-    draws = case.draw_exact(np.random.default_rng(91), size)
-    assert draws.shape == (size, case.dimension)
-    for estimand in case.estimands:
+    draws = case.draws(size, np.random.default_rng(91))
+    assert draws.shape == (size, case.ndim)
+    for estimand in targets.summary(case):
         error = abs(estimand.function(draws).mean() - estimand.mean)
         assert error < 5 * np.sqrt(estimand.variance / size)
 
 
-def test_wide_start_scales_each_standard_deviation_by_ten(case: targets.BenchmarkCase) -> None:
-    np.testing.assert_array_equal(case.matched.mean, case.wide.mean)
-    np.testing.assert_allclose(case.wide.cov, 100 * case.matched.cov)
+def test_wide_start_scales_each_standard_deviation_by_ten(case: testsuite.Problem) -> None:
+    np.testing.assert_array_equal(case.starts["matched"].mean, case.starts["wide"].mean)
+    np.testing.assert_allclose(case.starts["wide"].cov, 100 * case.starts["matched"].cov)
 
 
-def test_batch_scores_match_finite_differences(case: targets.BenchmarkCase) -> None:
-    points = case.draw_exact(np.random.default_rng(7), 3)
+def test_batch_scores_match_finite_differences(case: testsuite.Problem) -> None:
+    points = case.draws(3, np.random.default_rng(7))
     step = 1e-5
-    offsets = step * np.eye(case.dimension)
+    offsets = step * np.eye(case.ndim)
     central = (
         case.log_prob(points[:, None, :] + offsets) - case.log_prob(points[:, None, :] - offsets)
     ) / (2 * step)
@@ -37,25 +38,23 @@ def test_batch_scores_match_finite_differences(case: targets.BenchmarkCase) -> N
 
 
 def test_single_component_draws_fail_mixture_region_oracle() -> None:
-    case = targets.mixture(10, separation=6.0, narrow_scale=1.0)
-    region = case.estimands[1]
+    case = targets.load("mixture_equal_6", 10)
+    region = targets.summary(case)[1]
     size = 2_000
-    draws = np.random.default_rng(23).standard_normal((size, case.dimension))
+    draws = np.random.default_rng(23).standard_normal((size, case.ndim))
     draws[:, 0] -= 3.0
     assert region.mean != pytest.approx(0.7)
     assert region.function(draws).mean() - region.mean > 5 * np.sqrt(region.variance / size)
 
 
-@pytest.mark.parametrize(
-    "constructor", [targets.rotated_gaussian, targets.banana, targets.mixture]
-)
-def test_targets_with_two_estimands_require_two_dimensions(constructor) -> None:
-    with pytest.raises(ValueError, match="dimension"):
-        constructor(1)
+@pytest.mark.parametrize("name", ["rotated_gaussian", "banana", "funnel", "mixture", "four_mode"])
+def test_targets_with_two_estimands_require_two_dimensions(name) -> None:
+    with pytest.raises(ValueError, match="d must be"):
+        targets.load(name, 1)
 
 
 def test_mixture_density_preserves_the_narrow_components_mass() -> None:
-    case = targets.mixture(10)
+    case = targets.load("mixture", 10)
     points = np.zeros((3, 10))
     points[:, 0] = [-6.0, 0.0, 6.0]
     center = points[0]
@@ -67,7 +66,7 @@ def test_mixture_density_preserves_the_narrow_components_mass() -> None:
 
 
 def test_four_mode_curved_density_includes_the_jacobian() -> None:
-    case = targets.four_mode(2)
+    case = targets.load("four_mode", 2)
     points = np.array([[-2.0, -3.0], [2.0, 4.0], [6.0, 5.0]])
     linear = np.array(
         [
@@ -83,15 +82,15 @@ def test_four_mode_curved_density_includes_the_jacobian() -> None:
     np.testing.assert_allclose(actual - actual[0], expected - expected[0], atol=1e-10, rtol=0)
 
 
-@pytest.mark.parametrize("constructor", [targets.mixture, targets.four_mode])
-def test_all_mode_regions_partition_points_and_match_exact_draws(constructor) -> None:
-    case = constructor(10)
-    draws = case.draw_exact(np.random.default_rng(702), 20_000)
+@pytest.mark.parametrize("name", ["mixture", "four_mode"])
+def test_all_mode_regions_partition_points_and_match_exact_draws(name) -> None:
+    case = targets.load(name, 10)
+    draws = case.draws(20_000, np.random.default_rng(702))
     points = np.concatenate([np.zeros((1, 10)), draws])
-    membership = np.stack([mode.function(points) for mode in case.mode_probabilities], axis=1)
+    membership = np.stack([mode.function(points) for mode in targets.modes(case)], axis=1)
     np.testing.assert_array_equal(membership.sum(axis=1), 1)
-    assert sum(mode.mean for mode in case.mode_probabilities) == pytest.approx(1.0)
-    for index, mode in enumerate(case.mode_probabilities):
+    assert sum(mode.mean for mode in targets.modes(case)) == pytest.approx(1.0)
+    for index, mode in enumerate(targets.modes(case)):
         error = abs(membership[1:, index].mean() - mode.mean)
         assert error < 5 * np.sqrt(mode.variance / len(draws))
-    assert len({item.name for item in case.scored_estimands}) == len(case.scored_estimands)
+    assert len({item.name for item in targets.scored(case)}) == len(targets.scored(case))

@@ -81,14 +81,17 @@ numpydoc_xref_param_type = True
 numpydoc_xref_ignore = "all"
 numpydoc_xref_aliases = {
     "Axes": "matplotlib.axes.Axes",
+    "Comparison": "telescopic.testsuite.Comparison",
     "CouplingReport": "telescopic.testing.CouplingReport",
     "Draws": "telescopic.kernels.Draws",
     "Estimate": "telescopic.Estimate",
-    "Example": "telescopic.examples.Example",
     "Issue": "telescopic.diagnostics.Issue",
     "Kernel": "telescopic.kernels.Kernel",
     "PilotRun": "telescopic.tuning.PilotRun",
+    "Problem": "telescopic.testsuite.Problem",
+    "Reference": "telescopic.testsuite.Reference",
     "Replicates": "telescopic.engine.Replicates",
+    "Report": "telescopic.testsuite.Report",
     "Result": "telescopic.Result",
     "Settings": "telescopic.engine.Settings",
     "SignedMeasure": "telescopic.SignedMeasure",

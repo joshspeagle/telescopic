@@ -5,9 +5,17 @@ import numpy as np
 import pytest
 from scipy import special
 
-from benchmarks import hierarchical, targets
 from references import GERMINATED, SOWN, assert_z_scores
-from telescopic import CoupledSampler, Result, _strategies, auto, examples, sample, tuning
+from telescopic import (
+    CoupledSampler,
+    Result,
+    _strategies,
+    auto,
+    examples,
+    sample,
+    testsuite,
+    tuning,
+)
 from telescopic import sampler as sampler_module
 from telescopic._random import TUNING, replicate_generator, root_seed
 from telescopic.auto import Auto
@@ -319,7 +327,7 @@ def test_auto_warns_after_a_run_that_misses_the_block_drivers_fitted_marginal():
     # #274's target: a scale prior of tau^-0.9 puts 8% of log tau where the block warp is
     # refused, and the kernel it falls back to hardly reaches the fitted grid's lower quartile.
     # Which other warnings the run gives depends on rounding.
-    case = hierarchical.normal_means(10)
+    case = testsuite.load("normal_means", d=10)
 
     def grad(x):
         g = case.grad(x)
@@ -328,7 +336,7 @@ def test_auto_warns_after_a_run_that_misses_the_block_drivers_fitted_marginal():
 
     sampler = CoupledSampler(
         lambda x: case.log_prob(x) - 0.9 * x[..., 1],
-        case.matched,
+        case.starts["matched"],
         grad=grad,
         vectorize=True,
         rng=0,
@@ -773,7 +781,7 @@ def test_auto_with_bounds_chooses_on_the_unbounded_scale():
 def scale_model(d):
     # The normal means model of the benchmarks with the scale tau of its effects in place of
     # log tau: a density that is -inf at tau <= 0 and a funnel's in tau.
-    case = hierarchical.normal_means(d)
+    case = testsuite.load("normal_means", d=d)
 
     def to_log(x):
         return np.column_stack([x[:, 0], np.log(np.where(x[:, 1] > 0, x[:, 1], 1.0)), x[:, 2:]])
@@ -788,7 +796,7 @@ def scale_model(d):
         return out
 
     def initial(rng):
-        x = case.matched.rvs(random_state=rng)
+        x = case.starts["matched"].rvs(random_state=rng)
         x[1] = np.exp(x[1])
         return x
 
@@ -814,7 +822,7 @@ def test_auto_finds_a_warp_on_the_unbounded_scale_of_bounds():
     assert np.all(adjusted.standard_error < result.mean(control_variates=False).standard_error)
     # The reference holds the means of log tau and of the first effect.
     estimate = result.estimate(lambda x: np.column_stack([np.log(x[:, 1]), x[:, 2]]))
-    exact = np.array([item.mean for item in case.estimands])
+    exact = case.mean[1:3]
     assert np.max(np.abs(estimate.value - exact) / estimate.standard_error) < 4
     # The result's kernel is not wrapped again.
     again = CoupledSampler(log_prob, result.initial, kernel=result.kernel, rng=0, **options)
@@ -951,18 +959,22 @@ def test_automatic_estimates_are_unbiased(name, make, init, kernel, monkeypatch)
 def test_automatic_estimates_on_a_hierarchical_model_are_unbiased():
     # The block warp on a model whose effects are Gaussian given log tau: the means of
     # log tau and of the first effect, exact by quadrature, under the tolerance rule.
-    case = hierarchical.normal_means(10)
+    case = testsuite.load("normal_means", d=10)
 
     def z_scores(n, rng):
         z = []
         for seed in rng.integers(2**32, size=4):
             result = sample(
-                case.log_prob, case.matched, n, grad=case.grad, vectorize=True, rng=int(seed)
+                case.log_prob,
+                case.starts["matched"],
+                n,
+                grad=case.grad,
+                vectorize=True,
+                rng=int(seed),
             )
             assert result.tuning.strategy == "warped_block"
             estimate = result.mean(control_variates=False)
-            exact = [estimand.mean for estimand in case.estimands]
-            z.extend((estimate.value[1:3] - exact) / estimate.standard_error[1:3])
+            z.extend((estimate.value[1:3] - case.mean[1:3]) / estimate.standard_error[1:3])
         return np.array(z)
 
     assert_z_scores(z_scores, 200, 22)
@@ -973,15 +985,18 @@ def test_auto_with_the_two_modes_given_covers_the_ten_dimensional_mixture():
     # The acceptance of the ruling on missed modes: with both modes given, the plan is
     # multimodal on every one of 20 planning seeds, and its estimates of the first mean
     # and the left probability cover.
-    case = targets.mixture(10)
+    case = testsuite.load("mixture_narrow", d=10)
     modes = np.zeros((2, 10))
     modes[:, 0] = [-6.0, 6.0]
-    first, left = case.estimands
+    exact = [
+        (lambda x: x[:, 0], case.mean[0]),
+        (lambda x: (x[:, 0] < 0).astype(float), case.reference["probabilities"].value[0]),
+    ]
     covered = []
     for seed in range(20):
         sampler = CoupledSampler(
             case.log_prob,
-            case.matched,
+            case.starts["matched"],
             grad=case.grad,
             kernel=Auto(modes),
             vectorize=True,
@@ -992,11 +1007,11 @@ def test_auto_with_the_two_modes_given_covers_the_ten_dimensional_mixture():
             result = sampler.run(100)
         assert not [w for w in caught if issubclass(w.category, InputWarning)]
         assert result.tuning.strategy == "multimodal"
-        for estimand in (first, left):
+        for function, mean in exact:
             # The plain estimator, the planner's, as in test_planned_estimates_are_unbiased.
-            estimate = result.estimate(estimand.function, control_variates=False)
+            estimate = result.estimate(function, control_variates=False)
             low, high = estimate.interval
-            covered.append(bool(low <= estimand.mean <= high))
+            covered.append(bool(low <= mean <= high))
     # 40 intervals at 95%, two from each run: fewer than 33 covering has probability
     # 7e-4 if they are independent, and 0.016 if each run's two cover together.
     assert sum(covered) >= 33, sum(covered)

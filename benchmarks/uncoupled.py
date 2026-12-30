@@ -10,10 +10,11 @@ import numpy as np
 
 from benchmarks import targets
 from telescopic._random import Streams
-from telescopic._types import integer, real
+from telescopic._types import FloatArray, integer, real
 from telescopic.initial import Normal
 from telescopic.kernels import Kernel
 from telescopic.target import Target
+from telescopic.testsuite import Problem
 
 
 @dataclass(frozen=True)
@@ -37,14 +38,14 @@ def _finite(value: float) -> float | None:
     return float(value) if np.isfinite(value) else None
 
 
-def _batch_variance(values: targets.Array, batch_size: int) -> float:
+def _batch_variance(values: FloatArray, batch_size: int) -> float:
     means = values.reshape(values.shape[0], -1, batch_size).mean(axis=-1)
     return float(batch_size * means.var(ddof=1))
 
 
 def diagnose(
-    case: targets.BenchmarkCase,
-    samples: targets.Array,
+    case: Problem,
+    samples: FloatArray,
     batch_size: int,
     density_evaluations: int,
     gradient_evaluations: int,
@@ -60,7 +61,7 @@ def diagnose(
     variances = {}
     z_scores = {}
     ratios = {}
-    for item in case.estimands:
+    for item in targets.summary(case):
         values = item.function(samples)
         variance = _batch_variance(values, batch_size)
         shorter = _batch_variance(values, batch_size // 2)
@@ -97,7 +98,7 @@ def diagnose(
 
 
 def run(
-    case: targets.BenchmarkCase,
+    case: Problem,
     kernel: Kernel,
     *,
     warmup: int,
@@ -118,10 +119,10 @@ def run(
         raise ValueError("uncoupled reference requires a frozen kernel")
     # Fail before transitions if the diagnostics dependency is unavailable.
     import_module("arviz_stats")
-    initial = case.wide
+    initial = case.starts["wide"]
     if start_scale is not None:
         start_scale = real("start_scale", start_scale, 0, np.inf)
-        initial = Normal(case.matched.mean, start_scale**2 * case.matched.cov)
+        initial = Normal(case.starts["matched"].mean, start_scale**2 * case.starts["matched"].cov)
     streams = Streams(chains)
     positions = []
     for lane, lineage in enumerate(np.random.SeedSequence(seed).spawn(chains)):
@@ -133,7 +134,7 @@ def run(
     state = kernel.init_state(target, np.stack(positions))
     for _ in range(warmup):
         state, _ = kernel.step(target, state, draws)
-    samples = np.empty((chains, batches * batch_size, case.dimension))
+    samples = np.empty((chains, batches * batch_size, case.ndim))
     for index in range(samples.shape[1]):
         state, _ = kernel.step(target, state, draws)
         samples[:, index] = state.x

@@ -4,31 +4,36 @@ import numpy as np
 import pytest
 from scipy import stats
 
-from benchmarks import hierarchical
+from benchmarks import targets
+from telescopic.testsuite import _normal_means
 
 
 @pytest.mark.parametrize("dimension", [10, 102])
 def test_posterior_draws_agree_with_quadrature_at_both_dimensions(dimension: int) -> None:
-    case = hierarchical.normal_means(dimension)
-    tighter = hierarchical.normal_means(dimension, quadrature_rtol=1e-11)
-    np.testing.assert_allclose(case.matched.mean, tighter.matched.mean, atol=1e-9, rtol=0)
-    np.testing.assert_allclose(case.matched.cov, tighter.matched.cov, atol=1e-9, rtol=0)
-    np.testing.assert_allclose(case.wide.cov, 100 * case.matched.cov)
-    draws = case.draw_exact(np.random.default_rng(400), 12_000)
+    case = targets.load("normal_means", dimension)
+    tighter = _normal_means.normal_means(dimension, quadrature_rtol=1e-11)
+    np.testing.assert_allclose(
+        case.starts["matched"].mean, tighter.starts["matched"].mean, atol=1e-9, rtol=0
+    )
+    np.testing.assert_allclose(
+        case.starts["matched"].cov, tighter.starts["matched"].cov, atol=1e-9, rtol=0
+    )
+    np.testing.assert_allclose(case.starts["wide"].cov, 100 * case.starts["matched"].cov)
+    draws = case.draws(12_000, np.random.default_rng(400))
     assert draws.shape == (12_000, dimension)
-    for estimand in case.estimands:
+    for estimand in targets.summary(case):
         error = abs(estimand.function(draws).mean() - estimand.mean)
         assert error < 5 * np.sqrt(estimand.variance / len(draws))
 
 
 def test_centered_log_density_matches_normal_terms_and_the_scale_jacobian() -> None:
     dimension = 10
-    case = hierarchical.normal_means(dimension)
-    points = case.draw_exact(np.random.default_rng(701), 3)
+    case = targets.load("normal_means", dimension)
+    points = case.draws(3, np.random.default_rng(701))
     mean, log_tau, effects = points[:, 0], points[:, 1], points[:, 2:]
     tau = np.exp(log_tau)
     sigma = np.linspace(0.7, 2.0, dimension - 2)
-    y = 1 + np.sqrt(4 + sigma**2) * np.random.default_rng(hierarchical.DATA_SEED).standard_normal(
+    y = 1 + np.sqrt(4 + sigma**2) * np.random.default_rng(_normal_means.DATA_SEED).standard_normal(
         dimension - 2
     )
     reference = (
@@ -49,7 +54,7 @@ def test_centered_log_density_matches_normal_terms_and_the_scale_jacobian() -> N
 
 
 def test_extreme_scales_distinguish_exactly_centered_and_off_center_points() -> None:
-    case = hierarchical.normal_means(10)
+    case = targets.load("normal_means", 10)
     points = np.zeros((4, 10))
     points[:, 1] = [-800.0, -800.0, -400.0, 800.0]
     points[1:3, 2] = 1.0

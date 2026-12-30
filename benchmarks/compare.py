@@ -20,6 +20,7 @@ from telescopic import CoupledSampler, TelescopicWarning
 from telescopic._types import real
 from telescopic.engine import Settings
 from telescopic.kernels import HMC, Kernel
+from telescopic.testsuite import Problem
 
 Method = Literal["random_walk", "hmc", "hmc_identity"]
 METHODS = ("random_walk", "hmc", "hmc_identity")
@@ -49,7 +50,7 @@ class ReferencePlan:
 
 
 def compare_case(
-    case: targets.BenchmarkCase,
+    case: Problem,
     *,
     methods: list[Method],
     start: Start,
@@ -76,7 +77,7 @@ def compare_case(
             raise ValueError("a reference start scale requires positive warmup")
         if reference.start_scale is not None:
             real("start_scale", reference.start_scale, 0, float("inf"))
-        if case.draw_exact is None and reference.warmup <= 0:
+        if case.draws is None and reference.warmup <= 0:
             raise ValueError("a reference without exact draws requires positive warmup")
         if reference.seed in (*meeting_seeds, tuning_seed, estimation.seed):
             raise ValueError("the uncoupled reference seed must be distinct")
@@ -88,7 +89,7 @@ def compare_case(
         kernel: Kernel = walk
         density_setup = grad_setup = 0
         messages = []
-        covariance_source = case.covariance_source
+        covariance_source = targets.covariance_source(case)
         if method in ("hmc", "hmc_identity"):
             identity = method == "hmc_identity"
             covariance_source = "identity" if identity else "tuning_pilot"
@@ -97,7 +98,7 @@ def compare_case(
                 initial,
                 grad=case.grad,
                 vectorize=True,
-                kernel=HMC(cov=np.eye(case.dimension) if identity else None),
+                kernel=HMC(cov=np.eye(case.ndim) if identity else None),
                 rng=tuning_seed,
                 check_grad=False,
             )
@@ -176,15 +177,15 @@ def compare_case(
                     setup_evaluations=density_setup + grad_setup,
                     asymptotic_variance=variances.get(item.name),
                 )
-                for item in case.scored_estimands
+                for item in targets.scored(case)
             }
             comparison["estimation"] = {
                 "reference_asymptotic_variance": variances,
                 "reference_evaluations": reference_cost,
                 "reference_checks": reference_checks,
-                "summary": {item.name: scores[item.name] for item in case.estimands},
+                "summary": {item.name: scores[item.name] for item in targets.summary(case)},
                 "mode_probabilities": {
-                    item.name: scores[item.name] for item in case.mode_probabilities
+                    item.name: scores[item.name] for item in targets.modes(case)
                 },
                 "records": [asdict(row) for row in runs],
             }
@@ -197,10 +198,10 @@ def compare_case(
         )
         comparisons[method] = comparison
     return {
-        "target": case.name,
-        "dimension": case.dimension,
+        "target": targets.recorded_name(case),
+        "dimension": case.ndim,
         "start": start,
-        "matched_covariance_source": case.covariance_source,
+        "matched_covariance_source": targets.covariance_source(case),
         "methods": comparisons,
     }
 
@@ -264,9 +265,9 @@ def main() -> None:
         provenance = setup()
         for item in args.cases:
             name, _, raw_dimension = item.partition(":")
-            if name not in research.TARGETS or not raw_dimension.isdecimal():
+            if name not in targets.NAMES or not raw_dimension.isdecimal():
                 parser.error(f"invalid case {item!r}; expected a known target and its dimension")
-            case = research.TARGETS[name](int(raw_dimension))
+            case = targets.load(name, int(raw_dimension))
             result = compare_case(
                 case,
                 methods=methods,

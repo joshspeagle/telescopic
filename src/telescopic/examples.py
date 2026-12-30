@@ -4,66 +4,23 @@ from __future__ import annotations
 
 import functools
 import math
-from collections.abc import Callable
-from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
-import numpy.typing as npt
 from scipy import special
 
-from telescopic._types import Distribution, FloatArray, integer, real
+from telescopic._types import FloatArray, integer, real
 from telescopic.initial import Normal, Uniform
+from telescopic.testsuite._problem import Problem, Reference, gaussian_starts, moments
 
-__all__ = ["Example", "banana", "funnel", "gaussian", "mixture", "pumps"]
-
-
-# Spec section 9.
-@dataclass(frozen=True, eq=False)
-class Example:
-    """A target with exact answers.
-
-    Attributes
-    ----------
-    name : str
-    log_prob, grad : callable
-        The log-density, up to a constant, and its gradient, for a point of shape
-        ``(d,)`` or a batch of shape ``(n, d)``; pass ``vectorize=True`` with batches.
-    initial : object with ``rvs(random_state=...)``
-        A default initial distribution, with at least the target's variance in each
-        coordinate.
-    mean, cov : ndarray, shapes (d,) and (d, d)
-        The exact mean and covariance.
-    ndim : int
-        The dimension ``d``.
-    conditional : callable, optional
-        For :class:`~telescopic.kernels.Gibbs`, ``conditional(x, b)``: the full
-        conditional of block ``b`` given the other coordinates of ``x``.
-    blocks : list of ndarray, optional
-        The blocks of ``conditional``.
-    """
-
-    name: str
-    log_prob: Callable[[FloatArray], Any]
-    grad: Callable[[FloatArray], FloatArray]
-    initial: Distribution
-    mean: FloatArray
-    cov: FloatArray
-    conditional: Callable[[FloatArray, int], Any] | None = None
-    blocks: list[npt.NDArray[np.int64]] | None = None
-
-    @property
-    def ndim(self) -> int:
-        """The dimension ``d``.
-
-        Returns
-        -------
-        int
-        """
-        return len(self.mean)
+__all__ = ["banana", "funnel", "gaussian", "mixture", "pumps"]
 
 
-def gaussian(d: int = 10, rho: float = 0.9) -> Example:
+# Spec section 9. The name that releases up to 0.5.0 gave the class.
+Example = Problem
+
+
+def gaussian(d: int = 10, rho: float = 0.9) -> Problem:
     r"""A correlated Gaussian :math:`\mathcal N(0, \Sigma)` with :math:`\Sigma_{ij} = \rho^{|i-j|}`.
 
     Its default initial distribution is :math:`\mathcal N(0, 4I)`.
@@ -77,41 +34,63 @@ def gaussian(d: int = 10, rho: float = 0.9) -> Example:
 
     Returns
     -------
-    Example
+    Problem
     """
     d = integer("d", d, minimum=1)
     rho = real("rho", rho, -1, 1)
     steps = np.arange(d)
     cov = rho ** np.abs(steps[:, None] - steps[None, :])
     precision = np.linalg.inv(cov)
-    return Example(
+    return Problem(
         "gaussian",
         functools.partial(_gaussian_log_prob, precision=precision),
         functools.partial(_gaussian_grad, precision=precision),
         Normal(np.zeros(d), 4 * np.eye(d)),
         np.zeros(d),
         cov,
+        draws=functools.partial(_gaussian_draws, cov=cov),
     )
 
 
-def banana() -> Example:
+def banana(d: int = 2) -> Problem:
     r"""The banana of Heng & Jacob (2019): :math:`\log\pi(x) = -(1 - x_0)^2 - 10(x_1 - x_0^2)^2`.
 
     Exactly, :math:`x_0 \sim \mathcal N(1, 1/2)` and
     :math:`x_1 \mid x_0 \sim \mathcal N(x_0^2, 1/20)`, so the mean is (1, 1.5) and the
-    covariance [[0.5, 1], [1, 2.55]]. Its default initial distribution is
-    :math:`U[-5, 5]^2`.
+    covariance [[0.5, 1], [1, 2.55]]. With more dimensions, each further coordinate has the
+    law of :math:`x_1`, independent of the others given :math:`x_0`. Its default initial
+    distribution is :math:`U[-5, 5]^d`.
+
+    Parameters
+    ----------
+    d : int
+        Dimension, at least 2.
 
     Returns
     -------
-    Example
+    Problem
     """
-    cov = np.array([[0.5, 1.0], [1.0, 2.55]])
-    initial = Uniform([-5.0, -5.0], [5.0, 5.0])
-    return Example("banana", _banana_log_prob, _banana_grad, initial, np.array([1.0, 1.5]), cov)
+    d = integer("d", d, minimum=2)
+    mean = np.full(d, 1.5)
+    mean[0] = 1.0
+    cov = np.full((d, d), 2.5)
+    cov[0, :] = cov[:, 0] = 1.0
+    cov[0, 0] = 0.5
+    cov[1:, 1:] += 0.05 * np.eye(d - 1)
+    initial = Uniform(np.full(d, -5.0), np.full(d, 5.0))
+    return Problem(
+        "banana",
+        _banana_log_prob,
+        _banana_grad,
+        initial,
+        mean,
+        cov,
+        starts=gaussian_starts(initial, mean, cov),
+        draws=functools.partial(_banana_draws, d=d),
+    )
 
 
-def mixture() -> Example:
+def mixture() -> Problem:
     r"""The bimodal mixture :math:`\tfrac12\mathcal N(-4, 1) + \tfrac12\mathcal N(4, 1)`.
 
     Jacob, O'Leary & Atchadé (2020), section 5.1. Its mean is 0 and its variance 17;
@@ -119,15 +98,21 @@ def mixture() -> Example:
 
     Returns
     -------
-    Example
+    Problem
     """
     initial = Normal([10.0], [[100.0]])
-    return Example(
-        "mixture", _mixture_log_prob, _mixture_grad, initial, np.zeros(1), np.array([[17.0]])
+    return Problem(
+        "mixture",
+        _mixture_log_prob,
+        _mixture_grad,
+        initial,
+        np.zeros(1),
+        np.array([[17.0]]),
+        draws=_mixture_draws,
     )
 
 
-def funnel(d: int = 10) -> Example:
+def funnel(d: int = 10) -> Problem:
     r"""Neal's funnel: :math:`v \sim \mathcal N(0, 9)` and :math:`x_i \mid v \sim \mathcal N(0, e^v)`.
 
     The funnel of Neal (2003). The point is :math:`(v, x_1, \dots, x_{d-1})`. The mean is
@@ -142,12 +127,30 @@ def funnel(d: int = 10) -> Example:
 
     Returns
     -------
-    Example
+    Problem
     """
     d = integer("d", d, minimum=2)
     cov = np.diag([9.0] + [np.exp(4.5)] * (d - 1))
     initial = Normal(np.zeros(d), cov)
-    return Example("funnel", _funnel_log_prob, _funnel_grad, initial, np.zeros(d), cov)
+    mean = np.zeros(d)
+    # E[x_i^4] = 3 e^18, so that no run estimates the second moments of the x_i.
+    reference = {
+        "means": moments(mean, np.diag(cov))["means"],
+        "second moments": Reference(
+            ["x[0]"], _funnel_square, np.array([9.0]), variance=np.array([162.0])
+        ),
+    }
+    return Problem(
+        "funnel",
+        _funnel_log_prob,
+        _funnel_grad,
+        initial,
+        mean,
+        cov,
+        starts=gaussian_starts(initial, mean, cov),
+        reference=reference,
+        draws=functools.partial(_funnel_draws, d=d),
+    )
 
 
 # The pump-failure data of George, Makov & Smith (1993): failures and thousands of hours.
@@ -157,7 +160,7 @@ PUMP_TIMES = np.array([94.32, 15.72, 62.88, 125.76, 5.24, 31.44, 1.05, 1.05, 2.1
 ALPHA, GAMMA, DELTA = 1.802, 0.01, 1.0
 
 
-def pumps() -> Example:
+def pumps() -> Problem:
     r"""The pump-failure model, as in Jacob, O'Leary & Atchadé (2020), section 5.2.
 
     For 10 pumps, :math:`s_i \sim \mathrm{Poisson}(\lambda_i t_i)`,
@@ -172,10 +175,10 @@ def pumps() -> Example:
 
     Returns
     -------
-    Example
+    Problem
     """
     mean, cov = _pump_moments()
-    return Example(
+    return Problem(
         "pumps",
         _pump_log_prob,
         _pump_grad,
@@ -197,13 +200,25 @@ def _gaussian_grad(x: FloatArray, precision: FloatArray) -> FloatArray:
     return grad
 
 
+def _gaussian_draws(n: int, rng: np.random.Generator, cov: FloatArray) -> FloatArray:
+    return rng.standard_normal((n, len(cov))) @ np.linalg.cholesky(cov).T
+
+
 def _banana_log_prob(x: FloatArray) -> Any:
-    return -((1 - x[..., 0]) ** 2) - 10 * (x[..., 1] - x[..., 0] ** 2) ** 2
+    bend = x[..., 1:] - x[..., :1] ** 2
+    return -((1 - x[..., 0]) ** 2) - 10 * np.sum(bend**2, axis=-1)
 
 
 def _banana_grad(x: FloatArray) -> FloatArray:
-    bend = x[..., 1] - x[..., 0] ** 2
-    return np.stack([2 * (1 - x[..., 0]) + 40 * x[..., 0] * bend, -20 * bend], axis=-1)
+    bend = x[..., 1:] - x[..., :1] ** 2
+    first = 2 * (1 - x[..., 0]) + 40 * x[..., 0] * np.sum(bend, axis=-1)
+    return np.concatenate([first[..., None], -20 * bend], axis=-1)
+
+
+def _banana_draws(n: int, rng: np.random.Generator, d: int) -> FloatArray:
+    first = rng.normal(1.0, np.sqrt(0.5), (n, 1))
+    rest = first**2 + rng.normal(0.0, np.sqrt(0.05), (n, d - 1))
+    return np.concatenate([first, rest], axis=-1)
 
 
 def _mixture_log_prob(x: FloatArray) -> Any:
@@ -215,6 +230,10 @@ def _mixture_log_prob(x: FloatArray) -> Any:
 def _mixture_grad(x: FloatArray) -> FloatArray:
     grad: FloatArray = -x + 4 * np.tanh(4 * x)
     return grad
+
+
+def _mixture_draws(n: int, rng: np.random.Generator) -> FloatArray:
+    return rng.choice([-4.0, 4.0], (n, 1)) + rng.standard_normal((n, 1))
 
 
 def _funnel_log_prob(x: FloatArray) -> Any:
@@ -230,6 +249,16 @@ def _funnel_grad(x: FloatArray) -> FloatArray:
     scaled = rest * half
     dv = -v / 9 - 0.5 * rest.shape[-1] + 0.5 * np.sum(scaled**2, axis=-1)
     return np.concatenate([dv[..., None], -scaled * half], axis=-1)
+
+
+def _funnel_square(x: FloatArray) -> FloatArray:
+    square: FloatArray = x[..., :1] ** 2
+    return square
+
+
+def _funnel_draws(n: int, rng: np.random.Generator, d: int) -> FloatArray:
+    v = rng.normal(0.0, 3.0, (n, 1))
+    return np.concatenate([v, np.exp(v / 2) * rng.standard_normal((n, d - 1))], axis=-1)
 
 
 def _pump_log_prob(x: FloatArray) -> Any:

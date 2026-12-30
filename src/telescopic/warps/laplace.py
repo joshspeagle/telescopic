@@ -332,7 +332,8 @@ class _TensorSpline:
     # A tensor-product spline of columns at the nodes of a grid, constant past the grid's faces:
     # cubic, and quadratic with 4 axes, whose products then take 81 nodes instead of 256.
     # Each axis's basis is evaluated whole, since a grid has few nodes; the products are taken
-    # one point at a time, so that a row's bits do not depend on the batch.
+    # one point at a time, so that a row's bits do not depend on the batch. Rows have an even
+    # length, since the bits of BLAS can depend on whether a row starts at a multiple of 16 bytes.
     def __init__(self, nodes: Sequence[FloatArray], values: FloatArray) -> None:
         from scipy.interpolate import BSpline, make_interp_spline  # it imports scipy.optimize
 
@@ -344,7 +345,8 @@ class _TensorSpline:
             values = np.moveaxis(spline.c, 0, i)
             basis = BSpline(spline.t, np.eye(len(v)), spline.k)
             self._bases.append((basis, basis.derivative()))
-        self._coef = np.ascontiguousarray(values.reshape(-1, values.shape[-1]))
+        self._n = values.shape[-1]
+        self._coef = _even(np.ascontiguousarray(values.reshape(-1, self._n)))
 
     def on_grid(self, points: Sequence[FloatArray]) -> FloatArray:
         # The first column at every point of the grid of the given values of each axis.
@@ -355,11 +357,11 @@ class _TensorSpline:
         return values
 
     def __call__(self, t: FloatArray) -> FloatArray:
-        out = np.empty((len(t), self._coef.shape[1]))
+        out = np.empty((len(t), self._n))
         for rows in self._chunks(len(t), t.shape[1]):
             bases, at = self._local(t[rows])
-            weights = _products([value for value, _ in bases])
-            out[rows] = np.matmul(weights[:, None, :], self._coef[at])[:, 0]
+            weights = _even(_products([value for value, _ in bases]))
+            out[rows] = np.matmul(weights[:, None, :], self._coef[at])[:, 0, : self._n]
         return out
 
     def gradient(self, t: FloatArray, dual: FloatArray) -> FloatArray:
@@ -367,12 +369,10 @@ class _TensorSpline:
         out = np.empty_like(t)
         for rows in self._chunks(*t.shape):
             bases, at = self._local(t[rows])
-            # The last bits of a BLAS product here depend on where a point's matrix lies in
-            # memory, and those of einsum on the memory order of dual.
-            along = np.einsum("nij,nj->ni", self._coef[at], np.ascontiguousarray(dual[rows]))
+            along = np.matmul(self._coef[at], _even(dual[rows])[:, :, None])[:, :, 0]
             for i in range(t.shape[1]):
                 weights = _products([each[int(i == j)] for j, each in enumerate(bases)])
-                out[rows, i] = _dot(weights, along)
+                out[rows, i] = _dot(_even(weights), along)
         return out
 
     def _chunks(self, n: int, k: int) -> list[slice]:
@@ -396,7 +396,7 @@ class _TensorSpline:
             slopes[inside != t[:, i]] = 0.0
             bases.append((values, slopes))
             at = (at[:, :, None] * count + local[:, None, :]).reshape(len(t), -1)
-        return bases, at
+        return bases, _even(at)
 
 
 class _LowRankSpline:
@@ -416,16 +416,18 @@ class _LowRankSpline:
         # In pieces so small that BLAS does not share a product among threads, whose number
         # would change its last bits.
         self._n = values.shape[1]
-        width = max(1, _ONE_THREAD // kept)
-        pieces = np.zeros((kept, -(-self._n // width) * width))
-        pieces[:, : self._n] = right[:kept] * unit
-        self._pieces = np.ascontiguousarray(pieces.reshape(kept, -1, width).transpose(1, 0, 2))
+        width = max(2, _ONE_THREAD // kept // 2 * 2)
+        pieces = np.zeros((kept + kept % 2, -(-self._n // width) * width))
+        pieces[:kept, : self._n] = right[:kept] * unit
+        self._pieces = np.ascontiguousarray(
+            pieces.reshape(len(pieces), -1, width).transpose(1, 0, 2)
+        )
         self._spline = _TensorSpline(
             nodes, (left[:, :kept] * size[:kept]).reshape(*(len(v) for v in nodes), kept)
         )
 
     def __call__(self, t: FloatArray) -> FloatArray:
-        parts = np.matmul(self._spline(t)[:, None, None, :], self._pieces)
+        parts = np.matmul(_even(self._spline(t))[:, None, None, :], self._pieces)
         out: FloatArray = self._mean + parts.reshape(len(t), -1)[:, : self._n]
         return out
 
@@ -436,6 +438,11 @@ class _LowRankSpline:
         padded[:, : self._n] = dual
         parts = np.matmul(self._pieces, padded.reshape(len(t), n_pieces, width, 1))
         return self._spline.gradient(t, parts[..., 0].sum(axis=1))
+
+
+def _even(rows: npt.NDArray[Any]) -> npt.NDArray[Any]:
+    # The rows, with a last entry of 0 where their length is odd.
+    return np.pad(rows, ((0, 0), (0, 1))) if rows.shape[1] % 2 else rows
 
 
 def _products(factors: list[FloatArray]) -> FloatArray:

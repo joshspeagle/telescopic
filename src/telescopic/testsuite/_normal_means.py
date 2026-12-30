@@ -1,20 +1,19 @@
 """An eight-schools-style target with a one-dimensional posterior reference."""
 
 import numpy as np
-from scipy import integrate, special
+from scipy import special
 
-from benchmarks import targets
-from telescopic._types import integer
+from telescopic._types import FloatArray, integer
+from telescopic.testsuite._problem import Problem, gaussian_starts, moments, stan_default
 
-Array = targets.Array
 DATA_SEED = 91
 MEAN_SCALE = 5.0
 GROUP_SCALE = 5.0
 LOG_GROUP_SCALE = np.log(GROUP_SCALE)
 
 
-def normal_means(dimension: int, *, quadrature_rtol: float = 1e-9) -> targets.BenchmarkCase:
-    """Build the centered normal-means posterior in coordinates (mean, log tau, effects).
+def normal_means(d: int = 10, *, quadrature_rtol: float = 1e-9) -> Problem:
+    """The centered normal-means posterior in coordinates (mean, log tau, effects).
 
     The dimensionless synthetic observations have known unequal measurement
     standard deviations from 0.7 to 2.0. The population mean has a normal
@@ -22,15 +21,15 @@ def normal_means(dimension: int, *, quadrature_rtol: float = 1e-9) -> targets.Be
     parameter 5. Reference moments integrate over tau after collapsing the
     normal coordinates. Exact draws use a separate rejection sampler.
     """
-    dimension = integer("dimension", dimension, minimum=3)
-    groups = dimension - 2
+    d = integer("d", d, minimum=3)
+    groups = d - 2
     sigma = np.linspace(0.7, 2.0, groups)
     sigma_squared = sigma**2
-    effect_indices = np.arange(2, dimension)
+    effect_indices = np.arange(2, d)
     data_rng = np.random.default_rng(DATA_SEED)
     y = 1 + np.sqrt(4 + sigma_squared) * data_rng.standard_normal(groups)
 
-    def log_prob(points: Array) -> Array:
+    def log_prob(points: FloatArray) -> FloatArray:
         mean, log_tau = points[..., 0], points[..., 1]
         effects = points[..., 2:]
         with np.errstate(divide="ignore", over="ignore"):
@@ -39,7 +38,7 @@ def normal_means(dimension: int, *, quadrature_rtol: float = 1e-9) -> targets.Be
             energy += (mean / MEAN_SCALE) ** 2 + np.exp(2 * (log_tau - LOG_GROUP_SCALE))
         return -0.5 * energy - (groups - 1) * log_tau
 
-    def grad(points: Array) -> Array:
+    def grad(points: FloatArray) -> FloatArray:
         mean, log_tau = points[..., 0], points[..., 1]
         effects = points[..., 2:]
         residual = effects - mean[..., None]
@@ -56,7 +55,9 @@ def normal_means(dimension: int, *, quadrature_rtol: float = 1e-9) -> targets.Be
             output[..., 2:] = (y - effects) / sigma_squared - precision_residual
         return output
 
-    def collapsed(tau: Array) -> tuple[Array, Array, Array, Array, Array]:
+    def collapsed(
+        tau: FloatArray,
+    ) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray, FloatArray]:
         variances = tau[..., None] ** 2 + sigma_squared
         precision = 1 / variances
         mean_variance = 1 / (1 / MEAN_SCALE**2 + precision.sum(axis=-1))
@@ -69,7 +70,7 @@ def normal_means(dimension: int, *, quadrature_rtol: float = 1e-9) -> targets.Be
     # A fixed likelihood factor cancels when the integrated moments are normalized.
     baseline_det, baseline_quadratic, *_ = collapsed(np.asarray(1.0))
 
-    def moments(tau: float) -> Array:
+    def integrand(tau: float) -> FloatArray:
         log_det, quadratic, mean, mean_variance, effect_mean_weight = collapsed(np.asarray(tau))
         mass = np.exp(
             -0.5
@@ -86,13 +87,16 @@ def normal_means(dimension: int, *, quadrature_rtol: float = 1e-9) -> targets.Be
             mass * np.concatenate([[1.0], conditional_mean, second.ravel()]), dtype=np.float64
         )
 
+    # Imported at first use, which keeps import telescopic free of scipy.integrate.
+    from scipy import integrate
+
     integral, _, info = integrate.quad_vec(
-        moments, 0.0, np.inf, epsrel=quadrature_rtol, full_output=True
+        integrand, 0.0, np.inf, epsrel=quadrature_rtol, full_output=True
     )
     if not info.success:
         raise RuntimeError(f"normal-means reference quadrature failed: {info.message}")
-    mean = integral[1 : 1 + dimension] / integral[0]
-    covariance = integral[1 + dimension :].reshape(dimension, dimension) / integral[0]
+    mean = integral[1 : 1 + d] / integral[0]
+    covariance = integral[1 + d :].reshape(d, d) / integral[0]
     covariance -= np.outer(mean, mean)
 
     # The collapsed covariance increases with tau in positive semidefinite order,
@@ -105,12 +109,11 @@ def normal_means(dimension: int, *, quadrature_rtol: float = 1e-9) -> targets.Be
     log_mass = log_bound + np.log(survival[:-1] - survival[1:])
     envelope_weights = np.exp(log_mass - special.logsumexp(log_mass))
 
-    def draw_exact(rng: np.random.Generator, size: int) -> Array:
-        """Draw dimensionless posterior points of shape (size, dimension)."""
-        output = np.empty((size, dimension))
+    def draws(n: int, rng: np.random.Generator) -> FloatArray:
+        output = np.empty((n, d))
         filled = 0
-        while filled < size:
-            count = min(size - filled, 2048)
+        while filled < n:
+            count = min(n - filled, 2048)
             bins = rng.choice(len(edges), size=count, p=envelope_weights)
             top = survival[bins]
             probability = top - rng.random(count) * (top - survival[bins + 1])
@@ -132,19 +135,16 @@ def normal_means(dimension: int, *, quadrature_rtol: float = 1e-9) -> targets.Be
             filled += width
         return output
 
-    return targets._case(
+    effects = [f"effect[{i}]" for i in range(groups)]
+    return Problem(
         "normal_means",
         log_prob,
         grad,
-        draw_exact,
+        stan_default(d),
         mean,
         covariance,
-        (
-            targets.Estimand(
-                "log_tau_mean", lambda x: x[..., 1], float(mean[1]), float(covariance[1, 1])
-            ),
-            targets.Estimand(
-                "first_effect_mean", lambda x: x[..., 2], float(mean[2]), float(covariance[2, 2])
-            ),
-        ),
+        starts=gaussian_starts(stan_default(d), mean, covariance),
+        reference=moments(mean, np.diag(covariance), ["mean", "log tau", *effects]),
+        draws=draws,
+        source="quadrature over the group scale",
     )

@@ -8,7 +8,7 @@ from benchmarks import research, targets
 
 
 def test_random_walk_pilot_records_the_budget_and_censoring_per_pair() -> None:
-    case = targets.rotated_gaussian(10)
+    case = targets.load("rotated_gaussian", 10)
 
     def pilot(proposal: Literal["oracle", "identity"]) -> list[research.PairRecord]:
         return research.random_walk_pilot(
@@ -39,7 +39,7 @@ def test_pilot_quantiles_keep_censored_pairs_in_the_denominator() -> None:
 
 
 def test_pair_can_meet_after_the_conservative_iteration_cap() -> None:
-    case = targets.rotated_gaussian(2)
+    case = targets.load("rotated_gaussian", 2)
     records = research.random_walk_pilot(
         case, start="matched", proposal="oracle", pairs=23, budget=15, seed=702
     )

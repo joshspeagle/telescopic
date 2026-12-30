@@ -119,15 +119,19 @@ and, for `telescopic.plotting`, its three colors, and a table of its classes.
    ~telescopic.testing.WarpReport
 ```
 
-## Examples
+## Test suite and examples
 
 ```{eval-rst}
 .. autosummary::
    :toctree: api
    :nosignatures:
 
+   telescopic.testsuite
+   ~telescopic.testsuite.Problem
+   ~telescopic.testsuite.Reference
+   ~telescopic.testsuite.Comparison
+   ~telescopic.testsuite.Report
    telescopic.examples
-   ~telescopic.examples.Example
 ```
 
 ## Building blocks

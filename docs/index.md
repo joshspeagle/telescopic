@@ -119,6 +119,7 @@ guide/troubleshooting
 guide/parallel
 guide/faster
 guide/custom-kernels
+guide/test-suite
 ```
 
 ```{toctree}

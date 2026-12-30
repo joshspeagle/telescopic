@@ -50,7 +50,7 @@ replicates per run and was unavailable for the 100-replicate runs.
 
 A post hoc sensitivity check rescored the same Student-t intervals
 against the independent one-million-proposal importance-sampling means
-from the [logistic reference test](../tests/test_benchmark_logistic.py).
+from the [logistic reference test](../tests/test_testsuite_logistic.py).
 Their Monte Carlo standard errors are 0.00030 and 0.00059. In the same
 estimand order, random-walk coverage was 189 and 192 of 200, and HMC
 coverage was 188 and 196 of 200. The registered coverage counts use

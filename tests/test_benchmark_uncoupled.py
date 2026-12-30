@@ -24,7 +24,7 @@ def test_warmup_and_retained_evaluations_are_counted_separately_from_estimation(
             rhat=rhat, ess=lambda samples, **kwargs: 1000 * np.ones(samples.shape[-1])
         ),
     )
-    case = replace(targets.rotated_gaussian(2), draw_exact=None)
+    case = replace(targets.load("rotated_gaussian", 2), draws=None)
     _, kernel = research.random_walk_setup(case, "matched", "oracle")
     first = uncoupled.run(
         case,
@@ -58,7 +58,7 @@ def test_diagnostic_gate_withholds_failed_variance_candidates(monkeypatch) -> No
             rhat=lambda samples, **kwargs: [1.4, 1.0], ess=lambda samples, **kwargs: [1500, 1800]
         ),
     )
-    case = targets.rotated_gaussian(2)
+    case = targets.load("rotated_gaussian", 2)
     samples = np.random.default_rng(11).standard_normal((4, 400, 2))
     result = uncoupled.diagnose(case, samples, 20, 1700, 800)
     assert not result.passed
@@ -77,7 +77,7 @@ def test_undefined_chain_diagnostics_withhold_the_denominator(monkeypatch) -> No
             ess=lambda samples, **kwargs: 1500,
         ),
     )
-    case = targets.rotated_gaussian(2)
+    case = targets.load("rotated_gaussian", 2)
     result = uncoupled.diagnose(case, np.zeros((4, 400, 2)), 20, 1600, 0)
     assert not result.passed
     assert not result.variances
@@ -92,7 +92,7 @@ def test_reference_start_scale_applies_to_independent_matched_draws(monkeypatch)
             rhat=lambda *args, **kwargs: 1.0, ess=lambda *args, **kwargs: 1000
         ),
     )
-    case = targets.rotated_gaussian(2)
+    case = targets.load("rotated_gaussian", 2)
     evaluated = []
 
     def log_prob(points):
@@ -110,11 +110,11 @@ def test_reference_start_scale_applies_to_independent_matched_draws(monkeypatch)
         start_scale=2.0,
     )
     expected = [
-        case.matched.mean
+        case.starts["matched"].mean
         + 2
         * (
-            case.matched.rvs(random_state=np.random.default_rng(lineage.spawn(2)[0]))
-            - case.matched.mean
+            case.starts["matched"].rvs(random_state=np.random.default_rng(lineage.spawn(2)[0]))
+            - case.starts["matched"].mean
         )
         for lineage in np.random.SeedSequence(702).spawn(4)
     ]
@@ -128,7 +128,7 @@ def test_invalid_start_width_is_rejected_before_running_any_comparison(monkeypat
     from benchmarks import compare
     from telescopic.engine import Settings
 
-    case = targets.rotated_gaussian(2)
+    case = targets.load("rotated_gaussian", 2)
 
     def fail(*args, **kwargs):
         pytest.fail("comparison started before validating the reference width")
