@@ -55,7 +55,7 @@ information about how the chains explore the target.
   replicates need, which sets their variance and cost
   ([Meeting times and distance to stationarity](meeting-times.md)).
 - **The tuning chains.** For strategies that use the adaptive tuning pilot, telescopic
-  runs four chains and computes their $\hat R$. Above $\sqrt 2$ in some coordinate, a warning says that the chains may sit
+  runs four chains and computes their $\hat R$, and for `pilot` that of 32 Hamiltonian ones. Above $\sqrt 2$ in some coordinate, a warning says that the chains may sit
   in different modes or may not have converged
   ([Disagreeing tuning chains](../reference/warnings.md#disagreeing-tuning-chains-tuning)).
   Their spread against that of the initial distribution's draws gives another warning

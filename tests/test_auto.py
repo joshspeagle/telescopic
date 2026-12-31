@@ -572,6 +572,13 @@ def test_auto_warns_and_fits_mala_from_a_warm_up_when_it_finds_no_mode():
     ):
         sampler.tune()
     assert sampler.tuning.strategy == "pilot"
+    # Trajectories that end at the edge are rejected, so no short ones can be tuned.
+    assert any(
+        note.startswith("no warp is used, and Hamiltonian trajectories could not be tuned")
+        for note in sampler.tuning.notes
+    )
+    # It is given up early: all 1,000 tuning steps took 384,000 gradients with the rest.
+    assert sampler.target.n_grad < 300_000
     assert [type(k) for k in sampler.kernel.kernels] == [MALA, Independence]
     assert isinstance(sampler.tuning.initial, Empirical)
 

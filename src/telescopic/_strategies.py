@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import functools
+import math
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from typing import Any, cast
@@ -11,6 +12,7 @@ import numpy as np
 
 from telescopic._random import (
     TUNING,
+    Draws,
     replicate_generator,
     tuning_draws,
 )
@@ -30,6 +32,7 @@ from telescopic.kernels import (
 from telescopic.target import Target, outside_support
 from telescopic.tuning import (
     N_CHAINS,
+    PilotRun,
     TuningReport,
     _chain_starts,
     _StepSizeError,
@@ -77,14 +80,29 @@ FIT_DRAWS = 256
 GOOD_FIT = 0.5
 POOR_FIT = 0.2
 LOST_MASS = 1.0
-# A warp whose fit is not good is not used where most pairs of the pilot's kernel meet in this
-# many steps.
+# A warp whose fit is not good is not used where most pairs of the kernel without one meet in
+# this many steps and gradient evaluations of each chain.
 SOON = 200
-# The share of steps without the warp where its fit is not good, the leapfrog steps of each,
-# and the share of the diagonal in their covariance.
+# With more leapfrog steps to a whole trajectory, they would pay for fewer than 20 steps, so
+# the kernel is tuned for that test only while it takes no more.
+SOON_LEAPFROGS = 20
+# The share of steps without the warp where its fit is not good, and the leapfrog steps of each.
 BESIDE_WEIGHT = 0.1
 BESIDE_LEAPFROGS = 32
-BESIDE_SHRINKAGE = 0.1
+# The share of the diagonal in a covariance that few states give.
+SHRINKAGE = 0.1
+# The kernel without a warp rests on experiments (#294). The shares of its steps: Hamiltonian
+# trajectories of half a standard deviation, which bring pairs together where the target's
+# scales differ from place to place, and of a whole one, which explore; MALA; independence.
+CAREFUL_WEIGHTS = (0.34, 0.34, 0.17, 0.15)
+# The acceptance rates of both trajectories and of MALA, high so that a chain moves where the
+# target is steep.
+CAREFUL_ACCEPTANCE = (0.95, 0.9)
+# The most leapfrog steps of a trajectory.
+CAREFUL_LEAPFROGS = 128
+# The steps of the chains that give its covariance, in each of at most so many rounds.
+CAREFUL_STEPS = 200
+CAREFUL_ROUNDS = 4
 # A chain of the warm-up is lost this many nats per dimension below the median of the chains: a
 # mode there would hold as much mass only if it were e^10 times wider in every coordinate.
 FAR_BELOW = 10.0
@@ -95,7 +113,8 @@ REFIT_DRAWS = 32
 # The spike check of the Gaussian block warp draws from the replicate of the tuning
 # namespace after those of the warmup's start (1) and its chains (2 to 33), the
 # Laplace block warp's detector from the next one, the warm-up of Hamiltonian chains and
-# the search after it from the one after that, and the pairs of meets_soon from the rest.
+# the search after it from the one after that, the pairs of meets_soon from the next 16, and the
+# chains of the kernel without a warp from the 32 after those.
 BLOCK_STREAM = 2 + WARMUP_CHAINS
 
 
@@ -159,13 +178,11 @@ class _Choice:
             misfit = True
         if misfit and one:
             # The Laplace fit reaches places that its own steps never leave, so it is not the
-            # target's shape: a pilot fits the kernel, as through a warp. Its start is that
-            # fit, so its width says nothing of the user's.
+            # target's shape: a pilot fits the kernel, as through a warp.
             self.notes.append(
                 "the Laplace fit is not the target's shape: a pilot fitted the kernel"
             )
-            kernel, report = _mixture().tune(target, Empirical(x), self.root)
-            report = replace(cast(TuningReport, report), initial_width=None)
+            kernel, report = self._piloted(x)
             return kernel, report, self.start(*self.warmup(kernel, x)), strategy
         if misfit:
             start = self.start(states, stuck)
@@ -227,10 +244,10 @@ class _Choice:
     ) -> tuple[Kernel, TuningReport | None, Distribution, str] | None:
         # The strategy where the starts showed neither a warp nor a mode: a warm-up of
         # Hamiltonian chains goes toward the target's bulk, and a Laplace block warp is looked
-        # for there. Without one, a pilot from the chains' last states fits MALA. A warp that
-        # fits well is used even if MALA's pairs meet soon: they also do where it hardly visits
+        # for there. Without one, more such chains fit a kernel from its last states. A warp that
+        # fits well is used even if that kernel's pairs meet soon: they can where it hardly visits
         # the tail of a scale. None, with the fallback recorded, where the density or its
-        # gradient cannot be used on the way, or no step size of MALA can.
+        # gradient cannot be used on the way, or no step size can.
         generator = replicate_generator(self.plan_root, TUNING, BLOCK_STREAM + 2)
         try:
             states, log_probs = warm_up(self.target, starts[:WARM_CHAINS], generator)
@@ -254,20 +271,19 @@ class _Choice:
                 )
                 states, log_probs = states[:, ~lost], log_probs[:, ~lost]
             last = states[-1]
-            tuned = functools.cache(
-                lambda: _mixture().tune(self.target, Empirical(last), self.root)
-            )
+            careful = functools.cache(lambda: self._careful(states, SOON_LEAPFROGS))
             if detect_warps and last.shape[1] > 1:
-                plan = self._block_in_the_bulk(states, log_probs, generator, tuned)
+                plan = self._block_in_the_bulk(states, log_probs, generator, careful)
                 if plan is not None:
                     return plan
-            kernel, report = tuned()
-            report = replace(cast(TuningReport, report), initial_width=None)
+            kernel, note, report = self._without_warp(states, careful)
             x = last[np.arange(WARMUP_CHAINS) % len(last)]
-            return kernel, report, self.start(*self.warmup(kernel, x)), "pilot"
+            start = self.start(*self.warmup(kernel, x))
+            self.notes.append(note)
+            return kernel, report, start, "pilot"
         except (ValueError, ArithmeticError) as error:
             self.fallbacks.append(
-                f"could not fit MALA after a warm-up ({type(error).__name__}: {error})"
+                f"could not fit a kernel after a warm-up ({type(error).__name__}: {error})"
             )
             return None
 
@@ -276,10 +292,10 @@ class _Choice:
         states: FloatArray,
         log_probs: FloatArray,
         generator: np.random.Generator,
-        tuned: Callable[[], tuple[Kernel, TuningReport | None]],
+        careful: Callable[[], tuple[Kernel, str, TuningReport]],
     ) -> tuple[Kernel, TuningReport | None, Distribution, str] | None:
         # The strategy of a Laplace block found from the states of a warm-up and their
-        # log-densities, or None. tuned gives the kernel that is used without one.
+        # log-densities, or None. careful gives a kernel without one.
         late = -len(states) // 4
         typical = np.median(log_probs[late:], axis=0)
         # Some chains may still be on their way: the fit uses the higher half.
@@ -293,7 +309,7 @@ class _Choice:
             elif (
                 warp is not None
                 and fit.effective < GOOD_FIT
-                and self.meets_soon(tuned, states[-1])
+                and self.meets_soon(careful, states[-1])
             ):
                 why = "its fit is not close, and pairs meet soon without it"
                 warp, reason = None, f"{why}: {reason}"
@@ -303,22 +319,29 @@ class _Choice:
         return self._noted(plan, warp, f"after a warm-up, {reason}")
 
     def meets_soon(
-        self, tuned: Callable[[], tuple[Kernel, TuningReport | None]], x: FloatArray
+        self, careful: Callable[[], tuple[Kernel, str, TuningReport]], x: FloatArray
     ) -> bool:
-        # Whether most pairs of chains of the kernel that tuned gives, from each two neighboring
-        # rows of x, meet soon: not where there is one row, or where the kernel cannot be tuned.
+        # Whether most pairs of chains of the kernel that careful gives, or where its steps
+        # would be too small of MALA and an independence proposal, meet soon from each two
+        # neighboring rows of x: not where there is one row, or where neither can be tuned.
         n = len(x)
         if n < 2:
             return False
         try:
-            kernel, _ = tuned()
+            try:
+                kernel, *_ = careful()
+            except _StepSizeError:
+                kernel, _ = self._piloted(x)
         except (ValueError, ArithmeticError):
             return False
         draws = tuning_draws(self.plan_root, n, BLOCK_STREAM + 3)
         first = kernel.init_state(self.target, x)
         second = kernel.init_state(self.target, np.roll(x, 1, axis=0))
         met = np.zeros(n, dtype=bool)
+        last = self.target.n_grad + 2 * n * SOON
         for _ in range(SOON):
+            if self.target.n_grad >= last:
+                break
             first, second = kernel.coupled_step(self.target, first, second, draws)
             met |= (first.x == second.x).all(axis=1)
             if met.sum() > n / 2:
@@ -394,6 +417,123 @@ class _Choice:
             )
         return kernel, report, start, "warped_laplace"
 
+    def _without_warp(
+        self, states: FloatArray, careful: Callable[[], tuple[Kernel, str, TuningReport]]
+    ) -> tuple[Kernel, str, TuningReport]:
+        # The kernel where no warp is used, a note that says what it is and its report, from
+        # the states of the chains of a warm-up: the one that careful gives, or one of longer
+        # trajectories where it cannot, or MALA and an independence proposal, tuned on
+        # adaptive Metropolis chains, where no trajectories can be tuned, as at an edge of the
+        # support, which rejects whole ones.
+        try:
+            try:
+                return careful()
+            except _StepSizeError:
+                return self._careful(states, CAREFUL_LEAPFROGS)
+        except (ValueError, ArithmeticError) as error:
+            note = (
+                "no warp is used, and Hamiltonian trajectories could not be tuned "
+                f"({type(error).__name__}: {error}): the kernel is MALA and an independence "
+                "proposal"
+            )
+            kernel, report = self._piloted(states[-1])
+            return kernel, note, report
+
+    def _piloted(self, x: FloatArray) -> tuple[Kernel, TuningReport]:
+        # MALA and an independence proposal, tuned on adaptive Metropolis chains from the rows
+        # of x. These come from a fit or a warm-up, so their width says nothing of the user's.
+        kernel, report = _mixture().tune(self.target, Empirical(x), self.root)
+        return kernel, replace(cast(TuningReport, report), initial_width=None)
+
+    def _careful(self, states: FloatArray, most: int) -> tuple[Kernel, str, TuningReport]:
+        # Hamiltonian trajectories of two lengths, MALA and an independence proposal, with small
+        # steps. It raises where a whole trajectory would take more than the most leapfrog steps;
+        # MALA with such steps would hardly move its chains either.
+        pilot = self._hamiltonian_pilot(states, most)
+        starts = pilot.samples[:N_CHAINS, -1]
+        step_size = self._steady(HMC(cov=pilot.cov), starts, CAREFUL_ACCEPTANCE[0], most).step_size
+        whole = HMC(step_size, cov=pilot.cov)
+        half = HMC(step_size, math.ceil(cast(int, whole.n_steps) / 2), cov=pilot.cov)
+        mala = self._steady(MALA(cov=pilot.cov), starts, CAREFUL_ACCEPTANCE[1], most)
+        kernel, report = Mixture([half, whole, mala, Independence()], CAREFUL_WEIGHTS).tune(
+            self.target, None, self.root, pilot=pilot
+        )
+        note = (
+            f"no warp is used: {CAREFUL_WEIGHTS[0] + CAREFUL_WEIGHTS[1]:.0%} of the steps are "
+            f"Hamiltonian trajectories of {half.n_steps} or {whole.n_steps} leapfrog steps"
+        )
+        if len(pilot.samples) < WARMUP_CHAINS:
+            note += (
+                f"; {WARMUP_CHAINS - len(pilot.samples)} of the {WARMUP_CHAINS} chains that its "
+                "covariance comes from never moved and are left out"
+            )
+        return kernel, note, cast(TuningReport, report)
+
+    def _hamiltonian_pilot(self, states: FloatArray, most: int) -> PilotRun:
+        # Hamiltonian chains from the last of the states, whitened by the covariance of the
+        # last quarter of them, and again by their own from where they ended while they
+        # disagree, but less each time, as where a rotated target's scales are far apart. Several
+        # modes keep them apart however often. In many dimensions this costs far less than an
+        # adaptive Metropolis pilot, and fits as well.
+        x = states[-1][np.arange(WARMUP_CHAINS) % states.shape[1]]
+        cov = _shrunk_cov(states[-len(states) // 4 :].reshape(-1, states.shape[2]))
+        draws = tuning_draws(self.plan_root, len(x), BLOCK_STREAM + 3 + WARM_CHAINS)
+        best, smallest = None, np.inf
+        for _ in range(CAREFUL_ROUNDS):
+            try:
+                kernel = self._steady(HMC(cov=cov), x[:N_CHAINS], 0.8, most)
+                kept, log_probs, acceptance = self._chains(
+                    kernel, x, draws, CAREFUL_STEPS, CAREFUL_STEPS // 4
+                )
+                # A chain that never moved says nothing of the target's shape.
+                moved = (kept != kept[0]).any(axis=(0, 2))
+                if not moved.any():
+                    raise ValueError("no Hamiltonian chain moved")
+            except (ValueError, ArithmeticError):
+                if best is None:
+                    raise
+                break
+            kept, log_probs, acceptance = kept[:, moved], log_probs[:, moved], acceptance[moved]
+            # No width of a start is known here, for which variances of 0 stand.
+            pilot = PilotRun(
+                kept.swapaxes(0, 1), log_probs.T, acceptance, CAREFUL_STEPS, np.zeros(x.shape[1])
+            )
+            largest = np.nan_to_num(pilot.rhat.max(), nan=np.inf)
+            if best is not None and largest >= smallest:
+                break
+            best, smallest = pilot, largest
+            if largest <= np.sqrt(2):
+                break
+            x, cov = kept[-1][np.arange(WARMUP_CHAINS) % kept.shape[1]], pilot.cov
+        return cast(PilotRun, best)
+
+    def _steady(self, kernel: HMC | MALA, starts: FloatArray, acceptance: float, most: int) -> Any:
+        # The kernel, for HMC that of one leapfrog step, with a step size tuned from starts.
+        leapfrog = kernel._leapfrog if isinstance(kernel, HMC) else kernel
+        return leapfrog._with_tuned_step_size(
+            self.target,
+            starts,
+            self.root,
+            strict=True,
+            acceptance=acceptance,
+            least=1 / most,
+        )
+
+    def _chains(
+        self, kernel: Kernel, x: FloatArray, draws: Draws, n_steps: int, burn: int
+    ) -> tuple[FloatArray, FloatArray, FloatArray]:
+        # Uncoupled chains of a kernel from the rows of x: their states after the first burn
+        # steps, of shape (steps, chains, d), the log-densities, and each chain's acceptance.
+        state = kernel.init_state(self.target, x)
+        kept, log_probs, accepted = [], [], np.zeros(len(x))
+        for step in range(n_steps):
+            state, acceptance = kernel.step(self.target, state, draws)
+            if step >= burn:
+                kept.append(state.x.copy())
+                log_probs.append(state.log_prob.copy())
+                accepted += acceptance
+        return np.asarray(kept), np.asarray(log_probs), accepted / len(kept)
+
     def _beside(self, x: FloatArray) -> Kernel | None:
         # Hamiltonian Monte Carlo without a warp, its step size tuned from the first of the
         # states x. A chain where a warp fits badly, as past the end of its grid, hardly moves
@@ -401,8 +541,7 @@ class _Choice:
         # number of leapfrog steps is given: where the step size collapses, as at an edge of
         # the support, the default would grow. None, with a note, where it cannot be tuned.
         try:
-            cov = np.cov(x, rowvar=False)
-            cov += BESIDE_SHRINKAGE * (np.diag(np.diag(cov)) - cov)
+            cov = _shrunk_cov(x)
             leapfrog = HMC(n_steps=BESIDE_LEAPFROGS, cov=cov)._leapfrog
             step_size = leapfrog._with_tuned_step_size(
                 self.target, x[:N_CHAINS], self.root
@@ -501,13 +640,7 @@ class _Choice:
         # The last states of uncoupled chains of the tuned kernel from the rows of x, of shape
         # (steps, chains, d), and which chains did not move in them.
         draws = tuning_draws(self.plan_root, len(x), 2)
-        state = tuned.init_state(self.target, x)
-        kept = []
-        for step in range(WARMUP_STEPS):
-            state, _ = tuned.step(self.target, state, draws)
-            if step >= WARMUP_BURN:
-                kept.append(state.x.copy())
-        states = np.asarray(kept)
+        states, *_ = self._chains(tuned, x, draws, WARMUP_STEPS, WARMUP_BURN)
         return states, (states == states[0]).all(axis=(0, 2))
 
     def start(self, states: FloatArray, stuck: BoolArray) -> Distribution:
@@ -546,6 +679,12 @@ class _Choice:
             )
             warn(message, ConvergenceWarning)
         self.notes.append(message)
+
+
+def _shrunk_cov(x: FloatArray) -> FloatArray:
+    # The covariance of the rows of x, some of its diagonal in place of the noise off it.
+    cov: FloatArray = np.atleast_2d(np.cov(x, rowvar=False))
+    return cov + SHRINKAGE * (np.diag(np.diag(cov)) - cov)
 
 
 def _log_weights(

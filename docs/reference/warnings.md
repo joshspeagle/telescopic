@@ -114,7 +114,7 @@ geometric meeting times, and at the kernel ([Kernels](../guide/kernels.md)).
 
 **Trigger:** the chains that tuned the kernel disagree: their Gelman-Rubin $\hat R$
 (`result.tuning.rhat`) exceeds $\sqrt 2$ in some coordinate, so their means spread more
-widely than the chains themselves, or is NaN in some coordinate, where all four chains sat
+widely than the chains themselves, or is NaN in some coordinate, where every chain sat
 at one value; the warning names those coordinates. **Meaning:** an $\hat R$ above
 $\sqrt 2$ says the chains sit in different modes of the target, or have not converged.
 Several modes can make some pairs take very long to meet, and pairs that never leave one mode
