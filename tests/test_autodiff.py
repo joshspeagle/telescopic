@@ -1,0 +1,194 @@
+import pickle
+
+import numpy as np
+import pytest
+
+from telescopic import CoupledSampler, sample
+from telescopic._autodiff import Differentiated, differentiated
+from telescopic.initial import Normal, Uniform
+from telescopic.kernels import MALA
+from telescopic.target import Target
+from telescopic.warnings import InputWarning
+
+INIT = Normal(np.zeros(2), 4 * np.eye(2))
+SCALES = np.array([1.0, 2.0])
+ADJUSTED = "adjusted by control variates from the gradient"
+MADE = MALA(1.0, cov=np.eye(2))
+
+
+@pytest.fixture
+def jax():
+    # In 64-bit mode for the test alone.
+    jax = pytest.importorskip("jax")
+    jax.config.update("jax_enable_x64", True)
+    yield jax
+    jax.config.update("jax_enable_x64", False)
+
+
+def in_jax(x, scales):
+    import jax.numpy as jnp
+
+    return -jnp.sum((x / scales) ** 2, axis=-1) / 2
+
+
+def in_torch(x, scales):
+    import torch
+
+    return -((torch.as_tensor(x) / torch.as_tensor(scales)) ** 2).sum(dim=-1) / 2
+
+
+# NumPy's, of the tensors that log_prob returns.
+@pytest.mark.filterwarnings("ignore:__array__ implementation:DeprecationWarning")
+@pytest.mark.parametrize("vectorize", [False, True])
+@pytest.mark.parametrize("log_prob", [in_jax, in_torch], ids=["JAX", "torch"])
+def test_a_log_density_in_jax_or_torch_gets_its_gradient_unasked(log_prob, vectorize, jax):
+    if log_prob is in_torch:
+        pytest.importorskip("torch")
+    library = "JAX" if log_prob is in_jax else "torch"
+    options = {"args": (SCALES,), "vectorize": vectorize, "rng": 0}
+    result = sample(log_prob, INIT, 60, **options)
+    words = result.configuration
+    assert words["gradient"] == (
+        f"from {library}; no error found at 8 draws; no jump and no error found along 32 lines "
+        "between draws"
+    )
+    assert words["estimates"] == ADJUSTED
+    assert result.n_grad > 0  # a kernel with gradients
+    # The means of a Gaussian target are then exact, so every gradient that entered was right.
+    np.testing.assert_allclose(result.mean().value, 0.0, atol=1e-9)
+    off = sample(log_prob, INIT, 5, grad=False, kernel=result.kernel.kernels[1], k=2, **options)
+    assert off.configuration["gradient"] == "none, by grad=False"
+    assert off.n_grad == 0
+
+
+def test_every_row_of_a_padded_batch_gets_its_own_gradient(jax):
+    for library, log_prob in (("JAX", in_jax), ("torch", in_torch)):
+        if library == "torch":
+            pytest.importorskip("torch")
+        x = np.random.default_rng(1).normal(size=(5, 2))
+        values, gradients = Differentiated(library, log_prob, True)(x, SCALES)
+        np.testing.assert_allclose(values, -np.sum((x / SCALES) ** 2, axis=1) / 2, rtol=1e-14)
+        np.testing.assert_allclose(gradients, -x / SCALES**2, rtol=1e-14)
+    # The gradient of float32 code has the accuracy of float32, and says so.
+    single = Differentiated("JAX", lambda x: -(x.astype("float32") ** 2).sum(), False)
+    assert [part.dtype for part in single(x[0])] == [np.float32, np.float32]
+
+
+def test_the_64_bit_mode_of_jax_can_be_turned_on_between_two_runs(jax):
+    # As after the warning about float32 values, with the same data.
+    jax.config.update("jax_enable_x64", False)
+    first = Differentiated("JAX", in_jax, False)
+    assert first(np.ones(2), SCALES)[0].dtype == np.float32
+    jax.config.update("jax_enable_x64", True)
+    second = Differentiated("JAX", in_jax, False)
+    assert second(np.ones(2), SCALES)[0].dtype == np.float64
+
+
+def reasons(log_prob, init=INIT, **options):
+    target = Target(log_prob, **options)
+    generator = np.random.default_rng(0)
+    return differentiated(target, lambda: init.rvs(random_state=generator))
+
+
+def test_functions_that_cannot_be_differentiated_run_without_a_gradient(jax):
+    jnp = jax.numpy
+
+    def trap(x):  # finite, with a gradient of 0 * inf
+        return -(x**2).sum() / 2 + jnp.where(x[0] > 1e3, jnp.sqrt(x[0] - 1e3), 0.0)
+
+    def traced(x):  # another function where JAX traces it
+        return -(jnp.asarray(x) ** 2).sum() * (1 if isinstance(x, np.ndarray) else 2)
+
+    def branch(x):
+        return jnp.asarray(-np.sum(np.asarray(x) ** 2))
+
+    for log_prob, reason in (
+        # JAX could trace this one, but in float32 without its 64-bit mode.
+        (lambda x: -(x**2).sum() / 2, "log_prob returns no JAX or torch array"),
+        (lambda x: float(-jnp.sum(x**2)), "log_prob returns no JAX or torch array"),
+        (trap, "that from JAX is not finite at a draw"),
+        (traced, "JAX changes the values of log_prob"),
+        (branch, "log_prob could not be differentiated"),
+    ):
+        assert reasons(log_prob) == (None, f"none passed, and {reason}")
+    sampler = CoupledSampler(lambda x: -(x**2).sum() / 2, INIT, rng=0)
+    assert not sampler.target.has_grad
+    with pytest.raises(ValueError, match="needs the gradient of log_prob"):
+        CoupledSampler(branch, INIT, kernel="mala")
+
+
+def test_a_torch_function_is_differentiated_only_where_its_graph_reaches_x():
+    torch = pytest.importorskip("torch")
+
+    def supported(x):  # a constant outside the support, without a graph
+        x = torch.as_tensor(x)
+        return -x.sum() if bool((x > 0).all()) else torch.tensor(-torch.inf)
+
+    detached = reasons(lambda x: -(torch.as_tensor(x).detach() ** 2).sum())
+    assert detached == (None, "none passed, and log_prob could not be differentiated")
+    function, words = reasons(supported)
+    assert words == "from torch"
+    value, gradient = function(np.array([1.0, -1.0]))
+    assert (value, gradient.tolist()) == (-np.inf, [0.0, 0.0])
+
+
+def test_the_checks_catch_a_gradient_that_the_code_changes(jax):
+    def stopped(x):
+        return -jax.numpy.sum(x**2) / 2 - jax.lax.stop_gradient(jax.numpy.sum(x**2)) / 100
+
+    with pytest.warns(InputWarning, match="the gradient from JAX disagrees .* grad=False runs"):
+        result = sample(stopped, INIT, 40, kernel=MADE, k=10, rng=0)
+    words = result.configuration
+    assert words["gradient"].startswith("from JAX; an error found at 8 of 8 draws; a jump or")
+    assert words["estimates"].startswith("plain averages")
+    np.testing.assert_array_equal(
+        result.mean().replicates, result.mean(control_variates=False).replicates
+    )
+
+
+def test_a_passed_gradient_is_used_as_it_is(jax):
+    # In a process that has JAX, for a function that it could differentiate.
+    def grad(x, scales):
+        return -np.asarray(x) / scales**2
+
+    result = sample(in_jax, INIT, 5, grad=grad, args=(SCALES,), kernel=MADE, k=40, rng=0)
+    assert result.configuration["gradient"].startswith("passed as grad;")
+    with pytest.raises(ValueError, match="leave out log_prob_and_grad"):
+        CoupledSampler(in_jax, INIT, grad=False, log_prob_and_grad=grad)
+    with pytest.raises(TypeError, match="grad must be callable or None, not bool"):
+        CoupledSampler(in_jax, INIT, grad=True)
+
+
+def test_draws_outside_the_bounds_are_not_differentiated(jax):
+    def beta(x):
+        return jax.numpy.sum(jax.numpy.log(x) + jax.numpy.log1p(-x))
+
+    wide = Uniform(-np.ones(2), 2 * np.ones(2))
+    sampler = CoupledSampler(beta, wide, lower=0, upper=1, rng=0)
+    assert sampler.target.has_grad
+
+
+def test_an_automatic_gradient_is_pickled_after_its_compilation(jax):
+    function = Differentiated("JAX", in_jax, True)
+    x = np.ones((3, 2))
+    expected = function(x, SCALES)
+    copy = pickle.loads(pickle.dumps(function))
+    for a, b in zip(copy(x, SCALES), expected, strict=True):
+        np.testing.assert_array_equal(a, b)
+
+
+def test_a_gradient_that_is_not_finite_at_a_start_names_the_way_out(jax):
+    # Finite at the draws of the detection, as a rare start would find it.
+    function = Differentiated("JAX", lambda x: jax.numpy.sqrt(x[0]), False)
+    target = Target(lambda x: 0.0, log_prob_and_grad=function)
+    with pytest.raises(ValueError, match=r"gradient of log_prob from JAX returned .*grad=False"):
+        target.log_prob_and_grad(np.zeros((1, 1)), start=True)
+
+
+def test_the_workers_of_a_pool_compile_the_gradient_again_in_the_mode_of_this_process(jax):
+    options = {"args": (SCALES,), "kernel": MADE, "k": 40, "rng": 0}
+    alone, pooled = (sample(in_jax, INIT, 8, pool=pool, **options) for pool in (None, 2))
+    assert pooled.configuration["gradient"].startswith("from JAX;")
+    np.testing.assert_array_equal(pooled.meeting_times, alone.meeting_times)
+    # The proposals follow the gradient, which float32 would round.
+    np.testing.assert_array_equal(pooled.measure.atoms, alone.measure.atoms)

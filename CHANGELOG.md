@@ -20,6 +20,10 @@ All notable changes to this project are documented here. The format follows
   along 32 lines between draws with the integral of the gradient, which shows a jump of the
   density or a wrong gradient and allows kinks. `line_check` of the sampler and the result
   holds what it found, a `telescopic.diagnostics.LineCheck`.
+- A `log_prob` that returns a JAX or torch array gets its gradient from that library when
+  neither `grad` nor `log_prob_and_grad` is passed. telescopic imports neither library
+  itself. `grad=False` runs without a gradient (*Automatic gradients*, in the guide *Write
+  the log-density*).
 - `configuration`, of a result, or of a sampler once its settings are fixed, says in words
   what the run used and who chose it: the settings, the gradient and what its checks covered,
   the kernel, the initial distribution, and whether the default estimates take control
@@ -48,6 +52,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- A model in JAX or torch that ran without a gradient now runs with one, so its replicates
+  change: `kernel="auto"` chooses among the kernels with gradients, and the estimates can take
+  control variates. Pass `grad=False` for the earlier behavior, also to continue such a run
+  from a file of an earlier version.
 - The text of the summary begins with that configuration. The line `R = ..., k = ...` is gone,
   and the replicates and the settings have lines of their own.
 - `estimate`, `mean` and `summary` take control variates only where that check passed. Their

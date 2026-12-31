@@ -78,6 +78,52 @@ replicates are batched, with the number of BLAS threads and with the type of CPU
 through an acceptance or a meeting that the rounding moves, in its whole output; the
 estimates agree within their error bars ([Parallel runs](parallel.md#reproducibility)).
 
+## Automatic gradients
+
+A `log_prob` written in JAX or torch needs no `grad`. When neither `grad` nor
+`log_prob_and_grad` is passed, the sampler calls `log_prob` at a draw of the
+{term}`initial distribution`. If it returns an array of JAX or torch, that library
+differentiates it, and the run goes on as if the result had been passed as
+`log_prob_and_grad`. The automatic mode then chooses among the kernels with gradients, and the
+estimates can take [control variates](estimates.md#control-variates):
+
+```python
+import jax
+
+jax.config.update("jax_enable_x64", True)  # float64, as telescopic computes
+
+
+def log_prob(x):
+    return -0.5 * jax.numpy.sum(x**2)
+
+
+init = telescopic.initial.Normal(np.zeros(2), np.eye(2))
+result = telescopic.sample(log_prob, init)
+print(result.configuration["gradient"])
+# from JAX; no error found at 8 draws; no jump and no error found along 32 lines between draws
+```
+
+- **What `log_prob` must do.** It must return the library's array itself. A `float(...)`,
+  `np.asarray(...)`, `.item()` or `.detach()` around the value hides how it was computed. Code in
+  JAX must also accept the tracers of `jax.jit`, so it cannot branch on the values of `x`. Code in
+  torch gets a float64 tensor in place of the NumPy array, which
+  `torch.as_tensor(x)` passes on.
+- **Batches.** With `vectorize=True`, the gradient of row $i$ is that of the sum of the values
+  with respect to row $i$, since each value depends on its own row alone. JAX compiles
+  a function for each batch size, so batches are padded to a power of 2.
+- **What is checked.** At 8 draws of the initial distribution, the differentiated function must
+  give the values of `log_prob` and a finite gradient. Then the
+  [checks of the gradient](#checking-the-gradient) run as for a gradient of your own, since
+  `stop_gradient`, `detach` or a rule of your own can make it wrong.
+- **When there is none.** Where any of this fails, the run has no gradient, without a warning.
+  [`result.configuration`](../reference/result-fields.md#the-configuration) and the summary say so
+  and why.
+
+telescopic never imports JAX or torch itself. NumPy code is not differentiated,
+even in a process that has imported them. `grad=False` runs without a gradient, for example
+where a gradient costs much more than the log-density. The random walk evaluates it at the
+atoms when an estimate first needs control variates.
+
 ## The value and the gradient in one call
 
 A function that computes the log-density and its gradient together, sharing the work of
@@ -129,7 +175,8 @@ the time ratios of three of the four configurations ranged across 1, so the savi
 calls did not show in the time there; MALA point by point took 0.905 times as long
 (0.879 to 0.978).
 
-With JAX, `jax.value_and_grad` gives such a function, for one point, and
+With JAX, `log_prob` alone is enough ([Automatic gradients](#automatic-gradients)). To
+compile the pair yourself, `jax.value_and_grad` gives such a function, for one point, and
 `jax.vmap` of it one for a batch:
 
 ```python
@@ -234,8 +281,8 @@ and the [control variates](estimates.md#control-variates) that the estimates tak
 would be biased. Two checks look for a wrong gradient.
 
 The first is about the chains. When {class}`telescopic.CoupledSampler` or {func}`telescopic.sample`
-is built with `grad` and a kernel that evaluates it, MALA, HMC, a mixture with one of
-them or the automatic mode, it compares `grad` with differences of `log_prob` before tuning. At each of 8 draws
+is built with a gradient, passed or [automatic](#automatic-gradients), and a kernel that evaluates it, MALA, HMC, a mixture with one of
+them or the automatic mode, it compares the gradient with differences of `log_prob` before tuning. At each of 8 draws
 $x$ of the initial distribution, along the direction $u$ between two further draws, it
 compares the change of $\log\pi$ that `grad` predicts, $\nabla\log\pi(x)\cdot u$, with
 central differences of `log_prob` at steps $hu$, where $h = \epsilon^{1/3}$ for the
@@ -249,7 +296,8 @@ costs a second sweep at float32. It draws 48 points of the initial distribution,
 passes of 24, from a random stream of its own. A sampler built with `log_prob_and_grad` compares its
 gradient with differences of its own values, which are those the chains use, and does
 not call `log_prob`; its warnings then name the gradient and the log-density of
-`log_prob_and_grad`. It evaluates `log_prob_and_grad` at most at the points where a
+`log_prob_and_grad`. An automatic gradient is checked in the same way, and its warnings name the
+library. The check evaluates `log_prob_and_grad` at most at the points where a
 check of `log_prob` and `grad` returning the same dtypes evaluates `log_prob`: 40 for
 float64 values, and for narrower ones sometimes fewer, since it reads the gradient's
 dtype at draws of zero density too. The exception is a gradient narrower than float64

@@ -6,8 +6,11 @@ kernelspec:
 
 # Gradients from JAX
 
-A model written in JAX gets its gradient from `jax.grad`, and telescopic takes both the
-log-density and the gradient as ordinary Python functions. This page runs the
+telescopic differentiates a model written in JAX by itself
+([Automatic gradients](../guide/log-density.md#automatic-gradients)), so
+`telescopic.sample(log_density, init, args=(X, y))` is enough for the model below. The
+gradient can also be passed as an ordinary Python function from `jax.grad`, which leaves the
+compilation and the batches to you. This page runs the
 Metropolis-adjusted Langevin algorithm ({class}`telescopic.kernels.MALA`) on a logistic
 regression written in JAX, first point by point and then on batches of points, and
 checks its estimates against a random-walk run that uses no gradient.
@@ -179,12 +182,19 @@ and the gradient together, such as `jax.value_and_grad`, can be passed as
 
 ## Against a run without gradients
 
-A random-walk run uses only the log-density, so its estimates do not depend on the
-gradient at all. Its 400 replicates give a reference with error bars of its own:
+A random-walk run with `grad=False` uses only the log-density, so its estimates do not depend
+on the gradient. Its 400 replicates give a reference with error bars of its own:
 
 ```{code-cell} python
 reference = telescopic.sample(
-    padded(log_prob_batch), init, 400, args=(X, y), vectorize=True, names=names, rng=3
+    padded(log_prob_batch),
+    init,
+    400,
+    args=(X, y),
+    grad=False,
+    vectorize=True,
+    names=names,
+    rng=3,
 )
 ```
 

@@ -34,6 +34,7 @@ class _Recorder:
     def __init__(self, function: Callable[..., Any], parts: int = 1) -> None:
         functools.update_wrapper(self, function, updated=())  # its name, for errors
         self.function, self.itemsizes = function, [8] * parts
+        self.library = getattr(function, "library", None)
 
     def __call__(self, *args: Any, **kwargs: Any) -> Any:
         out = self.function(*args, **kwargs)
@@ -233,6 +234,8 @@ def check_gradient(
         evaluated = "log_prob_and_grad"
         gradient_name = "the gradient of log_prob_and_grad"
         values_name = "the log-density of log_prob_and_grad"
+        if target._library:
+            gradient_name, values_name = f"the gradient from {target._library}", "log_prob"
     target._warned_precision = True
     assumed = (8, 8)
     try:
@@ -277,6 +280,8 @@ def check_gradient(
     )
     message = _message(record, gradient_name, values_name)
     if message:
+        if target._library:
+            message += "; grad=False runs without a gradient"
         warn(message, InputWarning)
     return record
 

@@ -42,7 +42,8 @@ def test_the_configuration_says_what_was_chosen_and_by_whom():
         "averages from step k = 20, to step m = 200 (given); with lag = 20 between the chains "
         "(from k); thin = 1 (default); max_iter = 900, keep = 8 (given)"
     )
-    assert (given["gradient"], given["initial"]) == ("none passed", "Normal (given)")
+    assert given["gradient"] == "none passed, and log_prob returns no JAX or torch array"
+    assert given["initial"] == "Normal (given)"
     assert given["kernel"].endswith("scale=None, coupling='reflection') (given)")
     assert "auto" not in given
     assert given["estimates"].endswith("because keep takes the means from the moments")

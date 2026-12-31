@@ -128,7 +128,8 @@ result.configuration
 - `settings`: `k`, `m`, `lag`, `thin`, `max_iter`, and `keep` where it is given
   ([Settings](../guide/settings.md)). In brackets stands whether each was given, tuned on
   pilot pairs, derived from `k`, or left at its default.
-- `gradient`: where the gradient came from, and what each of
+- `gradient`: where the gradient came from, passed or
+  [from JAX or torch](../guide/log-density.md#automatic-gradients), or why there is none, and what each of
   [its checks](../guide/log-density.md#checking-the-gradient) covered and found. "No jump and no
   error found along 32 lines" is a statement about those lines. A jump elsewhere is possible.
 - `kernel`: the kernel as run, with its {term}`warp` if it has one. Floats show to 4

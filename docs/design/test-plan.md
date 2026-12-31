@@ -244,6 +244,13 @@ Kernel-specific tests:
 - **Storage:** saving, checkpoints, resuming and merging keep the choices and the versions of the run that began it; a result without them names no chooser.
 - **When:** a sampler has it once its settings are fixed; a run with progress prints it once, one without prints nothing; the summary shows it before the diagnostics.
 
+### 2.7d `tests/test_autodiff.py` (R-INPUT-1, §4.1)
+
+- **Gradient:** a log-density in JAX and one in torch, point by point and in batches, get gradients that make the means of a Gaussian exact; each row of a padded batch gets its own.
+- **None:** NumPy code in a process with JAX, a value converted to a float, a branch on values, a gradient that is not finite at a draw, a value that changes when traced, a detached tensor, and `grad=False`.
+- **Checks:** `stop_gradient` is caught by both; an error about a start names the library and `grad=False`.
+- **Pools and modes:** the function is pickled after its compilation, a pool gives the same replicates in the 64-bit mode of this process, and JAX's 64-bit mode can be turned on between two runs.
+
 ### 2.8 `tests/test_diagnostics.py` (R-DIAG-1, R-DIAG-2)
 
 - **TV bound:**

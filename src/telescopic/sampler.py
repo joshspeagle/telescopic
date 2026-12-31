@@ -10,12 +10,12 @@ from collections.abc import Callable, Mapping, Sequence
 from contextlib import ExitStack
 from dataclasses import replace
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 import numpy as np
 import numpy.typing as npt
 
-from telescopic import _io, _target_check, diagnostics, engine
+from telescopic import _autodiff, _io, _target_check, diagnostics, engine
 from telescopic._gradient_check import check_gradient
 from telescopic._line_check import check_lines
 from telescopic._parallel import Interrupt, check_pool, check_workers, execute, opened
@@ -111,8 +111,11 @@ class CoupledSampler:
     kwargs : mapping, optional
         Extra keyword arguments of these functions.
     grad : callable, optional
-        :math:`\nabla\log\pi` with the signature of ``log_prob``. Only the kernels that
-        need it, the automatic mode, MALA and HMC, evaluate it.
+        :math:`\nabla\log\pi` with the signature of ``log_prob``. The automatic mode, MALA
+        and HMC evaluate it, and so do the control variates of the estimates. Without it and
+        ``log_prob_and_grad``, a ``log_prob`` that returns a JAX or torch array is
+        differentiated by that library, whose arrays it must accept
+        (Automatic gradients, in :doc:`/guide/log-density`). ``False`` runs without a gradient.
     log_prob_and_grad : callable, optional
         In place of ``grad``: the pair :math:`(\log\pi, \nabla\log\pi)` from one call
         with the signature of ``log_prob``, as JAX's ``value_and_grad`` gives, which
@@ -130,7 +133,7 @@ class CoupledSampler:
         A kernel, or one of ``"auto"``, the automatic mode
         (:class:`~telescopic.auto.Auto` with its defaults), ``"rwmh"`` (random-walk
         Metropolis with the reflection-maximal coupling), ``"mala"`` and ``"hmc"``
-        (which need ``grad`` or ``log_prob_and_grad``) and ``"independence"``. The
+        (which need a gradient) and ``"independence"``. The
         automatic mode chooses the kernel and the initial distribution when tuned.
     lower, upper : float or array_like of shape (d,), optional
         Bounds that contain the support, ``-inf`` or ``inf`` for a coordinate without
@@ -231,7 +234,7 @@ class CoupledSampler:
         *,
         args: tuple[Any, ...] = (),
         kwargs: Mapping[str, Any] | None = None,
-        grad: Callable[..., Any] | None = None,
+        grad: Callable[..., Any] | Literal[False] | None = None,
         log_prob_and_grad: Callable[..., Any] | None = None,
         vectorize: bool = False,
         kernel: Kernel | str = "auto",
@@ -247,14 +250,10 @@ class CoupledSampler:
         self.pool, self.progress = check_pool(pool), flag("progress", progress)
         self.n_workers = check_workers(n_workers, self.pool)
         self._check_grad = flag("check_grad", check_grad)
-        self.target = Target(
-            log_prob,
-            grad,
-            log_prob_and_grad=log_prob_and_grad,
-            args=args,
-            kwargs=kwargs,
-            vectorize=vectorize,
-        )
+        make = functools.partial(Target, log_prob, args=args, kwargs=kwargs, vectorize=vectorize)
+        if grad is False and log_prob_and_grad is not None:
+            raise ValueError("grad=False runs without a gradient, so leave out log_prob_and_grad")
+        self.target = make(grad=grad or None, log_prob_and_grad=log_prob_and_grad)
         self.initial = as_initial(init)
         if isinstance(kernel, str) and kernel in KERNELS:
             kernel = KERNELS[kernel]()
@@ -263,7 +262,6 @@ class CoupledSampler:
             known = ", ".join(map(repr, KERNELS))
             raise error(f"kernel must be a Kernel or one of {known}, not {kernel!r}")
         self.kernel = kernel
-        self.kernel.check_target(self.target)
         self.seed = root_seed(rng)
         self._rng_given = rng is not None  # resume refuses an rng that disagrees
         # One draw from a throwaway generator gives the dimension, so that the kernel's and
@@ -292,6 +290,18 @@ class CoupledSampler:
             warp = _box(lower, upper, self.ndim)
             self.kernel = _bounded(self.kernel, warp)
             self.initial = _inside(self.initial, warp, self.seed)
+        # Where the gradient comes from, for the configuration.
+        self._gradient = f"passed as {self.target._gradient}"
+        if grad is False:
+            self._gradient = "none, by grad=False"
+        elif not self.target.has_grad:
+            generator = replicate_generator(self.seed, TARGET_CHECK, 1)
+            automatic, self._gradient = _autodiff.differentiated(
+                self.target, lambda: draw(self.initial, generator, self.ndim)
+            )
+            if automatic is not None:
+                self.target = make(log_prob_and_grad=automatic)
+        kernel.check_target(self.target)
         # The dimension comes from a draw, so a length error blames the initial distribution.
         draws = "the initial distribution draws points"
         self.names = None if names is None else parameter_names(names, self.ndim, draws)
@@ -314,13 +324,13 @@ class CoupledSampler:
         if self._check_grad and uses_grad:
             self.gradient_check = check_gradient(
                 cast(Callable[..., Any], log_prob),
-                grad,
+                self.target._grad,
                 self.initial,
                 self.seed,
                 args=self.target.args,
                 kwargs=self.target.kwargs,
                 vectorize=self.target.vectorize,
-                log_prob_and_grad=log_prob_and_grad,
+                log_prob_and_grad=self.target._log_prob_and_grad,
             )
 
     @property
@@ -932,9 +942,9 @@ class CoupledSampler:
 
     def _gradient_words(self) -> str:
         # Where the gradient came from, and what its check at draws found.
+        source, check = self._gradient, self.gradient_check
         if not self.target.has_grad:
-            return "none passed"
-        source, check = f"passed as {self.target._gradient}", self.gradient_check
+            return source
         if not self._check_grad:
             return f"{source}, not checked"
         if check is None:  # no gradient was evaluated when the sampler was built
@@ -1203,7 +1213,7 @@ def sample(
     *,
     args: tuple[Any, ...] = (),
     kwargs: Mapping[str, Any] | None = None,
-    grad: Callable[..., Any] | None = None,
+    grad: Callable[..., Any] | Literal[False] | None = None,
     log_prob_and_grad: Callable[..., Any] | None = None,
     vectorize: bool = False,
     kernel: Kernel | str = "auto",
@@ -1246,8 +1256,10 @@ def sample(
     kwargs : mapping, optional
         Extra keyword arguments of these functions.
     grad : callable, optional
-        :math:`\nabla\log\pi` with the signature of ``log_prob``. Only the kernels that
-        need it, the automatic mode, MALA and HMC, evaluate it.
+        :math:`\nabla\log\pi` with the signature of ``log_prob``. Without it and
+        ``log_prob_and_grad``, a ``log_prob`` that returns a JAX or torch array is
+        differentiated by that library. ``False`` runs without a gradient. See
+        :class:`CoupledSampler`.
     log_prob_and_grad : callable, optional
         In place of ``grad``: the pair :math:`(\log\pi, \nabla\log\pi)` from one call;
         see :class:`CoupledSampler`.

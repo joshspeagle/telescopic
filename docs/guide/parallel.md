@@ -253,7 +253,11 @@ lambda raises `TypeError`, and a function that a worker cannot import, such as o
 defined in a notebook, raises `RuntimeError`, each with that advice.
 
 Under the spawn and forkserver start methods, the worker processes import the main
-script, and telescopic's own workers always use spawn. A script that runs on such a pool
+script, and telescopic's own workers always use spawn. A setting made in a notebook or under the
+main guard does not reach them. For JAX's 64-bit mode, an
+[automatic gradient](log-density.md#automatic-gradients) takes the mode of this process with it,
+but functions that you pass yourself run in float32 there unless the environment has
+`JAX_ENABLE_X64=1` or a module that the workers import sets the mode. A script that runs on such a pool
 must keep its work under the `if __name__ == "__main__":` guard; without it, each worker
 runs the script again, and the run fails. A notebook needs no guard.
 

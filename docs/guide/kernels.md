@@ -34,7 +34,8 @@ the draws differ, the offset of the second from its mean mirrors that of the fir
   kernels below ([The automatic mode](#the-automatic-mode)). Name a kernel to choose it
   yourself.
 - **The random walk** needs only the log-density and has no step size to tune.
-- **MALA, TamedMALA and HMC** need the gradient, as `grad` or `log_prob_and_grad`. A step
+- **MALA, TamedMALA and HMC** need the gradient, as `grad` or `log_prob_and_grad`, or
+  [from JAX or torch](log-density.md#automatic-gradients). A step
   evaluates the log-density and the gradient once (MALA, TamedMALA) or `n_steps` times
   (HMC). Their automatic step sizes can fail to couple
   ([When the automatic step fails](step-size.md#when-the-automatic-step-fails)). A wrong gradient
@@ -139,7 +140,7 @@ $\log u < \log\pi(x') - \log\pi(x)$.
 
 ## MALA
 
-{class}`telescopic.kernels.MALA` needs the gradient, as `grad` or `log_prob_and_grad`.
+{class}`telescopic.kernels.MALA` needs the gradient, passed or [automatic](log-density.md#automatic-gradients).
 It proposes
 $x' = x + \tfrac{\epsilon^2}{2}\Sigma\nabla\log\pi(x) + \epsilon Cz$, with
 $\Sigma = CC^\top$ = `cov` and $\epsilon$ = `step_size`, and accepts by the
@@ -182,7 +183,7 @@ coupling, tuning and cost are MALA's.
 
 ## HMC
 
-{class}`telescopic.kernels.HMC` needs the gradient, as `grad` or `log_prob_and_grad`.
+{class}`telescopic.kernels.HMC` needs the gradient, passed or [automatic](log-density.md#automatic-gradients).
 Each step applies one of two components,
 chosen by a uniform:
 
