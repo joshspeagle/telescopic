@@ -121,9 +121,10 @@ class Reflection(Coupling):
     With :math:`\delta = B^{-1}(\mu_x - \mu_y)`, the whitened difference of the proposals'
     means, :math:`z \sim \mathcal N(0, I)` and :math:`x' = \mu_x + Bz`, the proposals are
     identical when :math:`\log u < -z\cdot\delta - \lVert\delta\rVert^2/2`; otherwise
-    :math:`y' = \mu_y + B(z - 2(e\cdot z)e)` with :math:`e = \delta/\lVert\delta\rVert`
-    (Jacob, O'Leary & Atchadé 2020, sections 4.1 and 4.4). It couples the random-walk
-    and the Langevin proposals.
+    :math:`y' = \mu_y + B(z - 2(e\cdot z)e)` with :math:`e = \delta/\lVert\delta\rVert`, or
+    :math:`e = 0` where :math:`\lVert\delta\rVert^2` is 0 or not finite (Jacob, O'Leary &
+    Atchadé 2020, sections 4.1 and 4.4). It couples the random-walk and the Langevin
+    proposals.
     """
 
     def couple(
@@ -309,10 +310,12 @@ def maximal(
     :math:`\min(\eta, q(X)/p(X))`. Otherwise draw :math:`Y \sim q` until
     :math:`u > \eta\,p(Y)/q(Y)` (Thorisson's algorithm, Jacob, O'Leary & Atchadé 2020
     Algorithm 2; with :math:`\eta < 1`, the bounded-variance version of Gerber & Lee 2020,
-    Atchadé & Jacob 2024 Algorithm 2). The meeting probability is
-    :math:`\int\min(\eta p, q)` over the draws whose log-densities are finite, maximal at
-    :math:`\eta = 1`; the number of draws from ``p`` and ``q`` has mean 2 and variance
-    at most :math:`2\eta/(1-\eta)`.
+    Atchadé & Jacob 2024 Algorithm 2). The pair is identical with probability
+    :math:`\beta = \int\min(\eta p, q)` over the draws whose log-densities are finite. Where
+    all of them are, no coupling makes the draws equal more often than :math:`\eta = 1`
+    does. For :math:`\eta < 1` two draws that are not identical can still be equal when
+    ``p`` and ``q`` have atoms. The number of draws from ``p`` and ``q`` has mean 2, or 1
+    where :math:`\beta = 1`, and variance at most :math:`2\eta/(1-\eta)`.
 
     Where either log-density of a draw is infinite, the pair is not identical and the
     loop accepts the draw. Such a draw, as one that underflowed to the edge of its
@@ -332,7 +335,7 @@ def maximal(
     draws : Draws
         Random numbers for the ``n`` rows; each row draws from its own generator.
     eta : float
-        Cap on the meeting probability, in (0, 1].
+        Cap on the probability that a pair is identical, in (0, 1].
 
     Returns
     -------

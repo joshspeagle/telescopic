@@ -164,9 +164,9 @@ chosen by a uniform:
   covariance $\sigma^2\Sigma$, $\sigma$ = `meeting_scale`.
 
 Coupled chains take the same component. Their trajectories share the step, the
-momentum and the uniform, which can bring the chains together but never makes them
-equal. The jitter keeps a step from staying on a resonance of the leapfrog, where
-trajectories with a fixed step do not bring the chains closer
+momentum and the uniform, which can bring the chains together but in general does not
+make them equal. The jitter keeps a step from staying on a resonance of the leapfrog,
+where trajectories with a fixed step do not bring the chains closer
 ([When the automatic step fails](step-size.md#when-the-automatic-step-fails)).
 Each trajectory leaves the target invariant, and the step does not depend on the
 state, so the jittered kernel does too. The meeting
@@ -310,14 +310,15 @@ partition the coordinates `0, ..., d - 1`. The coupled step couples each block's
 conditionals:
 
 - `coupling="maximal"`, the default: the rejection maximal coupling. With `eta` below 1
-  the meeting probability is capped at `eta`, and the number of draws it takes has the
-  bounded variance of Atchadé & Jacob (2024, Algorithm 2).
+  both chains get one draw with probability at most `eta` where their conditionals
+  differ, and the number of draws has the bounded variance of Atchadé & Jacob (2024,
+  Algorithm 2).
 - `coupling="crn"`: common random numbers. For a block of one coordinate whose two
   conditionals have `ppf`, one uniform goes through both. For any other block, each
   chain draws from its own conditional with `rvs`, from generators in the same state, so
   each keeps its conditional's law whatever its type. Common random numbers can bring
-  the chains together, but make them equal only by rounding; `"two-scale"` adds the
-  maximal coupling.
+  the chains together, but in general do not make chains with continuous conditionals
+  equal, except by rounding; `"two-scale"` adds the maximal coupling.
 - `coupling="two-scale"`: common random numbers for pairs farther apart than `threshold`
   at the start of a sweep, and the maximal coupling for the others, as in Biswas,
   Bhattacharya, Jacob & Johndrow (2022).
@@ -425,9 +426,10 @@ the map of transport-map MCMC (Parno & Marzouk 2018; Hoffman et al. 2019)
 
 {class}`telescopic.warps.Pullback` wraps any kernel that evaluates the log-density, and
 runs it on $\tilde\pi$; states, estimates and the target's evaluation counts stay in
-$x$. It leaves $\pi$ invariant for any warp fixed before the run
-([Theory](../theory.md#guarantees-and-their-limits)), and chains that meet in $u$ meet in
-$x$ bit for bit; a warp that fits badly makes pairs meet later.
+$x$. It leaves $\pi$ invariant for any warp that is fixed before the run and whose image
+holds all the mass of $\pi$ ([Theory](../theory.md#guarantees-and-their-limits)), and
+chains that meet in $u$ meet in $x$ bit for bit; a warp that fits badly makes pairs meet
+later.
 
 - {class}`telescopic.warps.ExponentialScaleWarp` sets
   $x_j = s_j + e^{\gamma_j (u_c - s_c)} (u_j - s_j)$ for every coordinate $j$ other than the
