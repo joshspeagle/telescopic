@@ -20,7 +20,8 @@ from telescopic.warps.pullback import _PullbackTarget, _scale
 # The states of a chain are k / SPACING steps apart. On normal targets in 1 to 10 dimensions
 # the lines then crossed half-spaces of p = 0.005 to 0.02 at the rate of independent draws,
 # and at a lower one, 0.83 for 0.92, with states k / 6 apart in 1 dimension. The chains take
-# 64 * 2 k steps, an eighth of 100 replicates to m = 10 k.
+# about 128 k steps, 13% to 21% of the evaluations of 100 replicates to m = 10 k on the
+# synthetic problems of the test suite.
 CHAINS, STATES, SPACING = 64, 4, 3
 # Lines compared together. A group with a line that fails or does not settle is the last,
 # since it decides the check.

@@ -85,16 +85,26 @@ converges, when the meeting time has a light enough tail for the function estima
 the cost, and decides whether the chains find every mode.
 
 The package's kernels propose moves into every region, so where the chains start seldom
-decides whether they converge. When the target's density is finite with a finite integral, the
-random walk, MALA, `TamedMALA` and their mixtures with an independence kernel converge from
-every start, an array of points included, and so does a Gibbs kernel when the joint density
-is positive everywhere. `HMC` converges from every start with a density, and from an array of
-points when the log-density has a Lipschitz gradient, for example. The independence kernel
-converges from every start with a density relative to the target, when its proposal has a
-positive density wherever the target does. So the starts recommended below are covered
-([Theory](../theory.md#guarantees-and-their-limits)). Convergence says nothing on speed: the
-tail of the meeting times still depends on the start, and a mode that the chains reach rarely
-can be missing from a run.
+decides whether they converge. When the target's density is finite with a finite and positive
+integral, the cases are these ([Theory](../theory.md#guarantees-and-their-limits)):
+
+- The random walk, MALA, `TamedMALA` and their mixtures with an independence kernel converge
+  from every start, an array of points included.
+- A Gibbs kernel converges from every start when the joint density is positive everywhere and
+  has a finite integral over each block at every value of the other coordinates. Its pairs meet
+  with probability 1 under the coupling `"maximal"`, the default. Under `"crn"` some pairs may
+  never meet.
+- `HMC` converges from every start with a density, and from an array of points when the
+  log-density has a Lipschitz gradient, for example.
+- The independence kernel converges when its proposal has a positive density wherever the
+  target does, from every start with a density relative to the target and from every point where
+  the proposal's density is positive.
+- Through a warp, the same holds for the density on the scale of the warp, and the start must lie
+  in the image of the warp.
+
+So the starts recommended below are covered. Convergence says nothing on speed: the tail of
+the meeting times still depends on the start, and a mode that the chains reach rarely can be
+missing from a run.
 
 - **Cover every mode.** If every pair starts near one mode and the kernel rarely crosses
   to another, every pair meets in that mode, and the estimates and their error bars

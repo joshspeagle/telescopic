@@ -407,7 +407,8 @@ class LineCheck:
     the gradient is right. A kink satisfies it. The estimates of a result take control
     variates by default only when the check found nothing against them
     (:doc:`/concepts/control-variates`). It compares 32 lines at a time, and stops after a
-    group that decides against them.
+    group that decides against them. A run of fewer than :math:`\max(10d, 40)` replicates,
+    whose estimates are plain, does not do it, unless it has ``start`` or ``checkpoint``.
 
     Attributes
     ----------

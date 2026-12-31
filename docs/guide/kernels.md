@@ -65,7 +65,7 @@ give a kernel meeting times without a geometric tail:
 |---|---|---|
 | `RandomWalk` | a density with a pole; tails heavier than exponential, such as a Student-$t$'s (Mengersen & Tweedie 1996, in one dimension) | for a pole at an edge, `lower` or `upper`; for heavy tails, a `Mixture` with an `Independence` proposal whose tails are as heavy |
 | `MALA` | a density with a pole; tails lighter than Gaussian, such as $e^{-x^4}$, or heavier than exponential (Roberts & Tweedie 1996) | for light tails, `TamedMALA` or `RandomWalk`; else as for `RandomWalk` |
-| `TamedMALA` | as for `RandomWalk`: its drift is bounded | as for `RandomWalk` |
+| `TamedMALA` | as for `RandomWalk`, since its drift is bounded | as for `RandomWalk` |
 | `HMC` | a density with a pole; tails lighter than Gaussian, where the leapfrog steps are unstable and rejected | as for `MALA` |
 | `Independence` | weights $\pi/q$ without a bound (Mengersen & Tweedie 1996) | a proposal with heavier tails, such as a Student-$t$ ([Independence](#independence)) |
 
@@ -78,7 +78,7 @@ that no proposal matches, needs other coordinates, by a [warp](#warps) or in the
 funnel, whose neck holds chains for long, needs a warp too.
 A `Mixture` keeps a geometric tail when one of its components meets with a
 probability bounded above 0 from any two states ([Mixtures](#mixtures)). `Gibbs` has no such
-condition here: look at the tail of its meeting times.
+condition here. Look at the tail of its meeting times.
 
 ## Tuning
 
@@ -135,7 +135,7 @@ $\log u < \log\pi(x') - \log\pi(x)$.
   $2.38/\sqrt d$ and is not tuned. Roberts, Gelman & Gilks (1997) show that this scale,
   whose acceptance rate is 0.234, mixes fastest for a stationary chain on a product target
   as $d$ grows, a Gaussian one of covariance `cov` here. That is not a result on meeting
-  times. The scale is used because pairs meet by large accepted steps too: the coupling
+  times. The scale is used because pairs meet by large accepted steps too. The coupling
   makes proposals equal once the chains are within about one step of each other.
 
 ## MALA
@@ -362,7 +362,7 @@ Where the two chains agree on every coordinate outside a block, both get the sam
 The sweeps must be able to reach the whole target from every start. A joint density that is
 positive on the whole product of the blocks' ranges suffices. A Gibbs sampler of single
 coordinates on two squares that share no coordinate value never leaves the square where it
-starts: its pairs can meet fast, the estimates describe that square alone, and no warning
+starts. Its pairs can meet fast, the estimates describe that square alone, and no warning
 fires. A {class}`~telescopic.kernels.Mixture` with a kernel that crosses, such as a random
 walk with long steps, removes the problem where the log-density is known.
 
@@ -885,6 +885,10 @@ margin of $d$ is there because that mass falls short of the true one for a skewe
 heavy-tailed mode, by about half a nat per dimension for a Cauchy or Student-$t$ density in
 many dimensions. Where the largest is too large, as for a mode of little curvature, the mean
 importance weight of 500 draws around the mode takes its place. A mode named in
-`Auto(modes=...)` is always kept. `Auto(detect_warps=False)` skips the warps, as when a
+`Auto(modes=...)` is always kept. With several modes no shear and no Laplace block warp is
+looked for. Where all modes kept but one have a Laplace mass below $e^{-10}$ of the largest, a
+note says so. `Auto(max_modes=1)` then keeps the largest alone and looks for these warps,
+which can make the run more efficient. The run can then miss whatever mass the other modes
+hold. `Auto(detect_warps=False)` skips the warps, as when a
 detected warp fits the target poorly. A kernel named or given starts the pairs from the
 initial distribution given.

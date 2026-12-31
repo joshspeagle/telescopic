@@ -79,6 +79,11 @@ class Choices:
     given: Sequence[str]  # the names of the options that the user gave
     versions: str  # those that began the run
 
+    @property
+    def checks_lines(self) -> bool:
+        # Whether the run checks its gradient along lines once it holds enough replicates.
+        return self.checked and bool(self.gradient)
+
 
 # Spec section 7.1.
 class Configuration(dict[str, str]):
@@ -102,8 +107,8 @@ class Configuration(dict[str, str]):
     ``initial``
         The class of the initial distribution.
     ``estimates``
-        Whether the default estimates take control variates, by how much these divide the
-        standard errors of the means, and why not where they are plain.
+        Whether the default estimates take control variates, by how much these divide or
+        increase the standard errors of the means, and why not where they are plain.
     """
 
     def _lines(self) -> list[str]:
@@ -145,6 +150,8 @@ def _gradient(choices: Choices | None, lines: diagnostics.LineCheck | None) -> s
             else f"no jump and no error found along {n}"
         )
         words.append(f"{found} lines between states of {CHAINS} chains after k steps")
+    elif choices is not None and choices.checks_lines:
+        words.append("not checked along lines, for lack of replicates")
     return "; ".join(words)
 
 
@@ -155,11 +162,17 @@ def _estimates(run: Any, settings: engine.Settings, reason: str) -> str:
     if not reason:
         words = "adjusted by control variates"
         if isinstance(run, Result):
-            low, high = run._cut
-            words += (
-                ", which divide the standard errors of the means by "
-                f"{low if low == high else f'{low} to {high}'}"
-            )
+            least, most = run._cut
+            low, high = _factor(least), _factor(most)
+            if 1 / least >= 1.005:  # else the percentage would round to 0
+                words += f", which make the standard error of some mean {1 / least - 1:.0%} larger"
+                if most >= 1.05:
+                    words += f" and that of another {high} times smaller"
+            else:
+                words += (
+                    ", which divide the standard errors of the means by "
+                    f"{low if low == high else f'{low} to {high}'}"
+                )
         words += "; this rests on the density having no jump"
     if settings.keep is None:
         return words
@@ -312,7 +325,8 @@ class Result:
         every replicate did.
     line_check : telescopic.diagnostics.LineCheck or None
         What the check of the gradient along lines, which decides before the run whether the
-        estimates can take control variates, found; ``None`` where it did not run.
+        estimates can take control variates, found; ``None`` where it did not run, as with
+        too few replicates for them.
     seed : numpy.random.SeedSequence
         The root seed, whose ``entropy`` and ``spawn_key`` reproduce the run.
     index : ndarray of int, shape (R_total,)
@@ -454,7 +468,7 @@ class Result:
         of :func:`~telescopic.control_variates.control_variate_estimate`, which keep the
         estimate unbiased and shrink its error most where :math:`h` is close to a
         quadratic in the kernel's coordinates. They need a density without a jump and the
-        right gradient, which the run checks along 128 lines before its first replicate
+        right gradient, which a run long enough for them checks along 128 lines beforehand
         (``line_check``). The smaller error rests on this condition. A jump that cuts off a
         share :math:`p` of the target's mass shows with probability
         :math:`1 - (1 - 2p(1 - p))^{128}`, 0.92 at :math:`p = 0.01`. One further out can
@@ -1024,22 +1038,20 @@ class Result:
             return next((value for r in results if (value := getattr(r, name)) is not None), None)
 
         joined = engine.merge([result._replicates for result in results])
-        check = first("_check")
-        if check is not None and len(check.points):
-            # The values are of the same points where the runs share the seed and the start.
-            same = [
-                each._check
-                for each in results
-                if each._check is not None and np.array_equal(each._check.points, check.points)
-            ]
+        # The values are of the same points where the runs share the seed and the start.
+        groups: dict[bytes, list[TargetCheck]] = {}
+        for each in results:
+            if each._check is not None and len(each._check.points):
+                groups.setdefault(each._check.points.tobytes(), []).append(each._check)
+        for same in groups.values():
             # The largest rounding that is known, so that the order does not matter.
-            check = check._replace(
-                rounding=max((c.rounding for c in same if c.rounding is not None), default=None)
-            )
+            rounding = max((c.rounding for c in same if c.rounding is not None), default=None)
+            same[0] = same[0]._replace(rounding=rounding)
             for mine in same:
-                changed = compare(mine.log_prob, check, "another of the results")
+                changed = compare(mine.log_prob, same[0], "another of the results")
                 if changed:
                     raise ValueError(changed)
+        check = next(iter(groups.values()))[0] if groups else first("_check")
         merged = type(self)(
             joined,
             names=self.names,
@@ -1299,19 +1311,17 @@ class Result:
         return _default_terms(self)
 
     @functools.cached_property
-    def _cut(self) -> tuple[str, str]:
+    def _cut(self) -> tuple[float, float]:
         # The least and the largest factor by which the control variates divide the plain
-        # standard errors of the means, in words.
-        from scipy import stats
-
-        from telescopic.control_variates import _cross_fit
+        # standard errors of the means.
+        from telescopic.control_variates import _with_errors
 
         plain = self.estimate(lambda x: x, control_variates=False)
-        _, pseudo, _ = _cross_fit(cast(FloatArray, self._stein[0]), plain.replicates)
+        _, error, _ = _with_errors(cast(FloatArray, self._stein[0]), plain.replicates)
         with np.errstate(divide="ignore", invalid="ignore"):
-            cut = plain.standard_error / stats.sem(pseudo, axis=0)
+            cut = plain.standard_error / error
         cut = np.where(np.isnan(cut), 1.0, cut)  # 0 / 0, a coordinate that never moves
-        return _factor(cut.min()), _factor(cut.max())
+        return float(cut.min()), float(cut.max())
 
     @functools.cached_property
     def _first(self) -> FloatArray:

@@ -1026,7 +1026,7 @@ def test_the_gradient_checks_change_no_result(kernel):
             sample(
                 counted[0],
                 INIT,
-                10,
+                40,
                 grad=counted[1],
                 vectorize=True,
                 kernel=kernel,
@@ -1860,6 +1860,22 @@ def test_merge_refuses_results_of_two_targets():
     ]
     with pytest.raises(ValueError, match="differs from that of another of the results"):
         Result.merge(*parts)
+
+
+@pytest.mark.parametrize("order", [(0, 1, 2), (1, 0, 2), (2, 1, 0)])
+def test_merge_compares_the_targets_of_the_results_that_share_their_points(order):
+    # The first of these results was started elsewhere, so its values cannot be compared.
+    elsewhere = Normal(np.zeros(2), 5 * np.eye(2))
+    parts = [
+        CoupledSampler(density, init, kernel=KERNEL, rng=3).run(5, k=40, start=start)
+        for density, init, start in (
+            (log_prob, elsewhere, 0),
+            (log_prob, INIT, 5),
+            (shifted_log_prob, INIT, 10),
+        )
+    ]
+    with pytest.raises(ValueError, match="differs from that of another of the results"):
+        Result.merge(*(parts[i] for i in order))
 
 
 def test_merge_reads_the_rounding_from_whichever_result_holds_it():

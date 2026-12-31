@@ -234,15 +234,16 @@ Kernel-specific tests:
 - **Passes:** a Gaussian, a Laplace and a Student-$t$ density with their gradients, for a kernel with and without gradients; float32 values and a log-density near $-10^{10}$, by their rounding; a density truncated by `lower`, on the scale of the box.
 - **Fails, and the default estimates are the plain ones:** a gradient off by 0.01, a step of 5%, a relative error of $10^{-6}$, with `grad` and with `log_prob_and_grad`, and a `log_prob` that is not that of `log_prob_and_grad` for a kernel that uses `log_prob`. The gaps are those of the lines, 32 of which decide. `control_variate_estimate` warns and adjusts.
 - **Lines:** the ends are states of 64 chains at the four times from $k$ on, each used once, and the first 32 lines share no chain; a jump that a narrow start does not reach is found with a given $k$.
-- **Other reasons:** a density of 0, a penalty or NaN between two states, a gradient that is not finite, lines that do not settle at the cap, chains that do not move, `check_grad=False`, no gradient and too few replicates.
+- **Other reasons:** a density of 0, a penalty or NaN between two states, a gradient that is not finite, lines that do not settle at the cap, chains that do not move, `check_grad=False`, no gradient, one in a part of the run alone, and too few replicates.
+- **When:** a run too short for control variates does no check, and the first that reaches the number does the one of a run of that length; with `start` it runs at once. A resumed short run takes the Stein terms of the gradient that was checked. A check of an adopted result or plan that raises runs at the next call.
 - **Quadrature:** its tolerance covers the exact integral of piecewise constant slopes with 1 to 200 jumps, from 1 and from 16 pieces; a line whose slope has a structure hidden at the points of the first pieces fails from 1 piece and passes from 16.
 - **Storage:** the outcome survives saving, checkpoints, resuming and pools, a run that began without it stays without it, and a merged result needs every part to have passed. A stored pass does not cover another gradient, for a resumed run, a run that joins a checkpoint, the loaded directory and a run that reads its parts. No replicate depends on it.
 
 ### 2.7c `tests/test_configuration.py` (R-OUT-1, §7.1)
 
-- **Words:** each entry for an automatic, a tuned and a given kernel, with settings given, tuned, derived and default.
+- **Words:** each entry for an automatic, a tuned and a given kernel, with settings given, tuned, derived and default; an error that the control variates increase.
 - **Storage:** saving, checkpoints, resuming and merging keep the choices and the versions of the run that began it; a result without them names no chooser.
-- **When:** a sampler has it once its settings are fixed; a run with progress prints it once, one without prints nothing; the summary shows it before the diagnostics.
+- **When:** a sampler has it once its settings are fixed; a run with progress prints it once, and a line before each check of the gradient along lines, one without prints nothing; the summary shows it before the diagnostics.
 
 ### 2.7d `tests/test_autodiff.py` (R-INPUT-1, §4.1)
 

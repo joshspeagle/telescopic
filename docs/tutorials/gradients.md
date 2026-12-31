@@ -213,7 +213,7 @@ assert [w.category for w in caught] == [telescopic.InputWarning]
 The warning is an `InputWarning`, and nothing else has run yet. It says that the gradient is
 not the one of this log-density. The chains of MALA and HMC keep the right target with any
 gradient, but they can be slow. The control variates of the estimates would be biased, so a
-run checks the gradient again before its first replicate, and its estimates are plain where
+run long enough for them checks the gradient again first, and its estimates are plain where
 that check fails ([Checking the gradient](../guide/log-density.md#checking-the-gradient)). A
 gradient that is approximate on purpose warns too, and `check_grad=False` turns
 both checks off.

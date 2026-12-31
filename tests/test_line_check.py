@@ -5,7 +5,7 @@ import pytest
 
 from references import assert_same_replicates, gaussian_log_prob
 from telescopic import CoupledSampler, Result, _line_check, sample
-from telescopic.control_variates import control_variate_estimate
+from telescopic.control_variates import _stein_terms, control_variate_estimate
 from telescopic.initial import Normal, Uniform
 from telescopic.kernels import MALA, RandomWalk
 from telescopic.kernels.base import State
@@ -141,13 +141,13 @@ def test_a_gradient_that_is_not_finite_between_two_draws_turns_control_variates_
 
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        check = run(gaussian_log_prob, grad, ndim=1, n=2).line_check
+        check = run(gaussian_log_prob, grad, ndim=1, n=40).line_check
     assert check.reason == "the gradient is not finite on a line between two states"
 
 
 def test_a_line_that_does_not_settle_at_the_cap_turns_control_variates_off(monkeypatch):
     monkeypatch.setattr(_line_check, "CAP", 40)
-    check = run(laplace, lambda x: -np.sign(x), ndim=5, n=2).line_check
+    check = run(laplace, lambda x: -np.sign(x), ndim=5, n=50).line_check
     assert (check.n_failed, check.n_lines, check.n_evaluations <= 32 * 42) == (0, 32, True)
     assert check.n_unsettled > 20
     assert "is not known to 0.01 nats" in check.reason
@@ -345,7 +345,9 @@ def test_a_run_resumed_without_the_gradient_is_plain():
     assert reason_of(first) == ""
     resumed = sampler(None, kernel=first.kernel, rng=None)
     resumed.resume(first)
-    assert reason_of(resumed.run(10)).startswith("the result holds no gradient")
+    words = resumed.configuration["estimates"]
+    assert words == f"{PLAIN}one part of the run had no gradient"
+    assert reason_of(resumed.run(10)) == "one part of the run had no gradient"
 
 
 @pytest.mark.parametrize("kernel", ["rwmh", MALA(1.0, cov=np.eye(2))], ids=["rwmh", "mala"])
@@ -369,6 +371,79 @@ def test_a_stored_pass_does_not_cover_another_gradient(tmp_path, kernel):
     unchecked = sampler(kernel=first.kernel, rng=None, check_grad=False)
     unchecked.resume(first)
     assert reason_of(unchecked.run(10)) == "one part of the run checked no gradient"
+
+
+class Failing:
+    # The gradient of N(0.01, 1), which raises once armed, at its next call alone.
+    armed = False
+
+    def __call__(self, x):
+        if self.armed:
+            self.armed = False
+            raise RuntimeError("busy")
+        return -(x - 0.01)
+
+
+@pytest.mark.parametrize("checkpoint", [False, True], ids=["result", "plan"])
+def test_a_check_of_an_adopted_run_that_raises_runs_at_the_next_call(tmp_path, checkpoint):
+    walk, grad = RandomWalk(np.eye(2)), Failing()
+    first = sampler(kernel=walk)
+    first.plan(k=20, checkpoint=tmp_path)
+    options = {"start": 0, "checkpoint": tmp_path} if checkpoint else {}
+    adopting = sampler(grad, kernel=walk, rng=None)
+    if not checkpoint:
+        adopting.resume(first.run(40))
+    grad.armed = True
+    with pytest.raises(RuntimeError, match="busy"):
+        adopting.run(40, **options)
+    assert "the gradient is wrong" in reason_of(adopting.run(40, **options))
+
+
+@pytest.mark.parametrize("kernel", [RandomWalk(np.eye(2)), MALA(1.0, cov=np.eye(2))])
+def test_a_short_run_is_checked_once_it_can_take_control_variates(kernel):
+    short = sampler(kernel=kernel)
+    first = short.run(20, k=20)
+    assert first.line_check is None
+    assert reason_of(first) == "20 replicates are fewer than max(10 d, 40) = 40"
+    assert first.configuration["gradient"].endswith(
+        "not checked along lines, for lack of replicates"
+    )
+    whole = sampler(kernel=kernel).run(40, k=20)
+    second = short.run(20)
+    assert reason_of(second) == ""
+    assert same(second.line_check, whole.line_check)
+    assert_same_replicates(second._replicates, whole._replicates)
+    # The kept replicates count, which are never enough here.
+    assert sampler(kernel=kernel).run(80, k=20, keep=39).line_check is None
+    # The number of the replicates is open with start, in a plan and in a checkpoint.
+    assert sampler(kernel=kernel).run(20, k=20, start=20).line_check is not None
+
+
+@pytest.mark.filterwarnings("ignore:grad disagrees:telescopic.warnings.InputWarning")
+@pytest.mark.parametrize("keep", [None, 50])
+def test_a_short_run_that_is_resumed_takes_the_gradient_that_was_checked(tmp_path, keep):
+    # The Stein terms that the first run kept hold a wrong gradient, which nothing checked.
+    kernel = MALA(1.0, cov=np.eye(2))
+    first = sampler(lambda x: -(x - 0.5), kernel=kernel).run(30, k=10, keep=keep)
+    first.save(tmp_path / "short.npz")
+    right = Target(gaussian_log_prob, lambda x: -x, vectorize=True)
+    for held in (first, Result.load(tmp_path / "short.npz")):
+        resumed = sampler(kernel=kernel, rng=None)
+        resumed.resume(held)
+        assert resumed.run(5).line_check is None
+        result = resumed.run(25)
+        assert "adjusted by control variates" in result.configuration["estimates"]
+        terms = _stein_terms(result, right)
+        kept = result._replicates.stein[result.index < (keep or 60)]
+        np.testing.assert_allclose(kept, terms, atol=1e-10)
+    # With a wrong gradient of its own, or without a check, the estimates stay plain.
+    wrong = sampler(lambda x: -(x - 0.01), kernel=kernel, rng=None)
+    wrong.resume(first)
+    assert "the gradient is wrong" in wrong.run(30).line_check.reason
+    unchecked = sampler(kernel=kernel, rng=None, check_grad=False)
+    unchecked.resume(first)
+    plain = unchecked.run(30).configuration["estimates"]
+    assert plain.endswith("because no part of the run checked its gradient along lines")
 
 
 def test_a_resumed_run_that_was_not_checked_stays_unchecked():
@@ -400,10 +475,10 @@ def test_a_merged_result_takes_control_variates_only_where_every_part_passed():
 def test_the_check_is_the_same_on_a_pool_and_changes_no_replicate():
     from concurrent.futures import ThreadPoolExecutor
 
-    alone = sampler().run(10)
+    alone = sampler().run(40)
     with ThreadPoolExecutor(2) as pool:
-        assert same(sampler(pool=pool).run(10).line_check, alone.line_check)
-    assert_same_replicates(alone._replicates, sampler(check_grad=False).run(10)._replicates)
+        assert same(sampler(pool=pool).run(40).line_check, alone.line_check)
+    assert_same_replicates(alone._replicates, sampler(check_grad=False).run(40)._replicates)
 
 
 def test_an_error_on_a_line_says_where_it_was_raised():

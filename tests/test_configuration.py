@@ -113,6 +113,19 @@ def test_a_run_with_progress_prints_its_configuration_once(capsys, progress):
     assert "estimates:" in printed or not progress
 
 
+def test_a_run_with_progress_says_when_it_checks_the_gradient(capsys):
+    line = "telescopic: checking the gradient along lines\n"
+    shown = sampler(kernel=WALK, progress=True)
+    shown.run(5, k=20)
+    assert line not in capsys.readouterr().err
+    result = shown.run(35)
+    assert capsys.readouterr().err.count(line) == 1
+    resumed = sampler(kernel=WALK, rng=None)
+    resumed.resume(result)
+    resumed.run(5, progress=True)
+    assert capsys.readouterr().err.count(line) == 1
+
+
 def test_the_summary_shows_the_configuration_before_the_diagnostics():
     result = sample(gaussian_log_prob, INIT, 5, vectorize=True, kernel=WALK, k=20, rng=0)
     summary = result.summary()
@@ -140,3 +153,27 @@ def test_the_configuration_gives_what_the_control_variates_cut(keep):
     words = result.configuration["estimates"]
     assert f"means by {cut.min():.2g} to {cut.max():.2g}; this rests on the density" in words
     assert words.startswith("the means come from the moments") == (keep is not None)
+
+
+@pytest.mark.filterwarnings("ignore:replicate:telescopic.warnings.ConvergenceWarning")
+def test_the_configuration_says_where_the_control_variates_increase_an_error():
+    # The first coordinate has 3 degrees of freedom, so that its replicates are heavy-tailed.
+    nu = np.array([3.0, 20.0])
+    result = CoupledSampler(
+        lambda x: -np.sum((nu + 1) / 2 * np.log1p(x**2 / nu), axis=1),
+        INIT,
+        grad=lambda x: -(nu + 1) * x / (nu + x**2),
+        kernel=WALK,
+        vectorize=True,
+        rng=1,
+    ).run(50, k=20)
+    adjusted = result.estimate(lambda x: x).standard_error
+    larger, smaller = (
+        adjusted / result.estimate(lambda x: x, control_variates=False).standard_error
+    )
+    assert larger > 1.005
+    assert smaller < 1
+    assert (
+        f", which make the standard error of some mean {larger - 1:.0%} larger and that of "
+        f"another {1 / smaller:.2g} times smaller; this rests"
+    ) in result.configuration["estimates"]

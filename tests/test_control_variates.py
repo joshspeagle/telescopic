@@ -582,7 +582,7 @@ def test_a_merged_result_keeps_the_target_for_its_control_variates():
         )
         return sampler.run(n, start=start)
 
-    merged = part(20).merge(part(20, start=20))
+    merged = part(20, start=0).merge(part(20, start=20))
     assert merged._target is not None
     assert not np.array_equal(
         merged.estimate(lambda x: x).replicates, merged.measure.per_replicate(lambda x: x)

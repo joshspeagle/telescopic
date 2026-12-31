@@ -53,7 +53,7 @@ that an interrupted run never started
 ([Merging runs](../guide/save-load-merge.md#merging-runs)). A run with `checkpoint`
 writes its replicates to a directory as they finish, and the same call completes it after
 its process was killed ([Checkpoints](../guide/save-load-merge.md#checkpoints)). Extending a run until its
-error bar is small enough leaves the estimates consistent, not exactly unbiased, and
+error bar is small enough leaves the estimates consistent and no longer exactly unbiased, and
 extending it until an interval excludes some value makes the intervals invalid
 ([Theory](../theory.md#guarantees-and-their-limits)).
 
@@ -86,7 +86,7 @@ pilots.
 
 ### Does it work with JAX or torch?
 
-Yes, and with torch. A log-density written in either gets its gradient without being asked
+Yes, and with torch. A log-density written in either gets its gradient automatically
 ([Automatic gradients](../guide/log-density.md#automatic-gradients)). Set `jax_enable_x64`, since
 telescopic computes in float64. The run itself is NumPy code, so it does not move to a GPU.
 

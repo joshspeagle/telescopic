@@ -61,7 +61,9 @@ whose `merge` was called, and its kernel, initial distribution, tuning report an
 first of the others that has one where this result has none. It keeps the Stein terms
 that a kernel with gradients summed for each replicate only where every result holds
 them, and its estimates take control variates only where the `line_check` of every result
-passed.
+passed. A run of fewer than $\max(10d, 40)$ replicates skips that check, except where `run` gets
+`start`. So give `start` to every part of a run that you split, the first with `start=0`
+included.
 
 ## Saving and loading
 
@@ -136,7 +138,8 @@ more. `resume` warns with the size of a difference that it lets pass above 0.01 
 change of the model of that size cannot be told from rounding. One of less than 0.01 nats
 goes unnoticed, and so does one that acts away from these points. Where the run had checked its
 gradient along lines and found nothing, the next `run` checks the gradient of the sampler along
-the same lines, and the estimates are plain where that check fails
+the same lines, and the estimates are plain where that check fails. Where the run held too few
+replicates for the check, the first `run` that reaches $\max(10d, 40)$ in all does it
 ([Checking the gradient](log-density.md#checking-the-gradient)). Here a target moved by half
 a standard deviation raises:
 
@@ -274,7 +277,7 @@ assert np.array_equal(rerun.mean().value, first.mean().value)
 each `part-<first>-<last>.npz` a set of finished replicates, which
 {meth}`telescopic.Result.load` also reads alone; `Result.load` of the directory returns
 the result of every replicate it holds, `interrupted` until every requested replicate
-has finished. The requested ones that have not are listed in `abandoned`, with a warning: a
+has finished. The requested ones that have not are listed in `abandoned`, with a warning. A
 killed process leaves out the replicates that it was running, which tend to be those with
 long meeting times, and leaving them out biases the estimates. The files do not tell a killed
 process from one that a Ctrl-C stopped, which finished the replicates that it was running, so

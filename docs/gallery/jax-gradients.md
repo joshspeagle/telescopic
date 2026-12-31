@@ -274,6 +274,7 @@ An empty list of warnings means only that none of the conditions of
 [Warnings and errors](../reference/warnings.md#warnings) holds, not that the run is
 right. The chains of MALA keep the right target with any gradient, so a wrong gradient could
 make the pairs slow to meet and still agree with the random walk.
-The sampler compares `grad` with differences of `log_prob` as it is built, and warns
-when they disagree. A run compares them again along lines, and its estimates take control
-variates only where they agree ([Checking the gradient](../guide/log-density.md#checking-the-gradient)).
+The sampler compares `grad` with differences of `log_prob` as it is built, and warns when
+they disagree. A run long enough for control variates compares them again along lines before
+its replicates, and its estimates take control variates only where they agree
+([Checking the gradient](../guide/log-density.md#checking-the-gradient)).

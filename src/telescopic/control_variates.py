@@ -27,6 +27,8 @@ _FOLDS = 4
 # fitted: the identity E[z] = 0 that the correction needs fails there. "Too far" is a t
 # test at this false-alarm rate for a valid run, split over the folds and columns.
 _FALSE_ALARM = 1e-3
+# Why the estimates are plain after a run with a gradient is continued without one.
+_PART_WITHOUT = "one part of the run had no gradient"
 
 
 def control_variate_estimate(
@@ -43,10 +45,15 @@ def control_variate_estimate(
     .. math:: z_r = \hat\pi_r\bigl(\partial_j \log\tilde\pi(u),\;
               u_j\,\partial_j \log\tilde\pi(u) + 1\bigr)_{j=1}^d,
 
-    whose expectation is 0 (Assaraf & Caffarel 1999; Mira, Solgi & Imparato 2013) when they
-    and :math:`\tilde\pi` are integrable, :math:`\tilde\pi` is positive and has no jump, and
-    the gradient is right. A kink is allowed. A density that is 0 beyond an edge must go to
-    0 there. :math:`u = x` for a plain kernel; for a :class:`~telescopic.warps.Pullback`,
+    which have mean 0 under :math:`\tilde\pi` (Assaraf & Caffarel 1999; Mira, Solgi &
+    Imparato 2013) when they and :math:`\tilde\pi` are integrable, :math:`\tilde\pi` is
+    positive and has no jump, and the gradient is right. A kink is allowed. A density that is
+    0 beyond an edge must go to 0 there. :math:`z_r` then has expectation 0 under the
+    conditions for an unbiased estimate, applied to the Stein terms: the chain converges, the
+    terms have more than one moment, bounded along the chain, and the tail of the
+    meeting times is as light as an :math:`h` with these moments needs (Guarantees and their
+    limits, in :doc:`/theory`). :math:`u = x` for a plain kernel; for a
+    :class:`~telescopic.warps.Pullback`,
     :math:`u = T^{-1}(x)` and :math:`\tilde\pi` is the pulled-back density, which vanishes
     at the edge of a box that the warp maps onto; the scale of a
     :class:`~telescopic.kernels.Mixture` is that of its first component. The replicates fall
@@ -55,7 +62,7 @@ def control_variate_estimate(
 
     .. math:: a_r^{\mathrm{cv}} = a_r - z_r \hat b^{(-I)}, \qquad r \in I,
 
-    so that :math:`\mathbb E[a_r^{\mathrm{cv}}] = \mathbb E[a_r]` where the Stein terms have
+    so that :math:`\mathbb E[a_r^{\mathrm{cv}}] = \mathbb E[a_r]` where :math:`z_r` has
     expectation 0 and no pair can reach ``max_iter``. With such a cap, the adjusted
     replicates have the bias of one chain after more than ``max_iter - lag`` steps, as the
     plain ones do: it is that of :math:`h` less the fitted combination of the Stein terms.
@@ -69,8 +76,9 @@ def control_variate_estimate(
     than half the sample variance of a column of :math:`z`, a mark of heavy tails. These
     decisions about a fold depend on its training replicates alone, which keeps the estimate
     unbiased. The plain estimate taken after a log-density of ``-inf`` or a gradient that is
-    not finite does depend on the whole run, but under the conditions above a run meets
-    neither.
+    not finite depends on the whole run. A run meets neither where the density is positive
+    everywhere on the scale :math:`u`. Where the density falls to 0 at an edge of that scale,
+    the choice reads the run and can bias the estimate.
     Each replicate trains the weights that adjust the other folds, so the adjusted
     replicates are not independent, and the interval is Student's t with the
     jackknife standard error, which counts the error of the weights,
@@ -95,7 +103,8 @@ def control_variate_estimate(
     default where a check before the run found no jump and no error of the gradient
     (:class:`~telescopic.diagnostics.LineCheck`) and there are at least
     :math:`\max(10d, 40)` replicates; this function takes them from :math:`2d + 3` training
-    replicates per fold, and warns where the check failed.
+    replicates per fold, and warns where the check failed. A run too short for the default
+    estimates to take them does not run the check.
 
     Parameters
     ----------
@@ -142,8 +151,9 @@ def control_variate_estimate(
     Notes
     -----
     Cost: none for the Stein terms where ``result`` holds them, otherwise one
-    log-density and one gradient at each run of repeated atoms, on every call; and 4 pseudo-inverses of
-    :math:`2d + 1` columns and about :math:`3R/4` rows, which also give the jackknife.
+    log-density and one gradient at each run of repeated atoms, on every call; and 4
+    pseudo-inverses of :math:`2d + 1` columns and about :math:`3R/4` rows, which also give the
+    jackknife.
 
     References
     ----------
@@ -219,6 +229,8 @@ def _default_terms(result: Result) -> tuple[FloatArray | None, str]:
     if reason:
         return None, reason
     z = _terms(result, target if target is not None and target.has_grad else None)
+    if z is None and target is not None and not target.has_grad:
+        return None, _PART_WITHOUT
     if z is None:
         return None, "the result holds no gradient, as after loading a run whose kernel used none"
     if not np.all(np.isfinite(z)):
@@ -234,24 +246,32 @@ def _why_plain(run: Result | CoupledSampler, n: int | None) -> str:
     # estimate uses, where it is known. A reason read off the run itself could bias the
     # estimates, but not one that a run never meets under the conditions of the control
     # variates: a log-density of -inf and a gradient that is not finite.
-    lines, choices, enough = run.line_check, run._choices, max(10 * run.ndim, 40)
-    if lines is not None and lines.reason:
-        return lines.reason
-    if choices is None and lines is None:
-        # A file written before the check was, or a result made by hand.
-        return "the run had no gradient, or did not check it"
-    if choices is not None and lines is None:
+    lines, choices, enough = run.line_check, run._choices, _enough(run.ndim)
+    if lines is None and not (choices and choices.checks_lines):
+        if choices is None:  # a file written before the check was, or a result made by hand
+            return "the run had no gradient, or did not check it"
         return (
             "the run did not check its gradient" if choices.gradient else "the run has no gradient"
         )
+    if lines is not None and lines.reason:
+        return lines.reason
     if n is not None and n < enough:
-        # The fit then costs more accuracy than it gains.
         return f"{n} replicates are fewer than max(10 d, 40) = {enough}"
-    if isinstance(run, Result) and run.n_outside_support:
+    if lines is None:  # merged from short runs, or a short one continued with check_grad=False
+        return "no part of the run checked its gradient along lines"
+    if not isinstance(run, Result):
+        return "" if run.target.has_grad else _PART_WITHOUT
+    if run.n_outside_support:
         return _outside(run)
-    if isinstance(run, Result) and run.n_grad_zeroed:
+    if run.n_grad_zeroed:
         return "the run took a gradient that is not finite as 0"
     return ""
+
+
+def _enough(ndim: int) -> int:
+    # The replicates from which the default estimates take control variates: with fewer, the
+    # fit costs more accuracy than it gains.
+    return max(10 * ndim, 40)
 
 
 def _terms(result: Result, target: Target | None) -> FloatArray | None:
@@ -270,15 +290,8 @@ def _adjusted(z: FloatArray, plain: Estimate, level: float, n_censored: int) -> 
     # The estimate of the plain one's replicates adjusted by the cross-fitted control
     # variates z, with the jackknife's standard error; n_censored counts the pairs that a
     # cap stopped, whose Stein terms average to 0 only once the chains have converged.
-    # Imported at first use, which keeps import telescopic free of scipy.stats.
-    from scipy import stats
-
     values = plain.replicates
-    adjusted, pseudo, unfitted = _cross_fit(z, values.reshape(len(values), -1))
-    adjusted = adjusted.reshape(values.shape)
-    # The jackknife standard error is the sample standard error of the pseudo-values,
-    # which are the replicates themselves where no weights are kept.
-    error = np.asarray(stats.sem(pseudo.reshape(values.shape), axis=0))
+    adjusted, error, unfitted = _with_errors(z, values)
     if unfitted:
         warn(
             f"the Stein terms of {unfitted} of the {_FOLDS} training folds do not average "
@@ -294,6 +307,19 @@ def _adjusted(z: FloatArray, plain: Estimate, level: float, n_censored: int) -> 
             InputWarning,
         )
     return _estimate(adjusted, level, error)
+
+
+def _with_errors(z: FloatArray, values: FloatArray) -> tuple[FloatArray, FloatArray, int]:
+    # The replicates' values, (R,) or (R, p), adjusted, the jackknife standard error of
+    # their mean, and the number of folds left unfitted (_cross_fit).
+    # Imported at first use, which keeps import telescopic free of scipy.stats.
+    from scipy import stats
+
+    adjusted, pseudo, unfitted = _cross_fit(z, values.reshape(len(values), -1))
+    # The jackknife standard error is the sample standard error of the pseudo-values,
+    # which are the replicates themselves where no weights are kept.
+    error = np.asarray(stats.sem(pseudo.reshape(values.shape), axis=0))
+    return adjusted.reshape(values.shape), error, unfitted
 
 
 def _lost_warp(kernel: object) -> bool:

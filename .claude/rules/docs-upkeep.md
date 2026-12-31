@@ -35,7 +35,7 @@ the same pull request. The documentation states only what the code does now.
 | `testing.py` | `guide/custom-kernels.md`, `guide/kernels.md` | | `api.md` (Diagnostics, plots and checks) |
 | `_autodiff.py` | `guide/log-density.md`, `guide/kernels.md`, `guide/parallel.md` | `gallery/jax-gradients.md` | `reference/result-fields.md`, `reference/faq.md`, `api.md` (Running) |
 | `_gradient_check.py` | `guide/log-density.md`, `guide/settings.md` | `tutorials/gradients.md`, `gallery/jax-gradients.md` | `api.md` (Running; Diagnostics, plots and checks) |
-| `_line_check.py` | `guide/log-density.md`, `guide/estimates.md`, `guide/settings.md` | | `concepts/control-variates.md`, `theory.md`, `reference/result-fields.md`, `api.md` (Running; Diagnostics, plots and checks) |
+| `_line_check.py` | `guide/log-density.md`, `guide/estimates.md`, `guide/settings.md`, `guide/parallel.md` | | `concepts/control-variates.md`, `theory.md`, `reference/result-fields.md`, `api.md` (Running; Diagnostics, plots and checks) |
 | `_target_check.py` | `guide/save-load-merge.md`, `guide/settings.md` | | `reference/result-fields.md`, `api.md` (Running) |
 | `_types.py`, `_linalg.py` (private helpers) | the pages of the public functions whose arguments they check or whose errors they word | | |
 | `pyproject.toml` (dependencies, extras, Python versions) | `README.md`, `start/install.md`, `CONTRIBUTING.md` | | |

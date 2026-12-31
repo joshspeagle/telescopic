@@ -302,6 +302,9 @@ def test_auto_keeps_a_found_mode_whose_laplace_mass_is_far_below_its_mass():
     proposal = sampler.kernel.kernels[1].proposal
     np.testing.assert_allclose(proposal.means[:, 0], [-10, 10], atol=1e-3)
     assert proposal.weights[1] >= 0.05
+    # The mode of small mass keeps the warps from being looked for, which a note says.
+    note = "with several modes no shear and no Laplace block warp is looked for"
+    assert sum(text.startswith(note) for text in sampler.tuning.notes) == 1
 
 
 def test_auto_names_the_modes_beyond_max_modes():

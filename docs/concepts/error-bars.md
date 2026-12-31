@@ -135,7 +135,7 @@ Quote:
   ([Meeting times and distance to stationarity](meeting-times.md#the-bound));
 - each warning that the run emitted, and what was done about it;
 - that $R$ was fixed before any result was seen. If the run was extended until the error
-  bar was small enough, say so: the estimates are then consistent and not exactly unbiased,
+  bar was small enough, say so. The estimates are then consistent and not exactly unbiased,
   and their intervals are valid in the limit of many replicates. If it was extended until
   the estimate or its interval met a condition, the intervals are not valid
   ([Theory](../theory.md#guarantees-and-their-limits)).
@@ -147,5 +147,5 @@ holds the bound at $k$ as `tv_bound_at_k`, `result.kernel` every parameter of th
 kernel, and `result.seed` the seed that reproduces the run. Under the conditions of
 [Theory](../theory.md#guarantees-and-their-limits), $k$, $m$, the lag and `thin` change the
 cost and the variance of the estimates and leave their expected value unchanged. They are
-reported to let others judge the efficiency of the run and repeat it, not to support a
-claim that the burn-in was long enough.
+reported so that others can judge the efficiency of the run and repeat it. They do not
+support a claim that the burn-in was long enough.

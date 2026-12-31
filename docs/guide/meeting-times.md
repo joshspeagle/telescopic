@@ -83,7 +83,7 @@ capped at 1, and returns it with its standard error: the sample standard deviati
 the replicates' terms $\max(0, \lceil(\tau - L - t)/L\rceil)$ over $\sqrt R$, the error of
 the average before the cap. By default it returns both at every $t$ from 0 to the last
 time at which the bound is positive, so that entry `t` is the bound at `t`. A later time
-gives 0 with a standard error of 0, which says only that no pair met so late: the
+gives 0 with a standard error of 0, which says only that no pair met so late. The
 probability $P(\tau > t + L)$ can still be as large as about $3/R$, at 95% confidence.
 A censored pair is known to
 meet after its cap, where its chains were last compared, and counts as meeting at the

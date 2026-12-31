@@ -129,7 +129,7 @@ print(result.configuration["gradient"])
 telescopic never imports JAX or torch itself. NumPy code is not differentiated,
 even in a process that has imported them. `grad=False` runs without a gradient, for example
 where a gradient costs much more than the log-density, or where it is not finite at a few
-points, which the 64 draws can miss: a chain that starts at such a point raises, and the error
+points, which the 64 draws can miss. A chain that starts at such a point raises, and the error
 names this option. The random walk evaluates the gradient at the atoms when an estimate first
 needs control variates.
 
@@ -314,7 +314,7 @@ only where the value is `-inf`, which the check of two functions never sees: the
 combined check then evaluates a few more points and compares with a wider tolerance.
 
 The second decides about the control variates, and runs with any kernel once tuning and the
-pilot have finished, before the first replicate. It runs 64 chains alone from the initial
+pilot have finished, before the replicates. It runs 64 chains alone from the initial
 distribution, on random streams of their own, and joins the states of each at four times from
 step `k` on to those of another chain. By step `k` the chains have reached the target, whether
 the pilot chose `k` or you gave it. Along each of these 128 lines it
@@ -348,17 +348,33 @@ assert (right.line_check.n_evaluations, right.line_check.reason) == (1664, "")
 assert shifted.line_check.n_failed == 32
 ```
 
-The 64 chains take about $2k$ steps each. With the default settings that is an eighth of the
-steps of a run of 100 replicates, and a smaller share of a longer run. On the lines, the check
-evaluates the log-density and its gradient 1,664 times on a Gaussian target, where the
-gradient is linear along a line. It takes more where the gradient curves, and most where it
-jumps: 2,400 to 27,000 on most other synthetic problems of the
-[test suite](test-suite.md), 50,000 on a run of its supernova model and 130,000 on a Laplace
-density in 20 dimensions. It compares 32 lines at a time and
-stops after a group that decides against the control variates. No run counts these
-evaluations, and a run is the same with and without the checks. A run that is continued checks
-its gradient again along the same lines, since the gradient can have changed, and its estimates
-take control variates only where both checks passed.
+The check costs evaluations of the log-density and its gradient, which no run counts, in two
+parts:
+
+- **The chains** take about $2k$ steps each. With the default settings that is 13% to 21% of
+  the evaluations of a run of 100 replicates, on the 14 synthetic problems of the
+  [test suite](test-suite.md) at four seeds, and a smaller share of a longer run. It can be as
+  much as the whole run where you give a large `k` and an `m` close to it. The chains run on
+  the `pool`.
+- **The lines** take 1,664 evaluations on a Gaussian target, where the gradient is linear along
+  a line. They take more where the gradient curves, and most where it jumps. The range was
+  1,664 to 15,000 on 12 of these problems, which is 5% to 190% of the evaluations of the run of
+  100 replicates. It was 23,000 to 27,000 on the banana and 4,000 to 107,000 on the supernova
+  model, up to 8 and 20 times those of the run. The check compares 32 lines at a time, one
+  group after another, and stops after a group that decides against the control variates. It
+  evaluates them in the calling process, with a `pool` too.
+
+Where one evaluation of the log-density and its gradient takes 10 ms, 1,664 of them one at a
+time take 17 seconds. `check_grad=False` skips the check of a slow density, and its estimates
+are then plain.
+
+A run is the same with and without the checks. A run that holds fewer than the
+$\max(10d, 40)$ replicates that control variates need skips the check along lines, since its
+estimates are plain in any case. The first later call of `run` that reaches this number does the
+check before its new replicates, also after `resume`. A call with `start` or `checkpoint`, and
+{meth}`~telescopic.CoupledSampler.plan`, do it at once, since other calls can add replicates. A
+run that is continued checks its gradient again along the same lines, since the gradient can have
+changed, and its estimates take control variates only where both checks passed.
 
 A gradient with its sign wrong warns before any pair runs, with the size of the
 disagreement:

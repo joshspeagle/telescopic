@@ -147,20 +147,30 @@ so telescopic also counts those, and the wall time.
   ratio grows as $e^{0.495 x^2}$. The first set covers such a start, and most of what it asks
   comes with the kernel. The proposals of the package's kernels reach every region, so a
   chain that starts anywhere finds the target, and the two chains of a pair land in the same
-  region again and again until they meet. The law of $X_t$ then converges to $\pi$ in total
-  variation and the pairs meet with probability 1, when the density of the target is finite
-  at every point with a finite and positive integral, and in these cases:
+  region again and again until they meet. Suppose that the density of the target is finite at
+  every point and has a finite and positive integral. The law of $X_t$ then converges to $\pi$
+  in total variation and the pairs meet with probability 1 in these cases:
   - the random walk, MALA and `TamedMALA`, from every start, one point included;
-  - a Gibbs kernel, from every start, when the joint density is positive everywhere;
-  - the independence kernel, from every start with a density relative to $\pi$, when the
-    proposal has a positive density wherever $\pi$ does;
+  - a Gibbs kernel, from every start, when the joint density is positive everywhere and has a
+    finite integral over each block at every value of the other coordinates. The law converges
+    with every coupling. Meeting with probability 1 is proved for the coupling `"maximal"`
+    alone, and `"crn"` can leave pairs that never meet;
+  - the independence kernel, when the proposal has a positive density wherever $\pi$ does. The
+    start can be any law with a density relative to $\pi$, or any point where the density of the
+    proposal is positive. A chain never leaves a point where the target's density is positive and
+    that of the proposal is 0;
   - `HMC`, from every start with a density, and from a single point, as with
     `Empirical` starts, when the log-density bends downward by a bounded amount, as it does with a
     Lipschitz gradient;
   - a mixture of a random walk, MALA or `TamedMALA` with independence kernels, from every
-    start, and each of these kernels run through a warp. These are the kernels that the
-    automatic mode chooses, except those with a share of HMC steps, for which the condition is
-    that of `HMC`.
+    start;
+  - each of these kernels run through a warp, when the pulled-back density meets its condition
+    and the start lies in the image of the warp.
+
+  These are the kernels that the automatic mode chooses, except those that take a share of
+  their steps with `HMC`, as the strategy `pilot` does. For them the condition is that the start has a density, or that the
+  random-walk step of `HMC` is accepted with a probability of at least some $a > 0$ from every
+  state.
 
   What remains to assume is the tail of the meeting time, as a finite sum of powers of
   $\mathbb P(\tau > t)$, and the moments of $h$ along the chain, with which
@@ -219,12 +229,12 @@ so telescopic also counts those, and the wall time.
   quantile, which covers less than its level. That the cost of each replicate is random
   does not change this.
 - **Fixed $R$:** unbiasedness holds for a number of replicates fixed before any result is
-  seen. Choosing $R$ after looking at results is optional stopping: the mean stays
+  seen. Choosing $R$ after looking at results is optional stopping. The mean stays
   consistent, but exact unbiasedness is lost. The intervals stay valid only for a rule that
   reads the error bar alone, such as extending a run until it is small, and only in the
   limit of many replicates. At a practical $R$ such a run can stop because no rare, large
   replicate has been drawn yet, and its interval then covers less than its level. A rule
-  that reads the estimate breaks the intervals: a run extended until its 95% interval
+  that reads the estimate breaks the intervals. A run extended until its 95% interval
   excludes some value excludes the true one far more often than in 5% of runs.
 - **Kernels chosen before the run:** the kernel can depend on anything computed before
   the first replicate from random numbers of its own, such as tuned step sizes, a
@@ -280,10 +290,12 @@ the chain has converged by time $c - L + 1$, however long the pairs take to meet
 as many finite moments as $h$ has along the chain. When $|h| \le C$, the bias is at most
 $2C\sum_{j \ge 0} \mathbb P(\tau > c + jL)$, where $\tau$ is the meeting time without a cap.
 It is also at most $2C$ times the largest total variation distance between $\pi$ and the law
-of $X_t$ for $c - L < t \le c$, which asks nothing of the meeting time.
+of $X_t$ for $c - L < t \le c$, which asks nothing of the meeting time. The repository proves
+this expectation, the moments and both bounds in Lean, for the plain estimate of one replicate.
+
 The Stein terms of [Control variates](#control-variates) have the same kind of mean, so an
 adjusted estimate has the bias of one chain for $h$ less the fitted combination of these
-terms. The repository proves the expectation, the moments and the bounds in Lean.
+terms.
 
 The pairs that met by the cap are a selected set. An average over them alone would estimate
 the mean of $H_S$ given an early meeting, which differs from $\pi(h)$ in general, even when
@@ -338,7 +350,9 @@ $u_j\,\partial_j\log\tilde\pi(u) + 1$ (Assaraf & Caffarel 1999; Mira, Solgi &
 Imparato 2013). Here $u = x$ and $\tilde\pi = \pi$ for a plain kernel, and
 $u = T^{-1}(x)$ with $\tilde\pi$ the pulled-back density for a kernel run through a
 warp $T$. Let $z_r \in \mathbb R^{2d}$ be $\hat\pi_r$ of these terms. A run without a cap
-estimates their mean without bias, so $\mathbb E[z_r] = 0$. The replicates fall into 4 folds,
+estimates their mean without bias, so $\mathbb E[z_r] = 0$, when the Stein terms meet the
+[conditions for an unbiased estimate](#guarantees-and-their-limits) in the place of $h$. The
+replicates fall into 4 folds,
 $I = \{r : r \equiv c \pmod 4\}$ for $c = 1, \dots, 4$, and
 
 $$a_r^{\mathrm{cv}} = a_r - z_r\hat b^{(-I)}, \qquad r \in I,$$
@@ -377,31 +391,33 @@ $$\log\tilde\pi(y) - \log\tilde\pi(x) = \int_0^1 G\bigl(x + s(y - x)\bigr)\cdot(
 
 for almost every pair of points, together with $\tilde\pi > 0$ almost everywhere and Stein
 terms and $\tilde\pi$ that are integrable. A kink satisfies it, as in a Laplace density,
-since the integral passes over the one point where the gradient is not defined. A jump and
-a wrong gradient do not. The adjusted estimate then has the mean of the plain one, and is
-unbiased, if $h$ and the Stein terms have more than one moment and the meeting time has the
-tail that this asks for. The weights that the code fits meet what the argument asks of them:
-they depend on the other folds alone, and the cutoff on small singular values bounds them by
-a multiple of the $|a_s|$ there. The repository proves these statements in Lean, in
+since the integral passes over the one point where the gradient is not defined. A jump and a
+wrong gradient do not. The adjusted estimate of a run without a cap then has the mean of the
+plain one, and is unbiased, if the conditions for an unbiased estimate hold for $h$ and for
+the Stein terms. The chain converges, $h$ and the Stein terms have more than one moment,
+bounded along the chain, and the tail of the meeting time is as light as these moments ask.
+The weights that the code fits meet what the argument asks of them. They depend on the other
+folds alone, and the cutoff on small singular values bounds them by a multiple of the
+$|a_s|$ there. The repository proves these statements in Lean, in
 `proofs/Telescopic/Control`. The interval also needs the Stein terms to have a finite
 variance.
 
-The condition speaks of pairs of points, so a program can test it. Before the first
-replicate, a sampler with a gradient runs 64 chains alone from the initial distribution, on
-random streams of their own, and joins the states of each at four times from $k$ on, $k/3$
-apart, to those of another chain. On each of these 128 lines, on the scale $u$, it compares
-the two sides ({class}`~telescopic.diagnostics.LineCheck`). The right side is an adaptive
-quadrature that does not use the left one. A line disagrees where the two differ by more than
-the errors of the quadrature and of rounding explain. A surface of jumps that splits the mass
-of the target into shares $p$ and $1 - p$ separates two independent draws with probability
-$2p(1 - p)$, so 128 lines meet it with probability
+The condition speaks of pairs of points, so a program can test it. Before the replicates of
+a run with a gradient and $R \ge \max(10d, 40)$, a sampler runs 64 chains alone from the
+initial distribution, on random streams of their own, and joins the states of each at four
+times from $k$ on, $k/3$ apart, to those of another chain. On each of these 128 lines, on
+the scale $u$, it compares the two sides ({class}`~telescopic.diagnostics.LineCheck`). The
+right side is an adaptive quadrature that does not use the left one. A line disagrees where
+the two differ by more than the errors of the quadrature and of rounding explain. A surface
+of jumps that splits the mass of the target into shares $p$ and $1 - p$ separates two
+independent draws with probability $2p(1 - p)$, so 128 lines meet it with probability
 
 $$1 - \bigl(1 - 2p(1 - p)\bigr)^{128},$$
 
 which is 0.994 for $p = 0.02$, 0.92 for $p = 0.01$ and 0.23 for $p = 0.001$.
 
-The smaller error bar rests on what the check cannot show: that the condition also holds
-beyond the 128 lines, and that the Stein terms have the moments. A jump far out in the
+The smaller error bar rests on what the check cannot show. The condition must also hold
+beyond the 128 lines, and the Stein terms must have the moments. A jump far out in the
 tail, which no line crossed, biases the adjusted estimate by a small amount, and the error
 bar does not show it, since it can be smaller by orders of magnitude than the plain one. For
 a standard normal density that halves above 3, where 0.1% of the mass lies, the mean moves by
@@ -413,8 +429,10 @@ The choice between the plain and the adjusted estimate is made from the pilot an
 these chains, so the replicates are independent of it and either choice keeps
 the estimate unbiased. A choice made from the replicates themselves could bias it. The
 estimates also turn plain when a run evaluates a log-density of $-\infty$ or a gradient that
-is not finite. Under the conditions above a run meets neither, so this rule never acts there
-and leaves the result intact.
+is not finite. Where the density is positive everywhere on the scale $u$, a run meets neither
+and this rule never acts. Where the density falls to 0 at an edge of that scale, the choice
+reads the run and can bias the estimate. Declared bounds move such an edge to infinity
+([Declared bounds](guide/log-density.md#declared-bounds)).
 
 ### When the estimates take them
 
@@ -428,7 +446,8 @@ target's gradient at the atoms for a kernel that computes none.
 
 ## Choosing k, m and L
 
-The settings change the cost and the variance, never the bias. telescopic follows AJ24:
+The settings change the cost and the variance and leave the estimates unbiased. telescopic
+follows AJ24:
 from the meeting times of $R_0 = 100$ pilot pairs with $L = 1$,
 
 1. $k = \max(1, \hat q_\beta(\tau - 1))$, with $\hat q_\beta$ the inverted-CDF sample
