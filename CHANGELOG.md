@@ -39,6 +39,14 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- A pair that reaches `max_iter` without meeting stays in the estimates with what it
+  recorded up to the cap; it was left out. The estimates of such a run now have the bias of
+  one chain after about `max_iter - lag` steps, which vanishes as the chain converges, where
+  leaving the slowest pairs out biased even a chain started at the target. `n_replicates`
+  and `measure` include these pairs, and the `censored` warning says so. A run without
+  `max_iter`, the default, is unchanged. Results and checkpoints saved by 0.5.0 or earlier
+  still leave such pairs out, as does a result that merges or resumes one, and 0.5.0 cannot
+  read the new files (#313).
 - The automatic mode has a new strategy, `warped_laplace`. It runs through a
   `LaplaceBlockWarp` where the mode search finds no mode, or one whose Gaussian fits the
   target poorly, and the warp fits better, as on hierarchical models with a likelihood

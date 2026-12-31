@@ -82,7 +82,7 @@ $s$, $S$
 ## Signed measures
 
 $\hat\pi_r$
-: The signed measures of the kept replicates that met: `result.measure`, a
+: The signed measures of the kept replicates: `result.measure`, a
   {class}`telescopic.SignedMeasure` whose `atoms`, of shape `(N, d)`, `weights` and
   `replicate` hold every atom, its weight and the position of its replicate.
   $\hat\pi_r(h)$ for every $r$ is `result.measure.per_replicate(h)`.
@@ -132,8 +132,7 @@ $T$, $J_T$, $\tilde\pi$
 ## Keeping a subset
 
 $K$
-: The argument `keep`, and `result.keep`; `result.n_kept` counts the kept replicates
-  that met.
+: The argument `keep`, and `result.keep`; `result.n_kept` counts the kept replicates.
 
 $c_r$, $f_r$, $S_r$
 : Each replicate's center and moments: `center` and `moments` of

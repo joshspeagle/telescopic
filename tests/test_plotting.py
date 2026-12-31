@@ -48,7 +48,8 @@ def test_the_survival_curve_ends_at_the_censored_fraction():
     # Censored pairs counted as meeting at the cap, so the curve dropped to 0 there.
     histogram, survival = RESULT.plot_meeting_times()
     shifted = RESULT.meeting_times - RESULT.lag
-    assert sum(patch.get_height() for patch in histogram.patches) == RESULT.n_replicates
+    met = np.isfinite(shifted).sum()
+    assert sum(patch.get_height() for patch in histogram.patches) == met
     assert histogram.patches[0].get_x() == np.min(shifted)
     t, above = survival.lines[0].get_data()
     assert RESULT.n_censored > 0

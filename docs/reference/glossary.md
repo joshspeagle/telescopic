@@ -27,9 +27,9 @@ burn-in
 
 censored pair
   A pair still unmet when $t$ reaches the cap `max_iter`. Its meeting time is `inf`,
-  and it is left out of the estimates, of $R$ and of the signed measure, which biases
-  the estimates. Without a cap, the default, no pair of a run is censored, but pairs of
-  the {term}`meeting-time pilot` can be
+  and it stays in the estimates with the terms it recorded up to the cap, which gives
+  them the bias of one chain after more than `max_iter - lag` steps. Without a cap, the
+  default, no pair of a run is censored, but pairs of the {term}`meeting-time pilot` can be
   ([Censored pairs](warnings.md#censored-pairs-censored)).
 
 common random numbers

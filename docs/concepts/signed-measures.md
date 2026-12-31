@@ -97,7 +97,7 @@ The atoms are not draws from the target, so what treats them as draws is wrong:
   negative weight is not a probability.
 
 When a tool needs draws, {meth}`~telescopic.Result.chains` returns the states of $X$
-at the averaged times of each kept replicate that met, without the correction. They are
+at the averaged times of each kept replicate, without the correction. They are
 the ordinary MCMC chains after a burn-in of $k$ steps, one per replicate: they carry the
 bias of that burn-in, which the estimates of telescopic remove and the chains do not.
 {meth}`~telescopic.Result.to_datatree` gives them to ArviZ as its chains.

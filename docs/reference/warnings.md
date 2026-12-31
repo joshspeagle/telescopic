@@ -42,12 +42,16 @@ elsewhere.
 
 **Trigger:** a pair reached `max_iter` without meeting. Without a cap, the default, every
 pair runs until it meets. With `max_iter`, a pair still unmet when $t$ reaches it is
-censored: its {term}`meeting time` is `inf`, and it is left out of the estimates, of $R$ and of
-the {term}`signed measure`. `result.n_censored` counts them. **Meaning:** leaving them out biases
-the estimates, since they are the replicates whose chains take longest to meet. The bias is
-at most $\sigma\sqrt{p/(1 - p)}$, where $p$ is the probability that a pair is still unmet at
-the cap and $\sigma$ the standard deviation of a replicate's estimate without a cap. The run
-cannot measure $\sigma$, since the replicates left out can be the ones that vary most.
+censored. Its {term}`meeting time` is `inf`, and its estimate stops there: the pair stays in
+$R$ and in the {term}`signed measure` with the bias correction that it recorded up to the
+cap. `result.n_censored` counts these pairs. **Meaning:** the estimates have the bias of one
+chain after more than `max_iter - lag` steps
+([Theory](../theory.md#a-cap-on-the-iterations)). It is negligible when the chain has
+converged by then, which the run cannot establish, since its bounds on the
+[distance to stationarity](../guide/meeting-times.md#distance-to-stationarity) can be too
+low when pairs are censored. The error bars do not include it. A file saved by version 0.5.0 or
+earlier holds no estimate of its censored pairs. A result loaded from it leaves them out, as
+does any result merged with it, and the warning then says that they are excluded.
 **Remedy:** a new sampler with a larger `max_iter`, or none; a sampler keeps the cap of
 its first run. When {term}`censored pairs <censored pair>` started where the target density is zero, the warning
 says how many and advises an initial distribution inside the support first: such a pair
@@ -82,16 +86,16 @@ wider than the target ([Initial distributions](../guide/initial-distribution.md#
 which the `wide` warning looks for ([A start far wider than the target](#a-start-far-wider-than-the-target-wide)), and so does a
 replicate that found a mode that the others missed. **Remedy:** check the initial
 distribution, and look for a mode that the other replicates missed, starting with the
-one named; its row in the `replicates` of an estimate is its position among the
-replicates that met. The warning looks at the first two moments of each coordinate only;
+one named; its row in the `replicates` of an estimate is its position in
+`result.index`. The warning looks at the first two moments of each coordinate only;
 {func}`telescopic.diagnostics.variance_share` applied to
 `result.estimate(h, control_variates=False).replicates` checks a function of your own.
 
 ### Heavy-tailed meeting times (`tail`)
 
-**Trigger:** with at least 500 replicates, Hill's estimate of the {term}`tail index` of
-$\tau - L + 1$ ({func}`telescopic.diagnostics.hill`), from its $\lfloor R/10 \rfloor$
-largest values, is below 2. `result.diagnostics()` reports it as `tail_index` whether or
+**Trigger:** with at least 500 pairs that met, Hill's estimate of the {term}`tail index` of
+$\tau - L + 1$ ({func}`telescopic.diagnostics.hill`), from the largest tenth of its
+values, is below 2. `result.diagnostics()` reports it as `tail_index` whether or
 not the warning fires. Ties among the earliest meeting times can leave the estimate
 `nan` and the warning silent, and a heavy tail behind them undetected
 ({func}`telescopic.diagnostics.hill` gives the rule). The warning

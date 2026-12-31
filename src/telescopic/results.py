@@ -115,18 +115,20 @@ class Estimate:
 class Result:
     r"""The output of a run of coupled chains.
 
-    Censored pairs appear in ``meeting_times`` as ``inf`` and are excluded from the
-    estimates, from ``n_replicates`` and from ``measure``.
+    Censored pairs appear in ``meeting_times`` as ``inf``. Each stays in the estimates, in
+    ``n_replicates`` and in ``measure`` with what it recorded up to ``max_iter``, so the
+    estimates have the bias of one chain after more than ``max_iter - lag`` steps
+    (:doc:`/theory`). A result loaded from a file of version 0.5.0 or earlier that has
+    censored pairs, or merged with one, leaves them out of all three.
 
     A run with ``keep`` has two sets of replicates, each named where it is used. The
     moments, :meth:`mean`, :meth:`var`, :meth:`std` and :meth:`cov` (up to
-    :math:`d = 100`), come from the moments of all :math:`R` replicates that met, as do
-    the meeting times, costs and bounds on total variation. :meth:`estimate`, the
-    quantiles, the histograms, the plots of marginals, ``measure``, :meth:`chains`,
-    :meth:`to_datatree` and :meth:`cov` above :math:`d = 100` come from the ``n_kept`` replicates of index below
-    ``keep`` that met, and :meth:`w1_bound` from the kept replicates, censored ones
-    included. Each set gives unbiased or consistent estimates on its own; no joint error
-    statement holds for estimates from both.
+    :math:`d = 100`), come from the moments of all :math:`R` replicates, as do the meeting
+    times, costs and bounds on total variation. :meth:`estimate`, the quantiles, the
+    histograms, the plots of marginals, ``measure``, :meth:`chains`, :meth:`to_datatree`,
+    :meth:`cov` above :math:`d = 100` and :meth:`w1_bound` come from the ``n_kept``
+    replicates of index below ``keep``. Each set gives unbiased or consistent estimates on
+    its own; no joint error statement holds for estimates from both.
 
     Parameters
     ----------
@@ -159,12 +161,13 @@ class Result:
     costs : ndarray of int, shape (R_total,)
         Kernel applications per replicate.
     measure : SignedMeasure
-        The signed measures of the kept replicates that met.
+        The signed measures of the kept replicates.
     n_replicates : int
-        :math:`R`, the replicates that met.
+        :math:`R`, the replicates in the estimates, censored ones included.
     n_kept : int
-        The kept replicates that met, ``measure.n_replicates``: :math:`R` without ``keep``.
+        The kept replicates, ``measure.n_replicates``: :math:`R` without ``keep``.
     n_censored : int
+        The pairs that reached ``max_iter`` without meeting.
     ndim : int
     n_log_prob, n_grad : int
         Evaluations of the log-density and its gradient by the replicates, without those
@@ -201,8 +204,10 @@ class Result:
         if not len(replicates.index):
             raise ValueError("replicates must hold at least one replicate, not none")
         met = np.isfinite(replicates.meeting_time)
-        self.n_replicates = int(met.sum())
-        self.n_censored = len(met) - self.n_replicates
+        # The replicates in the estimates: all, but where censored pairs hold no estimate.
+        self._used = met if replicates.excludes_censored else np.ones_like(met)
+        self.n_replicates = int(self._used.sum())
+        self.n_censored = int((~met).sum())
         if not replicates.settings.store:
             raise ValueError(
                 "the replicates hold no signed measures: run the engine with store=True"
@@ -215,10 +220,10 @@ class Result:
         self.meeting_times = replicates.meeting_time
         self.costs = replicates.cost
         self.k, self.m, self.lag, self.thin, self.max_iter, _, self.keep = replicates.settings
-        # The kept replicates, censored ones included, which the W1 bound averages over.
+        # The replicates that stored distances, which the W1 bound averages over.
         stored = np.ones_like(met) if self.keep is None else replicates.index < self.keep
         self._n_stored = int(stored.sum())
-        kept = met & stored
+        kept = self._used & stored
         self.n_kept = int(kept.sum())
         self._kept_index = replicates.index[kept]
         self.measure = SignedMeasure(
@@ -278,8 +283,8 @@ class Result:
     ) -> Estimate:
         r"""Estimate :math:`\pi(h)` with a confidence interval.
 
-        From the kept replicates that met, ``n_kept`` of them, with :math:`n_\mathrm{kept}
-        - 1` degrees of freedom. By default with the cross-fitted Stein control variates
+        From the ``n_kept`` kept replicates, with :math:`n_\mathrm{kept} - 1` degrees of
+        freedom. By default with the cross-fitted Stein control variates
         of :func:`~telescopic.control_variates.control_variate_estimate`, which keep the
         estimate unbiased and shrink its error most where :math:`h` is close to a
         quadratic in the kernel's coordinates. They apply when the gradient of the
@@ -360,7 +365,7 @@ class Result:
     def mean(self, control_variates: bool = True) -> Estimate:
         r"""The estimate of the mean of each coordinate.
 
-        From all :math:`R` replicates that met, as :meth:`estimate` of :math:`x`, with its
+        From all :math:`R` replicates, as :meth:`estimate` of :math:`x`, with its
         control variates; with ``keep``, from their moments, whose ``replicates`` are
         :math:`a_r = c_r + \hat\pi_r(x - c_r)`, without control variates.
 
@@ -392,9 +397,9 @@ class Result:
                   - \bar a\bar a^\top + S_a/R
 
         with :math:`a_r = \hat\pi_r(x)`, their mean :math:`\bar a` and sample covariance
-        :math:`S_a` over the :math:`R` replicates that met. With ``keep``, it comes from
+        :math:`S_a` over the :math:`R` replicates. With ``keep``, it comes from
         the moments of all of them up to :math:`d = 100`, the second moments taken about
-        :math:`\bar a`, and above it from the ``n_kept`` kept replicates that met, whose
+        :math:`\bar a`, and above it from the ``n_kept`` kept replicates, whose
         diagonal can then differ from :meth:`var`.
 
         Returns
@@ -410,7 +415,7 @@ class Result:
             i, j = engine._pairs(self.ndim)
             stored = self._replicates.moments[:, self.ndim :]
             second = np.zeros((self.ndim, self.ndim))
-            second[i, j] = second[j, i] = stored.mean(axis=0, where=self._met[:, None])
+            second[i, j] = second[j, i] = stored.mean(axis=0, where=self._used[:, None])
             second += (f.T @ shift + shift.T @ f + shift.T @ shift) / len(f)
             return unbiased_covariance(f + shift, second)
         self._require_kept(2)
@@ -431,7 +436,7 @@ class Result:
                   - \bar a_j^2 + S_{a,jj}/R
 
         This is the diagonal of :meth:`cov`, whose docstring defines the notation, from
-        all :math:`R` replicates that met; with ``keep``, from their moments.
+        all :math:`R` replicates; with ``keep``, from their moments.
 
         Returns
         -------
@@ -459,7 +464,7 @@ class Result:
     ) -> FloatArray:
         """Quantiles of each coordinate, or of ``h``, under the pooled signed measure.
 
-        Spec section 3.4. From the kept replicates that met. Consistent as their number
+        Spec section 3.4. From the kept replicates. Consistent as their number
         grows, not unbiased.
 
         Parameters
@@ -520,7 +525,7 @@ class Result:
     ) -> tuple[FloatArray, FloatArray, FloatArray | list[FloatArray]]:
         """Histogram of one coordinate or several, with standard errors.
 
-        The mass of each bin is the average over the kept replicates that met of its
+        The mass of each bin is the average over the kept replicates of its
         signed mass, so a bin can be negative. The bins are half-open, :math:`[a, b)`,
         except the last, which is closed, as in ``numpy.histogram``, so that an atom on
         the upper edge of ``range`` is counted. It is unbiased for a ``range`` fixed before the run; the default
@@ -607,8 +612,7 @@ class Result:
         standard error, as :func:`telescopic.diagnostics.w1_bound` computes them. It
         depends on the parameterization of the target. A censored
         pair's distances stop at its cap, so with censored pairs it is at most the
-        estimate without a cap. With ``keep``, it averages over the kept replicates,
-        censored ones included.
+        estimate without a cap. With ``keep``, it averages over the kept replicates.
 
         Parameters
         ----------
@@ -643,8 +647,9 @@ class Result:
             ``meeting_time`` quantiles (50, 90, 99) and maximum over every pair, ``inf``
             where one falls on a censored pair, which sorts above every meeting time;
             ``tail_index``,
-            :func:`~telescopic.diagnostics.hill` of :math:`\\tau - L + 1` with
-            ``n_tail`` :math:`= \\lfloor R/10 \\rfloor`, ``nan`` below 500 replicates;
+            :func:`~telescopic.diagnostics.hill` of :math:`\\tau - L + 1` over the pairs
+            that met, with ``n_tail`` a tenth of their number, rounded down, ``nan`` below
+            500 of them;
             ``censored``; ``late_fraction``, the fraction of pairs known to have
             :math:`\\tau - L > k` (the leading term of the TV bound at :math:`k`), where a
             censored pair counts as meeting just after its cap, with
@@ -668,9 +673,9 @@ class Result:
         # Over every pair, censored ones (inf) above the others, as in the pilot of k.
         quantiles = np.quantile(self.meeting_times, [0.5, 0.9, 0.99, 1], method="inverted_cdf")
         tail_index = np.nan
-        if self.n_replicates >= 500:
-            met = self.meeting_times[np.isfinite(self.meeting_times)]
-            tail_index = diagnostics.hill(met - self.lag + 1, self.n_replicates // 10)
+        met = self.meeting_times[np.isfinite(self.meeting_times)]
+        if len(met) >= 500:
+            tail_index = diagnostics.hill(met - self.lag + 1, len(met) // 10)
         n_late = int(np.sum(self._earliest_meeting - self.lag > self.k))
         n_total = len(self.meeting_times)
         # A pair censored before k + lag might have met by then without the cap. The fraction
@@ -691,11 +696,10 @@ class Result:
             moment = "mean" if worst < self.ndim else "variance"
             share = float(shares[worst])
             share_of = f"the {moment} of {self.names[worst % self.ndim]}"
-            # The row of the largest squared deviation, which holds the share, among the
-            # replicates that met.
+            # The row of the largest squared deviation, which holds the share.
             column = values[:, worst]
             row = int(np.argmax(np.abs(column - column.mean())))
-            share_replicate = int(self.index[np.isfinite(self.meeting_times)][row])
+            share_replicate = int(self.index[self._used][row])
         mean_cost = float(self.costs.mean())
         return {
             "meeting_time_50": float(quantiles[0]),
@@ -790,7 +794,9 @@ class Result:
         and its kernel, initial distribution, tuning report, pilot meeting times and
         target, from which the control variates of :meth:`estimate` take gradients, each
         from the first of ``others`` that has one where this result has none. It keeps
-        the Stein terms of its replicates only where every result holds them. Its
+        the Stein terms of its replicates only where every result holds them. When one of
+        the results leaves out its censored pairs, as one loaded from a file of version
+        0.5.0 or earlier does, the merged result leaves out those of all. Its
         replicates, run on one machine, are bitwise those of one run of all of them for
         a target evaluated point by point, and can differ from them by rounding for a
         vectorized one (:func:`telescopic.engine.run`).
@@ -874,7 +880,7 @@ class Result:
         return _io.load(path, cls)
 
     def chains(self) -> FloatArray:
-        r"""The averaged states of the kept replicates that met, as chains of equal length.
+        r"""The averaged states of the kept replicates, as chains of equal length.
 
         Replicate :math:`r`'s chain is :math:`X_t` for :math:`t \in S = \{k, k + s, \dots\}
         \cap [k, m]`, ``s`` = ``thin``, in time order: the atoms of the time average,
@@ -902,7 +908,7 @@ class Result:
         r"""The chains of :meth:`chains` as ArviZ data, without the bias correction (needs arviz).
 
         The ``posterior`` group holds one variable per coordinate, named by ``names``, of
-        dimensions ``(chain, draw)``: a chain for each kept replicate that met, whose
+        dimensions ``(chain, draw)``: a chain for each kept replicate, whose
         coordinate is the replicate's index, and a draw for each time :math:`t \in S`, whose
         coordinate is :math:`t`. There is no ``sample_stats`` group, since a result stores
         no log-density values.
@@ -1066,32 +1072,27 @@ class Result:
 
     @functools.cached_property
     def _stein(self) -> FloatArray | None:
-        # The Stein terms of the kept replicates that met, for the control variates of
+        # The Stein terms of the kept replicates, for the control variates of
         # estimate, or None where it takes the plain estimate; computed once.
         from telescopic.control_variates import _default_terms
 
         return _default_terms(self)
 
     @functools.cached_property
-    def _met(self) -> npt.NDArray[np.bool_]:
-        met: npt.NDArray[np.bool_] = np.isfinite(self.meeting_times)
-        return met
-
-    @functools.cached_property
     def _first(self) -> FloatArray:
-        # With keep: a_r = c_r + pi_r(x - c_r), each replicate's mean, for those that met.
+        # With keep: a_r = c_r + pi_r(x - c_r), each replicate's mean.
         replicates = self._replicates
         first: FloatArray = (
-            replicates.center[self._met] + replicates.moments[self._met, : self.ndim]
+            replicates.center[self._used] + replicates.moments[self._used, : self.ndim]
         )
         return first
 
     @functools.cached_property
     def _shifted(self) -> tuple[FloatArray, FloatArray]:
-        # With keep: f_r = pi_r(x - c_r) and e = c_r - a-bar, (R, d) each, for those that met.
+        # With keep: f_r = pi_r(x - c_r) and e = c_r - a-bar, (R, d) each.
         replicates = self._replicates
-        center = replicates.center[self._met]
-        return replicates.moments[self._met, : self.ndim], center - self._first.mean(axis=0)
+        center = replicates.center[self._used]
+        return replicates.moments[self._used, : self.ndim], center - self._first.mean(axis=0)
 
     @functools.cached_property
     def _about_mean(self) -> tuple[FloatArray, FloatArray]:
@@ -1107,14 +1108,12 @@ class Result:
             first, shift = self._shifted
             i, j = engine._pairs(self.ndim)
             columns = self.ndim + np.flatnonzero(i == j)
-            second = self._replicates.moments[np.ix_(self._met.nonzero()[0], columns)]
+            second = self._replicates.moments[np.ix_(self._used.nonzero()[0], columns)]
         return first + shift, second + 2 * shift * first + shift**2
 
     def _require(self, n: int) -> None:
         if self.n_replicates < n:
-            raise ValueError(
-                f"this needs at least {n} replicates that met, not {self.n_replicates}"
-            )
+            raise ValueError(f"this needs at least {n} replicates, not {self.n_replicates}")
 
     def _require_kept(self, n: int) -> None:
         # The methods of the kept subset; without keep, those of every replicate.
@@ -1122,8 +1121,8 @@ class Result:
             self._require(n)
         elif self.n_kept < n:
             raise ValueError(
-                f"this needs at least {n} kept replicates that met, not {self.n_kept}; run "
-                "with a larger keep"
+                f"this needs at least {n} kept replicates, not {self.n_kept}; run with a "
+                "larger keep"
             )
 
     def _times(self, end: int) -> npt.NDArray[np.int64]:

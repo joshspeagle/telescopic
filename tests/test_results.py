@@ -8,13 +8,19 @@ import numpy as np
 import pytest
 from scipy import stats
 
-from references import assert_same_outputs, assert_same_replicates, gaussian_log_prob, synthetic
+from references import (
+    assert_same_outputs,
+    assert_same_replicates,
+    assert_z_scores,
+    gaussian_log_prob,
+    synthetic,
+)
 from telescopic import examples, results, sample
 from telescopic.diagnostics import w1_bound
 from telescopic.engine import run
 from telescopic.estimators import unbiased_covariance, unbiased_variance, weighted_quantile
 from telescopic.initial import Normal
-from telescopic.kernels import Independence, RandomWalk
+from telescopic.kernels import Independence, Kernel, RandomWalk, State
 from telescopic.results import Result
 from telescopic.target import Target
 from telescopic.warnings import ConvergenceWarning
@@ -129,7 +135,7 @@ def test_result_repr_names_its_settings_without_computing_diagnostics():
 
 
 def test_an_estimate_from_one_replicate_raises_instead_of_an_undefined_interval():
-    with pytest.raises(ValueError, match="at least 2 replicates that met, not 1"):
+    with pytest.raises(ValueError, match="at least 2 replicates, not 1"):
         gaussian_result(1).estimate(lambda x: x)
 
 
@@ -143,11 +149,11 @@ def test_an_estimate_from_one_replicate_raises_instead_of_an_undefined_interval(
     ],
     ids=["mean", "cov", "var", "quantile"],
 )
-def test_estimates_from_too_few_replicates_that_met_raise(meeting_times, method, needed):
-    # Censored pairs do not count: without the check, cov and var raised the estimator's
-    # message and quantile an IndexError.
-    result = synthetic(meeting_times, np.ones((2, 2)), max_iter=8)
-    message = f"at least {needed} replicates that met, not {needed - 1}"
+def test_estimates_from_too_few_replicates_raise(meeting_times, method, needed):
+    # Pairs left out of the estimates do not count: without the check, cov and var raised
+    # the estimator's message and quantile an IndexError.
+    result = synthetic(meeting_times, np.ones((2, 2)), max_iter=8, excludes_censored=True)
+    message = f"at least {needed} replicates, not {needed - 1}"
     with pytest.raises(ValueError, match=message):
         method(result)
 
@@ -294,12 +300,58 @@ def test_a_numpy_integer_of_bins_computes_as_a_python_integer():
     assert masses.shape == (20, 20)
 
 
-def test_censored_pairs_are_listed_as_infinite_and_left_out_of_the_estimates():
+class Redraw(Kernel):
+    # Two states, 0 and 1: a step redraws from the target, P(1) = 0.2, with probability 1/4
+    # and otherwise stays. The two chains of a pair move independently until they meet.
+    def step(self, target, state, draws):
+        u = draws.uniform()
+        x = np.where(u < 0.25, (u < 0.05).astype(float), state.x[:, 0])[:, None]
+        return State(x, target.log_prob(x)), np.ones(len(x))
+
+    def coupled_step(self, target, state_x, state_y, draws):
+        return self.step(target, state_x, draws)[0], self.step(target, state_y, draws)[0]
+
+
+@pytest.mark.parametrize(
+    ("settings", "p", "kept", "met_alone"),
+    [
+        ({"k": 0, "m": 0, "lag": 1, "max_iter": 2}, 0.2, 0.2, 0.12643312),
+        ({"k": 0, "m": 1, "lag": 2, "max_iter": 4}, 1.0, 317 / 640, 0.81689937),
+    ],
+    ids=["stationary start", "far start"],
+)
+def test_a_capped_estimate_has_the_mean_of_the_chain_near_the_cap(settings, p, kept, met_alone):
+    # From P(X_0 = 1) = p, E[X_t] = 0.2 + 0.75^t (p - 0.2), and the mean is its average over
+    # l = k, ..., m at the last of l, l + L, ... up to the cap. An enumeration of the paths
+    # gives the same number, and the mean over the pairs that met alone, which is off even
+    # where the chain starts in its stationary law.
+    target = Target(lambda x: np.log(np.where(x[:, 0] == 1, 0.2, 0.8)), vectorize=True)
+
+    def start(rng):
+        return np.array([float(rng.uniform() < p)])
+
+    def z_scores(n, rng):
+        result = Result(run(target, Redraw(), start, range(n), rng=rng, lanes=1024, **settings))
+        assert result.n_replicates == n
+        values = result.estimate(lambda x: x[:, 0], control_variates=False).replicates
+        met = values[np.isfinite(result.meeting_times)]
+        return np.array(
+            [
+                (values.mean() - kept) / stats.sem(values),
+                (met.mean() - met_alone) / stats.sem(met),
+            ]
+        )
+
+    assert_z_scores(z_scores, 10_000, seed=31)
+
+
+def test_censored_pairs_are_listed_as_infinite_and_kept_in_the_estimates():
     result = gaussian_result(n=30, k=3, m=3, lag=1, max_iter=4)
     censored = np.isinf(result.meeting_times)
     assert 0 < result.n_censored == censored.sum() < 30
-    assert result.n_replicates == 30 - result.n_censored
-    assert result.measure.per_replicate(lambda x: x[:, 0]).shape == (result.n_replicates,)
+    assert result.n_replicates == result.n_kept == 30
+    weights = result.measure.per_replicate(lambda x: np.ones(len(x)))
+    np.testing.assert_allclose(weights, np.ones(30), rtol=1e-12)
     with pytest.warns(ConvergenceWarning) as record:  # censored pairs are also late
         result.check()
     assert any("reached max_iter = 4" in str(warning.message) for warning in record)
@@ -307,18 +359,22 @@ def test_censored_pairs_are_listed_as_infinite_and_left_out_of_the_estimates():
         result.check(strict=True)
 
 
-def test_variance_and_quantiles_of_a_censored_run_use_the_pairs_that_met():
-    # 7 of 10 pairs met, each with one atom of weight 1: the moments are those of the 7
-    # values, divided by the 7 replicates that met, not the 10 that ran.
-    met = np.random.default_rng(9).standard_normal((7, 2))
+@pytest.mark.parametrize("excludes", [False, True], ids=["kept", "left out"])
+def test_variance_and_quantiles_of_a_censored_run_use_the_replicates_it_counts(excludes):
+    # 7 of 10 pairs met, each pair with one atom of weight 1: the moments are those of the 10
+    # values, or of the 7 where the censored pairs are left out, divided by their number.
+    values = np.random.default_rng(9).standard_normal((10, 2))
     result = synthetic(
-        [1, 2, 3, 4, 5, 6, 7, -1, -1, -1], np.vstack([met, np.zeros((3, 2))]), max_iter=8
+        [1, 2, 3, 4, 5, 6, 7, -1, -1, -1], values, max_iter=8, excludes_censored=excludes
     )
-    expected = unbiased_variance(met, np.mean(met**2, axis=0))
+    used = values[:7] if excludes else values
+    assert (result.n_replicates, result.n_censored) == (len(used), 3)
+    expected = unbiased_variance(used, np.mean(used**2, axis=0))
     np.testing.assert_allclose(result.var(), expected, rtol=1e-12)
     np.testing.assert_allclose(result.var(), np.diag(result.cov()), rtol=1e-12)
     np.testing.assert_allclose(result.std(), np.sqrt(expected), rtol=1e-12)
-    np.testing.assert_array_equal(result.quantile(0.5), np.median(met, axis=0))
+    median = np.quantile(used, 0.5, axis=0, method="inverted_cdf")
+    np.testing.assert_array_equal(result.quantile(0.5), median)
 
 
 def test_the_summary_reports_every_parameter_and_the_run():
@@ -472,7 +528,7 @@ def test_meeting_time_quantiles_sort_censored_pairs_above_the_cap():
     # 4 of 10 pairs censored: the median is the 5th smallest meeting time, and the 90%
     # and 99% quantiles and the maximum fall on censored pairs. Over the pairs that met,
     # the median was 3.5 and the others at most 6.
-    result = synthetic([1, 2, 3, 4, 5, 6, -1, -1, -1, -1], np.arange(6.0), max_iter=8)
+    result = synthetic([1, 2, 3, 4, 5, 6, -1, -1, -1, -1], np.arange(10.0), max_iter=8)
     values = result.diagnostics()
     assert values["meeting_time_50"] == 5
     for key in ("meeting_time_90", "meeting_time_99", "meeting_time_max"):
@@ -687,7 +743,7 @@ def test_summary_with_no_kept_replicate_shows_nan_quantiles():
         assert np.isnan(summary.table[column]).all()
     assert np.isfinite(summary.table["mean"]).all()
     assert f"all R = {result.n_replicates}; no kept replicate" in repr(summary)
-    with pytest.raises(ValueError, match="at least 2 kept replicates that met, not 0; run with"):
+    with pytest.raises(ValueError, match="at least 2 kept replicates, not 0; run with"):
         result.estimate(np.sin)
     with pytest.raises(ValueError, match="at least 1 kept replicate, not 0"):
         result.w1_bound()
@@ -699,7 +755,8 @@ def test_chains_are_the_averaged_states_of_the_kept_replicates():
     )
     result = Result(replicates)
     chains = result.chains()
-    kept = result.index[np.isfinite(result.meeting_times) & (result.index < 20)]
+    kept = np.arange(20)
+    assert result.n_censored
     assert chains.shape == (len(kept), 4, 2)
     for chain, index in zip(chains, kept, strict=True):
         np.testing.assert_array_equal(chain, replicates.paths[index][0][[3, 7, 11, 15]])
@@ -714,8 +771,7 @@ def test_datatree_holds_the_chains_by_name_replicate_and_time():
         names=["a", "b"],
     )
     posterior = result.to_datatree()["posterior"]
-    kept = result.index[np.isfinite(result.meeting_times) & (result.index < 20)]
-    np.testing.assert_array_equal(posterior["chain"], kept)
+    np.testing.assert_array_equal(posterior["chain"], np.arange(20))
     np.testing.assert_array_equal(posterior["draw"], [3, 7, 11, 15])
     assert list(posterior.data_vars) == result.names
     chains = result.chains()

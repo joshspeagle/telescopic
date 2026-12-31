@@ -1324,7 +1324,7 @@ def pipeline() -> str:
 # between backticks with their shapes; and the methods that read the first two groups.
 HOLDS = (
     (
-        "`measure`: the kept replicates that met",
+        "`measure`: the kept replicates",
         ("`atoms` (N, d)", "`weights` (N,)", "`replicate` (N,)"),
         ("estimate(h)", "quantile(q)", "histogram(dims)"),
     ),

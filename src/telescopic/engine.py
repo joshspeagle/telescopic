@@ -70,7 +70,8 @@ class Settings(NamedTuple):
     thin : int
         Average every ``thin``-th time from ``k``.
     max_iter : int or None
-        The cap: a pair still unmet when :math:`t` reaches it is censored.
+        The cap: a pair still unmet when :math:`t` reaches it is censored. It stops there,
+        and its estimate holds what it recorded up to the cap.
     store : bool
         Whether the run stores the signed measures and distances; meeting-time pilots do
         not.
@@ -105,29 +106,29 @@ class Replicates:
     meeting_time : ndarray of float, shape (R,)
         :math:`\tau = \inf\{t \ge L : X_t = Y_{t-L}\}`, or ``inf`` for a censored pair.
     atoms, weights, owner : ndarrays, shapes (N, d), (N,), (N,)
-        The signed measures of the replicates that met: the atoms, their
+        The signed measures of the replicates: the atoms, their
         weights (each replicate's sum to 1), and the index of the replicate each atom
-        belongs to. Sorted by owner, and within a replicate in record order: by time, and
+        belongs to. A censored pair's bias correction holds its terms up to the cap.
+        Sorted by owner, and within a replicate in record order: by time, and
         at each time the averaged atom first.
     time : ndarray of int32, shape (N,)
         The time :math:`t` of the pair :math:`(X_t, Y_{t-L})` at which each atom was
         recorded; -1 for replicates made without it.
     center : ndarray, shape (R, d), or (R, 0) without ``keep``
-        :math:`c_r = X_k`, each replicate's first averaged state; ``nan`` for a censored
-        pair.
+        :math:`c_r = X_k`, each replicate's first averaged state.
     moments : ndarray, shape (R, p), or (R, 0) without ``keep``
         :math:`\hat\pi_r(x - c_r)`, then :math:`\hat\pi_r` of the products
         :math:`(x - c_r)_i (x - c_r)_j` for ``i, j`` in ``numpy.triu_indices(d)`` up to
-        :math:`d = 100`, or of the squares :math:`(x - c_r)_j^2` above it; ``nan`` for a
-        censored pair. The rows of every replicate, whether its atoms are stored or not.
+        :math:`d = 100`, or of the squares :math:`(x - c_r)_j^2` above it. The rows of
+        every replicate, whether its atoms are stored or not.
     stein : ndarray, shape (R, 2d), or (R, 0)
         With a kernel that carries gradients and ``store``:
         :math:`z_r = \hat\pi_r(G, u \odot G + 1)`, the Stein terms of the constant and
         linear fields of each coordinate, with :math:`G` the gradient of the log-density
         on the kernel's scale :math:`u`
         (:func:`telescopic.control_variates.control_variate_estimate`), from the gradients
-        the kernel computed; ``nan`` for a censored pair. The rows of every replicate,
-        whether its atoms are stored or not; no columns for a kernel without gradients.
+        the kernel computed. The rows of every replicate, whether its atoms are stored or
+        not; no columns for a kernel without gradients.
     distance_owner, distance_time, distance : ndarrays, shape (M,)
         :math:`\lVert X_t - Y_{t-L}\rVert` for each pair, at each time :math:`L \le t < \tau`
         (to the cap for a censored pair).
@@ -151,6 +152,11 @@ class Replicates:
     paths : dict of int to (ndarray, ndarray)
         With ``keep_paths``: the paths of :math:`X` and :math:`Y` of each replicate,
         shapes ``(T + 1, d)`` and ``(T_Y + 1, d)``, where :math:`Y` stops at the meeting.
+    excludes_censored : bool
+        Whether the censored pairs have no estimate, as in files of version 0.5.0 and
+        earlier with a cap: they then have no atoms, and their rows of ``center``,
+        ``moments`` and ``stein`` mean nothing. :class:`~telescopic.Result` leaves such
+        pairs out of its estimates.
     """
 
     seed: SeedSequence
@@ -176,6 +182,7 @@ class Replicates:
     n_outside_support: int = 0
     seconds: float = 0.0
     paths: dict[int, tuple[FloatArray, FloatArray]] = field(default_factory=dict)
+    excludes_censored: bool = False
 
     def __post_init__(self) -> None:
         # Replicates made without times, as by hand, get -1 for each atom, and without
@@ -309,7 +316,8 @@ def run(
         Average every ``thin``-th time from ``k``.
     max_iter : int, optional
         Censor a pair still unmet when :math:`t` reaches ``max_iter``, which must exceed
-        ``max(lag, m)``. ``None`` runs every pair until it meets.
+        ``max(lag, m)``: the pair stops there and keeps what it recorded. ``None`` runs
+        every pair until it meets.
     rng : None, int, numpy.random.SeedSequence or numpy.random.Generator
         The root seed, recorded in the output. Runs of other indices
         with the same ``SeedSequence`` or integer can be merged.
@@ -568,6 +576,9 @@ def merge(parts: Sequence[Replicates]) -> Replicates:
     point the result is bitwise that of one run of all the replicates; for a vectorized
     one it can differ from it as a run with other ``lanes`` does (:func:`run`).
 
+    When a part has ``excludes_censored``, the output has it too and holds no atoms of the
+    censored pairs of any part, so that one rule covers them all.
+
     Parameters
     ----------
     parts : sequence of Replicates
@@ -610,6 +621,9 @@ def merge(parts: Sequence[Replicates]) -> Replicates:
         replace(part, stein=part.stein[:, :width] if len(part.index) else np.zeros((0, width)))
         for part in parts
     ]
+    excludes = any(part.excludes_censored for part in parts)
+    if excludes:
+        parts = [_without_censored(part) for part in parts]
     columns: dict[str, Any] = {}
     for key, names in groups.items():
         order = np.argsort(np.concatenate([getattr(part, key) for part in parts]), kind="stable")
@@ -626,7 +640,15 @@ def merge(parts: Sequence[Replicates]) -> Replicates:
         abandoned=np.unique(np.concatenate([part.abandoned for part in parts])),
         **{name: sum(getattr(part, name) for part in parts) for name in (*COUNTS, "seconds")},
         paths=paths,
+        excludes_censored=excludes,
     )
+
+
+def _without_censored(part: Replicates) -> Replicates:
+    # The part without the atoms of its censored pairs, whose other rows are then not read.
+    rows = np.isin(part.owner, part.index[np.isfinite(part.meeting_time)])
+    names = ("atoms", "weights", "owner", "time")
+    return replace(part, **{name: getattr(part, name)[rows] for name in names})
 
 
 def _seed_key(seed: SeedSequence) -> tuple[Any, ...]:
@@ -657,7 +679,8 @@ def stored_bytes(
     :math:`c`
     distances of 24 bytes (``distance_owner``, ``distance_time`` and ``distance``). This
     is exact when ``thin`` is 1 and :math:`m - k + 1 \ge L`, and an upper bound otherwise,
-    where some terms of the correction have no atoms. With ``store=False`` nothing is
+    where some terms of the correction have no atoms. A pair censored at the cap stores
+    what one that meets at the cap plus 1 does. With ``store=False`` nothing is
     stored. With ``keep``, only the first ``keep`` replicates store atoms and distances,
     and every replicate stores its moments, :math:`8(p + d)` bytes (``center`` and
     ``moments`` of :class:`Replicates`), with :math:`p = d(d + 3)/2` up to :math:`d = 100`
@@ -849,7 +872,8 @@ class _Batch:
         self._record(stepped, compared)
 
     def finish(self) -> IntArray:
-        # Frees the lanes of the pairs that met and reached m, and of censored pairs.
+        # Frees the lanes of the pairs that met and reached m, and of censored pairs, whose
+        # terms at the cap advance has recorded.
         done = (self.tau >= 0) & (self.t >= self.settings.m)
         if self.settings.max_iter is not None:
             done |= (self.tau < 0) & (self.t >= self.settings.max_iter)
@@ -860,14 +884,10 @@ class _Batch:
                 second = self.second[lanes]
                 if self.full:
                     second = second[:, *_pairs(self.center.shape[1])]
-                center, sums = self.center[lanes], np.hstack([self.first[lanes], second])
-                censored = self.tau[lanes] < 0
-                center[censored], sums[censored] = np.nan, np.nan
-                self.reduced.add(self.replicate[lanes], center, sums)
+                sums = np.hstack([self.first[lanes], second])
+                self.reduced.add(self.replicate[lanes], self.center[lanes], sums)
             if self.stein.shape[1]:
-                stein = self.stein[lanes]
-                stein[self.tau[lanes] < 0] = np.nan
-                self.steins.add(self.replicate[lanes], stein)
+                self.steins.add(self.replicate[lanes], self.stein[lanes])
             self.replicate[lanes] = -1
             self.n_finished += len(lanes)
             self.unflushed += len(lanes)
@@ -898,12 +918,11 @@ class _Batch:
         during = requested is None
         abandoned = np.sort(self.replicate[self.active]) if not during else index[:0]
         finished = index if during else None  # whose rows leave; the others stay
-        owner, atoms, weights, times = self.atoms.join(index[tau >= 0], finished)
+        keep = index if during or len(abandoned) else None
+        owner, atoms, weights, times = self.atoms.join(keep, finished)
         _, center, moments = self.reduced.join()
         _, stein = self.steins.join()
-        distance_owner, distance_time, distance = self.distances.join(
-            index if during or len(abandoned) else None, finished
-        )
+        distance_owner, distance_time, distance = self.distances.join(keep, finished)
         zero_density = np.array(self.zero_density, dtype=np.int64)
         counts = {name: getattr(self.target, name) for name in COUNTS}
         paths = {}

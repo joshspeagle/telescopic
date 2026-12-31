@@ -72,8 +72,10 @@ not evaluate gradients are plain once loaded, since their gradients would need t
 target. Loading a file whose schema is newer
 than the installed telescopic's raises `ValueError`. The file names the estimator family
 of the result, and a file of a family the installed telescopic does not know raises
-`ValueError` naming it. Files written before the times of the {term}`atoms <atom>` were stored load with
-those times rebuilt exactly from their settings and meeting times.
+`ValueError` naming it. A file saved by version 0.5.0 or earlier holds no estimate of its
+{term}`censored pairs <censored pair>`. A result loaded from it leaves them out, and so does
+a result that merges or resumes it, for the censored pairs of every part. Files written
+before the times of the {term}`atoms <atom>` were stored load with those times rebuilt exactly from their settings and meeting times.
 
 ```{code-cell} python
 import tempfile
@@ -151,7 +153,7 @@ initial distribution it fits ([The automatic mode](kernels.md#the-automatic-mode
 run of telescopic 0.1.0's default kernel, the random walk, resumes with
 `kernel="rwmh"`. A result merged from runs made apart continues above the highest index
 any of them requested, so the gaps between them stay free for other runs. Replicates that a cap
-censored are kept and never rerun.
+censored keep what they recorded and are never rerun.
 
 On the same type of CPU with the same BLAS and library versions, and with a log-density
 evaluated point by point, a resumed run's replicates are bitwise those of one

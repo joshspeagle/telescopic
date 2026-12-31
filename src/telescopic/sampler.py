@@ -595,8 +595,9 @@ class CoupledSampler:
             Average every ``thin``-th state from ``k``: 1 on the first
             call, and the first call's value on later ones.
         max_iter : int, optional
-            Censor pairs still unmet at this time. ``None`` runs every pair until it
-            meets on the first call, and keeps the first call's cap on later ones.
+            Censor pairs still unmet at this time, which stop there and stay in the
+            estimates with what they recorded. ``None`` runs every pair until it meets on
+            the first call, and keeps the first call's cap on later ones.
         keep : int, optional
             Store the signed measures and distances of the replicates of index below
             ``keep`` only, and the moments of every replicate, from which the mean, the
@@ -631,8 +632,9 @@ class CoupledSampler:
         -------
         Result
             Unbiased for an ``n_replicates`` fixed in advance and no ``max_iter``, under the
-            conditions of :doc:`/theory`. A cap that leaves pairs unmet biases it and
-            warns. A Ctrl-C interrupts the run, which leaves it consistent and flagged ``interrupted``;
+            conditions of :doc:`/theory`. A cap that leaves pairs unmet gives it the bias
+            of one chain after about ``max_iter - lag`` steps, and warns. A Ctrl-C
+            interrupts the run, which leaves it consistent and flagged ``interrupted``;
             extending a run after looking at it keeps consistency, not exact unbiasedness.
 
         Examples
@@ -1150,7 +1152,8 @@ def sample(
     thin : int, optional
         Average every ``thin``-th state from ``k``; ``None`` averages every state.
     max_iter : int, optional
-        Censor pairs still unmet at this time; ``None`` runs every pair until it meets.
+        Censor pairs still unmet at this time, which stop there and stay in the estimates
+        with what they recorded; ``None`` runs every pair until it meets.
     keep : int, optional
         Store the signed measures of the replicates of index below ``keep`` only, and the
         moments of every replicate; see :meth:`CoupledSampler.run`. ``None`` stores every
@@ -1188,7 +1191,8 @@ def sample(
     -------
     Result
         Its estimates are unbiased without ``max_iter``, under the conditions of
-        :doc:`/theory`. A cap that leaves pairs unmet biases them and warns. A Ctrl-C
+        :doc:`/theory`. A cap that leaves pairs unmet gives them the bias of one chain
+        after about ``max_iter - lag`` steps, and warns. A Ctrl-C
         interrupts the run, which leaves them consistent and flags the result
         ``interrupted``. It warns about the conditions listed under Warnings, in
         :doc:`/reference/warnings`. An error during the replicates is raised with the result of those finished before it as its attribute
@@ -1208,7 +1212,7 @@ def sample(
     >>> result.n_replicates, result.mean().value.shape
     (50, (2,))
     """
-    # Checked before tuning: the estimates and the summary need 2 replicates that met.
+    # Checked before tuning: the estimates and the summary need 2 replicates.
     integer("n_replicates", n_replicates, minimum=2)
     sampler = CoupledSampler(
         log_prob,

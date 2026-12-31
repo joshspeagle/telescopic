@@ -196,7 +196,7 @@ Kernel-specific tests:
   - distances are recorded for $L \le t < \tau$.
 - **Refill:** with $R > B$ lanes, every requested index is run exactly once, and per-replicate results do not depend on $B$ (1, 7, 64) for a point-by-point target, bitwise. This is the invariance contract of R-EXEC-2, extended to a kernel with variable draw counts (RWMH `"maximal"`), and to MALA and HMC in M6.
 - **Censoring:**
-  - with `max_iter`, unmet pairs are returned as censored, never dropped, and `max_iter` $\le \max(L, m)$ raises;
+  - with `max_iter`, unmet pairs are returned as censored with the atoms, moments and Stein terms recorded up to the cap, and `max_iter` $\le \max(L, m)$ raises;
   - a pair past the slow-pair threshold triggers the one-time `ConvergenceWarning`;
   - the monitor's `Status` names the unmet replicate that has run longest, and $-1$ when no pair is unmet.
 - **Pilot mode:** `k=0, m=0, store=False` returns meeting times only.
@@ -211,7 +211,7 @@ Kernel-specific tests:
 - **Repr:** `repr(result)` is the one line of stored fields of §7.1, and echoing it leaves the diagnostics uncomputed.
 - **Summary:** `summary()` contains the fields of §7.3 and converts with `to_dict()`. `to_pandas()` is skipped without pandas.
 - **Merging:** `merge` rejects different configurations and overlapping indices, and its output equals one run over the union of indices.
-- **Censored replicates** are excluded from estimates and from $R$, and listed with meeting time `inf`; `var`, `std` and `quantile` divide by the $R$ replicates that met. An estimate that needs more replicates that met than the run has raises, censored pairs not counted: 2 for `mean`, `cov` and `var`, 1 for `quantile`.
+- **Censored replicates** stay in the estimates and in $R$, and are listed with meeting time `inf`. On a two-state chain whose pairs move independently, the mean of a capped run is the exact mean of the chain near the cap, from a stationary start and from a far one, and the mean over the pairs that met alone is the other number that an enumeration gives. Where a file from before schema 4 excludes them, `var`, `std` and `quantile` divide by the $R$ replicates that met. An estimate that needs more replicates than the result has raises: 2 for `mean`, `cov` and `var`, 1 for `quantile`.
 - **Output shapes:** an `h` whose output is not `(n,)` or `(n, p)` raises.
 - **Interrupted results** say in `summary()` that their estimates are consistent, not exactly unbiased.
 
@@ -311,6 +311,7 @@ Kernel-specific tests:
 - **IO:**
   - `save` and `load` round-trip every field, including the measure and the seed;
   - a file from a future schema version raises;
+  - a file from before schema 4 leaves its censored pairs out, with the warning that says so, and a merge with it leaves out those of every part;
   - the tuning report's reference marginal round-trips bitwise, with float64 arrays, and a file without one loads `None`;
   - a `TuningReport` refuses a malformed `marginal`, naming it (in `tests/test_tuning.py`);
   - no pickle is used (`allow_pickle=False`).

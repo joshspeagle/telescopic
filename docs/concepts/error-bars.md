@@ -41,7 +41,7 @@ estimates the means, the variances, the standard deviations and, up to 100 dimen
 the covariance from every replicate, and the other estimates from the kept ones
 ([Two sets of replicates](../guide/estimates.md#two-sets-of-replicates)). An interval
 then takes its degrees of freedom from the replicates behind its estimate: those of
-{meth}`~telescopic.Result.estimate` are the number of kept replicates that met, less 1.
+{meth}`~telescopic.Result.estimate` are the number of kept replicates, less 1.
 
 ## What replaces a judgment of convergence
 

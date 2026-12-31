@@ -138,8 +138,9 @@ the tail of the meeting times without waiting for it, and
 **Fix.** Look at the kernel ([Choose a kernel](kernels.md)) and the initial distribution
 ([Choosing one](initial-distribution.md#choosing-one)). A first Ctrl-C returns the
 replicates that started ([Interrupting a run](parallel.md#interrupting-a-run)).
-`max_iter` bounds the wait, but censors the pairs still unmet at it, which biases the
-estimates ([Censored pairs](../reference/warnings.md#censored-pairs-censored)).
+`max_iter` bounds the wait. The pairs still unmet at it stop there, which gives the estimates
+the bias of one chain after more than `max_iter - lag` steps
+([Censored pairs](../reference/warnings.md#censored-pairs-censored)).
 
 ### MALA or HMC meets far more slowly than the random walk
 

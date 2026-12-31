@@ -196,8 +196,7 @@ glue(
     "budget_text",
     Markdown(
         f"The estimate of $E[v]$ is {z:.1f} standard errors from 0, and {neck}."
-        f" {warnings_text(budget)} Pairs that reached the cap, left out of the"
-        f" estimates: {budget.n_censored}."
+        f" {warnings_text(budget)} Pairs that stopped at the cap: {budget.n_censored}."
     ),
     display=False,
 )

@@ -39,12 +39,23 @@ def assert_z_scores(z_scores, n, seed):
         assert rerun <= 4, f"|z| = {largest:.2f}, then {rerun:.2f} with 4n draws"
 
 
-def synthetic(meeting_times, values, *, k=0, m=None, lag=1, max_iter=None, tuning=None):
-    # One atom of weight 1 per replicate that met: its estimate is its value. A meeting
-    # time of -1 marks a censored pair. m is k unless given.
+def synthetic(
+    meeting_times,
+    values,
+    *,
+    k=0,
+    m=None,
+    lag=1,
+    max_iter=None,
+    tuning=None,
+    excludes_censored=False,
+):
+    # One atom of weight 1 per replicate: its estimate is its value. A meeting time of -1
+    # marks a censored pair, which has no atom with excludes_censored, as in the files that
+    # left such pairs out. m is k unless given.
     tau = np.asarray(meeting_times, dtype=np.float64)
     tau[tau < 0] = np.inf
-    met = np.flatnonzero(np.isfinite(tau))
+    owner = np.flatnonzero(np.isfinite(tau)) if excludes_censored else np.arange(len(tau))
     values = np.asarray(values, dtype=np.float64)
     return Result(
         Replicates(
@@ -52,14 +63,15 @@ def synthetic(meeting_times, values, *, k=0, m=None, lag=1, max_iter=None, tunin
             settings=Settings(k, k if m is None else m, lag, max_iter=max_iter),
             index=np.arange(len(tau)),
             meeting_time=tau,
-            atoms=values[met] if values.ndim == 2 else values[met, None],
-            weights=np.ones(len(met)),
-            owner=met,
+            atoms=values[owner] if values.ndim == 2 else values[owner, None],
+            weights=np.ones(len(owner)),
+            owner=owner,
             distance_owner=np.zeros(0, dtype=np.int64),
             distance_time=np.zeros(0, dtype=np.int64),
             distance=np.zeros(0),
             zero_density=np.zeros(0, dtype=np.int64),
             requested=np.arange(len(tau)),
+            excludes_censored=excludes_censored,
         ),
         tuning=tuning,
     )

@@ -50,10 +50,12 @@ def control_variate_estimate(
 
     .. math:: a_r^{\mathrm{cv}} = a_r - z_r \hat b^{(-I)}, \qquad r \in I,
 
-    so that :math:`\mathbb E[a_r^{\mathrm{cv}}] = \mathbb E[a_r]` exactly when no pair
-    was censored. The weights are the least-squares coefficients of :math:`a` on
-    :math:`(1, z)`, for each column of :math:`h`, kept only where their exact
-    leave-one-out error is below that of the mean alone. They are 0 for a fold whose
+    so that :math:`\mathbb E[a_r^{\mathrm{cv}}] = \mathbb E[a_r]` exactly without
+    ``max_iter``. With it, the adjusted replicates have the bias of one chain after more
+    than ``max_iter - lag`` steps, as the plain ones do: it is that of :math:`h` less the
+    fitted combination of the Stein terms. The weights are the least-squares
+    coefficients of :math:`a` on :math:`(1, z)`, for each column of :math:`h`, kept only
+    where their exact leave-one-out error is below that of the mean alone. They are 0 for a fold whose
     design has a leverage of 1, or whose mean of :math:`z` is far from 0 in some
     column: beyond the Student-t quantile at which, were the Stein terms normal, a run
     would raise this in any fold or column with probability at most :math:`10^{-3}`;
@@ -273,7 +275,7 @@ def _plain_reason(result: Result) -> str:
 
 def _stored_terms(result: Result) -> FloatArray | None:
     # The Stein terms that the engine summed from the kernel's gradients, of the kept
-    # replicates that met; None where the kernel carried no gradients, or the file that
+    # replicates; None where the kernel carried no gradients, or the file that
     # held the result did not hold them.
     stored = result._replicates.stein
     if not stored.shape[1]:

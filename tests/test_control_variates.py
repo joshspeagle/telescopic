@@ -490,7 +490,7 @@ def test_the_kernels_stein_terms_equal_those_of_the_targets_gradients(run):
 
 def test_kept_stein_terms_are_right_where_lanes_are_reused_and_pairs_are_censored():
     # 40 replicates on 8 lanes, so that each lane runs several, from a wide start with a
-    # cap that censors some pairs, whose rows are nan and are skipped.
+    # cap that censors some pairs, whose sums stop at the cap.
     target = Target(gaussian_log_prob, gaussian_grad, vectorize=True)
     replicates = engine.run(
         target,
@@ -506,7 +506,7 @@ def test_kept_stein_terms_are_right_where_lanes_are_reused_and_pairs_are_censore
     )
     result = Result(replicates)
     assert result.n_censored
-    assert np.isnan(replicates.stein[~np.isfinite(replicates.meeting_time)]).all()
+    assert result.n_replicates == 40
     np.testing.assert_allclose(_stored_terms(result), _stein_terms(result, target), atol=1e-12)
 
 
