@@ -1,4 +1,4 @@
-"""The line check: a gradient against changes of its log-density along lines between draws."""
+"""The line check: a gradient against changes of its log-density along lines between states."""
 
 from __future__ import annotations
 
@@ -7,32 +7,43 @@ import copy
 import numpy as np
 
 from telescopic._gradient_check import EPS64, SAFETY, ULPS, _Recorder
-from telescopic._random import LINE_CHECK, replicate_generator
-from telescopic._types import Distribution, FloatArray, IntArray
-from telescopic.diagnostics import LineCheck
-from telescopic.initial import draw
+from telescopic._types import FloatArray, IntArray
+from telescopic.diagnostics import UNSETTLED, LineCheck
 from telescopic.kernels.base import Kernel
 from telescopic.target import Target
 from telescopic.warps.pullback import _PullbackTarget, _scale
 
-# A jump whose surface splits the target's mass into p and 1 - p lies on a line between two
-# draws with probability 2 p (1 - p). So 32 lines meet one with p = 0.05 with probability
-# 1 - (1 - 0.095)^32 = 0.96, and one with p = 0.1 with probability 0.998.
-LINES = 32
-# The tolerance of an integral, from the misfit b of each interval of its line (_integrals),
-# is the lesser of MARGIN sum(b) and SPREAD sqrt(sum(b^2)). Where the gradient jumps once in
-# an interval, as at a kink of the log-density, the error of the integral there is at most
-# 0.71 b, and 0 on average over the place of the jump. So the error stays below the first,
-# and below the second, the smaller one with many kinks, except with probability
-# 2 exp(-SPREAD^2) = 3e-11 for independent places (Hoeffding's inequality).
-MARGIN = 2
+# The sampler joins STATES states of each of CHAINS chains to those of another chain. A
+# surface of jumps that splits the target's mass into p and 1 - p is crossed by a line
+# between two independent draws with probability 2 p (1 - p). So 128 lines meet one with
+# p = 0.02 with probability 1 - (1 - 0.0392)^128 = 0.994, and one with p = 0.01 with 0.92.
+# The states of a chain are k / SPACING steps apart. On normal targets in 1 to 10 dimensions
+# the lines then crossed half-spaces of p = 0.005 to 0.02 at the rate of independent draws,
+# and at a lower one, 0.83 for 0.92, with states k / 6 apart in 1 dimension. The chains take
+# 64 * 2 k steps, an eighth of 100 replicates to m = 10 k.
+CHAINS, STATES, SPACING = 64, 4, 3
+# Lines compared together. A group with a line that fails or does not settle is the last,
+# since it decides the check.
+GROUP = 32
+# The tolerance of an integral is SPREAD sqrt(sum(b^2)), with b the misfit of each interval of
+# its line (_integrals). Where the gradient jumps once in an interval, as at a kink of the
+# log-density, the error of the integral there is at most 0.71 b, and 0 on average over the
+# place of the jump. The tolerance is then a bound for up to 49 such intervals, and with more
+# of them fails with probability at most 2 exp(-SPREAD^2) = 3e-11 where their places are
+# independent (Hoeffding's inequality). It bounds nothing where the gradient has a structure
+# finer than the points, which its values there do not show. So a line that fails is
+# integrated again from PIECES equal pieces, and the second integral decides. On 10,240 lines
+# of the test suite's banana, whose warp bends finely, one piece failed 14 lines and 8 pieces
+# 7, with gaps up to 1.4 times the tolerance, and 16 pieces none, with gaps up to 0.54.
 SPREAD = 5
-# A line is refined while this tolerance exceeds PER_POINT nats for each point evaluated on
-# it, or the rounding, and at most to CAP points. Where it stays above LARGEST the line is
-# not settled, which counts against the control variates.
-PER_POINT = 3e-6
+PIECES = 16
+# A line is refined while this tolerance exceeds the rounding and PER_POINT nats for each
+# point evaluated on it, or UNSETTLED / 2, and at most to CAP points. A line whose tolerance
+# stays above UNSETTLED is not settled, which counts against the control variates. A jump
+# that the tolerance hides then changes the density by at most 1%, which moves the mean of a
+# normal target by at most 0.004 standard deviations.
+PER_POINT = 3e-5
 CAP = 2048
-LARGEST = 0.01
 BATCH = 256  # points evaluated together, as many as a run's lanes
 
 # The Gauss-Lobatto rule of 5 points on [0, 1]. It has the ends of its interval, which
@@ -69,36 +80,51 @@ class _Slopes:
         self.rounding = np.zeros(len(x))
         self.positive = True
 
-    def __call__(self, line: IntArray, s: FloatArray) -> tuple[FloatArray, FloatArray]:
-        values, slopes = np.empty(s.size), np.empty(s.size)
+    def __call__(self, line: IntArray, s: FloatArray) -> FloatArray:
+        # The slopes at the shares s of the given lines, a row for each.
+        slopes = np.empty(s.size)
         line, flat = np.repeat(line, s.shape[1]), s.ravel()
         for first in range(0, len(flat), BATCH):
             rows = slice(first, first + BATCH)
             u, v = self.u[line[rows]], self.v[line[rows]]
             u = u + flat[rows, None] * v
-            values[rows], grad = self.target.log_prob_and_grad(u)
+            values, grad = self.target.log_prob_and_grad(u)
+            self._note(values)
             slopes[rows] = np.einsum("ij,ij->i", grad, v)
             eps = np.finfo(f"f{self.recorder.itemsizes[-1]}").eps
             error = np.abs(grad) * (eps * np.abs(v) + EPS64 * np.abs(u))
             np.maximum.at(self.rounding, line[rows], ULPS * error.sum(axis=1))
+        return slopes.reshape(s.shape)
+
+    def ends(self, line: IntArray, needs_grad: bool) -> tuple[FloatArray, FloatArray]:
+        # The log-densities at the two ends of the lines, from the function that the chains
+        # use: a kernel without gradients uses log_prob.
+        u = np.concatenate([self.u[line], self.u[line] + self.v[line]])
+        values = self.target.log_prob_and_grad(u)[0] if needs_grad else self.target.log_prob(u)
+        self._note(values)
+        return values[: len(line)], values[len(line) :]
+
+    def _note(self, values: FloatArray) -> None:
         self.positive &= bool((values > -np.inf).all()) and not self.base.n_outside_support
-        return values.reshape(s.shape), slopes.reshape(s.shape)
 
 
 def _integrals(
-    slopes: _Slopes, line: IntArray, values: FloatArray, rounding: FloatArray
+    slopes: _Slopes, asked: IntArray, rounding: FloatArray, pieces: int
 ) -> tuple[FloatArray, FloatArray]:
-    # The integral of the slope along each line, from the values at its _NODES, and its
-    # tolerance. Each interval is compared with its two halves: its misfit is the mean
-    # distance of their values from the polynomial through its own. The two integrals can
-    # agree by accident where the gradient jumps, but not all these values. The log-density
-    # does not enter, so that the integral stays independent of the change that it is
-    # compared with.
-    n = len(rounding)
-    total, misfit, square, used = np.zeros(n), np.zeros(n), np.zeros(n), np.full(n, len(_NODES))
-    left, width = np.zeros(len(line)), np.ones(len(line))
+    # The integral of the slope along the lines asked for and its tolerance, from intervals
+    # that start as equal pieces; rounding is that of the log-density of every line. Each
+    # interval is compared with its two halves: its misfit is the mean distance of their
+    # values from the polynomial through its own. The two integrals can agree by accident
+    # where the gradient jumps, but not all these values. The log-density does not enter, so
+    # that the integral stays independent of the change that it is compared with.
+    n, line = len(rounding), np.repeat(asked, pieces)
+    left = np.tile(np.arange(pieces) / pieces, len(asked))
+    width = np.full(len(line), 1 / pieces)
+    values = slopes(line, left[:, None] + width[:, None] * _NODES)
+    used = len(_NODES) * np.bincount(line, minlength=n)
+    total, square = np.zeros(n), np.zeros(n)
     while len(line) and slopes.positive:
-        new = slopes(line, left[:, None] + width[:, None] * _HALVES[_NEW])[1]
+        new = slopes(line, left[:, None] + width[:, None] * _HALVES[_NEW])
         used += len(_NEW) * np.bincount(line, minlength=n)
         ends = values[:, [0, 2, 2, 4]]
         halves = np.column_stack([ends[:, 0], new[:, :3], ends[:, 1:3], new[:, 3:], ends[:, 3]])
@@ -106,97 +132,102 @@ def _integrals(
         off = width * (np.abs(halves - values @ _PREDICT) @ _HALF_WEIGHTS)
         # An interval of a line above its goal is halved again where its misfit is above half
         # its share of the goal, if the cap allows it for all such intervals of the line.
-        goal = np.maximum(PER_POINT * used, rounding)
-        reached = _tolerance(
-            misfit + np.bincount(line, off, n), square + np.bincount(line, off**2, n)
-        )
+        goal = np.minimum(PER_POINT * used, UNSETTLED / 2)
+        goal = np.maximum(goal, rounding + slopes.rounding)
+        reached = SPREAD * np.sqrt(square + np.bincount(line, off**2, n))
         share = goal / (SPREAD * np.sqrt(np.maximum(np.bincount(line, minlength=n), 1)))
         again = (reached > goal)[line] & (off > share[line] / 2)
         again &= (used + 2 * len(_NEW) * np.bincount(line[again], minlength=n) <= CAP)[line]
         total += np.bincount(line[~again], part[~again], n)
-        misfit += np.bincount(line[~again], off[~again], n)
         square += np.bincount(line[~again], off[~again] ** 2, n)
         left, width = left[again], width[again] / 2
         left = np.concatenate([left, left + width])
         width, line = np.tile(width, 2), np.tile(line[again], 2)
         values = np.concatenate([halves[again, :5], halves[again, 5:]])
-    return total, _tolerance(misfit, square)
+    return total[asked], SPREAD * np.sqrt(square[asked])
 
 
-def _tolerance(misfit: FloatArray, square: FloatArray) -> FloatArray:
-    # From the sum of the misfits of each line's intervals, and that of their squares.
-    tolerance: FloatArray = np.minimum(MARGIN * misfit, SPREAD * np.sqrt(square))
-    return tolerance
+def _compare(
+    slopes: _Slopes, line: IntArray, needs_grad: bool, rounding: float
+) -> tuple[FloatArray, FloatArray]:
+    # The gap between the two sides on each of the lines, and its tolerance; nothing once a
+    # density of 0 is met. rounding is the log-density's, as a share of its size.
+    first, last = slopes.ends(line, needs_grad)
+    gap, tolerance, rounded = (np.zeros(len(slopes.u)) for _ in range(3))
+    size = np.maximum(np.maximum(np.abs(first), np.abs(last)), 1)
+    rounded[line] = max(rounding, ULPS * EPS64) * size
+    change = np.zeros(len(slopes.u))
+    if slopes.positive:
+        change[line] = last - first
+    asked = line
+    for pieces in (1, PIECES):
+        total, own = _integrals(slopes, asked, rounded, pieces)
+        gap[asked] = np.abs(change[asked] - total)
+        tolerance[asked] = own + SAFETY * (rounded + slopes.rounding)[asked]
+        asked = asked[gap[asked] > tolerance[asked]]
+        if not len(asked):
+            break
+    return gap[line], tolerance[line]
 
 
-# Spec section 4.4.
-def check_lines(
-    target: Target,
-    kernel: Kernel,
-    initial: Distribution,
-    ends: FloatArray,
-    seed: np.random.SeedSequence,
-    rounding: float,
-) -> LineCheck:
-    # Whether, on the kernel's scale, the change of the log-density along LINES lines is
-    # the integral of the gradient, which gives the Stein terms their mean of 0. The lines
-    # join pairs of ends, the states where the pilot's pairs stopped, and draws of the
-    # initial distribution where these are too few. rounding is the log-density's as a
-    # share of its size, as the target check measured it.
-    generator = replicate_generator(seed, LINE_CHECK, 0)
-    ndim = ends.shape[1]
-    points = generator.permutation(ends)[: 2 * LINES]
-    missing = 2 * LINES - len(points)
-    points = np.vstack([points, *(draw(initial, generator, ndim)[None] for _ in range(missing))])
-    x, y = points[:LINES], points[LINES:]
-    slopes = _Slopes(target, kernel, x, y)
-    # Lines of no length, as from a start at one point, compare nothing.
-    line = np.flatnonzero(np.isfinite(slopes.v).all(axis=1) & (slopes.v != 0).any(axis=1))
-    if not len(line):
-        return _record("its lines have no length, as from a start at one point", 0)
+# Spec section 4.4a.
+def check_lines(target: Target, kernel: Kernel, ends: FloatArray, rounding: float) -> LineCheck:
+    # Whether, on the kernel's scale, the change of the log-density along the lines between
+    # the pairs of ends, (n, 2, d), is the integral of the gradient, which gives the Stein
+    # terms their mean of 0. rounding is the log-density's as a share of its size, as the
+    # target check measured it.
+    slopes = _Slopes(target, kernel, ends[:, 0], ends[:, 1])
+    # Lines of no length, as from chains that never moved, compare nothing.
+    lines = np.flatnonzero(np.isfinite(slopes.v).all(axis=1) & (slopes.v != 0).any(axis=1))
+    gap, tolerance = np.empty(0), np.empty(0)
+    reason = "" if len(lines) else "the lines of the check have no length, as where no chain moved"
     try:
         with slopes.target._nan_outside():
-            values, slope = slopes(line, np.tile(_NODES, (len(line), 1)))
-            if not kernel.needs_grad and target._log_prob_and_grad is not None:
-                # The chains then use log_prob, whose values these must be.
-                u, v = slopes.u[line], slopes.v[line]
-                values[:, 0], values[:, -1] = map(slopes.target.log_prob, (u, u + v))
-            size = np.zeros(LINES)
-            size[line] = np.maximum(np.abs(values[:, 0]), np.abs(values[:, -1]))
-            rounded = max(rounding, ULPS * EPS64) * np.maximum(size, 1)
-            total, tolerance = _integrals(slopes, line, slope, rounded + slopes.rounding)
+            while not reason and len(gap) < len(lines):
+                group = lines[len(gap) : len(gap) + GROUP]
+                new = _compare(slopes, group, kernel.needs_grad, rounding)
+                gap, tolerance = np.append(gap, new[0]), np.append(tolerance, new[1])
+                reason = _reason(slopes, gap, tolerance)
     except Exception as exception:
         exception.add_note(
             "raised in the check of the gradient along lines, which evaluates the log-density "
-            "and its gradient between draws before the run; check_grad=False turns it off"
+            "and its gradient between states of the chain before the run; check_grad=False "
+            "turns it off"
         )
         raise
-    n = slopes.base.n_log_prob
+    if not slopes.positive or slopes.base.n_grad_zeroed:
+        gap = tolerance = np.empty(0)  # they mean nothing there
+    return LineCheck(ends[lines], gap, tolerance, slopes.base.n_log_prob, reason)
+
+
+def join_checks(checks: list[LineCheck | None]) -> LineCheck | None:
+    # The check of a run joined from parts with these: control variates need every part to
+    # have passed its own. None where none has one.
+    held = [check for check in checks if check is not None]
+    failed = next((check for check in held if check.reason), None)
+    if failed is not None or len(held) in (0, len(checks)):
+        return failed or next(iter(held), None)
+    empty = np.empty(0)
+    return LineCheck(held[0].ends[:0], empty, empty, 0, "one part of the run checked no gradient")
+
+
+def _reason(slopes: _Slopes, gap: FloatArray, tolerance: FloatArray) -> str:
+    # Why the lines compared so far speak against the control variates, or "".
     if not slopes.positive:
-        return _record("the density is 0, or a finite penalty, on a line between two draws", n)
+        return "the density is 0, or a finite penalty, on a line between two states"
     if slopes.base.n_grad_zeroed:
-        return _record("the gradient is not finite on a line between two draws", n)
-    gap = np.abs(values[:, -1] - values[:, 0] - total[line])
-    tolerance = (tolerance + SAFETY * (rounded + slopes.rounding))[line]
-    failed, unsettled = int((gap > tolerance).sum()), int((tolerance > LARGEST).sum())
-    worst = int(np.argmax(gap / tolerance))
-    reason = ""
-    if failed:
-        reason = (
-            f"on {failed} of {len(line)} lines between draws the change of the log-density is "
-            f"not the integral of its gradient, by {gap[worst]:.2g} nats on one, so the "
+        return "the gradient is not finite on a line between two states"
+    n, failed = len(gap), gap > tolerance
+    if failed.any():
+        return (
+            f"on {failed.sum()} of {n} lines the change of the log-density is not the integral "
+            f"of its gradient, by {gap[np.argmax(gap / tolerance)]:.2g} nats on one, so the "
             "density has a jump or the gradient is wrong"
         )
-    elif unsettled:
-        reason = (
-            f"the integral of the gradient is not known to {LARGEST:g} nats on {unsettled} of "
-            f"{len(line)} lines between draws, as with many kinks or values that round"
+    unsettled = int((tolerance > UNSETTLED).sum())
+    if unsettled:
+        return (
+            f"the integral of the gradient is not known to {UNSETTLED:g} nats on {unsettled} of "
+            f"{n} lines, as with many kinks or values that round"
         )
-    at = np.stack([x[line[worst]], y[line[worst]]])
-    largest, limit = float(gap[worst]), float(tolerance[worst])
-    return LineCheck(len(line), failed, unsettled, largest, limit, at, n, reason)
-
-
-def _record(reason: str, n_evaluations: int) -> LineCheck:
-    # A check that compared no line.
-    return LineCheck(0, 0, 0, np.nan, np.nan, np.zeros((2, 0)), n_evaluations, reason)
+    return ""

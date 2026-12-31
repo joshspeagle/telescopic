@@ -129,8 +129,6 @@ class Replicates:
         (:func:`telescopic.control_variates.control_variate_estimate`), from the gradients
         the kernel computed. The rows of every replicate, whether its atoms are stored or
         not; no columns for a kernel without gradients.
-    last : ndarray, shape (R, d), or (R, 0) with ``store``
-        The state of :math:`X` when each pair of a meeting-time pilot stopped.
     distance_owner, distance_time, distance : ndarrays, shape (M,)
         :math:`\lVert X_t - Y_{t-L}\rVert` for each pair, at each time :math:`L \le t < \tau`
         (to the cap for a censored pair).
@@ -178,7 +176,6 @@ class Replicates:
     center: FloatArray = field(default_factory=lambda: np.zeros((0, 0)))
     moments: FloatArray = field(default_factory=lambda: np.zeros((0, 0)))
     stein: FloatArray = field(default_factory=lambda: np.zeros((0, 0)))
-    last: FloatArray = field(default_factory=lambda: np.zeros((0, 0)))
     n_log_prob: int = 0
     n_grad: int = 0
     n_grad_zeroed: int = 0
@@ -198,8 +195,6 @@ class Replicates:
             self.moments = np.zeros((len(self.index), 0))
         if not self.stein.shape[1]:
             self.stein = np.zeros((len(self.index), 0))
-        if not self.last.shape[1]:
-            self.last = np.zeros((len(self.index), 0))
 
     @property
     def stopped(self) -> FloatArray:
@@ -610,7 +605,7 @@ def merge(parts: Sequence[Replicates]) -> Replicates:
                 f"cannot merge runs of dimensions {first.atoms.shape[1]} and {part.atoms.shape[1]}"
             )
     groups = {
-        "index": ("index", "meeting_time", "center", "moments", "stein", "last"),
+        "index": ("index", "meeting_time", "center", "moments", "stein"),
         "owner": ("owner", "atoms", "weights", "time"),
         "distance_owner": ("distance_owner", "distance_time", "distance"),
         "zero_density": ("zero_density",),
@@ -803,8 +798,6 @@ class _Batch:
         stein = 2 * ndim if settings.store and kernel.needs_grad else 0
         self.stein = np.zeros((lanes, stein))
         self.steins = _Chunks(integers, np.zeros((0, stein)))
-        # Without store, a pilot's: X when each pair stopped, where the target has mass.
-        self.lasts = _Chunks(integers, np.zeros((0, 0 if settings.store else ndim)))
         # Rows a block of the products holds: its temporaries take at most a few MiB.
         self.block = max(1, BLOCK // max(1, self.second[0].size))
 
@@ -895,8 +888,6 @@ class _Batch:
                 self.reduced.add(self.replicate[lanes], self.center[lanes], sums)
             if self.stein.shape[1]:
                 self.steins.add(self.replicate[lanes], self.stein[lanes])
-            if not self.settings.store:
-                self.lasts.add(self.replicate[lanes], self.x.x[lanes])
             self.replicate[lanes] = -1
             self.n_finished += len(lanes)
             self.unflushed += len(lanes)
@@ -931,7 +922,6 @@ class _Batch:
         owner, atoms, weights, times = self.atoms.join(keep, finished)
         _, center, moments = self.reduced.join()
         _, stein = self.steins.join()
-        _, last = self.lasts.join()
         distance_owner, distance_time, distance = self.distances.join(keep, finished)
         zero_density = np.array(self.zero_density, dtype=np.int64)
         counts = {name: getattr(self.target, name) for name in COUNTS}
@@ -959,7 +949,6 @@ class _Batch:
             center=center,
             moments=moments,
             stein=stein,
-            last=last,
             **{name: counts[name] - n for name, n in self.counts.items()},
             seconds=now - self.since,
             paths=paths,

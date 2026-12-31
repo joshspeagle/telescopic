@@ -298,12 +298,12 @@ class Target:
                 name, remedy = self._gradient, ""
                 if self._library:
                     name = f"the gradient of log_prob from {self._library}"
-                    remedy = ", or pass grad=False to run without a gradient"
+                    remedy = "pass grad=False to run without a gradient, "
                 raise ValueError(
                     f"{name} returned {gradients[row].tolist()} at x = {x[row].tolist()}, "
-                    f"where the log-density is finite: chains cannot start there; compute "
-                    f"{name} in log space, as with scipy.special.logsumexp, or start them "
-                    f"elsewhere{remedy}"
+                    f"where the log-density is finite: chains cannot start there; {remedy}"
+                    f"compute {name} in log space, as with scipy.special.logsumexp, or start "
+                    "them elsewhere"
                 )
             gradients[bad] = 0.0
             self.n_grad_zeroed += int(bad.sum())

@@ -81,7 +81,7 @@ estimates agree within their error bars ([Parallel runs](parallel.md#reproducibi
 ## Automatic gradients
 
 A `log_prob` written in JAX or torch needs no `grad`. When neither `grad` nor
-`log_prob_and_grad` is passed, the sampler calls `log_prob` at a draw of the
+`log_prob_and_grad` is passed, the sampler calls `log_prob` at draws of the
 {term}`initial distribution`. If it returns an array of JAX or torch, that library
 differentiates it, and the run goes on as if the result had been passed as
 `log_prob_and_grad`. The automatic mode then chooses among the kernels with gradients, and the
@@ -100,19 +100,26 @@ def log_prob(x):
 init = telescopic.initial.Normal(np.zeros(2), np.eye(2))
 result = telescopic.sample(log_prob, init)
 print(result.configuration["gradient"])
-# from JAX; no error found at 8 draws; no jump and no error found along 32 lines between draws
+# from JAX; no error found at 8 draws; no jump and no error found along 128 lines between
+# states of 64 chains after k steps
 ```
 
 - **What `log_prob` must do.** It must return the library's array itself. A `float(...)`,
   `np.asarray(...)`, `.item()` or `.detach()` around the value hides how it was computed. Code in
   JAX must also accept the tracers of `jax.jit`, so it cannot branch on the values of `x`. Code in
   torch gets a float64 tensor in place of the NumPy array, which
-  `torch.as_tensor(x)` passes on.
+  `torch.as_tensor(x)` passes on, and may return the number `-np.inf` outside the support.
+- **Precision.** The gradient of JAX code follows its 64-bit mode, as `log_prob` does. When you
+  turn the mode on after a run, JAX compiles the gradient again.
+- **Compilation.** JAX compiles the function when the sampler is built, which can take minutes
+  for code with a long Python loop. With `progress=True`, a line on stderr says when it starts.
 - **Batches.** With `vectorize=True`, the gradient of row $i$ is that of the sum of the values
   with respect to row $i$, since each value depends on its own row alone. JAX compiles
   a function for each batch size, so batches are padded to a power of 2.
-- **What is checked.** At 8 draws of the initial distribution, the differentiated function must
-  give the values of `log_prob` and a finite gradient. Then the
+- **Pools.** JAX can crash or hang in a forked process, so no gradient is taken for JAX code on
+  a pool whose workers may be forks ([Parallel runs](parallel.md#pickling-and-the-main-guard)).
+- **What is checked.** The differentiated function must give the values of `log_prob` at 8 draws
+  of the initial distribution and a finite gradient at 64. Then the
   [checks of the gradient](#checking-the-gradient) run as for a gradient of your own, since
   `stop_gradient`, `detach` or a rule of your own can make it wrong.
 - **When there is none.** Where any of this fails, the run has no gradient, without a warning.
@@ -121,8 +128,10 @@ print(result.configuration["gradient"])
 
 telescopic never imports JAX or torch itself. NumPy code is not differentiated,
 even in a process that has imported them. `grad=False` runs without a gradient, for example
-where a gradient costs much more than the log-density. The random walk evaluates it at the
-atoms when an estimate first needs control variates.
+where a gradient costs much more than the log-density, or where it is not finite at a few
+points, which the 64 draws can miss: a chain that starts at such a point raises, and the error
+names this option. The random walk evaluates the gradient at the atoms when an estimate first
+needs control variates.
 
 ## The value and the gradient in one call
 
@@ -305,8 +314,10 @@ only where the value is `-inf`, which the check of two functions never sees: the
 combined check then evaluates a few more points and compares with a wider tolerance.
 
 The second decides about the control variates, and runs with any kernel once tuning and the
-pilot have finished, before the first replicate. Along 32 lines between states where pairs
-of the pilot stopped, or between draws of the initial distribution where no pilot ran, it
+pilot have finished, before the first replicate. It runs 64 chains alone from the initial
+distribution, on random streams of their own, and joins the states of each at four times from
+step `k` on to those of another chain. By step `k` the chains have reached the target, whether
+the pilot chose `k` or you gave it. Along each of these 128 lines it
 compares the change of the log-density with the integral of the gradient. It sees the jumps
 of the density as well as errors of the gradient, and allows kinks. Where a line disagrees,
 the estimates of the result are plain, and the summary says why. It does not warn, since
@@ -333,14 +344,21 @@ for result in (right, shifted):
 :tags: [remove-cell]
 
 # The claims of the text around: the figures of the first line, and that the second fails.
-assert (right.line_check.n_evaluations, right.line_check.reason) == (352, "")
+assert (right.line_check.n_evaluations, right.line_check.reason) == (1664, "")
 assert shifted.line_check.n_failed == 32
 ```
 
-It evaluates the log-density and its gradient 352 times on a Gaussian target, where the
-gradient is linear along a line. It takes more where the gradient curves, most where it jumps,
-and at most 65,536. No run counts them. A run is the same with and without
-the checks, and a run that is continued keeps the outcome that it began with.
+The 64 chains take about $2k$ steps each. With the default settings that is an eighth of the
+steps of a run of 100 replicates, and a smaller share of a longer run. On the lines, the check
+evaluates the log-density and its gradient 1,664 times on a Gaussian target, where the
+gradient is linear along a line. It takes more where the gradient curves, and most where it
+jumps: 2,400 to 27,000 on most other synthetic problems of the
+[test suite](test-suite.md), 50,000 on a run of its supernova model and 130,000 on a Laplace
+density in 20 dimensions. It compares 32 lines at a time and
+stops after a group that decides against the control variates. No run counts these
+evaluations, and a run is the same with and without the checks. A run that is continued checks
+its gradient again along the same lines, since the gradient can have changed, and its estimates
+take control variates only where both checks passed.
 
 A gradient with its sign wrong warns before any pair runs, with the size of the
 disagreement:

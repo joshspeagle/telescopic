@@ -261,6 +261,14 @@ but functions that you pass yourself run in float32 there unless the environment
 must keep its work under the `if __name__ == "__main__":` guard; without it, each worker
 runs the script again, and the run fails. A notebook needs no guard.
 
+JAX runs threads, and can crash or hang in a process forked from one that has used it. So a
+`log_prob` in JAX gets no automatic gradient on a pool whose workers may be forks: a
+`ProcessPoolExecutor` or a `multiprocessing.Pool` with the fork start method, the default on
+Linux before Python 3.14, or a pool of another library, whose start method telescopic cannot
+read. The configuration of the run says so. `pool=4`, a pool made with
+`multiprocessing.get_context("spawn")` and a pool of threads get the gradient. A gradient that
+you pass yourself runs on any pool, with the same risk.
+
 ```python
 import numpy as np
 

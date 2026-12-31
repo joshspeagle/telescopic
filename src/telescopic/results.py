@@ -11,12 +11,13 @@ import textwrap
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from itertools import groupby
-from typing import IO, Any
+from typing import IO, Any, cast
 
 import numpy as np
 import numpy.typing as npt
 
 from telescopic import diagnostics, engine
+from telescopic._line_check import CHAINS, join_checks
 from telescopic._target_check import TargetCheck, compare
 from telescopic._types import (
     FloatArray,
@@ -49,8 +50,6 @@ _WRAP = textwrap.TextWrapper(
 # A float in a kernel's repr: digits with a point or an exponent, not inside a name or a
 # dotted token such as a version, 3.10.12.
 _FLOAT = re.compile(r"(?<![\w.])\d+(?:\.\d*(?:[eE][-+]?\d+)?|[eE][-+]?\d+)(?![\w.])")
-# Why the means are plain in a run with keep.
-FROM_MOMENTS = "keep takes the means from the moments"
 # The floats of the atoms that the covariance weights at a time, 1 MiB (DECISIONS #180).
 _BLOCK = 2**17
 
@@ -72,12 +71,13 @@ def _to_error(value: float, error: float) -> str:
 
 @dataclass(frozen=True)
 class Choices:
-    # How a run's options were chosen, where neither its settings nor its reports say it: the
-    # source of the gradient and its check at draws, in words, or "none, ..."; the names of
-    # the options that the user gave; and the versions that began the run.
-    gradient: str
-    given: tuple[str, ...]
-    versions: str
+    # How a run's options were chosen, where neither its settings nor its reports say it.
+    gradient: str  # its source: an argument's name, a library, or "" without a gradient
+    no_gradient: str  # why there is none, or ""
+    checked: bool  # check_grad
+    draws: Sequence[int] | None  # the draws that the gradient check compared, and that failed
+    given: Sequence[str]  # the names of the options that the user gave
+    versions: str  # those that began the run
 
 
 # Spec section 7.1.
@@ -102,7 +102,8 @@ class Configuration(dict[str, str]):
     ``initial``
         The class of the initial distribution.
     ``estimates``
-        Whether the default estimates take control variates, and why not where they are plain.
+        Whether the default estimates take control variates, by how much these divide the
+        standard errors of the means, and why not where they are plain.
     """
 
     def _lines(self) -> list[str]:
@@ -112,24 +113,73 @@ class Configuration(dict[str, str]):
         return "\n".join(wrapped for line in self._lines() for wrapped in _WRAP.wrap(line))
 
 
-def _outcome(lines: diagnostics.LineCheck) -> str:
-    # What the check of the gradient along lines covered and found.
-    n = lines.n_lines
-    if not n:
-        return "the check along lines stopped"
-    if lines.n_failed:
-        return f"a jump or an error found on {lines.n_failed} of {n} lines between draws"
-    if lines.n_unsettled:
-        return f"the check did not settle on {lines.n_unsettled} of {n} lines between draws"
-    return f"no jump and no error found along {n} lines between draws"
+def _gradient(choices: Choices | None, lines: diagnostics.LineCheck | None) -> str:
+    # Where the gradient came from, and what its checks covered and found.
+    if choices is None:
+        words = ["not recorded"]
+    elif not choices.gradient:
+        words = [f"none, because {choices.no_gradient}"]
+    else:
+        library = choices.gradient in ("JAX", "torch")
+        words = [f"{'from' if library else 'passed as'} {choices.gradient}"]
+        if not choices.checked:
+            words[0] += ", not checked"
+        if choices.draws is not None:
+            n, wrong = choices.draws
+            words.append(
+                f"an error found at {wrong} of {n} draws"
+                if wrong
+                else f"no error found at {n} draws"
+                if n
+                else "no draw could be checked"
+            )
+    if lines is not None and not lines.n_lines:
+        words.append(lines.reason)
+    elif lines is not None:
+        n, wrong, unsettled = lines.n_lines, lines.n_failed, lines.n_unsettled
+        found = (
+            f"a jump or an error found on {wrong} of {n}"
+            if wrong
+            else f"the check did not settle on {unsettled} of {n}"
+            if unsettled
+            else f"no jump and no error found along {n}"
+        )
+        words.append(f"{found} lines between states of {CHAINS} chains after k steps")
+    return "; ".join(words)
+
+
+def _estimates(run: Any, settings: engine.Settings, reason: str) -> str:
+    # Whether the default estimates of a result or a sampler take control variates, by how
+    # much these change the errors of the means, and why not where reason says it.
+    words = f"plain averages of the replicates, because {reason}"
+    if not reason:
+        words = "adjusted by control variates"
+        if isinstance(run, Result):
+            low, high = run._cut
+            words += (
+                ", which divide the standard errors of the means by "
+                f"{low if low == high else f'{low} to {high}'}"
+            )
+        words += "; this rests on the density having no jump"
+    if settings.keep is None:
+        return words
+    return (
+        "the means come from the moments of every replicate, without control variates; "
+        f"estimate() uses the kept replicates, {words}"
+    )
+
+
+def _factor(value: float) -> str:
+    # To two figures. An error of the size of rounding gives factors that mean nothing more.
+    return "over 1,000" if value > 1000 else f"{float(f'{value:.2g}'):g}"
 
 
 def _configuration(
     run: Any, settings: engine.Settings, n: int | None, reason: str
 ) -> Configuration:
     # The configuration of a result or a sampler, with n replicates where that is known;
-    # reason says why its means are plain, or "".
-    choices, tuning, lines = run._choices, run.tuning, run.line_check
+    # reason says why its estimates are plain, or "".
+    choices, tuning = run._choices, run.tuning
     replicates = "" if n is None else f"{n} replicates, "
     spawned = f" with spawn key {run.seed.spawn_key}" if run.seed.spawn_key else ""
     versions = "" if choices is None else f", {choices.versions}"
@@ -156,9 +206,7 @@ def _configuration(
     words["settings"] = "; ".join(
         ", ".join(shown[name] for name in group) + how for how, group in groupby(shown, source)
     )
-    words["gradient"] = "not recorded" if choices is None else choices.gradient
-    if lines is not None:
-        words["gradient"] += f"; {_outcome(lines)}"
+    words["gradient"] = _gradient(choices, run.line_check)
     # The kernel's own repr keeps every digit.
     kernel = _FLOAT.sub(_four_figures, str(run.kernel))
     if tuning is None:
@@ -172,9 +220,7 @@ def _configuration(
     name = re.search(r"\w+(?=\(| object at )", str(run.initial))
     initial = name[0] if name else str(run.initial)
     words["initial"] = initial + source("init", "fitted automatically")
-    words["estimates"] = "adjusted by control variates from the gradient"
-    if reason:
-        words["estimates"] = f"plain averages of the replicates, because {reason}"
+    words["estimates"] = _estimates(run, settings, reason)
     return Configuration(words)
 
 
@@ -408,8 +454,13 @@ class Result:
         of :func:`~telescopic.control_variates.control_variate_estimate`, which keep the
         estimate unbiased and shrink its error most where :math:`h` is close to a
         quadratic in the kernel's coordinates. They need a density without a jump and the
-        right gradient, which the run checks along 32 lines before its first replicate
-        (``line_check``). They apply when that check passed, the gradient is at hand,
+        right gradient, which the run checks along 128 lines before its first replicate
+        (``line_check``). The smaller error rests on this condition. A jump that cuts off a
+        share :math:`p` of the target's mass shows with probability
+        :math:`1 - (1 - 2p(1 - p))^{128}`, 0.92 at :math:`p = 0.01`. One further out can
+        bias the estimate by a small amount that the smaller error does not show, and
+        ``control_variates=False`` gives an interval that does not rest on the condition.
+        They apply when that check passed, the gradient is at hand,
         summed by a kernel that evaluates it as the run went or evaluated with the run's
         target, and there are at least :math:`\max(10d, 40)`
         kept replicates, below which fitting the :math:`2d + 1` coefficients costs more
@@ -488,7 +539,8 @@ class Result:
         """What the run used and who chose it: the settings, kernel, gradient and estimates.
 
         A resumed or merged run keeps the choices of the run that began it. The entry
-        ``estimates`` says why the default estimates are plain, where they are. Where the
+        ``estimates`` says why the default estimates are plain, where they are, and else how
+        much smaller their standard errors are, computed once for the result. Where the
         kernel kept no gradients, reading it evaluates them at the atoms, once for the
         result, as :meth:`estimate` does.
 
@@ -499,13 +551,7 @@ class Result:
         return self._configured()
 
     def _configured(self, control_variates: bool = True) -> Configuration:
-        # Why the means are plain, if they are.
-        if not control_variates:
-            reason = "control_variates=False"
-        elif self.keep is not None:
-            reason = FROM_MOMENTS
-        else:
-            reason = self._stein[1]
+        reason = self._stein[1] if control_variates else "control_variates=False"
         return _configuration(self, self._replicates.settings, self.n_replicates, reason)
 
     def mean(self, control_variates: bool = True) -> Estimate:
@@ -1008,9 +1054,7 @@ class Result:
         merged._k_rule = max(rules, default=None)
         merged._target, merged._check = first("_target"), check
         merged._choices = first("_choices")
-        # Control variates need every part to have passed the check of its gradient.
-        checks = [result.line_check for result in results]
-        merged.line_check = next((c for c in checks if c is None or c.reason), checks[0])
+        merged.line_check = join_checks([result.line_check for result in results])
         return merged
 
     # Spec R-OUT-1.
@@ -1253,6 +1297,21 @@ class Result:
         from telescopic.control_variates import _default_terms
 
         return _default_terms(self)
+
+    @functools.cached_property
+    def _cut(self) -> tuple[str, str]:
+        # The least and the largest factor by which the control variates divide the plain
+        # standard errors of the means, in words.
+        from scipy import stats
+
+        from telescopic.control_variates import _cross_fit
+
+        plain = self.estimate(lambda x: x, control_variates=False)
+        _, pseudo, _ = _cross_fit(cast(FloatArray, self._stein[0]), plain.replicates)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            cut = plain.standard_error / stats.sem(pseudo, axis=0)
+        cut = np.where(np.isnan(cut), 1.0, cut)  # 0 / 0, a coordinate that never moves
+        return _factor(cut.min()), _factor(cut.max())
 
     @functools.cached_property
     def _first(self) -> FloatArray:

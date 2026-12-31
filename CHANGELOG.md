@@ -17,18 +17,22 @@ All notable changes to this project are documented here. The format follows
   returns a `WarpReport` that names what is wrong; the guide *Choose a kernel* has a
   section on writing one (#93).
 - Before its first replicate, a run with a gradient compares the change of the log-density
-  along 32 lines between draws with the integral of the gradient, which shows a jump of the
-  density or a wrong gradient and allows kinks. `line_check` of the sampler and the result
-  holds what it found, a `telescopic.diagnostics.LineCheck`.
+  along 128 lines with the integral of the gradient, which shows a jump of the
+  density or a wrong gradient and allows kinks. The lines join states of 64 chains that the
+  check runs for `k` steps and more. `line_check` of the sampler and the result
+  holds what it found, a `telescopic.diagnostics.LineCheck`. A run that is continued checks its
+  gradient again along the same lines.
 - A `log_prob` that returns a JAX or torch array gets its gradient from that library when
   neither `grad` nor `log_prob_and_grad` is passed. telescopic imports neither library
   itself. `grad=False` runs without a gradient (*Automatic gradients*, in the guide *Write
-  the log-density*).
+  the log-density*). JAX code gets none on a pool whose workers may be forked processes, in
+  which JAX can crash.
 - `configuration`, of a result, or of a sampler once its settings are fixed, says in words
   what the run used and who chose it: the settings, the gradient and what its checks covered,
   the kernel, the initial distribution, and whether the default estimates take control
-  variates, or why not. The summary prints it, a run with `progress=True` prints it before its
-  first replicate, and files keep it. It is a dictionary, `telescopic.Configuration`.
+  variates and how much smaller the standard errors are for it, or why not. The summary
+  prints it, a run with `progress=True` prints it before its first replicate, and files keep
+  it. It is a dictionary, `telescopic.Configuration`.
 - Checkpoints and saved results record the log-density at 8 draws of the initial
   distribution, which `n_log_prob` does not count.
 - Tuning warns when a step size collapses, as HMC's does at an undeclared edge of the

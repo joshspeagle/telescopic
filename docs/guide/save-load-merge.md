@@ -134,7 +134,10 @@ another machine. The two may therefore differ by $10^{-6}$ of their size, $10^{-
 or by 10 times the rounding that the run measured at 12 points on a short line, where that is
 more. `resume` warns with the size of a difference that it lets pass above 0.01 nats, since a
 change of the model of that size cannot be told from rounding. One of less than 0.01 nats
-goes unnoticed, and so does one that acts away from these points. Here a target moved by half
+goes unnoticed, and so does one that acts away from these points. Where the run had checked its
+gradient along lines and found nothing, the next `run` checks the gradient of the sampler along
+the same lines, and the estimates are plain where that check fails
+([Checking the gradient](log-density.md#checking-the-gradient)). Here a target moved by half
 a standard deviation raises:
 
 ```{code-cell} python

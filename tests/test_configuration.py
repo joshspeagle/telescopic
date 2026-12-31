@@ -1,4 +1,5 @@
 import re
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -7,7 +8,6 @@ from references import gaussian_log_prob
 from telescopic import CoupledSampler, Result, sample
 from telescopic.initial import Normal
 from telescopic.kernels import RandomWalk
-from telescopic.results import Choices
 
 INIT = Normal(np.zeros(2), 4 * np.eye(2))
 WALK = RandomWalk(np.eye(2))
@@ -30,8 +30,12 @@ def test_the_configuration_says_what_was_chosen_and_by_whom():
         automatic["settings"],
     )
     assert automatic["gradient"] == (
-        "passed as grad; no error found at 8 draws; no jump and no error found along 32 lines "
-        "between draws"
+        "passed as grad; no error found at 8 draws; no jump and no error found along 128 lines "
+        "between states of 64 chains after k steps"
+    )
+    assert automatic["estimates"] == (
+        "adjusted by control variates, which divide the standard errors of the means by over "
+        "1,000; this rests on the density having no jump"
     )
     assert automatic["kernel"].endswith(" (chosen and tuned automatically)")
     assert automatic["auto"].splitlines()[0] == "the unimodal strategy"
@@ -42,11 +46,15 @@ def test_the_configuration_says_what_was_chosen_and_by_whom():
         "averages from step k = 20, to step m = 200 (given); with lag = 20 between the chains "
         "(from k); thin = 1 (default); max_iter = 900, keep = 8 (given)"
     )
-    assert given["gradient"] == "none passed, and log_prob returns no JAX or torch array"
+    assert given["gradient"] == "none, because log_prob returns no JAX or torch array"
     assert given["initial"] == "Normal (given)"
     assert given["kernel"].endswith("scale=None, coupling='reflection') (given)")
     assert "auto" not in given
-    assert given["estimates"].endswith("because keep takes the means from the moments")
+    assert given["estimates"] == (
+        "the means come from the moments of every replicate, without control variates; "
+        "estimate() uses the kept replicates, plain averages of the replicates, because the "
+        "run has no gradient"
+    )
 
     tuned = sampler(kernel="rwmh", check_grad=False).run(2, k=20).configuration
     assert tuned["kernel"].endswith(" (given, its unset parameters tuned)")
@@ -55,7 +63,7 @@ def test_the_configuration_says_what_was_chosen_and_by_whom():
 
 def test_the_configuration_survives_saving_loading_resuming_and_merging(tmp_path):
     first = sampler(kernel=WALK).run(40, k=20, checkpoint=tmp_path / "parts")
-    first._choices = Choices(first._choices.gradient, ("k",), "versions of the first run")
+    first._choices = replace(first._choices, given=("k",), versions="versions of the first run")
     first.save(tmp_path / "result.npz")
     loaded = Result.load(tmp_path / "result.npz")
     for name in ("run", "settings", "gradient", "kernel", "initial"):
@@ -85,7 +93,9 @@ def test_the_sampler_knows_its_configuration_once_the_settings_are_fixed():
     planned.plan(k=20)
     before = planned.configuration
     assert before["run"].startswith("dimension 2, seed 7")
-    assert before["estimates"] == "adjusted by control variates from the gradient"
+    assert before["estimates"] == (
+        "adjusted by control variates; this rests on the density having no jump"
+    )
     result = planned.run(10)
     assert planned.configuration == result.configuration
     assert result.configuration["estimates"].endswith(
@@ -110,3 +120,23 @@ def test_the_summary_shows_the_configuration_before_the_diagnostics():
     assert configuration == repr(result.configuration)
     assert run.startswith("meeting times: median")
     assert summary.to_dict()["configuration"] == result.configuration
+
+
+@pytest.mark.parametrize("keep", [None, 60])
+def test_the_configuration_gives_what_the_control_variates_cut(keep):
+    # Two Student t coordinates, whose means are no combinations of the Stein terms.
+    nu = np.array([5.0, 20.0])
+    heavy = CoupledSampler(
+        lambda x: -np.sum((nu + 1) / 2 * np.log1p(x**2 / nu), axis=1),
+        INIT,
+        grad=lambda x: -(nu + 1) * x / (nu + x**2),
+        kernel=WALK,
+        vectorize=True,
+        rng=0,
+    )
+    result = heavy.run(100, k=20, keep=keep)
+    adjusted = result.estimate(lambda x: x).standard_error
+    cut = result.estimate(lambda x: x, control_variates=False).standard_error / adjusted
+    words = result.configuration["estimates"]
+    assert f"means by {cut.min():.2g} to {cut.max():.2g}; this rests on the density" in words
+    assert words.startswith("the means come from the moments") == (keep is not None)

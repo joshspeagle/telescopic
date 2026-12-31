@@ -94,7 +94,7 @@ Before any of it, a sampler built with a gradient and a kernel that evaluates it
 compares the gradient with differences of the log-density, `grad` with those of
 `log_prob` or the gradient of `log_prob_and_grad` with those of its own values, unless
 `check_grad=False` ([Checking the gradient](log-density.md#checking-the-gradient)). After the
-pilot, and before the first replicate, it checks a gradient along 32 lines too, for the
+pilot, and before the first replicate, it checks a gradient along 128 lines too, for the
 [control variates](estimates.md#control-variates).
 
 - {meth}`~telescopic.CoupledSampler.tune` tunes the kernel once, keeps it as
@@ -183,7 +183,7 @@ print(counts, "pilot steps:", int(tau.sum()), "result.n_log_prob:", result.n_log
 # The claims of the next paragraph.
 assert counts["tuning"] == 4 * max(2000, 200 * 2, 10 * 2**2) + 4
 assert 1.5 < counts["pilot"] / tau.sum() < 2.5
-assert counts["run"] == result.n_log_prob + 40
+assert counts["run"] == result.n_log_prob + 20
 ```
 
 For the random walk, tuning evaluates the log-density $4\max(2000, 200d, 10d^2) + 4$
@@ -192,15 +192,16 @@ and HMC add four chains of 1000 steps that tune the step size, which evaluate th
 log-density and its gradient once per step (MALA) or once per leapfrog step (HMC). The
 pilot's pairs evaluate it about twice per step, and `result.n_log_prob` counts only the
 evaluations of the run's replicates. Before its first replicate, a run evaluates the
-log-density at 40 points more, to recognize the target when the run is continued
-([Continuing a run](save-load-merge.md#continuing-a-run)), and with a gradient evaluates both
-at 352 points or more to check it along lines. With a kernel that evaluates
+log-density at 20 points more, to recognize the target when the run is continued
+([Continuing a run](save-load-merge.md#continuing-a-run)). With a gradient, it also runs 64
+chains of about $2k$ steps and evaluates both functions at 1,664 points or more, to check the
+gradient along lines. With a kernel that evaluates
 the gradient, the gradient check adds 40
 evaluations of `log_prob` and 8 of `grad`, or 40 of `log_prob_and_grad`, with float64
 values when the sampler is built, before tuning, which no run counts
 ([Checking the gradient](log-density.md#checking-the-gradient)). In a process that has imported
 JAX or torch, a sampler without a gradient evaluates `log_prob` once more to see whether it
-returns their array, and 8 times, with its gradient, where it does
+returns their array, and where it does, 8 times, and its gradient at 64 points
 ([Automatic gradients](log-density.md#automatic-gradients)). With a gradient, the
 automatic mode first searches for modes and fits each, in evaluations that its notes
 count ([The automatic mode](kernels.md#the-automatic-mode)); naming a kernel skips them.
@@ -232,7 +233,7 @@ print("all:", calls, "n_log_prob:", quick_result.n_log_prob, "pilot:", quick.pil
 :tags: [remove-cell]
 
 # The claims of the next paragraph.
-assert calls == quick_result.n_log_prob + 40 and quick.pilot is None
+assert calls == quick_result.n_log_prob + 20 and quick.pilot is None
 ```
 
 Every evaluation but those 20 belongs to the replicates, and no pilot ran.

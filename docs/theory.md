@@ -141,21 +141,32 @@ so telescopic also counts those, and the wall time.
     $\mathbb E[h(X_t)]$ follows from these conditions. Douc et al. (2022, Thm. 17) prove
     both statements, and also ask that $P$ is $\pi$-irreducible.
 
-  <!-- check against proofs/Telescopic/Convergence -->
-
   A start wider than the target, which
   [the guide recommends](guide/initial-distribution.md#choosing-one), does not meet
   $d\pi_0/d\pi \le M$. For $\pi = \mathcal N(0, 1)$ and $\pi_0 = \mathcal N(0, 10^2)$ the
-  ratio grows as $e^{0.495 x^2}$. The first set covers such a start. For the random walk,
-  MALA, `TamedMALA` and `HMC`, convergence needs no assumption beyond a density that is
-  finite with a finite integral: from every start, the law of $X_t$ converges to $\pi$ in
-  total variation and the pairs meet with probability 1. The same holds for the
-  independence kernel from every start with a density relative to $\pi$, when the proposal
-  has a positive density wherever $\pi$ does. What remains to assume is the tail of the
-  meeting time and the moments of $h$ along the chain, with which
-  $\mathbb E[h(X_t)] \to \pi(h)$ follows. A Gibbs sampler or a kernel of your own needs its
-  own argument that it reaches the whole target
-  ([The rules](guide/custom-kernels.md#the-rules)).
+  ratio grows as $e^{0.495 x^2}$. The first set covers such a start, and most of what it asks
+  comes with the kernel. The proposals of the package's kernels reach every region, so a
+  chain that starts anywhere finds the target, and the two chains of a pair land in the same
+  region again and again until they meet. The law of $X_t$ then converges to $\pi$ in total
+  variation and the pairs meet with probability 1, when the density of the target is finite
+  at every point with a finite and positive integral, and in these cases:
+  - the random walk, MALA and `TamedMALA`, from every start, one point included;
+  - a Gibbs kernel, from every start, when the joint density is positive everywhere;
+  - the independence kernel, from every start with a density relative to $\pi$, when the
+    proposal has a positive density wherever $\pi$ does;
+  - `HMC`, from every start with a density, and from a single point, as with
+    `Empirical` starts, when the log-density bends downward by a bounded amount, as it does with a
+    Lipschitz gradient;
+  - a mixture of a random walk, MALA or `TamedMALA` with independence kernels, from every
+    start, and each of these kernels run through a warp. These are the kernels that the
+    automatic mode chooses, except those with a share of HMC steps, for which the condition is
+    that of `HMC`.
+
+  What remains to assume is the tail of the meeting time, as a finite sum of powers of
+  $\mathbb P(\tau > t)$, and the moments of $h$ along the chain, with which
+  $\mathbb E[h(X_t)] \to \pi(h)$ follows. A kernel of your own needs its own argument that it
+  reaches the whole target ([The rules](guide/custom-kernels.md#the-rules)). The repository
+  proves these cases in Lean, in `proofs/Telescopic/Convergence`.
 
   The thresholds of the first set are the lowest possible. At $p/(p-1)$ or below, some
   chains meet its other conditions and their estimates have no finite mean. At $2p/(p-2)$ or
@@ -268,9 +279,11 @@ The estimate has the bias of one chain after more than $c - L$ steps. It is unbi
 the chain has converged by time $c - L + 1$, however long the pairs take to meet, and it has
 as many finite moments as $h$ has along the chain. When $|h| \le C$, the bias is at most
 $2C\sum_{j \ge 0} \mathbb P(\tau > c + jL)$, where $\tau$ is the meeting time without a cap.
+It is also at most $2C$ times the largest total variation distance between $\pi$ and the law
+of $X_t$ for $c - L < t \le c$, which asks nothing of the meeting time.
 The Stein terms of [Control variates](#control-variates) have the same kind of mean, so an
 adjusted estimate has the bias of one chain for $h$ less the fitted combination of these
-terms. The repository proves the expectation, the moments and the bound in Lean.
+terms. The repository proves the expectation, the moments and the bounds in Lean.
 
 The pairs that met by the cap are a selected set. An average over them alone would estimate
 the mean of $H_S$ given an early meeting, which differs from $\pi(h)$ in general, even when
@@ -365,23 +378,39 @@ $$\log\tilde\pi(y) - \log\tilde\pi(x) = \int_0^1 G\bigl(x + s(y - x)\bigr)\cdot(
 for almost every pair of points, together with $\tilde\pi > 0$ almost everywhere and Stein
 terms and $\tilde\pi$ that are integrable. A kink satisfies it, as in a Laplace density,
 since the integral passes over the one point where the gradient is not defined. A jump and
-a wrong gradient do not. The repository proves in Lean that these conditions give the Stein
-terms the mean 0, and that the adjusted estimate then has the mean of the plain one. The
-interval also needs the Stein terms to have a finite variance.
+a wrong gradient do not. The adjusted estimate then has the mean of the plain one, and is
+unbiased, if $h$ and the Stein terms have more than one moment and the meeting time has the
+tail that this asks for. The weights that the code fits meet what the argument asks of them:
+they depend on the other folds alone, and the cutoff on small singular values bounds them by
+a multiple of the $|a_s|$ there. The repository proves these statements in Lean, in
+`proofs/Telescopic/Control`. The interval also needs the Stein terms to have a finite
+variance.
 
 The condition speaks of pairs of points, so a program can test it. Before the first
-replicate, a sampler with a gradient draws 32 lines on the scale $u$, between states where
-pairs of the pilot stopped, and compares the two sides on each
-({class}`~telescopic.diagnostics.LineCheck`). The right side is an adaptive quadrature that
-does not use the left one. A line disagrees where the two differ by more than the errors of
-the quadrature and of rounding explain. A surface of jumps that splits the mass of the
-target into shares $p$ and $1 - p$ separates the ends of a line with probability $2p(1 - p)$,
-so the check meets it with probability $1 - (1 - 2p(1 - p))^{32}$, which is 0.96 for
-$p = 0.05$ and 0.998 for $p = 0.1$. A check that finds nothing can still miss a jump around a
-small share of the mass, or an error of the gradient that no line crossed.
+replicate, a sampler with a gradient runs 64 chains alone from the initial distribution, on
+random streams of their own, and joins the states of each at four times from $k$ on, $k/3$
+apart, to those of another chain. On each of these 128 lines, on the scale $u$, it compares
+the two sides ({class}`~telescopic.diagnostics.LineCheck`). The right side is an adaptive
+quadrature that does not use the left one. A line disagrees where the two differ by more than
+the errors of the quadrature and of rounding explain. A surface of jumps that splits the mass
+of the target into shares $p$ and $1 - p$ separates two independent draws with probability
+$2p(1 - p)$, so 128 lines meet it with probability
+
+$$1 - \bigl(1 - 2p(1 - p)\bigr)^{128},$$
+
+which is 0.994 for $p = 0.02$, 0.92 for $p = 0.01$ and 0.23 for $p = 0.001$.
+
+The smaller error bar rests on what the check cannot show: that the condition also holds
+beyond the 128 lines, and that the Stein terms have the moments. A jump far out in the
+tail, which no line crossed, biases the adjusted estimate by a small amount, and the error
+bar does not show it, since it can be smaller by orders of magnitude than the plain one. For
+a standard normal density that halves above 3, where 0.1% of the mass lies, the mean moves by
+$-0.002$, and the interval of the adjusted mean lies within rounding of 0.
+`control_variates=False` gives the interval of the plain estimate, which does not rest on the
+condition.
 
 The choice between the plain and the adjusted estimate is made from the pilot and from
-random numbers of its own, so the replicates are independent of it and either choice keeps
+these chains, so the replicates are independent of it and either choice keeps
 the estimate unbiased. A choice made from the replicates themselves could bias it. The
 estimates also turn plain when a run evaluates a log-density of $-\infty$ or a gradient that
 is not finite. Under the conditions above a run meets neither, so this rule never acts there

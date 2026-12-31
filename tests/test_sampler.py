@@ -752,7 +752,7 @@ def test_a_run_warns_of_a_missed_reference_marginal_without_evaluating_the_targe
     with pytest.warns(ConvergenceWarning, match="reference marginal of coordinate 1 \\(x1\\)"):
         result = sampler.run(50, k=20, m=100, lag=20)
     before = grad.points
-    assert before == result.line_check.n_evaluations
+    assert before == 128 * 11  # the line check's
     result.estimate(lambda x: x[:, 1])
     assert grad.points > before
 
@@ -1018,7 +1018,7 @@ def test_a_sampler_with_a_gradient_kernel_checks_grad_unless_told_not_to():
     [MALA(), HMC(0.3, cov=np.eye(2))],
     ids=["MALA", "HMC given"],
 )
-def test_the_gradient_check_changes_no_result(kernel):
+def test_the_gradient_checks_change_no_result(kernel):
     runs, counts = [], []
     for check_grad in (True, False):
         counted = Counted(log_prob), Counted(lambda x: -x)
@@ -1041,7 +1041,13 @@ def test_the_gradient_check_changes_no_result(kernel):
     np.testing.assert_array_equal(runs[0].measure.weights, runs[1].measure.weights)
     lines = runs[0].line_check.n_evaluations
     assert runs[1].line_check is None
-    np.testing.assert_array_equal(counts[0] - counts[1], [40 + lines, 8 + lines])  # each once
+    # Each check evaluates once. Each of the 64 chains of the line check has 2 starts, takes 101
+    # steps to the last of its states and one to its lag, and ends with a coupled step, which
+    # evaluates once or twice.
+    chains = counts[0] - counts[1] - [40 + lines, 8 + lines]
+    assert chains[0] == chains[1]
+    if isinstance(kernel, MALA):
+        assert 64 * 105 <= chains[0] <= 64 * 106
 
 
 def test_the_gradient_check_passes_args_and_kwargs():

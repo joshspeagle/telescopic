@@ -177,7 +177,14 @@ def control_variate_estimate(
             raise ValueError("target must have a gradient: pass grad= or log_prob_and_grad=")
     level = real("level", level, 0, 1)
     plain = result.estimate(h, level, control_variates=False)
-    reason = _plain_reason(result)
+    n, reason = result.measure.n_replicates, ""
+    if result.n_outside_support:
+        reason = _outside(result)
+    elif n - -(-n // _FOLDS) <= 2 * result.ndim + 2:
+        reason = (
+            f"a fold of the {n} replicates has at most 2d + 2 = {2 * result.ndim + 2} "
+            "training replicates to fit the control variates"
+        )
     if reason:
         warn(f"{reason}; returning the plain estimate", InputWarning)
         return plain
@@ -205,16 +212,12 @@ def control_variate_estimate(
 
 def _default_terms(result: Result) -> tuple[FloatArray | None, str]:
     # The Stein terms of Result's default estimates, or None and the reason, in one
-    # sentence, where these are plain. A reason read off the run itself could bias the estimates, but not one that a run
-    # never meets under the conditions of the control variates: a log-density of -inf and
-    # a gradient that is not finite. Evaluates gradients only where the kernel kept none,
+    # sentence, where these are plain. Evaluates gradients only where the kernel kept none,
     # and warns, once for the result, where one is not finite at an atom.
     target = result._target
-    reason = _reason_before(result, result.measure.n_replicates) or _plain_reason(result)
+    reason = _why_plain(result, result.measure.n_replicates)
     if reason:
         return None, reason
-    if result.n_grad_zeroed:
-        return None, "the run took a gradient that is not finite as 0"
     z = _terms(result, target if target is not None and target.has_grad else None)
     if z is None:
         return None, "the result holds no gradient, as after loading a run whose kernel used none"
@@ -225,22 +228,29 @@ def _default_terms(result: Result) -> tuple[FloatArray | None, str]:
     return z, ""
 
 
-def _reason_before(run: Result | CoupledSampler, n: int | None) -> str:
-    # Why the default estimates of a result or a sampler are plain, as far as it is known
-    # before the run, or ""; n is the number of replicates where that is known.
-    lines, choices = run.line_check, run._choices
+def _why_plain(run: Result | CoupledSampler, n: int | None) -> str:
+    # The first reason why the default estimates of a result, or of a sampler before its
+    # run, are plain, or "", without the Stein terms; n is the number of the replicates that
+    # estimate uses, where it is known. A reason read off the run itself could bias the
+    # estimates, but not one that a run never meets under the conditions of the control
+    # variates: a log-density of -inf and a gradient that is not finite.
+    lines, choices, enough = run.line_check, run._choices, max(10 * run.ndim, 40)
     if lines is not None and lines.reason:
         return lines.reason
-    if lines is None:
-        # A file written before the check was, and a result made by hand, have no choices.
-        if choices is None:
-            return "the run had no gradient, or did not check it"
-        none = choices.gradient.startswith("none")
-        return "the run has no gradient" if none else "the run did not check its gradient"
-    enough = max(10 * run.ndim, 40)
+    if choices is None and lines is None:
+        # A file written before the check was, or a result made by hand.
+        return "the run had no gradient, or did not check it"
+    if choices is not None and lines is None:
+        return (
+            "the run did not check its gradient" if choices.gradient else "the run has no gradient"
+        )
     if n is not None and n < enough:
         # The fit then costs more accuracy than it gains.
         return f"{n} replicates are fewer than max(10 d, 40) = {enough}"
+    if isinstance(run, Result) and run.n_outside_support:
+        return _outside(run)
+    if isinstance(run, Result) and run.n_grad_zeroed:
+        return "the run took a gradient that is not finite as 0"
     return ""
 
 
@@ -291,22 +301,13 @@ def _lost_warp(kernel: object) -> bool:
     return isinstance(kernel, str) and "Pullback(" in kernel
 
 
-def _plain_reason(result: Result) -> str:
-    # Why the control variates cannot be used for this run, or "" where they can.
-    if result.n_outside_support:
-        return (
-            f"the run evaluated {result.n_outside_support} log-densities of -inf, or more "
-            f"than {PENALTY:g} below those of its starts, as a finite penalty is, so its "
-            "support may end where the density does not vanish, unless lower and upper, or "
-            "a Pullback whose warp maps onto the support, are given"
-        )
-    n = result.measure.n_replicates
-    if n - -(-n // _FOLDS) <= 2 * result.ndim + 2:
-        return (
-            f"a fold of the {n} replicates has at most 2d + 2 = {2 * result.ndim + 2} "
-            "training replicates to fit the control variates"
-        )
-    return ""
+def _outside(result: Result) -> str:
+    return (
+        f"the run evaluated {result.n_outside_support} log-densities of -inf, or more "
+        f"than {PENALTY:g} below those of its starts, as a finite penalty is, so its "
+        "support may end where the density does not vanish, unless lower and upper, or "
+        "a Pullback whose warp maps onto the support, are given"
+    )
 
 
 def _stored_terms(result: Result) -> FloatArray | None:

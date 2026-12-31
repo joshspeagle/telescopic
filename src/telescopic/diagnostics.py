@@ -357,6 +357,16 @@ class GradientCheck:
     n_unusable: int
 
     @property
+    def n_failed(self) -> int:
+        """The lines whose two rates differ by more than the tolerance.
+
+        Returns
+        -------
+        int
+        """
+        return int((self.gap > self.tolerance).sum())
+
+    @property
     def ratio(self) -> FloatArray:
         """The gap of each line over its tolerance, which sizes each line's disagreement.
 
@@ -377,15 +387,18 @@ class GradientCheck:
         return ratio
 
 
-# Spec section 4.4.
+# The tolerance, in nats, above which a line does not settle.
+UNSETTLED = 0.01
+
+
+# Spec section 4.4a.
 @dataclass(frozen=True, eq=False)
 class LineCheck:
     r"""What the check of a gradient along lines found before a run.
 
-    On the scale :math:`u` that the kernel runs on, the check draws 32 lines, each between
-    the states where two pairs of the meeting-time pilot stopped, or between draws of the
-    initial distribution where no pilot ran. Along each it compares the change of the
-    log-density with the integral of the gradient,
+    On the scale :math:`u` that the kernel runs on, the check draws 128 lines, each between
+    states of two chains that it runs from the initial distribution for ``k`` steps and more.
+    Along each it compares the change of the log-density with the integral of the gradient,
 
     .. math:: \log\tilde\pi(y) - \log\tilde\pi(x) = \int_0^1
               \nabla\log\tilde\pi\bigl(x + s(y - x)\bigr) \cdot (y - x)\,ds,
@@ -393,40 +406,60 @@ class LineCheck:
     which holds for almost every pair of points exactly where the density has no jump and
     the gradient is right. A kink satisfies it. The estimates of a result take control
     variates by default only when the check found nothing against them
-    (:doc:`/concepts/control-variates`).
+    (:doc:`/concepts/control-variates`). It compares 32 lines at a time, and stops after a
+    group that decides against them.
 
     Attributes
     ----------
-    n_lines : int
-        The lines compared: 32, or fewer where the ends of some coincide, and 0 where the
-        check stopped at a density of 0 or a gradient that is not finite.
-    n_failed : int
-        The lines whose two sides differ by more than the tolerance.
-    n_unsettled : int
-        The lines whose tolerance is above 0.01 nats, after 2,048 evaluations or because the
-        log-density rounds by as much.
-    gap : float
-        The difference of the two sides, in nats, on the line where it is largest against
-        its tolerance; ``nan`` without lines.
-    tolerance : float
-        The tolerance of that line: twice a bound on the error of the integral, plus 10 times
-        the rounding.
-    ends : ndarray, shape (2, d)
-        The two ends of that line, in the coordinates of the target.
+    ends : ndarray, shape (n, 2, d)
+        The ends of the lines, in the coordinates of the target: 128 lines, or fewer where the
+        ends of some coincide.
+    gap : ndarray, shape (n_lines,)
+        The difference of the two sides, in nats, on each line compared, the first of ``ends``.
+        None is given where the check met a density of 0 or a gradient that is not finite.
+    tolerance : ndarray, shape (n_lines,)
+        The tolerance of each line: that of the integral, plus 10 times the rounding.
     n_evaluations : int
-        The points at which the check evaluated the log-density.
+        The points on the lines at which the check evaluated the log-density.
     reason : str
         Why the estimates take no control variates, or ``""`` where the check passed.
     """
 
-    n_lines: int
-    n_failed: int
-    n_unsettled: int
-    gap: float
-    tolerance: float
     ends: FloatArray
+    gap: FloatArray
+    tolerance: FloatArray
     n_evaluations: int
     reason: str
+
+    @property
+    def n_lines(self) -> int:
+        """The lines compared.
+
+        Returns
+        -------
+        int
+        """
+        return len(self.gap)
+
+    @property
+    def n_failed(self) -> int:
+        """The lines whose two sides differ by more than the tolerance.
+
+        Returns
+        -------
+        int
+        """
+        return int((self.gap > self.tolerance).sum())
+
+    @property
+    def n_unsettled(self) -> int:
+        """The lines whose tolerance stayed above 0.01 nats, as with many kinks or rounding.
+
+        Returns
+        -------
+        int
+        """
+        return int((self.tolerance > UNSETTLED).sum())
 
 
 # Spec section 7.4.

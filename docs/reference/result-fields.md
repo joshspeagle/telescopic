@@ -131,7 +131,8 @@ result.configuration
 - `gradient`: where the gradient came from, passed or
   [from JAX or torch](../guide/log-density.md#automatic-gradients), or why there is none, and what each of
   [its checks](../guide/log-density.md#checking-the-gradient) covered and found. "No jump and no
-  error found along 32 lines" is a statement about those lines. A jump elsewhere is possible.
+  error found along 128 lines" is a statement about those lines. A jump elsewhere is possible.
+  The ends of the lines are states of 64 chains that the check runs for `k` steps and more.
 - `kernel`: the kernel as run, with its {term}`warp` if it has one. Floats show to 4
   significant figures, and `result.kernel` keeps every digit.
 - `auto`: for a kernel that the automatic mode chose, its strategy and its notes, which name
@@ -140,10 +141,16 @@ result.configuration
 - `initial`: the class of the initial distribution, which the automatic mode may have fitted.
 - `estimates`: whether `mean`, `estimate` and `summary` take
   [control variates](../guide/estimates.md#control-variates), or why their estimates are plain.
+  With control variates it gives the factors by which they divide the plain standard errors of
+  the means, from the smallest over the coordinates to the largest. The smaller standard errors
+  rest on the density having no jump, which the check supports and cannot prove. With `keep`
+  it says that `mean` and `summary` take none, and what `estimate` does.
 
 `sampler.configuration` gives the same before the first replicate, once
 {meth}`~telescopic.CoupledSampler.plan` or a run has fixed the settings, and `None` until then.
-A resumed or merged run keeps the choices and the versions of the run that began it. A file
+A resumed or merged run keeps the choices and the versions of the run that began it. Its
+gradient and estimates entries follow the check of the part that found a jump or an error, or
+say that one part checked no gradient. A file
 of version 0.5.0 or earlier does not hold them: its gradient is "not recorded", and
 nothing stands in brackets after the settings.
 

@@ -170,7 +170,7 @@ keeps the estimate unbiased, and the interval uses the {term}`jackknife` standar
 which includes the error of fitting the weights
 ([Control variates that keep the estimate unbiased](../concepts/control-variates.md)).
 `control_variates=False` gives the plain estimate. The run above passed no gradient, so
-its estimates are plain. A run that passes `grad` checks it along 32 lines before the first
+its estimates are plain. A run that passes `grad` checks it along 128 lines before the first
 replicate, and takes the control variates where it finds no jump of the density and no error
 of the gradient:
 
@@ -196,6 +196,21 @@ On this Gaussian the standard errors of $\mathbb E[x_i^2]$ fall by more than 30%
 the mean, a linear combination of the Stein terms, is exact up to rounding. The estimate
 comes from the same replicates, and its `replicates` hold the adjusted values.
 
+The smaller error bar rests on a condition: the density has no jump and the gradient is right.
+The check of the run supports the condition and does not prove it. A jump that cuts off a share
+$p$ of the target's mass shows on at least one of the 128 lines with probability
+$1 - (1 - 2p(1 - p))^{128}$, which is 0.994 for 2% of the mass, 0.92 for 1% and 0.23 for 0.1%.
+A jump further out that no line crossed biases the estimate by a small amount that the
+smaller error bar does not show. The configuration, which the summary prints, says by how
+much the standard errors of the means shrank, so by how much they rest on the condition:
+
+```{code-cell} python
+print(with_grad.configuration["estimates"])
+```
+
+`control_variates=False` gives the plain estimate, whose interval does not rest on the condition.
+Compare the two where the density may have an edge, such as a cut or a table lookup.
+
 The Stein terms need the gradient at every atom. A kernel that evaluates gradients, such
 as MALA or HMC, keeps the sums of its Stein terms for each replicate as it runs, $2d$
 numbers per replicate, so the control variates cost no evaluation. Another kernel, such
@@ -211,7 +226,7 @@ applies in a sentence, and the summary prints it.
 - The run passed no gradient, or `check_grad=False`, or the result was loaded from a file
   written before the check or from one whose kernel did not keep its Stein terms.
 - The check of the gradient along lines found that the density jumps or that the gradient is
-  wrong, met a density of 0 or a gradient that is not finite between two draws, or did not
+  wrong, met a density of 0 or a gradient that is not finite between two states, or did not
   settle ([Checking the gradient](log-density.md#checking-the-gradient)). A gradient that is
   approximate by design, with a relative error of $10^{-6}$ for example, fails it too: the
   check sees the error, and cannot know before the run whether the bias it causes is small
@@ -224,6 +239,7 @@ applies in a sentence, and the summary prints it.
   not vanish at the edge of its support, which the Stein terms need; declaring the
   bounds ([Declared bounds](log-density.md#declared-bounds)) usually avoids this.
 - The run took a gradient as 0 because it was not finite.
+- One part of a merged or resumed run did not check its gradient, or its check failed.
 - A {class}`~telescopic.warps.Pullback` is nested inside another kernel, such as a
   mixture.
 

@@ -93,12 +93,15 @@ Other members have defaults that a kernel can override:
    `check_coupling`. Its pairs can meet fast, and the estimates then describe only what the
    chains reach, without a warning.
 
-   <!-- check against proofs/Telescopic/Convergence -->
-
-   This condition is enough: for every share below 1, some set holds that share of $\pi$,
-   and one coupled step makes any two points of the set meet with a probability of at least
-   some $\varepsilon > 0$. A {class}`~telescopic.kernels.Mixture` meets it when one of its
-   components does.
+   The pairs of a kernel that leaves $\pi$ invariant meet, and its chains converge, when two
+   chains that are both in the bulk of the target always have some chance to meet at the next
+   step. In exact terms, for every share below 1, some set holds that share of $\pi$, and one
+   coupled step makes any two points of the set meet with a probability of at least some
+   $\varepsilon > 0$. A {class}`~telescopic.kernels.Mixture` meets this condition when one of its
+   components does. It covers every start with a density relative to $\pi$. From another start,
+   such as a single point, each chain must also make a move that has a density relative to
+   $\pi$ at some time, with probability 1.
+   The repository proves this in Lean, in `proofs/Telescopic/Convergence`.
 
 A coupled step need not keep equal states equal: the engine never applies it to a pair
 that has met. To run on a pool of processes, the kernel must be picklable
