@@ -145,7 +145,9 @@ so telescopic also counts those, and the wall time.
   chains meet its other conditions and their estimates have no finite mean. At $2p/(p-2)$ or
   below, some meet them and their estimates have an infinite second moment. The
   repository proves both sets, for every lag, and these limits in Lean, in
-  [`proofs/`](https://github.com/joshspeagle/telescopic/tree/main/proofs).
+  [`proofs/`](https://github.com/joshspeagle/telescopic/tree/main/proofs). It also proves
+  there that the package's kernels leave $\pi$ invariant and that their couplings preserve
+  both marginals, in exact arithmetic. How fast the chains meet depends on the target, and is not proved.
 
   A fast meeting does not show convergence. A kernel that cannot leave the region where
   it starts, such as a Gibbs sampler on two squares that share no coordinate value, meets
