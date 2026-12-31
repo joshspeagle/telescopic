@@ -5,13 +5,14 @@ import warnings
 
 import numpy as np
 import pytest
-from scipy import special
+from scipy import special, stats
 from threadpoolctl import threadpool_limits
 
 from references import GERMINATED, SOWN, assert_z_scores, gaussian_log_prob
 from telescopic import CoupledSampler, Target, _strategies, auto, examples, sample, testsuite
 from telescopic._random import root_seed, tuning_draws
 from telescopic._warmup import _climbs, warm_up
+from telescopic.auto import Auto
 from telescopic.initial import Empirical, Normal, Uniform
 from telescopic.kernels import HMC, MALA, Independence, MultivariateT
 from telescopic.testing import check_warp
@@ -1126,6 +1127,24 @@ def test_pairs_meet_soon_only_where_most_of_two_or_more_chains_do():
     assert not choice.meets_soon(tuned(1.0), x[:1])
     assert not choice.meets_soon(fails, x)
 
+    # Where trajectories would be long, MALA and an independence proposal are tried.
+    def long():
+        raise _strategies._StepSizeError("below the least")
+
+    assert choice.meets_soon(long, x)
+    # What counts is the gradients, which a trajectory takes many of.
+    before = target.n_grad
+    assert not choice.meets_soon(lambda: (HMC(1e-6, 150, cov=np.eye(2)), None), x)
+    assert 2 * 16 * 200 <= target.n_grad - before < 2 * 16 * (200 + 150)
+    # Proposals outside the support take no gradient: the steps are counted too.
+    edge = Target(
+        lambda x: np.where((np.abs(x) < 1).all(1), 0.0, -np.inf),
+        grad=np.zeros_like,
+        vectorize=True,
+    )
+    choice = _strategies._Choice(edge, root_seed(0), root_seed(1))
+    assert not choice.meets_soon(tuned(1e3), np.zeros((16, 2)) + np.linspace(0, 0.5, 16)[:, None])
+
 
 def test_the_mode_of_a_block_with_two_nearly_collinear_coordinates_is_found():
     # A logistic regression on two columns that differ by 1e-3, with a prior precision of 1e-4:
@@ -1352,6 +1371,80 @@ def test_auto_does_not_use_a_laplace_block_of_the_flat_quartic_density():
         sampler.tune()
     assert sampler.tuning.strategy == "pilot"
     assert any(note.startswith("no Laplace block warp: ") for note in sampler.tuning.notes)
+    # Trajectories of two lengths, smaller steps of MALA and the pilot's proposal.
+    half, whole, mala, independence = sampler.kernel.kernels
+    assert [type(each) for each in sampler.kernel.kernels] == [HMC, HMC, MALA, Independence]
+    np.testing.assert_allclose(sampler.kernel.weights, [0.34, 0.34, 0.17, 0.15])
+    assert half.step_size == whole.step_size
+    assert (half.n_steps, whole.n_steps) == (
+        math.ceil(whole.n_steps / 2),
+        math.ceil(1 / whole.step_size),
+    )
+    assert any(
+        note
+        == f"no warp is used: 68% of the steps are Hamiltonian trajectories of {half.n_steps} "
+        f"or {whole.n_steps} leapfrog steps"
+        for note in sampler.tuning.notes
+    )
+    for cov in (half.cov, whole.cov, mala.cov, independence.proposal.cov):
+        np.testing.assert_array_equal(cov, sampler.tuning.cov)
+    # The report describes the 32 Hamiltonian chains that gave the covariance.
+    assert sampler.tuning.acceptance.shape == (32,)
+    assert sampler.tuning.acceptance.mean() == pytest.approx(0.8, abs=0.1)
+    assert sampler.tuning.n_steps == 200
+    assert sampler.tuning.initial_width is None
+
+
+def test_the_covariance_without_a_warp_fits_a_rotated_target_whose_scales_are_far_apart():
+    # Of exp(-sum y^4) with y = A x, for a rotation and scales of 1 to 10,000: one round
+    # of chains, whitened by a covariance shrunk to its diagonal, had an R-hat of 2.0 to 2.4. The
+    # standard deviation of each y is sqrt(Gamma(3/4) / Gamma(1/4)).
+    rotation = stats.ortho_group.rvs(10, random_state=0)
+    a = rotation.T / np.logspace(0, 4, 10)[:, None]
+    sampler = CoupledSampler(
+        lambda x: -((x @ a.T) ** 4).sum(1),
+        Normal(np.zeros(10), np.eye(10)),
+        grad=lambda x: -4 * (x @ a.T) ** 3 @ a,
+        vectorize=True,
+        kernel=Auto(detect_warps=False),
+        rng=0,
+    )
+    with pytest.warns(InputWarning, match="near-zero curvature"):
+        sampler.tune()
+    assert isinstance(sampler.kernel.kernels[0], HMC)
+    assert sampler.tuning.rhat.max() < np.sqrt(2)
+    sd = np.sqrt(np.diag(a @ sampler.tuning.cov @ a.T))
+    np.testing.assert_allclose(sd, np.sqrt(special.gamma(0.75) / special.gamma(0.25)), rtol=0.3)
+
+
+@pytest.mark.parametrize("most", [128, 2])
+def test_the_steps_without_a_warp_are_accepted_as_often_as_they_are_tuned_to_be(monkeypatch, most):
+    # Where a whole trajectory takes more leapfrog steps than allowed, the kernel is MALA and an
+    # independence proposal. The coordinates are correlated, and their scales differ.
+    monkeypatch.setattr(_strategies, "CAREFUL_LEAPFROGS", most)
+    fewer = min(most, _strategies.SOON_LEAPFROGS)
+    d, generator = 30, np.random.default_rng(0)
+    scales = np.logspace(-2, 2, d)
+    cov = (0.5 + 0.5 * np.eye(d)) * np.outer(scales, scales)
+    normal = stats.multivariate_normal(np.arange(d), cov)
+    precision = np.linalg.inv(cov)
+    target = Target(normal.logpdf, grad=lambda x: (np.arange(d) - x) @ precision, vectorize=True)
+    choice = _strategies._Choice(target, root_seed(0), root_seed(1))
+    states = normal.rvs((40, 16), random_state=generator)
+    kernel, note, report = choice._without_warp(states, lambda: choice._careful(states, fewer))
+    if most == 2:
+        assert [type(each) for each in kernel.kernels] == [MALA, Independence]
+        assert note.startswith("no warp is used, and Hamiltonian trajectories could not")
+        return
+    _, whole, mala, independence = kernel.kernels
+    np.testing.assert_allclose(np.sqrt(np.diag(report.cov)), scales, rtol=0.2)
+    np.testing.assert_array_equal(independence.proposal.cov, report.cov)
+    x = normal.rvs(500, random_state=generator)
+    for each, accepted in ((whole.kernels[0], 0.95), (mala, 0.9)):
+        _, acceptance = each.step(
+            target, each.init_state(target, x), tuning_draws(root_seed(2), 500, 0)
+        )
+        assert np.mean(acceptance) == pytest.approx(accepted, abs=0.03)
 
 
 def test_auto_survives_a_log_density_that_is_nan_far_out():

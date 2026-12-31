@@ -711,8 +711,8 @@ Auto first considers the applicable warp and mode-based strategies.
 | `warped_laplace` | otherwise in 2 or more dimensions, with no modes given, the search finds no mode, or one whose Gaussian fits poorly, and {func}`~telescopic.warps.detect_laplace_block_warp` finds the others close to Gaussian given one to three coordinates; or, after a warm-up, a second search finds them close to Gaussian given one to four | `Pullback` of 0.5 MALA and 0.5 `Independence`, with a tenth of `HMC` without the warp where the fit is not close | up to 640 warmup states of the tuned kernel |
 | `warped_shear` | otherwise in 2 or more dimensions, one mode, and {func}`~telescopic.warps.detect_polynomial_shear` finds a ridge there | `Pullback` of 0.85 MALA and 0.15 `Independence`, through the shear | up to 640 warmup states of the tuned kernel |
 | `multimodal` | several modes | 0.55 MALA with the Laplace covariance of the largest mode, 0.45 `Independence` with a `MixtureStudentT` over the modes | a Gaussian mixture over the modes, at 1.25 times their Laplace covariances |
-| `unimodal` | one mode | MALA with its Laplace covariance, mixed up to 8 dimensions with a Student-$t_4$ `Independence` at the mode | a Gaussian at the mode, at 1.3 times its Laplace covariance; or, where the Laplace fit is not the target's shape, a kernel and a start like those of `pilot`, without its warm-up |
-| `pilot` | no warp and no mode | 0.85 MALA and 0.15 `Independence`, tuned from the end of a warm-up of Hamiltonian chains | up to 640 warmup states of the tuned kernel |
+| `unimodal` | one mode | MALA with its Laplace covariance, mixed up to 8 dimensions with a Student-$t_4$ `Independence` at the mode | a Gaussian at the mode, at 1.3 times its Laplace covariance; or, where the Laplace fit is not the target's shape, 0.85 MALA and 0.15 `Independence`, and their warmup states |
+| `pilot` | no warp and no mode | 0.68 `HMC`, in trajectories of two lengths, 0.17 MALA and 0.15 `Independence`, tuned from the end of a warm-up of Hamiltonian chains | up to 640 warmup states of the tuned kernel |
 
 The strategy `warped_laplace` is for hierarchical models whose likelihood is not Gaussian,
 such as a logistic regression with random effects, and for models with two to four
@@ -741,15 +741,24 @@ much, the number of iterations is doubled, up to 2,560 and 680,000 evaluations. 
 looks for a Laplace block again, now from the states of the warm-up and with one to four
 drivers. It uses the block's warp (`warped_laplace`) when at least half of 1,024 independent
 draws of its fit are effective. With fewer, it uses the warp if the target accepts at least
-0.2 of them and most of 16 pairs of the kernel of `pilot` do not meet within 200 steps.
+0.2 of them and most of 16 pairs of the kernel of `pilot` do not meet within 200 gradient
+evaluations of each chain (of 0.85 MALA and 0.15 `Independence`, where the trajectories of
+that kernel would be longer than 20 leapfrog steps).
 Where fewer than half of the draws of a Laplace block's warp are effective, in this search
 or the first, adaptive Metropolis chains in $u$ also fit the mean and variance of each
 coordinate, and the kernel takes them if its proposals are then accepted sooner, unless the
 chains were caught in a place of little mass. A tenth of
 the steps are then Hamiltonian ones without the warp, which move a chain where the warp fits
 badly and its own steps are hardly ever accepted. Without such a warp it
-uses `pilot`, tuned from the chains' last states, whose pairs can meet late, and the notes
-say why there is none. In one dimension, and with `detect_warps=False`, Auto uses `pilot`
+uses `pilot`, whose pairs can meet late, and the notes say why there is none. For `pilot`, 32
+more Hamiltonian chains run from the last states for 200 iterations, up to four times while
+they disagree and each time less, and give its covariance and its independence proposal. The step sizes are
+tuned to accept 0.95 of the trajectories and 0.9 of MALA's proposals, so that a chain still
+moves where the target is steep. Where that takes more than 128 leapfrog steps, as at an
+edge of the support that is not declared, the kernel is 0.85 MALA and 0.15 `Independence`,
+tuned on the {term}`tuning pilot`, and a note says so. Where a funnel's neck is too narrow
+for any of these steps, a pair can stay in it, and the run then ends with an error that says
+the pairs did not meet: reparameterize the target. In one dimension, and with `detect_warps=False`, Auto uses `pilot`
 without this search.
 
 Four strategies run no adaptive Metropolis chains, but for the exceptions above and below,
@@ -759,7 +768,8 @@ distribution. `multimodal` and `unimodal` take the covariance from the Laplace f
 $\mathcal N(0, I)$ on the unwarped scale. Their `result.tuning` holds that
 covariance as `cov` and its center as `mean`. Its `acceptance`, `rhat`, `n_steps` and
 `initial_width` are `None`, so the warnings about disagreeing tuning chains and about a
-start far wider than the target do not run. The other strategies tune on the
+start far wider than the target do not run. The report of `pilot` describes its 32
+Hamiltonian chains, with no `initial_width`. The other strategies tune on the
 {term}`tuning pilot`, as a named kernel does.
 
 Every strategy but `random_walk` then runs 32 warmup chains of the tuned kernel for 25

@@ -68,6 +68,10 @@ MAX_ROUNDS = 4
 # that the target does not declare, HMC's fell to 4e-4 of it on an exponential density and
 # to 0.03 on a half-normal; without an edge the smallest measured was 0.18, on a Student-t_2.
 COLLAPSED = 0.05
+# With a least step size, tuning gives up after so many steps in a row with it, where the last
+# of them were accepted too seldom. A chain that starts in a narrow place can leave it late.
+HOPELESS_STEPS = 500
+CHECKED_STEPS = 100
 # Steps of the pilot chains whose random numbers are drawn at once.
 DRAW_BLOCK = 256
 # find_modes: two optima of one mode lie within SEPARATION local standard deviations of
@@ -94,6 +98,12 @@ class TuningReport:
     chains give unset: ``acceptance``, ``rhat``, ``n_steps`` and ``initial_width`` are
     ``None``, and the warnings that read them, of chains that disagree and of a start far
     wider than the target, do not run.
+
+    The strategy ``"pilot"`` tunes on 32 Hamiltonian chains in place of the four, unless one
+    of its notes says that it could not. The fields then describe the last three quarters of
+    their steps, not the second halves, ``acceptance`` has shape (32,), or
+    fewer where a note says that some never moved, and ``initial_width``
+    is ``None``.
 
     Attributes
     ----------
@@ -181,6 +191,8 @@ class TuningReport:
 @dataclass(frozen=True, eq=False)
 class PilotRun:
     r"""The second halves of the pilot chains of :func:`~telescopic.tuning.adaptive_metropolis`.
+
+    The automatic mode also makes one of its Hamiltonian chains, more than 4 of them.
 
     Attributes
     ----------
@@ -575,11 +587,14 @@ def _dual_averaging(
     step_size: float,
     *,
     strict: bool = False,
+    least: float = 0.0,
 ) -> float:
     # dual_averaging from the rows of starts: a pilot's last states, or the automatic
     # mode's draws of its fitted start. A chain that can accept no proposal, as from a
     # start of density 0 that the proposals do not leave, drives the step size toward 0,
     # so it raises; with strict, so does a step size that collapsed, in place of a warning.
+    # A step size below least has collapsed too, and no step is taken with one: steps of a
+    # trajectory of fixed length grow in number as they shrink.
     root = root_seed(rng)
     draws = tuning_draws(root, len(starts), N_CHAINS)
     # Not init_state, which raises at a gradient that is not finite where the density is:
@@ -595,16 +610,20 @@ def _dual_averaging(
     state.extra = kernel.init_extra(state)
     mu, h_bar, log_average = np.log(10 * step_size), 0.0, 0.0
     accepted = np.zeros(len(starts))
+    recent: list[Any] = []
     for t in tuning_steps(range(1, DUAL_AVERAGING_STEPS + 1), "tuning the step size"):
         # The early step sizes can be so large that a proposal's log-density overflows to
         # NaN, which says nothing of the target.
         with target._nan_outside():
-            state, acceptance = kernel_at(step_size).step(target, state, draws)
+            state, acceptance = kernel_at(max(step_size, least)).step(target, state, draws)
         accepted += acceptance
         h_bar += (target_acceptance - float(np.mean(acceptance)) - h_bar) / (t + 10)
         log_step = mu - np.sqrt(t) * h_bar / 0.05
         log_average += t**-0.75 * (log_step - log_average)
+        recent = [*recent[1 - HOPELESS_STEPS :], np.mean(acceptance)] if step_size < least else []
         step_size = float(np.exp(log_step))
+        if len(recent) == HOPELESS_STEPS and np.mean(recent[-CHECKED_STEPS:]) < target_acceptance:
+            break
     if not accepted.all():
         raise _StepSizeError(
             f"tuning chain {int(np.argmin(accepted))} accepted no proposal while its step size "
@@ -612,9 +631,10 @@ def _dual_averaging(
             "step_size"
         )
     step_size = float(np.exp(log_average))
-    if step_size < COLLAPSED * first:
+    if step_size < (least or COLLAPSED * first):
+        reached = f"below {least:.3g}" if least else f"to {step_size:.3g}"
         message = (
-            f"the step size fell from {first:.3g} to {step_size:.3g} while it was tuned, so the "
+            f"the step size fell from {first:.3g} {reached} while it was tuned, so the "
             "chains barely move, or HMC takes very many leapfrog steps: a trajectory that "
             "crosses the edge of the support is rejected whole; if the density stops at an "
             "edge, declare it with lower and upper; if it does not, check the gradient and "

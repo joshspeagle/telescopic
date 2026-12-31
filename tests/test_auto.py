@@ -323,10 +323,16 @@ def test_auto_finds_the_gaussian_block_warp_of_the_funnel():
     np.testing.assert_allclose(q, 3 * special.ndtri(p), rtol=0, atol=1e-10)
 
 
-def test_auto_warns_after_a_run_that_misses_the_block_drivers_fitted_marginal():
+def test_auto_warns_after_a_run_that_misses_the_block_drivers_fitted_marginal(monkeypatch):
     # #274's target: a scale prior of tau^-0.9 puts 8% of log tau where the block warp is
-    # refused, and the kernel it falls back to hardly reaches the fitted grid's lower quartile.
-    # Which other warnings the run gives depends on rounding.
+    # refused, and MALA hardly reaches the fitted grid's lower quartile. Short trajectories go
+    # deeper, and by the rounding a pair may then never meet, which ends the run before this
+    # warning. So this run takes the kernel for targets on which trajectories cannot be tuned.
+    # Which other warnings it gives depends on rounding.
+    def cannot(*args):
+        raise ValueError("switched off")
+
+    monkeypatch.setattr(_strategies._Choice, "_careful", cannot)
     case = testsuite.load("normal_means", d=10)
 
     def grad(x):
@@ -572,6 +578,13 @@ def test_auto_warns_and_fits_mala_from_a_warm_up_when_it_finds_no_mode():
     ):
         sampler.tune()
     assert sampler.tuning.strategy == "pilot"
+    # Trajectories that end at the edge are rejected, so no short ones can be tuned.
+    assert any(
+        note.startswith("no warp is used, and Hamiltonian trajectories could not be tuned")
+        for note in sampler.tuning.notes
+    )
+    # It is given up early: all 1,000 tuning steps took 384,000 gradients with the rest.
+    assert sampler.target.n_grad < 300_000
     assert [type(k) for k in sampler.kernel.kernels] == [MALA, Independence]
     assert isinstance(sampler.tuning.initial, Empirical)
 

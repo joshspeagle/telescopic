@@ -47,8 +47,8 @@ All notable changes to this project are documented here. The format follows
 - With a gradient, the automatic mode no longer falls back to the random walk where it
   finds neither a warp nor a mode. It runs a warm-up of Hamiltonian chains, 84,000 to
   680,000 gradient evaluations, and looks for a `LaplaceBlockWarp` of one to four drivers from their
-  states. Without one, it tunes MALA mixed with an independence proposal from their last
-  states, the new strategy `pilot`.
+  states. Without one, the new strategy `pilot` tunes a mixture of `HMC` trajectories of two
+  lengths, MALA and an independence proposal from their last states.
 - `estimate` also takes control variates where the kernel is a `Mixture` whose first
   component is a `Pullback`, or a `Pullback` within another, on the scale of their warps.
 - `telescopic.warps` is now a package of several modules, with the same import paths.

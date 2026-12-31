@@ -409,18 +409,27 @@ class GradientKernel(Kernel):
         return kernel, pilot.report()
 
     def _with_tuned_step_size(
-        self, target: Target, starts: FloatArray, rng: Seed, *, strict: bool = False
+        self,
+        target: Target,
+        starts: FloatArray,
+        rng: Seed,
+        *,
+        strict: bool = False,
+        acceptance: float | None = None,
+        least: float = 0.0,
     ) -> GradientKernel:
-        # A copy whose step size dual averaging tuned from the rows of starts.
+        # A copy whose step size dual averaging tuned from the rows of starts, toward the
+        # kernel's target_acceptance unless another is given.
         first = self._first_step_size(starts.shape[1])
         step_size = _dual_averaging(
             self.with_step_size,
             target,
             starts,
             rng,
-            self.target_acceptance,
+            self.target_acceptance if acceptance is None else acceptance,
             first,
             strict=strict,
+            least=least,
         )
         return self.with_step_size(step_size)
 

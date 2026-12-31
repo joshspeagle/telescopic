@@ -93,11 +93,17 @@ class Auto(Kernel):
        (:meth:`~telescopic.kernels.MixtureStudentT.from_modes`, weight 0.45).
     7. ``"unimodal"``: with one mode, MALA with its Laplace covariance, mixed up to 8
        dimensions with a Student-:math:`t_4` independence proposal at the mode.
-    8. ``"pilot"``: with no warp and no mode, MALA (weight 0.85) and an independence
-       proposal (0.15), tuned on pilot chains that start where a warm-up of Hamiltonian
-       chains ended. Before, the Laplace block is looked for again from the states of the
-       warm-up, with one to four coordinates that set the scale of the others, and the
-       strategy is ``"warped_laplace"`` when one is found.
+    8. ``"pilot"``: with no warp and no mode, trajectories of
+       :class:`~telescopic.kernels.HMC` of length about 0.5 and 1 in whitened coordinates
+       (weight 0.34 each), MALA (0.17) and an independence proposal (0.15), tuned on
+       Hamiltonian chains that start where a warm-up of such chains ended. The step sizes are
+       small, for acceptance rates of 0.95 and 0.9, so that a chain still moves where the
+       target is steep. Where a trajectory would take more than 128 leapfrog steps, as at an
+       undeclared edge of the support, the mixture is MALA (0.85) and the independence
+       proposal (0.15), tuned on adaptive Metropolis chains, and a note says so. Before, the
+       Laplace block is looked for again from the states of the warm-up, with one to four
+       coordinates that set the scale of the others, and the strategy is
+       ``"warped_laplace"`` when one is found.
 
     The modes are those of :func:`~telescopic.tuning.find_modes` from the draws of
     :math:`\pi_0`, together with the modes given. A mode whose basin holds none of these
@@ -122,9 +128,10 @@ class Auto(Kernel):
     of that proposal alone lead. Where fewer than half of the draws of the fit are effective,
     it takes the mean and the variances of pilot chains in the warp's coordinates instead if
     proposals are then accepted sooner. The other strategies tune every unset parameter as the
-    kernel's own ``tune`` does: the random walk's covariance, and through another warp and
-    for ``"pilot"`` MALA's covariance and the independence proposal, from adaptive
-    Metropolis pilot chains, then MALA's step size by dual averaging.
+    kernel's own ``tune`` does: the random walk's covariance, and through another warp
+    MALA's covariance and the independence proposal, from adaptive Metropolis pilot chains,
+    then MALA's step size by dual averaging. ``"pilot"`` takes its covariance and its
+    proposal from 32 Hamiltonian chains, then its two step sizes by dual averaging.
 
     The fits that decide for ``"warped_laplace"`` are measured by independent draws: their
     importance weights :math:`w` give the effective share
@@ -222,9 +229,12 @@ class Auto(Kernel):
     adds its own. The kernel's tuning follows: for ``"warped_block"``,
     ``"warped_laplace"``, ``"unimodal"`` whose fit passes its check and ``"multimodal"``,
     the 1000 steps of dual averaging on 4 chains, after an adaptive Metropolis pilot where
-    ``"warped_laplace"`` refits a block found after a warm-up; otherwise the kernel's own ``tune``,
-    whose adaptive Metropolis pilot runs rounds of :math:`\max(2000, 200d, 10d^2)` steps on
-    4 chains first, one unless its start is far narrower than the target.
+    ``"warped_laplace"`` refits a block found after a warm-up; for ``"pilot"``, one to four
+    rounds of 200 steps of 32 Hamiltonian chains, most often one or two, with dual averaging
+    before each and for the two step sizes of its kernel; otherwise the kernel's own
+    ``tune``, whose adaptive Metropolis pilot runs rounds of
+    :math:`\max(2000, 200d, 10d^2)` steps on 4 chains first, one unless its start is far
+    narrower than the target.
 
     The strategies but ``"warped_laplace"`` and ``"pilot"``, their constants and the fitted
     starts are those of the planner of Biprateep Dey (pull request #220 of telescopic),
