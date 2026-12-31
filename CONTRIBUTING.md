@@ -122,8 +122,9 @@ census of published methods and software behind the design.
 ## Proofs
 
 [`proofs/`](https://github.com/joshspeagle/telescopic/tree/main/proofs) holds Lean 4 proofs
-of the mathematics behind the estimators and the kernels. Work on the Python package does not need Lean. A
-change to code that the proofs describe follows *When the code changes* in the folder's README.
+of the mathematics behind the estimators, the kernels and the meeting times. Work on the
+Python package does not need Lean. A change to code that the proofs describe follows *When
+the code changes* in the folder's README.
 
 ## Style
 

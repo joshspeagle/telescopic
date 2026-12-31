@@ -14,8 +14,8 @@ up to time `L` and `Y (t - L)` from there on. `W t` is that pair.
 
 The model leaves out these parts of the package:
 
-* the cap `max_iter`, so it describes runs with `max_iter=None`. A pair still unmet at the
-  cap is dropped, which biases the average over the others.
+* the cap `max_iter`, so it describes runs with `max_iter=None`. `Meeting/Dropped.lean` covers the
+  bias that a cap causes.
 * floating-point arithmetic and the random number generator. States are compared with `=` where the
   code uses `==`, which also takes `-0.0` and `0.0` for equal.
 * the average over several replicates, and choices made before the run, such as tuned step sizes.
@@ -179,6 +179,24 @@ theorem map_comp_succ [IsProbabilityMeasure π₀] (hW : IsReplicate P Q π₀ L
   have hcomp : ∀ s, μ.map (fun ω => f (W s ω)) = (μ.map (W s)).map f := fun s =>
     (Measure.map_map hf (hW.measurable s)).symm
   rw [hcomp, hcomp, hW.map_succ, map_comp_of_map_eq_comap hf hstep]
+
+-- If `f` moves by the kernel `R` in one iteration, the joint law of its values at times `t` and
+-- `t + 1` is its law at time `t` followed by `R`.
+theorem measure_comp_succ [IsProbabilityMeasure π₀] (hW : IsReplicate P Q π₀ L μ W)
+    {t : ℕ} {f : E × E → E} (hf : Measurable f) {R : Kernel E E} [IsSFiniteKernel R]
+    (hstep : (laneStep P Q L t).map f = R.comap f hf) {s : Set (E × E)} (hs : MeasurableSet s) :
+    μ {ω | (f (W t ω), f (W (t + 1) ω)) ∈ s} = (μ.map (fun ω => f (W t ω)) ⊗ₘ R) s := by
+  have := hW.isProbabilityMeasure
+  have hs' := hs.preimage (hf.prodMap hf)
+  have hmap : μ.map (fun ω => f (W t ω)) = (μ.map (W t)).map f :=
+    (Measure.map_map hf (hW.measurable t)).symm
+  rw [hmap, Measure.compProd_apply hs,
+    lintegral_map (Kernel.measurable_kernel_prodMk_left hs) hf]
+  refine (Measure.map_apply ((hW.measurable t).prodMk (hW.measurable _)) hs').symm.trans ?_
+  rw [hW.step, Measure.compProd_apply hs']
+  refine lintegral_congr fun z => ?_
+  rw [← Kernel.comap_apply R hf, ← hstep, Kernel.map_apply' _ hf _ (hs.preimage (by fun_prop))]
+  rfl
 
 /-- **The law of the first chain:** at every time `t`, `X t` has the law `π₀ Pᵗ`. -/
 theorem map_fst [IsProbabilityMeasure π₀] (hQ : IsCoupling P Q) (hW : IsReplicate P Q π₀ L μ W)

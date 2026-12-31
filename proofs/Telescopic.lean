@@ -24,3 +24,8 @@ import Telescopic.Kernels.Hmc
 import Telescopic.Kernels.Share
 import Telescopic.Kernels.Estimate
 import Telescopic.Kernels.Example
+import Telescopic.Meeting.Floor
+import Telescopic.Meeting.Limits
+import Telescopic.Meeting.Distance
+import Telescopic.Meeting.Dropped
+import Telescopic.Meeting.Example

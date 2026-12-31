@@ -51,6 +51,8 @@ longer cover the code.
 | `Mixture` | `mixture` | picks the component whatever the states, the same for both chains |
 | `Gibbs` | `redraw`, `coupledRedraw`, `sweep`, `oneDrawIfEqual` | draws each block from its full conditional under the target, with one draw for both chains when their other coordinates agree |
 | `Pullback` | `pullback` | runs the kernel on $u$ with the density $f(T(u))\,\lvert\det T'(u)\rvert$ |
+| `max_iter`, `engine._Batch.finish`, `.result` | `cappedEstimate` | compares a pair at the cap before stopping it, and leaves a stopped pair out of the estimates, but keeps its distances for `w1_bound` |
+| `diagnostics.tv_bound`, `diagnostics.w1_bound` | `lagSteps` | average $\max(0, \lceil(\tau - L - t)/L\rceil)$, and the sum of as many distances $\lVert X_{t+jL} - Y_{t+(j-1)L}\rVert$ |
 | `warps.laplace._FLOOR` | `measure_share_le` | the share $s$ of a Student-t density in the fitted marginal inside its grid |
 
 ## The estimator
@@ -109,13 +111,12 @@ its silence does not establish a finite variance for an $h$ with few moments.
 ### What the proofs leave out
 
 - floating-point arithmetic, integer overflow and the random number generators;
-- `max_iter`, since a pair still unmet at the cap is dropped, which biases the average over
-  the others;
+- `max_iter`, which [The meeting times](#the-meeting-times) covers;
 - the average over replicates and its error bars, and choices made before the run such as
   tuned step sizes;
-- covariances, quantiles, distance bounds, and control variates, which the estimates of a
-  result use by default when it has gradients and enough replicates;
-- how fast the chains of a kernel meet, which the assumption on the tails is about.
+- covariances, quantiles, and control variates, which the estimates of a result use by
+  default when it has gradients and enough replicates;
+- whether the meeting times of a given run have the tails assumed.
 
 ## The kernels
 
@@ -157,4 +158,45 @@ on anything but the position is outside them.
 - the samplers, densities, full conditionals, proposals, couplings and kernels that a user writes,
   taken to be right;
 - bounds narrower than the support, under which the kernel targets the truncated law;
-- whether a kernel can reach the whole target, and how fast its chains converge and meet.
+- whether a kernel can reach the whole target, and how fast its chains converge.
+
+## The meeting times
+
+Here $w$ is the weight $\pi/q$ of an independence kernel, normalized to have mean 1 under the
+proposal $q$. *Under every coupling* means for every choice of `coupled_step` that moves both
+chains by the kernel.
+
+| Result | Theorem | Covers |
+|---|---|---|
+| With weights $w \le M$ and `Shared`, a pair meets with probability at least $1/M$ at every step from any two states, so $P(\tau > n + L) \le (1 - 1/M)^n$. | `div_le_sharedIndependence`, `independence_tail_le` | `Independence` |
+| If one component of a mixture makes a pair meet with probability at least $\varepsilon$ from any two states, the mixture does so with probability at least $\varepsilon$ times the probability of picking that component. | `mul_le_mixture` | `Mixture` |
+| Under every coupling, $P(\tau > n + L)$ is at least the probability that the first chain does not move in the $n$ steps after the lag. | `IsReplicate.lintegral_stay_pow_le` | kernels that reject |
+| When the weights exceed every bound with positive probability under $q$, no geometric rate bounds $P(\tau > n + L)$, under every coupling. The mean of $\tau - L$ is at least the mean of $w(X_L)$, whether or not the weights are bounded. | `exists_lt_independence_tail`, `lintegral_weight_le_meetingTime` | `Independence` |
+| Let $\varphi$ be the probability that a chain in its stationary law is in a region $A$ and outside it one step later, and let $\pi_0 \le B\pi$. Then $P(\tau > n + L) \ge 2\,\pi_0(A)\,\pi_0(A^c) - 2B\varphi\,(2n + L)$ under every coupling. | `IsReplicate.two_mul_le_of_crossing` | targets with separated modes |
+| $d_{TV}(\pi_t, \pi) \le \sum_{j \ge 1} P(\tau > t + jL)$, and the sum is the mean of $\max(0, \lceil(\tau - L - t)/L\rceil)$. | `IsReplicate.variation_le`, `IsReplicate.tsum_measure_eq_lintegral` | `tv_bound` |
+| The error at time $t$ in the mean of a 1-Lipschitz function is at most the mean of $\sum_j \lVert X_{t+jL} - Y_{t+(j-1)L}\rVert$, over the $j$ from 1 to $\max(0, \lceil(\tau - L - t)/L\rceil)$. | `IsReplicate.edist_integral_le_of_lipschitz`, `IsReplicate.tsum_edist_eq_lintegral` | `w1_bound` |
+| Counting a stopped pair as meeting at the cap plus 1 gives a number of terms no larger than without a cap, so neither estimated bound is larger. | `lagSteps_mono` | `tv_bound`, `w1_bound` |
+| Leaving out the pairs that a cap stops, with probability $p$, moves the mean of the estimate by $p/(1 - p)$ times the difference between the mean and the mean over those left out. This is at most $\sigma\sqrt{p/(1 - p)}$ for an estimate with standard deviation $\sigma$ without a cap. The indicator of the pairs left out attains this bound, so no smaller bound in $\sigma$ and $p$ holds for every random variable. | `integral_cond_sub`, `IsReplicate.abs_integral_dropped_sub_le`, `abs_integral_cond_sub_eq` | `max_iter` |
+| An estimate that kept what a stopped pair has recorded, which the package leaves out, would have as its mean an average of the means of $h(X_t)$ at times $t$ within one lag of the cap $c$. It would have as many moments as $h$ has along the chain, whatever the tail of $\tau$. For $\lVert h\rVert \le C$ its bias is at most $2C\sum_{j \ge 0} P(\tau > c + jL)$. | `IsReplicate.cappedEstimate_memLp_and_integral`, `IsReplicate.edist_integral_cappedEstimate_le` | |
+| Replicates that meet these conditions exist, with bounded weights, with unbounded weights, with a cap that stops some pairs, and with rare crossings. | `Example.exists_bounded_weights`, `Example.exists_unbounded_weights`, `Example.exists_distance_and_cap`, `Example.exists_slow_chain` | |
+
+The lower bounds on $P(\tau > n + L)$ and on the mean of $\tau - L$ take the two chains to start
+independently. Those on rejections and on the weights also take a proposal and a start that give no
+mass to single points. The result on unbounded weights, the distance bounds and the result on an
+estimate that keeps stopped pairs take a lag of at least 1.
+
+The distance bounds, and the bound on the bias when stopped pairs are kept, take the law of the
+chain to converge, or the mean of the function to be finite at every time and to converge.
+`IsReplicate.tendsto_chainLaw` derives the convergence of the law from conditions on the target.
+The sums in these bounds are the means that the code estimates when pairs meet with probability 1.
+The results on leaving out the stopped pairs take some pairs to meet by the cap, and a finite
+variance where $\sigma$ appears. Those on an estimate that keeps them take a cap that is at least
+every averaged time.
+
+### What the proofs on the meeting times leave out
+
+- the error of the averages over replicates, and the tail index;
+- how fast the chains of `RandomWalk`, `MALA`, `HMC` and `Gibbs` meet on a given target, for which
+  the results on rejections and on rare crossings give lower bounds on $P(\tau > n + L)$;
+- the equality of the largest error over 1-Lipschitz functions with the 1-Wasserstein distance;
+- the choice of $k$, $L$ and $m$ from a pilot.

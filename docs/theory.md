@@ -147,7 +147,13 @@ so telescopic also counts those, and the wall time.
   repository proves both sets, for every lag, and these limits in Lean, in
   [`proofs/`](https://github.com/joshspeagle/telescopic/tree/main/proofs). It also proves
   there that the package's kernels leave $\pi$ invariant and that their couplings preserve
-  both marginals, in exact arithmetic. How fast the chains meet depends on the target, and is not proved.
+  both marginals, in exact arithmetic. How fast the chains meet depends on the target, and
+  the proofs bound it under some conditions. For telescopic's independence kernel, the meeting times have a
+  geometric tail when the weights $\pi/q$ are bounded. When the weights are unbounded where the
+  kernel proposes, and the proposal and the start have densities, no coupling gives a geometric
+  tail. When a chain in its stationary law seldom crosses between two regions, and a start with a
+  bounded density with respect to $\pi$ gives mass to both, some pairs stay apart for long under
+  every coupling.
 
   A fast meeting does not show convergence. A kernel that cannot leave the region where
   it starts, such as a Gibbs sampler on two squares that share no coordinate value, meets
