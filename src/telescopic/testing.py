@@ -112,7 +112,7 @@ def check_coupling(
     n: int = 10_000,
     rng: Seed = None,
 ) -> CouplingReport:
-    """Check a kernel's coupling as the engine uses it.
+    r"""Check a kernel's coupling as the engine uses it.
 
     From ``n`` pairs, ``(x, y)`` or ``(y, x)`` in random rows, one coupled step is compared
     with one step of the kernel alone from the first points and one from the second: how
@@ -129,6 +129,10 @@ def check_coupling(
 
     Pairs that meet share one move, so from close points few pairs show an error in the
     moves of a pair that does not meet. Check a second time from points further apart.
+    A pass covers the pair of points given alone, and small errors pass: the size that shows
+    falls as :math:`1/\sqrt n`. At the default ``n``, a coupling that shifts one coordinate
+    of a Gaussian move by 0.05 of its standard deviation passes most checks, and one that
+    shifts it by 0.15 fails almost all.
 
     Parameters
     ----------

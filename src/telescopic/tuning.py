@@ -1084,7 +1084,9 @@ def scan_step_size(
         Number of coupled steps per pair and candidate, at least 1.
     target_acceptance : float
         The acceptance rate :math:`\alpha^*` scored best, in ``(0, 1)``. The default suits
-        MALA (Roberts & Rosenthal 1998); 0.234 suits random-walk Metropolis.
+        MALA (Roberts & Rosenthal 1998), and 0.234 random-walk Metropolis (Roberts, Gelman
+        & Gilks 1997): each is optimal for the mixing of a stationary chain on a product
+        target as :math:`d` grows, and no result says that pairs meet soonest there.
 
     Returns
     -------

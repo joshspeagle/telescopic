@@ -47,6 +47,12 @@ class Gibbs(Kernel):
     Where the two chains agree on every coordinate outside a block, their conditionals are
     the same, and both chains get the same draw.
 
+    The sweeps must be able to reach the whole target from every start, for which a joint
+    density that is positive on the whole product of the blocks' ranges suffices.
+    Otherwise, as on two squares that share no coordinate value, pairs can meet fast and the
+    estimates describe the part where they start, without a warning. A
+    :class:`~telescopic.kernels.Mixture` with a kernel that crosses removes the problem.
+
     Parameters
     ----------
     conditional : callable

@@ -33,6 +33,7 @@ short list of decisions follows.
 - **Fix the number of replicates before looking at the results.** A run can be extended
   or continued ([Continuing a run](../guide/save-load-merge.md#continuing-a-run)), but
   extending it until the error bar is small enough leaves the estimates {term}`consistent`, not
-  exactly unbiased ([Theory](../theory.md#guarantees-and-their-limits)).
+  exactly unbiased, and extending it until an interval excludes some value makes the
+  intervals invalid ([Theory](../theory.md#guarantees-and-their-limits)).
 - **Keep another sampler** when you need unweighted draws, or when no initial
   distribution you can build covers every mode of the target.

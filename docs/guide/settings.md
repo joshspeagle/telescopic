@@ -31,8 +31,10 @@ they meet ([Theory](../theory.md#the-time-averaged-estimator)).
   moments of every replicate ([Keeping a subset](#keeping-a-subset)); `None`, the
   default, stores every replicate's signed measure.
 
-Any $0 \le k \le m$, `lag` $\ge 1$, `thin` $\ge 1$ and `keep` give {term}`unbiased` estimates:
-the settings change the cost and the variance, never the bias.
+Any $0 \le k \le m$, `lag` $\ge 1$, `thin` $\ge 1$ and `keep` that are fixed before the run
+give {term}`unbiased` estimates, when the chain converges and the meeting time has a light
+enough tail for the function estimated ([Theory](../theory.md#guarantees-and-their-limits)).
+Under these conditions the settings change the cost and the variance, never the bias.
  {func}`telescopic.sample` and
 {meth}`telescopic.CoupledSampler.run` take each of them as an argument.
 
@@ -289,9 +291,10 @@ holds most of the variance of an estimate, as the run's warning says.
   $1/\sqrt R$, and the error bars are valid as $R$ grows
   ([Theory](../theory.md#guarantees-and-their-limits)).
 - The estimates are exactly unbiased for a number of replicates fixed before the run.
-  Choosing it after looking at the estimates, for example by extending a run until the
-  error bar is small enough, is optional stopping: the estimates stay {term}`consistent` and the
-  large-$R$ intervals stay valid, but the mean is no longer exactly unbiased. To size a
+  Extending a run until the error bar is small enough is optional stopping: the estimates
+  stay {term}`consistent` and the intervals stay valid in the limit of many replicates, but
+  the mean is no longer exactly unbiased. Extending it until the estimate or its interval
+  meets a condition, such as excluding 0, makes the intervals invalid at any $R$. To size a
   run, run a first sampler and read the standard error $s_1$ of the estimate that
   matters at $R_1$ replicates; then run a new sampler, with another `rng`, of
   $R = R_1 (s_1 / s)^2$ replicates for a standard error near $s$.

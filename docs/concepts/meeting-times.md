@@ -63,7 +63,10 @@ Four things to keep in mind when reading it:
 - **It is an upper bound.** The chain can be much closer to the target than the bound
   says, and a bound of 1 says nothing, since no two laws differ by more.
 - **It is an estimate.** A run averages over its pairs, so the bound has a Monte Carlo
-  error, with a relative error that is largest in the tail, where few pairs remain. A pair censored at `max_iter`
+  error, with a relative error that is largest in the tail, where few pairs remain. Past
+  the largest meeting time the estimate is 0 with a standard error of 0. The $R$ pairs then
+  exclude only values of $P(\tau > t + L)$ above $1 - 0.05^{1/R} \approx 3/R$, at 95%
+  confidence. A pair censored at `max_iter`
   counts as meeting just after its cap, which makes the estimate at most the one
   without a cap.
 - **The lag changes the estimate, not the distance.** Every lag bounds the same
@@ -77,8 +80,9 @@ Four things to keep in mind when reading it:
 
 ## The estimates do not rely on it
 
-The estimates of telescopic are {term}`unbiased` for every burn-in $k$, whatever the bound at
-$k$ ([The telescoping correction](telescoping-correction.md#unbiased-for-any-burn-in)).
+Under the conditions of [Theory](../theory.md#guarantees-and-their-limits), the estimates of
+telescopic are {term}`unbiased` for every burn-in $k$, whatever the bound at $k$
+([The telescoping correction](telescoping-correction.md#unbiased-for-any-burn-in)).
 The bound measures how much work the correction does. Its first term at $k$ is the
 fraction of pairs that meet after $k + L$, the pairs that carry a correction. Where the
 bound at $k$ is small, few pairs do, and most estimates are ordinary averages after a

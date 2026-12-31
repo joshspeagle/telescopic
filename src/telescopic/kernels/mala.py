@@ -33,8 +33,10 @@ class MALA(GradientKernel, MetropolisHastings):
     ----------
     step_size : float, optional
         :math:`\epsilon`. ``None`` leaves it to :meth:`~telescopic.kernels.Kernel.tune`: dual averaging toward an
-        acceptance rate of 0.574 from :math:`\epsilon_0 = 1.65\,d^{-1/6}` (Roberts &
-        Rosenthal 1998).
+        acceptance rate of 0.574 from :math:`\epsilon_0 = 1.65\,d^{-1/6}`. The rate is
+        optimal for the mixing of a stationary chain on a product target as :math:`d`
+        grows (Roberts & Rosenthal 1998), and is used here because large accepted steps
+        also bring the chains of a pair together.
     cov : array_like, shape (d, d), optional
         :math:`\Sigma`, usually an estimate of the target covariance. ``None`` leaves it to
         :meth:`~telescopic.kernels.Kernel.tune`, which takes the covariance of adaptive Metropolis pilot chains.

@@ -70,8 +70,10 @@ class GaussianBlockWarp(_FusedWarp):
     otherwise, each inverted in closed form.
 
     In exact arithmetic, any node values give a bijection of :math:`\mathbb R^d` with
-    this exact log determinant and score, so the pullback is exact whatever the fit and a
-    poor fit changes only how fast the chains meet. In floating point, fields
+    this exact log determinant and score, so the pullback leaves the target invariant
+    whatever the fit, and a poor fit changes how fast the chains move and meet. A fit that
+    misses part of the mass, such as a second mode, can make pairs meet fast while the
+    chains reach that part too rarely for a run to show it. In floating point, fields
     extrapolated far past the end nodes can make the pulled-back density round to a wall
     the chains do not cross, which cuts off the mass beyond it. With the exact conditional modes,
     factors and marginal of a conditionally Gaussian target, the pullback is

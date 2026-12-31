@@ -88,6 +88,17 @@ Other members have defaults that a kernel can override:
 5. **Determinism.** A step is a function of its inputs and its draws alone: every random
    number comes from `draws`, and nothing is kept in the kernel between calls. State
    kept from one step to the next lives in the states' `extra`.
+6. **Reach.** The chains can reach every part of the target from every start used. A kernel
+   that cannot, such as one that updates one of two coordinates, passes the other rules and
+   `check_coupling`. Its pairs can meet fast, and the estimates then describe only what the
+   chains reach, without a warning.
+
+   <!-- check against proofs/Telescopic/Convergence -->
+
+   This condition is enough: for every share below 1, some set holds that share of $\pi$,
+   and one coupled step makes any two points of the set meet with a probability of at least
+   some $\varepsilon > 0$. A {class}`~telescopic.kernels.Mixture` meets it when one of its
+   components does.
 
 A coupled step need not keep equal states equal: the engine never applies it to a pair
 that has met. To run on a pool of processes, the kernel must be picklable
@@ -118,6 +129,12 @@ are equal too, and the engine raises `ValueError` when a step returns states wit
 them. Every other field is a cache, which the kernel checks before use and recomputes
 where it is missing or stale, since a state can reach it without its caches or after
 another kernel moved the chain.
+
+A {class}`telescopic.kernels.MetropolisHastings` names no Markov field, so the fields that its
+proposal keeps in `extra` must be functions of the position. A proposal that stores a random
+number and reads it later, such as a noisy estimate of the log-density, needs a kernel of its
+own that names the field: otherwise two chains at one position with different values count
+as met.
 
 A kernel carries unchanged the fields it does not know: it acts as the identity on
 them, and returns copies of them, as the AR(1) example below does, so that a returned
@@ -308,9 +325,16 @@ sometimes. Pairs that meet share one move, so check a second time from points fu
 apart, where more pairs move without meeting. Moves are compared on the scale of each
 coordinate, so an error shows as well in a coordinate of small scale as in a large one.
 
-The check does not test the first rule, that `step` leaves the target invariant: a kernel
-whose two steps follow the same wrong law passes. A derivation settles that rule, and a
-run on a target with known expectations, as below, tests it.
+The tests hold for independent rows at the pair of points given, and say nothing on other
+pairs. A pass does not show that the two laws are equal there either. At the default
+`n=10_000`, a coupling that shifts one coordinate of a Gaussian move by 0.05 of its standard
+deviation passes most checks, and one that shifts it by 0.15 fails almost all. The size that
+shows falls as $1/\sqrt n$.
+
+The check does not test the first and the last rule, that `step` leaves the target invariant
+and reaches all of it: a kernel whose two steps follow the same wrong law passes. A
+derivation settles those rules, and a run on a target with known expectations, as below,
+tests them.
 
 ```{code-cell} python
 from telescopic.testing import check_coupling, fixed_draws
