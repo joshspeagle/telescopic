@@ -278,14 +278,14 @@ shifted = telescopic.sample(
 )
 for result in (right, shifted):
     check = result.line_check
-    print(check.n_lines, check.n_failed, check.n_evaluations, repr(result.plain_reason))
+    print(check.n_lines, check.n_failed, check.n_evaluations, result.configuration["estimates"])
 ```
 
 ```{code-cell} python
 :tags: [remove-cell]
 
 # The claims of the text around: the figures of the first line, and that the second fails.
-assert (right.line_check.n_evaluations, right.plain_reason) == (352, "")
+assert (right.line_check.n_evaluations, right.line_check.reason) == (352, "")
 assert shifted.line_check.n_failed == 32
 ```
 

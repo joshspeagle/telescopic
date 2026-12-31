@@ -36,7 +36,8 @@ censored pair as meeting at `max_iter` + 1.
 | `n_log_prob`, `n_grad`, `wall_time` | the evaluations of the log-density and of its gradient, and the seconds, of the replicates, without tuning, the {term}`meeting-time pilot`, the [checks of the gradient](../guide/log-density.md#checking-the-gradient), the 20 evaluations by which a [continued run](../guide/save-load-merge.md#continuing-a-run) recognizes its target, and the evaluations of the control variates at the atoms |
 | `n_grad_zeroed` | the gradients of the replicates taken as 0 because they were not finite where the log-density is; where it is positive, the estimates take no control variates |
 | `n_outside_support` | the log-densities of the replicates that were `-inf`, at the starts and the proposals, or [a finite penalty in its place](../guide/log-density.md#special-values); where it is positive, the estimates take no control variates |
-| `line_check`, `plain_reason` | what the check of the gradient along lines found before the run, a {class}`telescopic.diagnostics.LineCheck`, `None` where it did not run; and why the default estimates take no control variates, in a sentence, `""` where they do ([Control variates](../guide/estimates.md#control-variates)) |
+| `configuration` | what the run used and who chose it, in words, a {class}`telescopic.Configuration` ([The configuration](#the-configuration)) |
+| `line_check` | what the check of the gradient along lines found before the run, a {class}`telescopic.diagnostics.LineCheck`, `None` where it did not run ([Control variates](../guide/estimates.md#control-variates)) |
 | `kernel`, `initial` | the frozen kernel and the initial distribution |
 | `tuning`, `pilot` | the report of the tuning chains, and the meeting times of the lag-1 pilot pairs that chose `k`; `None` when not run. The report's `marginal`, when set, is the reference marginal of one coordinate that the [`marginal` warning](warnings.md#a-missed-reference-marginal-marginal) checks the run against |
 | `seed` | the root `numpy.random.SeedSequence`, which reproduces the run |
@@ -47,8 +48,8 @@ censored pair as meeting at `max_iter` + 1.
 ## The summary
 
 {meth}`telescopic.Result.summary` returns a {class}`telescopic.Summary`. It shows a table
-with one row per parameter, then the settings and diagnostics of the run and the warnings
-that apply, one per line. A notebook shows it in HTML, as here; `print` gives it as text,
+with one row per parameter, then [the configuration](#the-configuration) of the run, its
+diagnostics and the warnings that apply, one per line. A notebook shows it in HTML, as here; `print` gives it as text,
 whose lines below the table are wrapped at 80 characters:
 
 ```{code-cell} python
@@ -74,9 +75,7 @@ of the standard deviation, with 6 significant digits at least and 15 at most;
 
 The lines below it:
 
-- $R$, the settings `k`, `m`, `lag` and `thin` ([Settings](../guide/settings.md)), and the kernel,
-  whose floating-point parameters show to 4 significant figures (`summary.footer` keeps
-  every digit);
+- the entries of [the configuration](#the-configuration);
 - with `keep`, which replicates each column comes from: the mean, its standard error and
   the standard deviation from all $R$, and the quantiles from the kept replicates, or
   "no kept replicate" when there is none, with the quantile columns then `nan`
@@ -96,11 +95,6 @@ The lines below it:
 - the largest share of one replicate in the variance of the estimate of a coordinate's
   mean or variance, and that estimate
   ([`variance`](warnings.md#one-replicate-dominating-the-variance-variance));
-- for a kernel that the automatic mode chose, its strategy and its notes, which count its
-  evaluations of the target ([The automatic mode](../guide/kernels.md#the-automatic-mode));
-- whether the means take control variates, with the number of lines along which the gradient
-  was checked, or the reason why not
-  ([Control variates](../guide/estimates.md#control-variates));
 - for an interrupted run, that its estimates are consistent but not exactly unbiased
   ([Interrupting a run](../guide/parallel.md#interrupting-a-run)); while `abandoned` is not
   empty, that the estimates may leave out replicates selected for long
@@ -110,15 +104,47 @@ The lines below it:
 
 `summary.table` holds the columns as arrays, and `summary.footer` the rest as a
 dictionary, with `keep`, `n_kept` and `abandoned`, the number of abandoned replicates,
+`configuration`, `kernel` with every digit of its parameters, and
 `strategy` and `auto_notes`, the automatic mode's strategy and notes (`None` and an
-empty list for a kernel it did not choose), and `plain_reason` and `n_lines`, the reason and
-the number of lines of the line on control variates. {meth}`telescopic.Summary.to_dict` converts both to Python numbers, and
+empty list for a kernel it did not choose). {meth}`telescopic.Summary.to_dict` converts both to Python numbers, and
 {meth}`telescopic.Summary.to_pandas` returns the table as a `pandas.DataFrame` indexed by
 parameter name (it needs the `pandas` extra):
 
 ```{code-cell} python
 summary.to_dict()["parameters"]["x0"]
 ```
+
+## The configuration
+
+`result.configuration` says what the run used and who chose it. It is a dictionary of
+texts, which prints one entry per line:
+
+```{code-cell} python
+result.configuration
+```
+
+- `run`: the number of {term}`replicates <replicate>`, the dimension, the seed, and the versions
+  of telescopic and NumPy that began the run.
+- `settings`: `k`, `m`, `lag`, `thin`, `max_iter`, and `keep` where it is given
+  ([Settings](../guide/settings.md)). In brackets stands whether each was given, tuned on
+  pilot pairs, derived from `k`, or left at its default.
+- `gradient`: where the gradient came from, and what each of
+  [its checks](../guide/log-density.md#checking-the-gradient) covered and found. "No jump and no
+  error found along 32 lines" is a statement about those lines. A jump elsewhere is possible.
+- `kernel`: the kernel as run, with its {term}`warp` if it has one. Floats show to 4
+  significant figures, and `result.kernel` keeps every digit.
+- `auto`: for a kernel that the automatic mode chose, its strategy and its notes, which name
+  its fallbacks and count its evaluations of the target
+  ([The automatic mode](../guide/kernels.md#the-automatic-mode)).
+- `initial`: the class of the initial distribution, which the automatic mode may have fitted.
+- `estimates`: whether `mean`, `estimate` and `summary` take
+  [control variates](../guide/estimates.md#control-variates), or why their estimates are plain.
+
+`sampler.configuration` gives the same before the first replicate, once
+{meth}`~telescopic.CoupledSampler.plan` or a run has fixed the settings, and `None` until then.
+A resumed or merged run keeps the choices and the versions of the run that began it. A file
+of version 0.5.0 or earlier does not hold them: its gradient is "not recorded", and
+nothing stands in brackets after the settings.
 
 ## The diagnostics of a run
 

@@ -204,9 +204,9 @@ repeated atoms of the target given to {func}`~telescopic.sample` the first time 
 estimate needs them; consecutive repeats of an atom, from rejected moves, share one.
 Each fit has $2d + 1$ coefficients, so the gain needs many more replicates than that.
 
-The estimates are plain, without a warning, in the cases below. `result.plain_reason` gives
-the one that applies in a sentence, `""` where the estimates take the control variates, and
-the summary prints it.
+The estimates are plain, without a warning, in the cases below. The entry `estimates` of
+[`result.configuration`](../reference/result-fields.md#the-configuration) gives the one that
+applies in a sentence, and the summary prints it.
 
 - The run passed no gradient, or `check_grad=False`, or the result was loaded from a file
   written before the check or from one whose kernel did not keep its Stein terms.

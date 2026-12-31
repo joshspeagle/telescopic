@@ -19,8 +19,12 @@ All notable changes to this project are documented here. The format follows
 - Before its first replicate, a run with a gradient compares the change of the log-density
   along 32 lines between draws with the integral of the gradient, which shows a jump of the
   density or a wrong gradient and allows kinks. `line_check` of the sampler and the result
-  holds what it found, a `telescopic.diagnostics.LineCheck`, and `Result.plain_reason` says
-  why the default estimates take no control variates. The summary prints that line too.
+  holds what it found, a `telescopic.diagnostics.LineCheck`.
+- `configuration`, of a result, or of a sampler once its settings are fixed, says in words
+  what the run used and who chose it: the settings, the gradient and what its checks covered,
+  the kernel, the initial distribution, and whether the default estimates take control
+  variates, or why not. The summary prints it, a run with `progress=True` prints it before its
+  first replicate, and files keep it. It is a dictionary, `telescopic.Configuration`.
 - Checkpoints and saved results record the log-density at 8 draws of the initial
   distribution, which `n_log_prob` does not count.
 - Tuning warns when a step size collapses, as HMC's does at an undeclared edge of the
@@ -44,6 +48,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- The text of the summary begins with that configuration. The line `R = ..., k = ...` is gone,
+  and the replicates and the settings have lines of their own.
 - `estimate`, `mean` and `summary` take control variates only where that check passed. Their
   intervals missed the truth in 39 of 40 runs of a random walk with a gradient off by 0.01
   standard deviations, and in 39 of 40 on a density with a step of 5%. Such estimates are now

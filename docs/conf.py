@@ -82,6 +82,7 @@ numpydoc_xref_ignore = "all"
 numpydoc_xref_aliases = {
     "Axes": "matplotlib.axes.Axes",
     "Comparison": "telescopic.testsuite.Comparison",
+    "Configuration": "telescopic.Configuration",
     "CouplingReport": "telescopic.testing.CouplingReport",
     "Draws": "telescopic.kernels.Draws",
     "Estimate": "telescopic.Estimate",

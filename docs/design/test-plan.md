@@ -238,6 +238,12 @@ Kernel-specific tests:
 - **Storage:** the outcome survives saving, checkpoints, resuming and pools, a run that began without it stays without it, and a merged result needs every part to have passed. No replicate depends on it.
 - **Pilot:** `Replicates.last` holds the state of $X$ where each pair stopped.
 
+### 2.7c `tests/test_configuration.py` (R-OUT-1, §7.1)
+
+- **Words:** each entry for an automatic, a tuned and a given kernel, with settings given, tuned, derived and default.
+- **Storage:** saving, checkpoints, resuming and merging keep the choices and the versions of the run that began it; a result without them names no chooser.
+- **When:** a sampler has it once its settings are fixed; a run with progress prints it once, one without prints nothing; the summary shows it before the diagnostics.
+
 ### 2.8 `tests/test_diagnostics.py` (R-DIAG-1, R-DIAG-2)
 
 - **TV bound:**

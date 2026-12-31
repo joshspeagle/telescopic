@@ -25,6 +25,7 @@ and, for `telescopic.plotting`, its three colors, and a table of its classes.
    ~telescopic.Result
    ~telescopic.Estimate
    ~telescopic.Summary
+   ~telescopic.Configuration
    ~telescopic.SignedMeasure
 ```
 

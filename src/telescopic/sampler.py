@@ -5,6 +5,7 @@ from __future__ import annotations
 import functools
 import os
 import re
+import sys
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import ExitStack
 from dataclasses import replace
@@ -37,9 +38,10 @@ from telescopic._types import (
     real_array,
 )
 from telescopic.auto import Auto
+from telescopic.control_variates import _reason_before
 from telescopic.initial import Empirical, _Inside, as_initial, draw
 from telescopic.kernels import HMC, MALA, Independence, Kernel, RandomWalk
-from telescopic.results import Result
+from telescopic.results import FROM_MOMENTS, Choices, Configuration, Result, _configuration
 from telescopic.target import Target
 from telescopic.tuning import TuningReport, choose_k
 from telescopic.warnings import ConvergenceWarning, InputWarning, warn
@@ -170,7 +172,8 @@ class CoupledSampler:
         a log-density evaluated point by point, no replicate depends on it.
     progress : bool
         Show the progress of tuning, of the pilot and of each run: a tqdm bar when
-        tqdm is installed, lines on stderr otherwise.
+        tqdm is installed, lines on stderr otherwise. Before its first replicate, the first
+        run also prints the ``configuration`` on stderr.
     check_grad : bool
         Compare the gradient with differences of the log-density at 8 draws of the
         initial distribution when the sampler is built, if the kernel evaluates a
@@ -305,6 +308,8 @@ class CoupledSampler:
         # From its own stream, before any tuning, so that it changes no result.
         self.gradient_check: diagnostics.GradientCheck | None = None
         self.line_check: diagnostics.LineCheck | None = None
+        self._choices: Choices | None = None  # fixed with the settings
+        self._declared = False  # whether a run has printed the configuration
         uses_grad = self.kernel.needs_grad or (_is_auto(self.kernel) and self.target.has_grad)
         if self._check_grad and uses_grad:
             self.gradient_check = check_gradient(
@@ -329,6 +334,28 @@ class CoupledSampler:
         telescopic.engine.Settings or None
         """
         return self._settings
+
+    @property
+    def configuration(self) -> Configuration | None:
+        """What the runs use and who chose it, in words, once the settings are fixed.
+
+        ``None`` until then. The entry ``estimates`` says what is known before a run: a
+        log-density of ``-inf`` or a gradient that is not finite, met during the run, still
+        makes the estimates plain. ``configuration`` of the result has the last word.
+
+        Returns
+        -------
+        telescopic.Configuration or None
+        """
+        if self._settings is None:
+            return None
+        n = None if self._replicates is None else len(self._replicates.index)
+        return self._configured(self._settings, n)
+
+    def _configured(self, settings: engine.Settings, n: int | None) -> Configuration:
+        # For runs that hold n replicates in all, where that is known.
+        reason = FROM_MOMENTS if settings.keep is not None else _reason_before(self, n)
+        return _configuration(self, settings, n, reason)
 
     # Spec section 8.1; seed and indices, section 6.1; interrupted results, section 6.5.
     def resume(self, result: Result) -> None:
@@ -435,7 +462,7 @@ class CoupledSampler:
         self.seed, self.kernel, self.tuning, self.initial = seed, kernel, report, initial
         self.names, self.pilot = record.names, record.pilot
         self._k_rule, self._check_record = record.k_rule, record.check
-        self.line_check = record.lines
+        self.line_check, self._choices = record.lines, record.choices
         self._settings = replicates.settings
         self._replicates = replicates if len(replicates.index) else None
         differs = record.check is not None and (
@@ -710,6 +737,9 @@ class CoupledSampler:
                 )
                 done = 0 if self._replicates is None else len(self._replicates.index)
                 self._check_memory(settings, done + n_replicates)
+                if show and not self._declared:
+                    self._declared = True
+                    print(self._configured(settings, done + n_replicates), file=sys.stderr)
                 indices = cast(IntArray, indices)
                 stored: list[engine.Replicates] = []
                 sink = None
@@ -778,7 +808,7 @@ class CoupledSampler:
         )
         result._k_rule = self._k_rule
         result._target, result._check = self.target, self._check_record
-        result.line_check = self.line_check
+        result.line_check, result._choices = self.line_check, self._choices
         return result
 
     def _fix(
@@ -857,6 +887,13 @@ class CoupledSampler:
                 self.seed,
                 self._check_record.rounding or 0.0,
             )
+        if fixed is None:
+            fitted = self.tuning is not None and self.tuning.initial is not None
+            self._choices = Choices(
+                self._gradient_words(),
+                (*given, *([] if fitted else ["init"])),
+                f"telescopic {_io.version()}, NumPy {np.__version__}",
+            )
         if directory is not None:
             if plan is None:
                 nothing = engine._empty(
@@ -870,6 +907,7 @@ class CoupledSampler:
                     pilot=self.pilot,
                     check=self._check_record,
                     lines=self.line_check,
+                    choices=self._choices,
                 )
                 plan = _io.write_plan(directory, mine)
                 _check_planned(plan, planned, directory)
@@ -891,6 +929,22 @@ class CoupledSampler:
             if directory is not None:
                 _io.write_request(directory, cast(_io.Record, plan), indices)
         return settings, indices, plan
+
+    def _gradient_words(self) -> str:
+        # Where the gradient came from, and what its check at draws found.
+        if not self.target.has_grad:
+            return "none passed"
+        source, check = f"passed as {self.target._gradient}", self.gradient_check
+        if not self._check_grad:
+            return f"{source}, not checked"
+        if check is None:  # no gradient was evaluated when the sampler was built
+            return source
+        n, wrong = len(check.gap), int((check.gap > check.tolerance).sum())
+        if not n:
+            return f"{source}; no draw could be checked"
+        return f"{source}; " + (
+            f"an error found at {wrong} of {n} draws" if wrong else f"no error found at {n} draws"
+        )
 
     def _write_part(self, directory: Path, part: engine.Replicates) -> None:
         # The sink of a checkpointed run.

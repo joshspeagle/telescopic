@@ -12,7 +12,21 @@ from telescopic.target import Target
 from telescopic.warnings import InputWarning
 from telescopic.warps import BoxWarp, Pullback
 
-UNCHECKED = "the run had no gradient, or did not check it"
+PLAIN = "plain averages of the replicates, because "
+NO_GRADIENT, UNCHECKED = "the run has no gradient", "the run did not check its gradient"
+
+
+def reason_of(result):
+    # Why the default estimates are plain, "" where they are not.
+    estimates = result.configuration["estimates"]
+    if estimates == "adjusted by control variates from the gradient":
+        return ""
+    assert estimates.startswith(PLAIN)
+    return estimates.removeprefix(PLAIN)
+
+
+def flat(summary):
+    return " ".join(repr(summary).split())
 
 
 def laplace(x):
@@ -46,10 +60,10 @@ def test_a_right_gradient_keeps_the_control_variates_also_with_kinks(log_prob, g
     check = result.line_check
     assert (check.n_lines, check.n_failed, check.n_unsettled, check.reason) == (32, 0, 0, "")
     assert check.gap <= check.tolerance < 0.01
-    assert result.plain_reason == ""
+    assert reason_of(result) == ""
     plain = result.estimate(lambda x: x, control_variates=False)
     assert not np.array_equal(result.mean().replicates, plain.replicates)
-    assert "means with control variates: no jump and no error" in repr(result.summary())
+    assert "no jump and no error found along 32 lines between draws" in flat(result.summary())
 
 
 @pytest.mark.parametrize(
@@ -72,11 +86,10 @@ def test_a_wrong_gradient_or_a_jump_makes_the_default_estimates_plain(log_prob, 
     assert check.n_failed > 5
     assert check.gap > check.tolerance
     assert "the density has a jump or the gradient is wrong" in check.reason
-    assert result.plain_reason == check.reason
+    assert reason_of(result) == check.reason
     plain = result.estimate(lambda x: x, control_variates=False)
     np.testing.assert_array_equal(result.mean().replicates, plain.replicates)
-    summary = " ".join(repr(result.summary()).split())
-    assert f"means without control variates: {check.reason}" in summary
+    assert f"a jump or an error found on {check.n_failed} of 32 lines" in flat(result.summary())
     # The gap is that of the line it names.
     x, y = check.ends
     path = np.linspace(x, y, 100_001)
@@ -161,7 +174,7 @@ def test_the_check_runs_on_the_scale_of_the_kernel():
         rng=0,
     )
     check = result.line_check
-    assert (check.n_failed, result.plain_reason) == (0, "")
+    assert (check.n_failed, reason_of(result)) == (0, "")
     # The pulled-back density at the ends, from the formula of the box: x = log(1 + e^u) - 1.
     kernel = Pullback(MALA(0.8, cov=np.eye(1)), BoxWarp([-1.0], None))
     target = Target(gaussian_log_prob, lambda x: -x, vectorize=True)
@@ -204,20 +217,20 @@ def test_float32_values_pass_with_a_wider_tolerance(function, gradient):
             lambda x: (-x / 3).astype(gradient),
             kernel=MALA(1.0, cov=np.eye(2)),
         )
-    assert result.plain_reason == ""
+    assert reason_of(result) == ""
     assert 1e-7 < result.line_check.tolerance < 1e-3
 
 
 def test_the_rounding_of_a_large_log_density_does_not_fail_the_check():
     # Near -1e10 the log-density rounds to 2e-6, far above the error of the integral.
     result = run(lambda x: gaussian_log_prob(x) - 1e10, lambda x: -x)
-    assert result.plain_reason == ""
+    assert reason_of(result) == ""
     assert 1e-7 < result.line_check.gap < result.line_check.tolerance
 
 
 def test_without_check_grad_the_estimates_are_plain_and_say_so():
     result = run(gaussian_log_prob, lambda x: -x, n=40, check_grad=False)
-    assert (result.line_check, result.plain_reason) == (None, UNCHECKED)
+    assert (result.line_check, reason_of(result)) == (None, UNCHECKED)
     # The explicit function adjusts them, without a warning.
     estimate = control_variate_estimate(result, lambda x: x, result._target)
     np.testing.assert_allclose(estimate.replicates, 0.0, atol=1e-9)
@@ -226,16 +239,16 @@ def test_without_check_grad_the_estimates_are_plain_and_say_so():
 @pytest.mark.parametrize(
     ("options", "reason"),
     [
-        ({"grad": None}, UNCHECKED),
+        ({"grad": None}, NO_GRADIENT),
         ({"n": 39}, "39 replicates are fewer than max(10 d, 40) = 40"),
     ],
 )
 def test_the_reason_for_plain_estimates_is_given_in_words(options, reason):
     result = run(gaussian_log_prob, **{"grad": lambda x: -x} | options)
-    assert result.plain_reason == reason
-    assert f"means without control variates: {reason}" in repr(result.summary())
+    assert reason_of(result) == reason
+    assert f"estimates: {PLAIN}{reason}" in flat(result.summary())
     asked = result.summary(control_variates=False)
-    assert "means without control variates: control_variates=False" in repr(asked)
+    assert f"estimates: {PLAIN}control_variates=False" in flat(asked)
 
 
 def sampler(grad=lambda x: -x, **options):
@@ -255,7 +268,7 @@ def test_the_decision_survives_saving_loading_resuming_and_checkpoints(tmp_path,
     first.save(tmp_path / "result.npz")
     for loaded in (Result.load(tmp_path / "result.npz"), Result.load(tmp_path / "parts")):
         assert same(loaded.line_check, first.line_check)
-        assert loaded.plain_reason == first.plain_reason
+        assert reason_of(loaded) == reason_of(first)
         np.testing.assert_array_equal(loaded.mean().value, first.mean().value)
         # Resumed with a right gradient, the run keeps what it began with.
         resumed = sampler(kernel=first.kernel, rng=None)
@@ -267,17 +280,17 @@ def test_the_decision_survives_saving_loading_resuming_and_checkpoints(tmp_path,
 
 def test_a_run_resumed_without_the_gradient_is_plain():
     first = sampler(kernel="rwmh").run(40)
-    assert first.plain_reason == ""
+    assert reason_of(first) == ""
     resumed = sampler(None, kernel=first.kernel, rng=None)
     resumed.resume(first)
-    assert resumed.run(10).plain_reason.startswith("the result holds no gradient")
+    assert reason_of(resumed.run(10)).startswith("the result holds no gradient")
 
 
 def test_a_resumed_run_that_was_not_checked_stays_unchecked():
     first = sampler(check_grad=False).run(40)
     resumed = sampler(kernel=first.kernel, rng=None)
     resumed.resume(first)
-    assert resumed.run(10).plain_reason == UNCHECKED
+    assert reason_of(resumed.run(10)) == UNCHECKED
 
 
 @pytest.mark.filterwarnings("ignore:grad disagrees:telescopic.warnings.InputWarning")
@@ -288,10 +301,10 @@ def test_a_merged_result_takes_control_variates_only_where_every_part_passed():
             [{}, {"grad": lambda x: -(x - 0.01)}, {"grad": lambda x: -x, "check_grad": False}]
         )
     )
-    assert right.plain_reason == ""
+    assert reason_of(right) == ""
     assert right.merge(wrong).line_check is wrong.line_check
-    assert wrong.merge(right).plain_reason == wrong.plain_reason != ""
-    assert right.merge(unchecked).plain_reason == UNCHECKED
+    assert reason_of(wrong.merge(right)) == reason_of(wrong) != ""
+    assert reason_of(right.merge(unchecked)) == UNCHECKED
 
 
 def test_the_check_is_the_same_on_a_pool_and_changes_no_replicate():

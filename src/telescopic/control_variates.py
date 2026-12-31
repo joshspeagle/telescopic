@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from typing import TYPE_CHECKING
 
 import numpy as np
 import numpy.typing as npt
@@ -14,6 +15,9 @@ from telescopic.results import Estimate, Result, _estimate
 from telescopic.target import PENALTY, Target
 from telescopic.warnings import InputWarning, warn
 from telescopic.warps import _stein_features
+
+if TYPE_CHECKING:
+    from telescopic.sampler import CoupledSampler
 
 __all__ = ["control_variate_estimate"]
 
@@ -201,22 +205,12 @@ def control_variate_estimate(
 
 def _default_terms(result: Result) -> tuple[FloatArray | None, str]:
     # The Stein terms of Result's default estimates, or None and the reason, in one
-    # sentence, where these are plain. The reasons known before the run come first. A
-    # reason read off the run itself could bias the estimates, but not one that a run
+    # sentence, where these are plain. A reason read off the run itself could bias the estimates, but not one that a run
     # never meets under the conditions of the control variates: a log-density of -inf and
     # a gradient that is not finite. Evaluates gradients only where the kernel kept none,
     # and warns, once for the result, where one is not finite at an atom.
-    target, lines = result._target, result.line_check
-    n, enough = result.measure.n_replicates, max(10 * result.ndim, 40)
-    if lines is None:
-        # Also of a file written before the check was, and of a result made by hand.
-        return None, "the run had no gradient, or did not check it"
-    if lines.reason:
-        return None, lines.reason
-    if n < enough:
-        # The fit then costs more accuracy than it gains.
-        return None, f"{n} replicates are fewer than max(10 d, 40) = {enough}"
-    reason = _plain_reason(result)
+    target = result._target
+    reason = _reason_before(result, result.measure.n_replicates) or _plain_reason(result)
     if reason:
         return None, reason
     if result.n_grad_zeroed:
@@ -229,6 +223,25 @@ def _default_terms(result: Result) -> tuple[FloatArray | None, str]:
         warn(f"{reason}, so the estimates take no control variates", InputWarning)
         return None, reason
     return z, ""
+
+
+def _reason_before(run: Result | CoupledSampler, n: int | None) -> str:
+    # Why the default estimates of a result or a sampler are plain, as far as it is known
+    # before the run, or ""; n is the number of replicates where that is known.
+    lines, choices = run.line_check, run._choices
+    if lines is not None and lines.reason:
+        return lines.reason
+    if lines is None:
+        # A file written before the check was, and a result made by hand, have no choices.
+        if choices is None:
+            return "the run had no gradient, or did not check it"
+        none = choices.gradient.startswith("none")
+        return "the run has no gradient" if none else "the run did not check its gradient"
+    enough = max(10 * run.ndim, 40)
+    if n is not None and n < enough:
+        # The fit then costs more accuracy than it gains.
+        return f"{n} replicates are fewer than max(10 d, 40) = {enough}"
+    return ""
 
 
 def _terms(result: Result, target: Target | None) -> FloatArray | None:

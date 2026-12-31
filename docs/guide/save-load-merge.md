@@ -71,7 +71,8 @@ that lacks it. The kernel and the initial distribution are saved as their descri
 `str(kernel)` and `str(initial)`, which a loaded result holds in their place; the paths
 that the engine keeps for teaching are not saved, nor is the target. The Stein terms that
 a kernel with gradients summed for each replicate are saved, and so is the outcome of the
-[check of the gradient](log-density.md#checking-the-gradient), so a loaded result's
+[check of the gradient](log-density.md#checking-the-gradient), with the rest of the
+[configuration](../reference/result-fields.md#the-configuration), so a loaded result's
 estimates take control variates as the original's do; those of a run whose kernel did
 not evaluate gradients are plain once loaded, since their gradients would need the
 target, and so are those of a file written before the check was. Loading a file whose schema is newer
