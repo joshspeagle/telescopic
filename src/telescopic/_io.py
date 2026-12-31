@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import tempfile
+from dataclasses import replace
 from pathlib import Path
 from typing import IO, Any, NamedTuple, cast
 
@@ -20,7 +21,7 @@ from telescopic.engine import COUNTS, Replicates, Settings, _empty, _seed_key, m
 from telescopic.estimators import averaging_times, correction_coefficients
 from telescopic.results import Result
 from telescopic.tuning import TuningReport
-from telescopic.warnings import InputWarning, warn
+from telescopic.warnings import ConvergenceWarning, InputWarning, warn
 
 # The file layout's version; a file of a later version raises on loading. Schema 3 adds
 # n_outside_support to the counts, which reads as 0 from earlier files. Schema 4 holds the
@@ -28,7 +29,7 @@ from telescopic.warnings import InputWarning, warn
 # "excludes_censored". The array "replicates.stein" is optional: a file without it loads
 # with no Stein terms, and a version that does not know it ignores it, so it needs no
 # schema of its own. So are the arrays "check.points" and "check.log_prob" and the metadata
-# "covariances" of the target check.
+# "covariances" and "rounding" of the target check.
 SCHEMA = 4
 
 # The estimator family of this package's results, which a file names (spec section 7.1).
@@ -148,7 +149,9 @@ def write(path: str | os.PathLike[str] | IO[bytes], record: Record) -> None:
         "version": record.version,
         "tuned": record.tuned,
         # Only when recorded, so that a file without it is not compared.
-        **({} if check is None else {"covariances": check.covariances}),
+        **(
+            {} if check is None else {"covariances": check.covariances, "rounding": check.rounding}
+        ),
     }
     # NumPy numbers and arrays in the metadata become Python ones, which JSON writes;
     # Python integers keep a seed's entropy of any size exactly.
@@ -243,7 +246,10 @@ def read(path: str | os.PathLike[str] | IO[bytes]) -> Record:
             None
             if "covariances" not in metadata
             else TargetCheck(
-                data["check.points"], data["check.log_prob"], metadata["covariances"]
+                data["check.points"],
+                data["check.log_prob"],
+                metadata["covariances"],
+                metadata.get("rounding"),
             ),
         )
 
@@ -409,6 +415,20 @@ def load_checkpoint(directory: Path, cls: type[Result]) -> Result:
     replicates = merge([plan.replicates, *(record.replicates for record in records)])
     if not len(replicates.index):
         raise ValueError(f"the checkpoint {directory} holds no finished replicate yet")
+    # A killed process leaves no list of the replicates that it was running, and a Ctrl-C,
+    # which lets them finish, no trace, so every index that a run requested, unlike one that
+    # is only planned, may be one of them.
+    asked = np.concatenate([record.replicates.requested for record in records])
+    missing = np.setdiff1d(asked, replicates.index)
+    if len(missing):
+        replicates = replace(replicates, abandoned=missing)
+        warn(
+            f"{len(missing):,} replicates that the runs of checkpoint {directory} requested have "
+            "not finished. If a process was killed, or still runs, those in progress are left "
+            "out, which tend to be those with long meeting times, and the estimates may be "
+            "biased: run the same calls again, then load the directory",
+            ConvergenceWarning,
+        )
     result = result_of(plan._replace(replicates=replicates), cls)
     # Parts whose replicates ran under another tuning than the plan's (DECISIONS #267).
     tuned_apart = [

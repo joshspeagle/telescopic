@@ -404,6 +404,8 @@ def test_a_pool_broken_after_a_stop_returns_the_finished_chunks():
     stopped = executed(job(), np.arange(200), Broken(first=True), lambda status: True)
     np.testing.assert_array_equal(stopped.index, np.arange(100))
     np.testing.assert_array_equal(stopped.requested, np.arange(200))
+    # A process pool that breaks ends its running chunks too, the slowest ones.
+    np.testing.assert_array_equal(stopped.abandoned, np.arange(100, 200))
 
 
 @pytest.mark.parametrize(
@@ -810,6 +812,20 @@ def test_the_chunks_of_a_broken_pool_count_as_one_error():
     assert isinstance(error, BrokenProcessPool)
     assert others == 0
     np.testing.assert_array_equal(replicates.index, np.arange(200))
+    np.testing.assert_array_equal(replicates.abandoned, np.arange(200, 600))
+
+
+def test_a_map_that_raises_abandons_its_wave():
+    class Failing(Sized):
+        def map(self, function, items):
+            if self.waves:
+                raise RuntimeError("a worker died")
+            return super().map(function, items)
+
+    replicates, error, _ = execute(job(), np.arange(1_600), Failing(), never)
+    assert str(error) == "a worker died"
+    chunk = len(replicates.index) // 2
+    np.testing.assert_array_equal(replicates.abandoned, np.arange(2 * chunk, 4 * chunk))
 
 
 @pytest.mark.parametrize("pool", ["threads", "map"])

@@ -33,7 +33,7 @@ censored pair as meeting at `max_iter` + 1.
 | `names`, `ndim` | the parameter names and the dimension $d$ |
 | `measure` | the replicates' {term}`signed measures <signed measure>` |
 | `index`, `meeting_times`, `costs` | for every replicate, censored ones included: its index, its {term}`meeting time` (`inf` if censored) and its kernel applications |
-| `n_log_prob`, `n_grad`, `wall_time` | the evaluations of the log-density and of its gradient, and the seconds, of the replicates, without tuning, the {term}`meeting-time pilot`, the gradient check, which runs when the sampler is built, the 8 evaluations by which a [continued run](../guide/save-load-merge.md#continuing-a-run) recognizes its target, and the evaluations of the control variates at the atoms |
+| `n_log_prob`, `n_grad`, `wall_time` | the evaluations of the log-density and of its gradient, and the seconds, of the replicates, without tuning, the {term}`meeting-time pilot`, the gradient check, which runs when the sampler is built, the 20 evaluations by which a [continued run](../guide/save-load-merge.md#continuing-a-run) recognizes its target, and the evaluations of the control variates at the atoms |
 | `n_grad_zeroed` | the gradients of the replicates taken as 0 because they were not finite where the log-density is; where it is positive, the estimates take no control variates |
 | `n_outside_support` | the log-densities of the replicates that were `-inf`, at the starts and the proposals, or [a finite penalty in its place](../guide/log-density.md#special-values); where it is positive, the estimates take no control variates |
 | `kernel`, `initial` | the frozen kernel and the initial distribution |
@@ -41,7 +41,7 @@ censored pair as meeting at `max_iter` + 1.
 | `seed` | the root `numpy.random.SeedSequence`, which reproduces the run |
 | `interrupted` | whether a requested replicate never ran ([Parallel runs](../guide/parallel.md#interrupting-a-run)) |
 | `keep`, `n_kept` | the run's `keep`, `None` when every replicate stored its signed measure, and the number of kept replicates, which `measure`, the quantiles, the histograms, `estimate`, `chains()` and `to_datatree()` read ([Keeping a subset](../guide/settings.md#keeping-a-subset)) |
-| `abandoned` | the replicates that an error stopped while they ran and that have not run since ([Continuing after an error](../guide/save-load-merge.md#continuing-after-an-error)) |
+| `abandoned` | the replicates that stopped while they ran, or may have, and that have not run since: after an error, a broken pool or, in a loaded checkpoint, a killed process ([Continuing after an error](../guide/save-load-merge.md#continuing-after-an-error)) |
 
 ## The summary
 
@@ -98,8 +98,8 @@ The lines below it:
 - for a kernel that the automatic mode chose, its strategy and its notes, which count its
   evaluations of the target ([The automatic mode](../guide/kernels.md#the-automatic-mode));
 - for an interrupted run, that its estimates are consistent but not exactly unbiased
-  ([Interrupting a run](../guide/parallel.md#interrupting-a-run)); while an error has
-  abandoned replicates, that the estimates leave out replicates selected for long
+  ([Interrupting a run](../guide/parallel.md#interrupting-a-run)); while `abandoned` is not
+  empty, that the estimates may leave out replicates selected for long
   meeting times, in its place
   ([Continuing after an error](../guide/save-load-merge.md#continuing-after-an-error));
 - each warning that applies ([Warnings](warnings.md#warnings)).
@@ -143,9 +143,10 @@ assert abs(values["late_fraction"] - values["tv_bound_at_k"]) < 0.01
   `censored`: the quantiles of the meeting times of every pair, each an observed meeting
   time from the sorted values, where censored pairs sort above every pair that met, and
   the number of censored pairs. A quantile that falls on a censored pair is `inf`.
-- `tail_index`: the tail index of $\tau - L + 1$, the power $\alpha$ at which the
-  probability of a value above $t$ falls as $t^{-\alpha}$, by Hill's estimate from the
-  largest values; `nan` when fewer than 500 pairs met or behind ties
+- `tail_index`: Hill's estimate, from the largest tenth of the values, of the tail index of
+  $\tau - L + 1$, the power $\alpha$ at which the probability of a value above $t$ falls as
+  $t^{-\alpha}$; `nan` when fewer than 500 pairs met or behind ties. Geometric meeting times have no
+  such power and read about 3 or more, so compare the value with 2 alone
   ([`tail`](warnings.md#heavy-tailed-meeting-times-tail)).
 - `late_fraction` and `late_fraction_upper`: the fraction of pairs known to meet
   after `k + lag`, where a censored pair counts as meeting just after its cap, and its

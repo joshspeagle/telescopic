@@ -21,7 +21,7 @@ from scipy.special import stdtr, stdtrit
 from telescopic import diagnostics
 from telescopic._types import Distribution, FloatArray
 from telescopic.sampler import CoupledSampler
-from telescopic.testsuite._problem import WRONG, Problem, _label, write_whole
+from telescopic.testsuite._problem import Problem, _label, write_whole, wrong_limit
 from telescopic.testsuite._registry import load, select
 from telescopic.tuning import choose_k
 from telescopic.warnings import ConvergenceWarning
@@ -114,7 +114,8 @@ def judge(value: FloatArray, error: FloatArray, problem: Problem) -> dict[str, A
     overlap = {kind: problem.reference[kind].overlap for kind in kinds}
     difference = value - reference
     means = kinds.get("means", slice(0, 0))
-    far = np.abs(difference) > WRONG * np.hypot(error, reference_error)
+    limit = wrong_limit(means.stop - means.start)
+    far = np.abs(difference) > limit * np.hypot(error, reference_error)
     wrong = far[:, means].any(axis=1)
     spread = np.hypot(value.std(axis=0, ddof=1) / np.sqrt(n), reference_error)
     # The least float stands in where all runs agree and the reference is exact.
@@ -217,8 +218,9 @@ class Report:
         """Judge the runs of each problem and start.
 
         Four rules decide. At least 18 of 20 runs finish within the budget. At most one
-        run has a mean more than 4 standard errors from its reference. The average of the
-        runs agrees with the reference. And the 95% intervals cover the reference and the
+        run has a mean more than 4 standard errors from its reference, or more than the
+        higher limit of the Notes where it has over 24 means. The average of the runs
+        agrees with the reference. And the 95% intervals cover the reference and the
         average of the other runs, in at least 90% of cases or within 3 standard errors
         of 95%.
 
@@ -233,6 +235,13 @@ class Report:
             runs or more, what the rules read: ``wrong_runs``, ``smallest_pooled_p``, the
             ``coverage`` of the intervals by kind, and whether the runs are ``accurate``
             (rules 2 and 3) and the intervals ``covers`` (rule 4).
+
+        Notes
+        -----
+        The limit on a run's means is the larger of 4 and the quantile of Student's t, with
+        99 degrees of freedom, that a run of right estimates exceeds somewhere with
+        probability at most 0.003. A right sampler then has two such runs of 20 with
+        probability at most 0.002, for any number of means, when the reference is exact.
         """
         cells: dict[tuple[str, str], list[dict[str, Any]]] = {}
         for row in self.runs:

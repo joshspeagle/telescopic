@@ -42,6 +42,7 @@ from telescopic import (
     tuning,
 )
 from telescopic._parallel import Interrupt
+from telescopic._target_check import rounding
 from telescopic.engine import Settings, Status
 from telescopic.initial import Empirical, Normal
 from telescopic.kernels import (
@@ -556,12 +557,12 @@ def test_a_pair_censored_at_the_threshold_warns_as_slow_after_a_run():
 
 
 def test_tuning_chains_in_separate_modes_warn():
-    starts = itertools.cycle([[-20.0], [20.0]])
+    starts = Empirical([[-20.0], [20.0]])
 
     def two_modes(x):
         return np.logaddexp(-0.5 * (x[0] + 20) ** 2, -0.5 * (x[0] - 20) ** 2)
 
-    sampler = CoupledSampler(two_modes, lambda rng: next(starts), rng=12)
+    sampler = CoupledSampler(two_modes, starts, rng=12)
     with pytest.warns(ConvergenceWarning, match="or the chains may not have converged"):
         sampler.tune()
 
@@ -1197,7 +1198,7 @@ def test_abandoned_replicates_are_flagged_saved_and_cleared_when_run():
     assert kept.interrupted
     summary = kept.summary()
     assert summary.footer["abandoned"] == len(kept.abandoned)
-    assert f"an error abandoned {len(kept.abandoned)} replicates in progress" in repr(summary)
+    assert f"{len(kept.abandoned)} replicates stopped, or may have stopped" in repr(summary)
     assert "interrupted" not in repr(summary)
     completed = sampler.run(600 - len(kept.index))
     assert not len(completed.abandoned)
@@ -1289,9 +1290,14 @@ def test_a_killed_run_completes_from_its_checkpoint_bitwise(uninterrupted, tmp_p
     killed = CoupledSampler(Failing(15_000, SystemExit(1)), INIT, kernel=KERNEL, rng=6)
     with pytest.raises(SystemExit):
         killed.run(N_CHECKPOINTED, **CHECKPOINTED, checkpoint=tmp_path)
-    kept = Result.load(tmp_path)
+    with pytest.warns(ConvergenceWarning, match="replicates that the runs of checkpoint"):
+        kept = Result.load(tmp_path)
     assert kept.interrupted
     assert 0 < len(kept.index) < N_CHECKPOINTED
+    # Those in progress when the process stopped are selected, and no file names them.
+    missing = np.setdiff1d(np.arange(N_CHECKPOINTED), kept.index)
+    np.testing.assert_array_equal(kept.abandoned, missing)
+    assert "selected for long meeting times" in " ".join(repr(kept.summary()).split())
     # The same call on a new sampler adopts the plan, reads the stored replicates and runs
     # the others only.
     counted = Counted(log_prob)
@@ -1300,6 +1306,20 @@ def test_a_killed_run_completes_from_its_checkpoint_bitwise(uninterrupted, tmp_p
     assert_same_outputs(completed._replicates, uninterrupted._replicates)
     assert_same_outputs(Result.load(tmp_path)._replicates, uninterrupted._replicates)
     assert counted.points < uninterrupted.n_log_prob
+
+
+def test_replicates_a_killed_process_left_stay_abandoned_when_the_rerun_stops_early(tmp_path):
+    with pytest.raises(SystemExit):
+        CoupledSampler(Failing(15_000, SystemExit(1)), INIT, kernel=KERNEL, rng=6).run(
+            N_CHECKPOINTED, **CHECKPOINTED, checkpoint=tmp_path
+        )
+    rerun = CoupledSampler(Failing(2_000), INIT, kernel=KERNEL)
+    with pytest.raises(ValueError, match="failed at evaluation") as caught:
+        rerun.run(N_CHECKPOINTED, checkpoint=tmp_path)
+    kept = caught.value.telescopic_result
+    np.testing.assert_array_equal(
+        kept.abandoned, np.setdiff1d(np.arange(N_CHECKPOINTED), kept.index)
+    )
 
 
 def test_tasks_of_a_cluster_job_adopt_the_plan_and_load_as_one_run(tmp_path):
@@ -1326,7 +1346,8 @@ def test_a_checkpoint_flags_a_task_that_finished_no_replicate(tmp_path):
     task = CoupledSampler(Failing(1, SystemExit(1)), INIT, kernel=KERNEL)
     with pytest.raises(SystemExit):
         task.run(5, start=5, checkpoint=tmp_path)
-    loaded = Result.load(tmp_path)
+    with pytest.warns(ConvergenceWarning, match="5 replicates that the runs of checkpoint"):
+        loaded = Result.load(tmp_path)
     assert loaded.interrupted
     np.testing.assert_array_equal(loaded._replicates.requested, np.arange(10))
 
@@ -1463,6 +1484,7 @@ def test_a_planned_total_flags_a_task_that_never_ran(tmp_path):
     loaded = Result.load(tmp_path)
     assert loaded.interrupted
     np.testing.assert_array_equal(loaded._replicates.requested, np.arange(15))
+    assert not len(loaded.abandoned)  # no run asked for the others, so none was in progress
     with pytest.raises(ValueError, match="n_replicates is the total a checkpoint's plan holds"):
         CoupledSampler(log_prob, INIT, kernel=KERNEL).plan(15, k=40)
 
@@ -1568,6 +1590,76 @@ def test_a_changed_constant_or_rounding_leaves_the_target_the_same(tmp_path, sam
         warnings.filterwarnings("ignore", ".* returned float32", InputWarning)
         result = CoupledSampler(same, INIT, kernel=KERNEL).run(5, checkpoint=tmp_path)
     assert result.n_replicates == 5
+
+
+@pytest.mark.parametrize("dtype", [np.float64, np.float32])
+def test_a_change_that_a_large_constant_hides_from_the_target_check_warns(tmp_path, dtype):
+    # A share 1e-6 of 3e6, or 1e-3 of 3,000 in float32, is 3 nats: a target moved by half
+    # a standard deviation passed in silence. Half of the plane has density zero.
+    size = 3e6 if dtype is np.float64 else 3e3
+
+    def large(x, shift=0.0):
+        return dtype(gaussian_log_prob(x - shift) - size) if x[0] > 2 else -np.inf
+
+    def replan(*args):
+        CoupledSampler(large, INIT, kernel=KERNEL, args=args).plan(checkpoint=tmp_path)
+
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", ".* returned float32", InputWarning)
+        CoupledSampler(large, INIT, kernel=KERNEL, rng=3).plan(k=40, checkpoint=tmp_path)
+        replan()
+        with pytest.warns(InputWarning, match="cannot be told from rounding") as caught:
+            replan(0.5)
+    assert "inf" not in str(caught[0].message)
+
+
+def test_a_sum_in_another_order_passes_the_target_check_with_a_warning(tmp_path):
+    # In float32, 30,000 terms added one by one differ by several nats from NumPy's pairwise
+    # sum, by an amount that changes with x, and more than the values' own noise shows.
+    y = np.random.default_rng(0).normal(1, 3, 30_000).astype(np.float32)
+
+    def log_likelihood(x, add):
+        terms = np.float32(-0.5) * (y - np.float32(x[0])) ** 2 - np.float32(0.5 * x[1] ** 2)
+        return float(add(terms))
+
+    def sampler(add, **options):
+        return CoupledSampler(log_likelihood, INIT, kernel=KERNEL, args=(add,), **options)
+
+    sampler(np.sum, rng=3).plan(k=40, checkpoint=tmp_path)
+    with pytest.warns(InputWarning, match="cannot be told from rounding"):
+        sampler(lambda terms: np.cumsum(terms)[-1]).plan(checkpoint=tmp_path)
+
+
+def test_a_log_density_that_loses_digits_passes_the_target_check_with_a_warning(tmp_path):
+    # Subtracting 1e14 rounds the values, of size 1 to 20, to 1/64, and adding 5e-3 to them
+    # moves some by that much, as another machine's rounding can.
+    def rounded(x, shift=0.0):
+        return ((gaussian_log_prob(x) + shift) - 1e14) + 1e14
+
+    CoupledSampler(rounded, INIT, kernel=KERNEL, rng=3).plan(k=40, checkpoint=tmp_path)
+    changed = CoupledSampler(rounded, INIT, kernel=KERNEL, args=(5e-3,))
+    with pytest.warns(InputWarning, match="cannot be told from rounding"):
+        changed.plan(checkpoint=tmp_path)
+
+
+def test_a_start_that_repeats_a_point_or_leaves_the_support_still_measures_the_rounding():
+    points = np.array([[-1.0, 0.0], [1.0, 0.0], [1.0, 0.0], [2.0, 1.0]])
+
+    def rounded(x):
+        return np.where(x[:, 0] > 0, (-0.5 * (x**2).sum(1) - 1e14) + 1e14, -np.inf)
+
+    share = rounding(telescopic.Target(rounded, vectorize=True), KERNEL, points, rounded(points))
+    assert 1e-3 < share < 1e-2  # 1/64 is 0.0045 standard deviations of a uniform error
+
+
+def test_a_file_without_the_rounding_warns_of_a_change_that_a_large_constant_hides():
+    result = CoupledSampler(lambda x: gaussian_log_prob(x) - 3e6, INIT, kernel=KERNEL, rng=3).run(
+        5, k=40
+    )
+    result._check = result._check._replace(rounding=None)
+    sampler = CoupledSampler(lambda x: gaussian_log_prob(x - 0.5) - 3e6, INIT, kernel=KERNEL)
+    with pytest.warns(InputWarning, match="cannot be told from rounding"):
+        sampler.resume(result)
 
 
 def test_the_target_check_changes_no_replicate_and_no_count(uninterrupted):
@@ -1752,6 +1844,67 @@ def test_a_merged_result_keeps_the_target_check():
     merged = Result.merge(*parts)
     with pytest.raises(ValueError, match="the log-density differs from that of the result"):
         CoupledSampler(shifted_log_prob, INIT, kernel=KERNEL).resume(merged)
+
+
+def test_merge_refuses_results_of_two_targets():
+    parts = [
+        CoupledSampler(density, INIT, kernel=KERNEL, rng=3).run(5, k=40, start=start)
+        for density, start in ((log_prob, 0), (shifted_log_prob, 5))
+    ]
+    with pytest.raises(ValueError, match="differs from that of another of the results"):
+        Result.merge(*parts)
+
+
+def test_merge_reads_the_rounding_from_whichever_result_holds_it():
+    # The values lose digits, and one file is from before the rounding was recorded.
+    def rounded(x, shift=0.0):
+        return ((gaussian_log_prob(x) + shift) - 1e14) + 1e14
+
+    new, old = (
+        CoupledSampler(rounded, INIT, kernel=KERNEL, rng=3, args=(shift,)).run(
+            5, k=40, start=start
+        )
+        for start, shift in ((0, 0.0), (5, 5e-3))
+    )
+    old._check = old._check._replace(rounding=None)
+    for first, second in ((new, old), (old, new)):
+        with pytest.warns(InputWarning, match="cannot be told from rounding"):
+            merged = first.merge(second)
+        assert merged._check.rounding == new._check.rounding
+
+
+def test_results_without_a_log_density_merge():
+    parts = [
+        CoupledSampler(None, INIT, kernel=Gibbs(conditional, [[0], [1]]), rng=3).run(
+            5, k=5, start=start
+        )
+        for start in (0, 5)
+    ]
+    assert Result.merge(*parts).n_replicates == 10
+
+
+def test_an_init_that_ignores_its_generator_raises():
+    own = np.random.default_rng(0)
+    with pytest.raises(ValueError, match="two generators in the same state"):
+        CoupledSampler(log_prob, lambda rng: own.normal(size=2), kernel=KERNEL, rng=3)
+    constant = CoupledSampler(log_prob, lambda rng: [2.0, -1.0], kernel=KERNEL, rng=3)
+    assert constant.ndim == 2
+
+
+@pytest.mark.parametrize("seed", range(10))
+def test_an_init_that_picks_among_few_points_by_its_own_numbers_raises(seed):
+    # Two of its draws agree with probability 1/3.
+    own = np.random.default_rng(seed)
+    with pytest.raises(ValueError, match="two generators in the same state"):
+        CoupledSampler(log_prob, lambda rng: [own.integers(3), 0.0], kernel=KERNEL, rng=3)
+
+
+def test_an_init_that_rounds_differently_from_call_to_call_is_accepted():
+    signs = itertools.cycle([1, -1])
+    sampler = CoupledSampler(
+        log_prob, lambda rng: rng.normal(size=2) * (1 + next(signs) * 2**-52), rng=3
+    )
+    assert sampler.ndim == 2
 
 
 def test_a_resumed_run_whose_log_density_lost_a_constant_counts_no_penalty():

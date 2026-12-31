@@ -18,7 +18,14 @@ from telescopic import _io, _target_check, diagnostics, engine
 from telescopic._gradient_check import check_gradient
 from telescopic._parallel import Interrupt, check_pool, check_workers, execute, opened
 from telescopic._progress import Progress, tuning
-from telescopic._random import MAIN, PILOT, namespace_seed, replicate_generator, root_seed
+from telescopic._random import (
+    MAIN,
+    PILOT,
+    TARGET_CHECK,
+    namespace_seed,
+    replicate_generator,
+    root_seed,
+)
 from telescopic._types import (
     FloatArray,
     IntArray,
@@ -64,6 +71,9 @@ PEAK_PER_STORED = 3
 # deviations: at 0.01 it adds 1e-4 to a relative variance.
 BOUNDS_DRAWS = 25
 MAX_ROUNDING = 0.01
+# Two calls of init with equal generators agree within this share of the largest value of each
+# coordinate: more than rounding, which can change between calls, as in a sum over threads.
+INIT_ROUNDING = 1e-9
 # The warnings of spec section 7.4 that a run emits as they happen, not at its end, or as
 # it ends for slow pairs on a pool.
 _LIVE = ("slow", "tuning", "wide")
@@ -242,9 +252,26 @@ class CoupledSampler:
         self.seed = root_seed(rng)
         self._rng_given = rng is not None  # resume refuses an rng that disagrees
         # One draw from a throwaway generator gives the dimension, so that the kernel's and
-        # the names are checked now rather than after tuning.
-        point = draw(self.initial, replicate_generator(self.seed, MAIN, 0))
-        self.ndim = len(point)
+        # the names are checked now rather than after tuning. Draws from two equal generators
+        # show an init with random numbers of its own: every chunk of a pool would copy their
+        # state, and repeat the starts of the others. One that picks among a few points can
+        # repeat one draw by chance, hence several.
+        first, *equal = (replicate_generator(self.seed, TARGET_CHECK, 1) for _ in range(3))
+        self.ndim = len(draw(self.initial, first))
+        points, again = (
+            np.array([draw(self.initial, each, self.ndim) for _ in range(_target_check.POINTS)])
+            for each in equal
+        )
+        differ = np.abs(again - points) > INIT_ROUNDING * np.abs(points).max(axis=0)
+        if differ.any():
+            row = int(np.argmax(differ.any(axis=1)))
+            raise ValueError(
+                f"init drew {points[row].tolist()} and {again[row].tolist()} from two "
+                "generators in the same state: take every random number from the generator that "
+                "init is given, as in init(rng) with rng.normal(). Otherwise the chunks of a pool "
+                "repeat each other's starts, so the replicates are not independent, and no "
+                "run can be repeated or resumed"
+            )
         self.kernel.check_ndim(self.ndim)
         if lower is not None or upper is not None:
             warp = _box(lower, upper, self.ndim)
@@ -299,8 +326,9 @@ class CoupledSampler:
 
         The sampler must have been built with the target, the initial distribution and
         the kernel of that run. It raises where the log-density differs by more than a
-        constant, beyond rounding, at the 8 points where the run recorded it, or the
-        kernel's class differs. A Gibbs kernel's conditionals are not compared, nor is a
+        constant at the 8 points where the run recorded it, or the kernel's class differs. It
+        warns where the difference is above 0.01 nats but no larger than rounding can be in
+        values of that size. A Gibbs kernel's conditionals are not compared, nor is a
         file written before runs recorded these values: other ones go unnoticed and mix
         replicates of two runs. Pass ``result.kernel`` when it is a kernel. A loaded result holds only the kernel's
         description: pass the kernel as it was built, untuned, and ``resume`` tunes it
@@ -580,8 +608,9 @@ class CoupledSampler:
 
         Before its first replicate, the first call evaluates the log-density in this
         process at 8 draws of the initial distribution, from a stream of their own, against
-        which a checkpoint and :meth:`resume` check the log-density of a later sampler. The
-        result's ``n_log_prob`` does not count them.
+        which a checkpoint and :meth:`resume` check the log-density of a later sampler, and
+        at 12 points on a short line, which measure its rounding. The result's
+        ``n_log_prob`` does not count them.
 
         Parameters
         ----------
@@ -695,6 +724,11 @@ class CoupledSampler:
                 merged = records[0] if len(records) == 1 else engine.merge(records)
                 if part is None:  # the call's indices, of which none ran or was recorded
                     merged = replace(merged, requested=np.union1d(merged.requested, indices))
+                if stored:
+                    # An earlier process may have stopped while it ran the indices that the
+                    # checkpoint lacked, of which an error or Ctrl-C can leave some again.
+                    left = np.setdiff1d(running, merged.index)
+                    merged = replace(merged, abandoned=np.union1d(merged.abandoned, left))
                 self._replicates, self._settings = merged, settings
                 if error is not None:
                     abandoned = np.zeros(0, dtype=np.int64) if part is None else part.abandoned
@@ -853,8 +887,8 @@ class CoupledSampler:
         lines = [f"{engine._STOPPED} the run with {finished:,} of its {n:,} replicates finished"]
         if len(abandoned):
             lines[0] += (
-                f"; the {len(abandoned):,} in progress (indices {abandoned[0]:,} to "
-                f"{abandoned[-1]:,}) were abandoned"
+                f"; the {len(abandoned):,} that were, or may have been, in progress (indices "
+                f"{abandoned[0]:,} to {abandoned[-1]:,}) were abandoned"
             )
         lines.append(
             "The sampler keeps the finished replicates, and its next run starts with the "
@@ -1451,7 +1485,7 @@ def _inside(initial: Any, warp: BoxWarp, seed: np.random.SeedSequence) -> Any:
         x = initial.points
     else:
         initial = _Inside(initial, warp.lower, warp.upper)
-        generator = replicate_generator(seed, MAIN, 0)
+        generator = replicate_generator(seed, TARGET_CHECK, 1)
         x = np.asarray([initial.rvs(random_state=generator) for _ in range(BOUNDS_DRAWS)])
     try:
         u = warp.x_to_u(x)
