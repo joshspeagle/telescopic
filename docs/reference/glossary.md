@@ -35,8 +35,9 @@ censored pair
 common random numbers
   A coupling that gives the two chains the same random numbers, such as one uniform
   passed through both conditionals' quantile functions. It can bring the chains closer,
-  but makes them equal only by rounding. A Gibbs kernel uses it with `coupling="crn"`,
-  and HMC's trajectories share their step, momentum and uniform in the same way
+  but in general makes continuous draws equal only by rounding. A Gibbs kernel uses it
+  with `coupling="crn"`, and HMC's trajectories share their step, momentum and uniform
+  in the same way
   ([Gibbs](../guide/kernels.md#gibbs), [HMC](../guide/kernels.md#hmc)).
 
 consistent

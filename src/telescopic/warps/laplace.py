@@ -99,9 +99,9 @@ class LaplaceBlockWarp(_FusedWarp):
         - \sum_i \log L_{ii}(\theta),
 
     with :math:`\varphi` the standard normal density. The map is a bijection with this
-    Jacobian whatever the quality of the fit, so a poor fit slows a :class:`Pullback`
-    kernel and does not change what it samples. The better the fit, the closer the
-    pulled-back density is to :math:`\mathcal N(0, I)`.
+    Jacobian at almost every point, whatever the quality of the fit, so a poor fit slows a
+    :class:`Pullback` kernel and does not change what it samples. The better the fit, the
+    closer the pulled-back density is to :math:`\mathcal N(0, I)`.
 
     Parameters
     ----------

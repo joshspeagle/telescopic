@@ -180,7 +180,8 @@ so telescopic also counts those, and the wall time.
   for it, then $\mathbb E[H^{(L)}_{k:m} \mid \theta] = \pi(h)$, and
   $\mathbb E[H^{(L)}_{k:m}] = \pi(h)$ when $\mathbb E\lvert H^{(L)}_{k:m}\rvert < \infty$;
   the error bars keep their meaning given $\theta$. A warp is one such choice. For a
-  diffeomorphism $x = T(u)$, if $\tilde P$ leaves
+  one-to-one map $x = T(u)$ that is differentiable at almost every $u$ and takes these $u$
+  to a set that holds all the mass of $\pi$, if $\tilde P$ leaves
   $\tilde\pi(u) = \pi(T(u))\,\lvert\det J_T(u)\rvert$ invariant, the kernel that maps
   $x$ to $u = T^{-1}(x)$, moves $u$ by $\tilde P$ and maps back leaves $\pi$ invariant,
   because $T$ carries $\tilde\pi$ to $\pi$; a coupling of $\tilde P$ that preserves its
