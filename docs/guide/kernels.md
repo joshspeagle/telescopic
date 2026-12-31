@@ -876,6 +876,13 @@ resumes a run chooses again from its seed, which gives the same kernel; it raise
 differs from the run's, and warns if only its parameters do, or if it is given the run's
 tuned kernel with another initial distribution than the fitted one.
 
-`Auto(max_modes=...)` bounds the modes the search keeps, and
-`Auto(detect_warps=False)` skips the warps, as when a detected warp fits the target
-poorly. A kernel named or given starts the pairs from the initial distribution given.
+`Auto(max_modes=...)` bounds the modes the search keeps, 6 by default. It keeps those of the
+largest Laplace mass, warns when it leaves any out, and a note says where they are. It also
+leaves out, with a note, a mode whose Laplace mass is below $e^{-(10 + d)}$ of the largest. The
+margin of $d$ is there because that mass falls short of the true one for a skewed or
+heavy-tailed mode, by about half a nat per dimension for a Cauchy or Student-$t$ density in
+many dimensions. Where the largest is too large, as for a mode of little curvature, the mean
+importance weight of 500 draws around the mode takes its place. A mode named in
+`Auto(modes=...)` is always kept. `Auto(detect_warps=False)` skips the warps, as when a
+detected warp fits the target poorly. A kernel named or given starts the pairs from the
+initial distribution given.

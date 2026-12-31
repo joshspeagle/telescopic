@@ -114,8 +114,10 @@ REFIT_DRAWS = 32
 # namespace after those of the warmup's start (1) and its chains (2 to 33), the
 # Laplace block warp's detector from the next one, the warm-up of Hamiltonian chains and
 # the search after it from the one after that, the pairs of meets_soon from the next 16, and the
-# chains of the kernel without a warp from the 32 after those.
+# chains of the kernel without a warp from the 32 after those. The masses of the modes are
+# measured from the one after these.
 BLOCK_STREAM = 2 + WARMUP_CHAINS
+MASS_STREAM = BLOCK_STREAM + 3 + WARM_CHAINS + WARMUP_CHAINS
 
 
 @dataclass

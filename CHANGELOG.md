@@ -103,6 +103,10 @@ All notable changes to this project are documented here. The format follows
   size pass in silence, several nats at $3 \times 10^6$. It now warns above 0.01 nats, and no
   longer raises where the difference is within 10 times the measured rounding of the
   log-density.
+- The automatic mode left out, without a word, a mode that its search had found when the
+  Laplace mass was below $e^{-10}$ of the largest. That mass can be far too low for a skewed
+  or heavy-tailed mode, and the run then gave a wrong estimate with a small error bar. The
+  cut is now at $e^{-(10 + d)}$, and a note says where the modes left out are.
 - The draws that check the dimension and the bounds no longer come from the stream of
   replicate 0. No result changes.
 - With a `max_iter` below `k + lag`, `late_fraction` and the `late` warning counted

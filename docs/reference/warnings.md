@@ -231,6 +231,11 @@ Tuning also emits these, a `ConvergenceWarning` each, which
   the error bars are too small.
   **Remedy:** the same estimate from another kernel, such as `kernel="rwmh"`, or from the
   model written in other coordinates.
+- **A mode fitted far too wide.** The automatic mode found several modes, and around one of
+  them the density is far narrower than its curvature at the maximum says, as for
+  $\exp(-x^4)$ with a small quadratic term. The proposals there are almost never accepted,
+  so the run can miss the mass of that mode. **Remedy:** a kernel and an initial distribution
+  that cover it, such as `Independence` with a mixture of your own.
 - **A step size that collapsed.** The step size of MALA or HMC ended below 0.05 of the one
   that its tuning started from. HMC rejects a whole trajectory that crosses the edge of
   the support, so at an undeclared edge its step falls until few trajectories reach it,

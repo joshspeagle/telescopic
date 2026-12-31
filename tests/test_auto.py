@@ -1,4 +1,5 @@
 import io
+import math
 import warnings
 
 import numpy as np
@@ -277,6 +278,116 @@ def test_auto_keeps_a_narrow_mode_inside_the_spread_of_a_given_one():
     sampler.tune()
     assert sampler.tuning.strategy == "multimodal"
     np.testing.assert_allclose(np.sort(sampler.initial.means[:, 0]), [0, 1], atol=1e-3)
+
+
+def test_auto_keeps_a_found_mode_whose_laplace_mass_is_far_below_its_mass():
+    # 0.5 N(-10 e_1, I) + 0.5 t_5(10 e_1, I) in 30 dimensions: the Laplace mass of the second
+    # mode is e^-11 of the first's.
+    d, df = 30, 5
+    center = 10 * np.eye(d)[0]
+    normal, heavy = MultivariateT(-center, np.eye(d), df=None), MultivariateT(center, np.eye(d))
+
+    def log_prob(x):
+        return np.logaddexp(normal.log_density(x), heavy.log_density(x))
+
+    def grad(x):
+        share = np.exp(normal.log_density(x) - log_prob(x))[:, None]
+        pull = (df + d) / (df + ((x - center) ** 2).sum(axis=1, keepdims=True))
+        return -share * (x + center) - (1 - share) * pull * (x - center)
+
+    start = Normal(np.zeros(d), np.r_[100.0, np.full(d - 1, 2.0)])
+    sampler = CoupledSampler(log_prob, start, grad=grad, vectorize=True, rng=5)
+    sampler.tune()
+    assert sampler.tuning.strategy == "multimodal"
+    proposal = sampler.kernel.kernels[1].proposal
+    np.testing.assert_allclose(proposal.means[:, 0], [-10, 10], atol=1e-3)
+    assert proposal.weights[1] >= 0.05
+
+
+def test_auto_names_the_modes_beyond_max_modes():
+    sampler = CoupledSampler(
+        lopsided_density,
+        Normal([0.0], [[25.0]]),
+        grad=lopsided_gradient,
+        kernel=Auto(max_modes=1),
+        vectorize=True,
+        rng=0,
+    )
+    with pytest.warns(ConvergenceWarning, match="find_modes found 2 modes and drops 1"):
+        sampler.tune()
+    assert sampler.tuning.strategy == "unimodal"
+    assert "left out 1 found mode at [4.], beyond max_modes = 1" in sampler.tuning.notes
+
+
+def test_auto_leaves_out_a_found_mode_of_almost_no_mass_and_says_where_it_is():
+    # N(0, I) + e^-20 N(10 e_1, I) in 2 dimensions, where the cut is at e^-12.
+    far = np.array([10.0, 0.0])
+
+    def log_prob(x):
+        return np.logaddexp(-0.5 * (x**2).sum(1), -20 - 0.5 * ((x - far) ** 2).sum(1))
+
+    def grad(x):
+        share = np.exp(-20 - 0.5 * ((x - far) ** 2).sum(1) - log_prob(x))
+        return -x + share[:, None] * far
+
+    start = Normal(np.zeros(2), np.diag([100.0, 1.0]))
+    sampler = CoupledSampler(log_prob, start, grad=grad, vectorize=True, rng=0)
+    sampler.tune()
+    assert sampler.tuning.strategy == "unimodal"
+    left_out = [note for note in sampler.tuning.notes if note.startswith("left out 1 found mode")]
+    assert "a Laplace mass below e^-12 of the largest" in left_out[0]
+
+
+def test_auto_gives_a_mode_left_out_in_the_coordinates_of_the_target():
+    sampler = CoupledSampler(
+        lopsided_density,
+        Normal([0.0], [[25.0]]),
+        grad=lopsided_gradient,
+        kernel=Auto(max_modes=1),
+        vectorize=True,
+        lower=-20.0,
+        rng=0,
+    )
+    with pytest.warns(ConvergenceWarning, match="find_modes found 2 modes and drops 1"):
+        sampler.tune()
+    note = next(note for note in sampler.tuning.notes if note.startswith("left out"))
+    assert abs(float(note.split("[")[1].split("]")[0]) - 4) < 0.1
+
+
+@pytest.mark.filterwarnings("ignore:the step size fell:telescopic.warnings.ConvergenceWarning")
+def test_auto_keeps_a_mode_beside_one_whose_laplace_mass_is_far_too_large():
+    # Equal masses of exp(-sum(x^4 + 1e-5 x^2)) and N(20, I) in 3 dimensions: the Laplace mass
+    # of the first is e^17 times its mass.
+    shift = math.log(2 * math.gamma(1.25)) - 0.5 * math.log(2 * math.pi)
+
+    def parts(x):
+        flat = -np.sum(x**4 + 1e-5 * x**2, axis=1)
+        return flat, 3 * shift - 0.5 * np.sum((x - 20) ** 2, axis=1)
+
+    def log_prob(x):
+        return np.logaddexp(*parts(x))
+
+    def grad(x):
+        share = np.exp(parts(x)[0] - log_prob(x))[:, None]
+        return -share * (4 * x**3 + 2e-5 * x) - (1 - share) * (x - 20)
+
+    start = Normal(np.full(3, 10.0), 100 * np.eye(3))
+    sampler = CoupledSampler(log_prob, start, grad=grad, vectorize=True, rng=0)
+    with pytest.warns(ConvergenceWarning, match="far wider than the density around 1 found mode"):
+        sampler.tune()
+    means = np.sort(sampler.kernel.kernels[1].proposal.means[:, 0])
+    np.testing.assert_allclose(means, [0, 20], atol=0.01)
+
+
+def test_auto_keeps_a_given_mode_of_almost_no_mass():
+    target = Target(
+        lambda x: np.logaddexp(-0.5 * x[:, 0] ** 2, -30 - 0.5 * (x[:, 0] - 10) ** 2),
+        grad=lambda x: np.where(x > 10 - 2, 10 - x, -x),
+        vectorize=True,
+    )
+    kernel, report = Auto(modes=[[10.0]]).tune(target, Normal([0.0], [[1.0]]), rng=0)
+    assert report.strategy == "multimodal"
+    np.testing.assert_allclose(np.sort(kernel.kernels[1].proposal.means[:, 0]), [0, 10], atol=1e-3)
 
 
 def no_laplace_block(monkeypatch):

@@ -859,8 +859,8 @@ class _Optima(NamedTuple):
             shares = np.exp(log_masses - logsumexp(log_masses))
             warn(
                 f"find_modes found {len(order)} modes and drops {len(order) - max_modes}, with "
-                f"{shares[order[max_modes:]].sum():.3g} of the Laplace mass; raise max_modes "
-                "to keep them",
+                f"{shares[order[max_modes:]].sum():.3g} of the Laplace mass, which can be far too "
+                "low for a skewed or heavy-tailed mode; raise max_modes to keep them",
                 ConvergenceWarning,
             )
         keep = order[:max_modes]
