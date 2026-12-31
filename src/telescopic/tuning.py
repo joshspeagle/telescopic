@@ -114,7 +114,7 @@ class TuningReport:
         Steps per chain.
     max_weight_ratio : float, optional
         For an independence kernel, the largest weight :math:`\pi/q` of the pilot's draws
-        relative to their median: large values announce heavy-tailed meeting times.
+        relative to their median: large values warn of long meeting times.
     initial_width : float, optional
         How many times wider than the target the initial distribution is, as
         ``initial_width`` of :class:`PilotRun` defines it; ``None`` where the pilot started

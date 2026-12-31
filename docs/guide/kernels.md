@@ -238,7 +238,8 @@ mass, such as a draw clipped onto the edge of an open support.
   the edge of the support, raises `ValueError`; a point on a slope does not, so the
   modes should come from an optimizer. The modes must be found before the run, from
   information independent of its random numbers: the estimates are then unbiased
-  whatever the proposal, and how well it fits only changes how fast pairs meet. A mode missing from the list gets only the tails of the other components.
+  under the conditions of [Theory](../theory.md#guarantees-and-their-limits), and how well
+  the proposal fits changes how fast pairs meet. A mode missing from the list gets only the tails of the other components.
 - {func}`telescopic.tuning.find_modes` finds the modes to give `from_modes`: L-BFGS-B
   from several draws of the initial distribution, with each optimum kept as a mode
   when its negative Hessian is positive definite to working precision and it lies
@@ -253,7 +254,7 @@ mass, such as a draw clipped onto the edge of an open support.
 - `tune` sets a Student-$t$ with 5 degrees of freedom, located at the pilot's mean, with
   the pilot's covariance as scale matrix. The report's `max_weight_ratio` is the largest
   weight $\pi/q$ among the pilot's states, relative to their median; a large value
-  announces heavy-tailed meeting times.
+  warns of long meeting times.
 - A tuned proposal covers only the modes that the tuning chains reached. On a target with
   well-separated modes, both chains of a pair then accept proposals in that mode and
   meet within a few tens of steps, and the estimates can be confidently wrong, in some
@@ -276,13 +277,14 @@ chains do arrive at such points: the independence component rejects every propos
 there, which is the rule that keeps the target invariant, and the other kernel moves
 them on.
 
-The meeting times have geometric tails only when the weights $\pi/q$ are bounded, so the
+When the weights $\pi/q$ are unbounded where $q$ is positive, no coupling gives the meeting
+times a geometric tail, so the
 proposal needs tails at least as heavy as the target's: with normalized weights at most
 $W$, each coupled step meets with probability at least $1/W$
 ([Fitting the kernel to the target's shape](../concepts/shape.md#remedy-2-propose-from-a-fit-of-the-whole-target)). With unbounded weights the
 sampler is not geometrically ergodic (Mengersen & Tweedie 1996): a chain that reaches a
 point of weight $w$, for $\pi$ and $q$ normalized, stays there for $w$ steps or more on
-average. The replicates that carry the bias correction for the region where $\pi/q$ is
+average, and the mean of $\tau - L$ is at least the mean of $w(X_L)$. The replicates that carry the bias correction for the region where $\pi/q$ is
 large are then too rare to occur in a run, and the variance of the estimates can be
 infinite. A run usually gives that region too little mass, with error bars that are too
 small and often without a warning.
@@ -409,7 +411,10 @@ a uniform with probabilities `weights`. Coupled chains take the same component a
 coupling. The choice never depends on the states, which keeps each chain's moves those
 of the mixture (Atchadé & Jacob 2024, §4.2). `tune` tunes the untuned components on one
 pilot, and the start of the chains checks that every component works in their
-dimension. HMC is a mixture of its trajectories and its meeting step.
+dimension. HMC is a mixture of its trajectories and its meeting step. If a component with
+weight $p$ makes a pair meet with probability at least $\varepsilon$ from any two states, as an
+independence kernel with bounded weights does, the mixture makes the pair meet with
+probability at least $p\,\varepsilon$ at each step.
 
 ## Warps
 

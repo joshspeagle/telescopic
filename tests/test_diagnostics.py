@@ -161,7 +161,7 @@ def test_the_tv_bound_refuses_censored_pairs_given_as_infinite():
     ("meeting_times", "values", "options", "message"),
     [
         ([3, -1, 4], [0.0, 0.0, 1.0], {"max_iter": 50}, "reached max_iter = 50"),
-        ([2] * 70 + [9] * 30, np.arange(100.0), {"k": 5}, "30% of the pairs met after"),
+        ([2] * 70 + [9] * 30, np.arange(100.0), {"k": 5}, "30% of the pairs were still unmet at"),
         ([2] * 100, [0.0] * 99 + [100.0], {}, "replicate 99 holds 99%"),
         (
             np.random.default_rng(4).pareto(1.0, size=500).astype(int) + 2,
@@ -378,6 +378,17 @@ def test_without_late_pairs_the_upper_bound_of_the_late_fraction_is_the_rule_of_
 def test_censored_pairs_count_as_late():
     found = synthetic([2] * 8 + [-1] * 2, np.zeros(8), k=5, max_iter=50).diagnostics()
     assert found["late_fraction"] == 0.2
+
+
+def test_pairs_censored_before_k_plus_lag_are_not_known_to_be_late():
+    # A pair stopped at 7 can still meet at k + L = 8, so only the upper bound counts it.
+    result = synthetic([4] * 6 + [-1] * 4, np.zeros(6), k=5, lag=3, max_iter=7)
+    found = result.diagnostics()
+    assert found["late_fraction"] == found["tv_bound_at_k"] == 0
+    late = synthetic([4] * 6 + [-1] * 4, np.zeros(6), k=5, lag=3, max_iter=8).diagnostics()
+    assert late["late_fraction"] == late["tv_bound_at_k"] == 0.4
+    assert found["late_fraction_upper"] == late["late_fraction_upper"] > 0.4
+    assert "late" not in {issue.kind for issue in issues(result)}
 
 
 def test_the_slow_pair_threshold_is_ten_times_the_larger_of_the_lag_and_m():

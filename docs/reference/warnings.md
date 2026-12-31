@@ -44,7 +44,10 @@ elsewhere.
 pair runs until it meets. With `max_iter`, a pair still unmet when $t$ reaches it is
 censored: its {term}`meeting time` is `inf`, and it is left out of the estimates, of $R$ and of
 the {term}`signed measure`. `result.n_censored` counts them. **Meaning:** leaving them out biases
-the estimates, since they are the replicates whose chains take longest to meet.
+the estimates, since they are the replicates whose chains take longest to meet. The bias is
+at most $\sigma\sqrt{p/(1 - p)}$, where $p$ is the probability that a pair is still unmet at
+the cap and $\sigma$ the standard deviation of a replicate's estimate without a cap. The run
+cannot measure $\sigma$, since the replicates left out can be the ones that vary most.
 **Remedy:** a new sampler with a larger `max_iter`, or none; a sampler keeps the cap of
 its first run. When {term}`censored pairs <censored pair>` started where the target density is zero, the warning
 says how many and advises an initial distribution inside the support first: such a pair
@@ -55,8 +58,9 @@ kernel named explicitly instead, or only the kernel when the bounds are already 
 
 ### Late pairs (`late`)
 
-**Trigger:** more than a quarter of the pairs meet after `k + lag` (`late_fraction` above
-0.25). **Meaning:** `k` may be too small, so that many replicates carry bias corrections,
+**Trigger:** more than a quarter of the pairs are known to meet after `k + lag`
+(`late_fraction` above 0.25). A pair censored before then does not count.
+**Meaning:** `k` may be too small, so that many replicates carry bias corrections,
 which make the variance high. **Remedy:** a new sampler with a larger `k`
 ([Settings](../guide/settings.md)).
 
@@ -113,7 +117,7 @@ geometric meeting times, and at the kernel ([Kernels](../guide/kernels.md)).
 widely than the chains themselves, or is NaN in some coordinate, where all four chains sat
 at one value; the warning names those coordinates. **Meaning:** an $\hat R$ above
 $\sqrt 2$ says the chains sit in different modes of the target, or have not converged.
-Several modes make the meeting times heavy-tailed, and pairs that never leave one mode
+Several modes can make some pairs take very long to meet, and pairs that never leave one mode
 miss the others. A NaN says the pilot never moved in that coordinate, so the tuned
 kernel's variance there is about $10^{-10}$ and its chains barely move in it either; this
 happens where float64 cannot resolve the target's scale at the coordinate's values, such

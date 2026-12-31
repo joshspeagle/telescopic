@@ -314,12 +314,12 @@ $\hat q_\beta$ is not the sample maximum.
 
 ## Distance to stationarity
 
-For any $L$ and $t \ge 0$ (BJV19, Thm. 2.5),
+For any $L$ and $t \ge 0$, when $\pi_s \to \pi$ (BJV19, Thm. 2.5),
 
 $$d_{TV}(\pi_t, \pi) \le \mathbb E\Big[\max\Big(0, \Big\lceil \frac{\tau - L - t}{L}
 \Big\rceil\Big)\Big] = \sum_{j \ge 1} \mathbb P(\tau > t + jL).$$
 
-The argument telescopes the laws: when $\pi_s \to \pi$,
+The argument telescopes the laws, since
 $\pi_t - \pi = \sum_{j \ge 1} (\pi_{t+(j-1)L} - \pi_{t+jL})$. $Y_{t+(j-1)L}$ has law
 $\pi_{t+(j-1)L}$ and $X_{t+jL}$ has law $\pi_{t+jL}$, so for any set $A$ the $j$-th
 term is at most $\mathbb P(X_{t+jL} \ne Y_{t+(j-1)L}) = \mathbb P(\tau > t + jL)$ in
@@ -331,10 +331,12 @@ of the replicates' terms over $\sqrt R$; it estimates the 1-Wasserstein bound be
 the same way. With $L = k$, its value at $t = k$ is close to
 $\mathbb P(\tau - L > k)$, the fraction of pairs that meet late. A pair still unmet at
 its cap is known to meet after it, since its chains were compared at the cap, and counts
-as meeting at the cap plus 1, so with censored pairs the estimate is a lower bound; so
-is that of the 1-Wasserstein bound below, whose distances stop at the cap.
+as meeting at the cap plus 1, so with censored pairs the estimate is at most the one
+without a cap, and can be below the distance. The same holds for the 1-Wasserstein bound
+below, whose distances stop at the cap.
 
-The same argument bounds the 1-Wasserstein distance:
+The same argument bounds the 1-Wasserstein distance when the mean of every 1-Lipschitz
+function under $\pi_s$ converges to its mean under $\pi$:
 
 $$d_{W_1}(\pi_t, \pi) \le \mathbb E\Big[\sum_{j=1}^{\lceil (\tau - L - t)/L\rceil}
 \lVert X_{t+jL} - Y_{t+(j-1)L} \rVert\Big].$$

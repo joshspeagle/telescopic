@@ -12,8 +12,9 @@ A pair's meeting time $\tau$ is the first time $t$ at which $X_t = Y_{t-L}$
 ([Coupled MCMC](two-chains.md)). It is random, and it varies from pair to pair.
 Its **survival function** $P(\tau > t)$ is the probability that a pair has not yet met
 at time $t$, which a run estimates by the fraction of its pairs that have not. It is 1
-for every $t$ up to the {term}`lag`: the chains are first compared at $t = L$, where $X_L$ and
-$Y_0$, an independent draw, differ. It falls
+for every $t$ below the {term}`lag`. The chains are first compared at $t = L$, where $X_L$ and
+$Y_0$, an independent draw, differ unless the initial distribution gives single points a
+positive probability. The survival function falls
 toward 0 as $t$ grows. How fast it falls depends on the kernel and on how far from the
 target the initial distribution starts the chains.
 {meth}`~telescopic.Result.plot_meeting_times` and {func}`telescopic.plotting.survival`,
@@ -63,7 +64,7 @@ Four things to keep in mind when reading it:
   says, and a bound of 1 says nothing, since no two laws differ by more.
 - **It is an estimate.** A run averages over its pairs, so the bound has a Monte Carlo
   error, with a relative error that is largest in the tail, where few pairs remain. A pair censored at `max_iter`
-  counts as meeting just after its cap, which makes the estimate a lower bound of the one
+  counts as meeting just after its cap, which makes the estimate at most the one
   without a cap.
 - **The lag changes the estimate, not the distance.** Every lag bounds the same
   distance, but some bound it more tightly. With $L = k$, the automatic choice, the bound

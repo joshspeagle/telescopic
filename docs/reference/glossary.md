@@ -77,9 +77,9 @@ lag
 
 late pair
   A pair that meets after $k + L$: only such pairs can carry a bias correction.
-  `result.diagnostics()["late_fraction"]` is the fraction of pairs that are late or
-  censored, since a {term}`censored pair` is left out of the estimates and carries no
-  correction, and the `late` warning fires when it is high
+  `result.diagnostics()["late_fraction"]` is the fraction of pairs known to be late, where
+  a {term}`censored pair` counts as meeting just after its cap, and the `late` warning
+  fires when it is high
   ([Late pairs](warnings.md#late-pairs-late)).
 
 maximal coupling
