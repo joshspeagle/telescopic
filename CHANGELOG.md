@@ -31,7 +31,9 @@ All notable changes to this project are documented here. The format follows
   exact `draws`.
 - The repository has a folder `proofs/` with Lean 4 proofs of the conditions under which the
   estimate of a replicate is unbiased and has a finite variance, and that the
-  thresholds on the tail of the meeting times cannot be lowered. It is not part of the package.
+  thresholds on the tail of the meeting times cannot be lowered. It also proves that the
+  kernels leave the target invariant and that their couplings move each chain by the kernel.
+  It is not part of the package.
 
 ### Changed
 
