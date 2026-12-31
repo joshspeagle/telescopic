@@ -756,7 +756,9 @@ they disagree and each time less, and give its covariance and its independence p
 tuned to accept 0.95 of the trajectories and 0.9 of MALA's proposals, so that a chain still
 moves where the target is steep. Where that takes more than 128 leapfrog steps, as at an
 edge of the support that is not declared, the kernel is 0.85 MALA and 0.15 `Independence`,
-tuned on the {term}`tuning pilot`, and a note says so. In one dimension, and with `detect_warps=False`, Auto uses `pilot`
+tuned on the {term}`tuning pilot`, and a note says so. Where a funnel's neck is too narrow
+for any of these steps, a pair can stay in it, and the run then ends with an error that says
+the pairs did not meet: reparameterize the target. In one dimension, and with `detect_warps=False`, Auto uses `pilot`
 without this search.
 
 Four strategies run no adaptive Metropolis chains, but for the exceptions above and below,

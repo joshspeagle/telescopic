@@ -323,10 +323,16 @@ def test_auto_finds_the_gaussian_block_warp_of_the_funnel():
     np.testing.assert_allclose(q, 3 * special.ndtri(p), rtol=0, atol=1e-10)
 
 
-def test_auto_warns_after_a_run_that_misses_the_block_drivers_fitted_marginal():
+def test_auto_warns_after_a_run_that_misses_the_block_drivers_fitted_marginal(monkeypatch):
     # #274's target: a scale prior of tau^-0.9 puts 8% of log tau where the block warp is
-    # refused, and the kernel it falls back to hardly reaches the fitted grid's lower quartile.
-    # Which other warnings the run gives depends on rounding.
+    # refused, and MALA hardly reaches the fitted grid's lower quartile. Short trajectories go
+    # deeper, and by the rounding a pair may then never meet, which ends the run before this
+    # warning. So this run takes the kernel for targets on which trajectories cannot be tuned.
+    # Which other warnings it gives depends on rounding.
+    def cannot(*args):
+        raise ValueError("switched off")
+
+    monkeypatch.setattr(_strategies._Choice, "_careful", cannot)
     case = testsuite.load("normal_means", d=10)
 
     def grad(x):
