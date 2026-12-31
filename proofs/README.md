@@ -53,6 +53,8 @@ longer cover the code.
 | `Pullback` | `pullback` | runs the kernel on $u$ with the density $f(T(u))\,\lvert\det T'(u)\rvert$ |
 | `max_iter`, `engine._Batch.finish`, `.result` | `cappedEstimate` | compares a pair at the cap before stopping it, and leaves a stopped pair out of the estimates, but keeps its distances for `w1_bound` |
 | `diagnostics.tv_bound`, `diagnostics.w1_bound` | `lagSteps` | average $\max(0, \lceil(\tau - L - t)/L\rceil)$, and the sum of as many distances $\lVert X_{t+jL} - Y_{t+(j-1)L}\rVert$ |
+| `control_variates._stein_terms`, `_cross_fit` | `steinTerms`, `crossFitEstimate` | multiplies the replicate's Stein terms by weights that depend on the other folds alone, and takes the folds from the positions of the replicates |
+| `control_variates._guarded_least_squares`, the tests of a fold in `_cross_fit` | `codeWeights` | fits by a pseudo-inverse with a relative cutoff, and keeps or drops the weights by tests on the training rows alone |
 | `warps.laplace._FLOOR` | `measure_share_le` | the share $s$ of a Student-t density in the fitted marginal inside its grid |
 
 ## The estimator
@@ -83,8 +85,9 @@ one replicate. The theorem names are in the namespace `Telescopic`.
 2. **State:** the comparison covers the whole Markov state, which is the position and the
    fields named in `markov_fields`.
 3. **Convergence:** the mean of $h(X_t)$ converges to $\pi(h)$. The conditions on the target
-   imply this, and the other results assume it. If the chain converges to another
-   distribution, the estimate is unbiased for the mean under that one.
+   imply this, and [The convergence of the chains](#the-convergence-of-the-chains) proves it for
+   the package's kernels. If the chain converges to another distribution, the estimate is
+   unbiased for the mean under that one.
 4. **Start:** $X_0$ and $Y_0$ are drawn from $\pi_0$. The results with conditions on the target
    also need them to be independent, as the engine draws them.
 5. **Moments and tails:** $h(X_t)$ has $p$ moments bounded in $t$, and
@@ -114,8 +117,7 @@ its silence does not establish a finite variance for an $h$ with few moments.
 - `max_iter`, which [The meeting times](#the-meeting-times) covers;
 - the average over replicates and its error bars, and choices made before the run such as
   tuned step sizes;
-- covariances, quantiles, and control variates, which the estimates of a result use by
-  default when it has gradients and enough replicates;
+- covariances and quantiles;
 - whether the meeting times of a given run have the tails assumed.
 
 ## The kernels
@@ -158,7 +160,7 @@ on anything but the position is outside them.
 - the samplers, densities, full conditionals, proposals, couplings and kernels that a user writes,
   taken to be right;
 - bounds narrower than the support, under which the kernel targets the truncated law;
-- whether a kernel can reach the whole target, and how fast its chains converge.
+- how fast the chains converge.
 
 ## The meeting times
 
@@ -200,3 +202,60 @@ every averaged time.
   the results on rejections and on rare crossings give lower bounds on $P(\tau > n + L)$;
 - the equality of the largest error over 1-Lipschitz functions with the 1-Wasserstein distance;
 - the choice of $k$, $L$ and $m$ from a pilot.
+
+## The convergence of the chains
+
+The convergence of the law of $X_t$, which the results on the estimator assume, holds for the
+package's kernels. The argument needs a region that holds nearly all of the target, from any two
+states of which one coupled step makes the chains equal with some positive probability. Two
+chains in their stationary law are in that region together again and again, so they meet, and a
+chain that starts elsewhere takes on the law of the target when it meets one of them.
+
+$\pi$ is the normalized target. Its density is finite at every point and has a finite and positive
+integral. A start is any distribution, a single point included, except where a row restricts it.
+
+| Result | Theorem | Covers |
+|---|---|---|
+| If chains can meet from nearly all of $\pi$ (`MeetsLocally`), the law of $X_t$ converges to $\pi$ in total variation from every start with a density relative to $\pi$, bounded or not. From any start it converges exactly when the mass of its part without such a density goes to 0. Pairs then meet with probability 1. | `tendsto_variation_chainLaw_of_ac`, `tendsto_variation_chainLaw_iff`, `IsReplicate.ae_meetingTime_ne_top_of_variation` | every kernel |
+| The random walk with either coupling, MALA and tamed MALA converge and their pairs meet, from every start. | `runConverges_randomWalk`, `runConverges_langevin` | `RandomWalk`, `MALA`, `TamedMALA` |
+| HMC does so from every start with a density. From every start it does when its random-walk step is accepted with probability at least $a > 0$ at every state, as for a log-density whose gradient is Lipschitz. A trajectory of two steps can take every point of a Gaussian to one other point, so a start at a point needs such a condition. | `runConverges_hmc`, `runConverges_hmc_of_acceptance`, `runConverges_hmc_of_curvature`, `Example.exists_hmc_resonance` | `HMC` |
+| The independence kernel does so from every start that gives no mass to states of infinite weight. | `runConverges_independence` | `Independence` |
+| Gibbs with the coupling `"maximal"` does so from every start, when the joint density is positive everywhere and its integral over each block is finite at every value of the other coordinates. | `runConverges_gibbs`, `runConverges_gibbs_of_density` | `Gibbs` |
+| A mixture of a random walk or Langevin kernel with independence kernels does so from every start. So does a mixture of HMC with any other kernel, under the condition on the random walk of HMC. | `runConverges_blend`, `runConverges_beside_hmc` | `Mixture`, the automatic mode |
+| What holds in the coordinates $u$ holds through the warp, for starts in its image. | `RunConverges.pullback`, `runConverges_pullback_blend` | `Pullback`, the automatic mode |
+| Under any of these, the estimate has mean $\pi(h)$ and a finite $q$-th moment when $h$ has $p > q$ moments bounded along the chain and $\sum_t P(\tau > t)^{1/q - 1/p}$ is finite. For a bounded $h$ the sum alone is left. | `RunConverges.estimate_bounded` and the field `estimate` of `RunConverges` | `sample` |
+| The moments along the chain follow from those under $\pi$ for a start whose density relative to $\pi$ has $r > 1$ moments, as for a Gaussian start that is somewhat wider than a Gaussian target. | `RunConverges.estimate_of_start`, `Example.wide_start` | wide starts |
+| With bounded weights the independence kernel needs no condition on the run. | `estimate_independence_bounded` | `Independence` |
+| With a cap $c$ and the stopped pairs kept, the estimate has mean $\pi(h)$ when the chain has that mean at every time in $(c - L, c]$, as from a start in the target. For $\lVert h\rVert \le C$ the bias is at most $2C$ times the largest total variation distance over these times. It goes to 0 as $c$ grows. None of this asks anything of the meeting time. | `IsReplicate.integral_cappedEstimate_eq`, `IsReplicate.integral_cappedEstimate_of_invariant`, `IsReplicate.edist_integral_cappedEstimate_le_variation`, `IsReplicate.tendsto_integral_cappedEstimate_of_variation` | `max_iter` |
+| A two-state chain that starts from its target, with a cap of 1, has a probability of $1/5$ to estimate. The mean over the pairs that met by the cap is $8/85$. The mean with the stopped pairs kept is $1/5$. | `Example.exists_dropped_wrong_kept_right` | `max_iter` |
+
+### What the proofs on convergence leave out
+
+- a bound on the tail of the meeting time or a rate, except for independence kernels with bounded
+  weights;
+- meeting with probability 1 under the couplings `"crn"` and `"two-scale"` of `Gibbs`;
+- HMC from a point on a density without such a condition;
+- kernels that a user writes, which need their own argument for `MeetsLocally`.
+
+## Control variates
+
+$z_r$ holds the Stein terms of a replicate and $G$ the reported gradient of the log-density, both on
+the scale that the kernel runs on.
+
+| Result | Theorem | Covers |
+|---|---|---|
+| The Stein terms have mean 0 under a target with an integrable density $f$, when they are integrable and $f$ changes along almost every line by the integral of $f G$. Kinks are allowed. | `integral_steinTerms`, `integral_steinTerms_of_lines` | `control_variates` |
+| The same when $f > 0$ almost everywhere and $\log f(y) - \log f(x)$ is the integral of $G$ along the segment from $x$ to $y$, for almost every pair of points. If a Stein term has another mean, random segments fail this with positive probability. | `integral_steinTerms_of_segments` | the check along lines |
+| A jump of the density and an error of the gradient each give the first Stein term a mean that is not 0. | `Example.integral_step`, `Example.integral_offset` | the check along lines |
+| $\mathbb E[z_r] = 0$ when the chain converges and the Stein terms meet the conditions on moments that $h$ must meet. | `estimate_steinTerms` | `control_variates` |
+| The adjusted estimate is unbiased when the weights of a fold are a function of the other folds and are integrable, and the weights of the code are. | `crossFitEstimate_unbiased`, `crossFitEstimate_unbiased_of_start`, `measurable_and_abs_codeWeights_le` | `estimate`, `mean` |
+| A choice between the plain and the adjusted estimate keeps the mean when it is made before the run. A choice that reads the replicates can change it. | `integral_of_pilot`, `integral_ite_crossFitEstimate`, `Example.integral_own_decision` | the default of `estimate` |
+| The conditions can hold together, with the rule of the code, from a start wider than the target and from a point. | `Example.exists_crossFitEstimate_laplace`, `Example.exists_crossFitEstimate_point` | |
+
+### What the proofs on control variates leave out
+
+- what a finite number of lines and a quadrature with a tolerance can miss;
+- whether the Stein terms of a given target have the moments;
+- the jackknife standard error and its interval;
+- the adjusted estimate of a run with a cap;
+- the pseudo-inverse of the library, taken to solve least squares with a positive relative cutoff.
