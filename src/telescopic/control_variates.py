@@ -39,29 +39,34 @@ def control_variate_estimate(
     .. math:: z_r = \hat\pi_r\bigl(\partial_j \log\tilde\pi(u),\;
               u_j\,\partial_j \log\tilde\pi(u) + 1\bigr)_{j=1}^d,
 
-    whose expectation is 0 when :math:`\tilde\pi` is continuously differentiable on its
-    support and vanishes at its edge (Assaraf & Caffarel 1999; Mira, Solgi & Imparato
-    2013). :math:`u = x` for a plain kernel; for a :class:`~telescopic.warps.Pullback`,
-    :math:`u = T^{-1}(x)` and :math:`\tilde\pi` is the pulled-back density, which
-    vanishes at the edge of a box that the warp maps onto; the scale of a
-    :class:`~telescopic.kernels.Mixture` is that of its first component. The replicates fall into 4
-    folds by their position modulo 4, and the replicates :math:`a_r = \hat\pi_r(h)` of
-    fold :math:`I` are adjusted by weights fitted on the other three,
+    whose expectation is 0 (Assaraf & Caffarel 1999; Mira, Solgi & Imparato 2013) when they
+    and :math:`\tilde\pi` are integrable, :math:`\tilde\pi` is positive and has no jump, and
+    the gradient is right. A kink is allowed. A density that is 0 beyond an edge must go to
+    0 there. :math:`u = x` for a plain kernel; for a :class:`~telescopic.warps.Pullback`,
+    :math:`u = T^{-1}(x)` and :math:`\tilde\pi` is the pulled-back density, which vanishes
+    at the edge of a box that the warp maps onto; the scale of a
+    :class:`~telescopic.kernels.Mixture` is that of its first component. The replicates fall
+    into 4 folds by their position modulo 4, and the replicates :math:`a_r = \hat\pi_r(h)`
+    of fold :math:`I` are adjusted by weights fitted on the other three,
 
     .. math:: a_r^{\mathrm{cv}} = a_r - z_r \hat b^{(-I)}, \qquad r \in I,
 
-    so that :math:`\mathbb E[a_r^{\mathrm{cv}}] = \mathbb E[a_r]` exactly without
-    ``max_iter``. With it, the adjusted replicates have the bias of one chain after more
-    than ``max_iter - lag`` steps, as the plain ones do: it is that of :math:`h` less the
-    fitted combination of the Stein terms. The weights are the least-squares
-    coefficients of :math:`a` on :math:`(1, z)`, for each column of :math:`h`, kept only
-    where their exact leave-one-out error is below that of the mean alone. They are 0 for a fold whose
-    design has a leverage of 1, or whose mean of :math:`z` is far from 0 in some
-    column: beyond the Student-t quantile at which, were the Stein terms normal, a run
-    would raise this in any fold or column with probability at most :math:`10^{-3}`;
-    and 0 for a fold where one of the training replicates holds more than half the
-    sample variance of a column of :math:`z`, a mark of heavy tails. Each decision
-    depends on the training replicates alone, which keeps the estimate unbiased.
+    so that :math:`\mathbb E[a_r^{\mathrm{cv}}] = \mathbb E[a_r]` where the Stein terms have
+    expectation 0 and no pair can reach ``max_iter``. With such a cap, the adjusted
+    replicates have the bias of one chain after more than ``max_iter - lag`` steps, as the
+    plain ones do: it is that of :math:`h` less the fitted combination of the Stein terms.
+    The weights are the least-squares coefficients of :math:`a` on :math:`(1, z)`, from
+    ``numpy.linalg.pinv`` with its default cutoff on small singular values, for each column
+    of :math:`h`, kept only where their exact leave-one-out error is below that of the mean
+    alone. They are 0 for a fold whose design has a leverage of 1, or whose mean of
+    :math:`z` is far from 0 in some column: beyond the Student-t quantile at which, were the
+    Stein terms normal, a run would raise this in any fold or column with probability at
+    most :math:`10^{-3}`; and 0 for a fold where one of the training replicates holds more
+    than half the sample variance of a column of :math:`z`, a mark of heavy tails. These
+    decisions about a fold depend on its training replicates alone, which keeps the estimate
+    unbiased. The plain estimate taken after a log-density of ``-inf`` or a gradient that is
+    not finite does depend on the whole run, but under the conditions above a run meets
+    neither.
     Each replicate trains the weights that adjust the other folds, so the adjusted
     replicates are not independent, and the interval is Student's t with the
     jackknife standard error, which counts the error of the weights,
@@ -75,16 +80,18 @@ def control_variate_estimate(
     (1981) show on average for symmetric statistics, most where :math:`R` is small
     against :math:`2d`: the interval then tends to be conservative and can be wider than
     the plain one. Like the plain interval, it is valid
-    as :math:`R` grows when the adjusted values have a finite variance. Where they are
+    as :math:`R` grows when the adjusted values have a finite variance, for which the Stein
+    terms need one of their own, beside that of :math:`h`. Where they are
     heavy-tailed it can cover less than its level at a practical :math:`R`, and less
     than the plain interval where the Stein terms remove the light center of the
     variance of :math:`h` but not its tail. Where :math:`h` lies in the span of the
     Stein terms, the estimate is exact up to rounding, and so is the interval's width.
 
     :meth:`Result.estimate <telescopic.Result.estimate>` takes these control variates by
-    default where they apply and there are at least :math:`\max(10d, 40)` replicates;
-    this function takes them from :math:`2d + 3` training replicates per fold, and
-    warns where they do not apply.
+    default where a check before the run found no jump and no error of the gradient
+    (:class:`~telescopic.diagnostics.LineCheck`) and there are at least
+    :math:`\max(10d, 40)` replicates; this function takes them from :math:`2d + 3` training
+    replicates per fold, and warns where the check failed.
 
     Parameters
     ----------
@@ -123,9 +130,10 @@ def control_variate_estimate(
         Returning the plain estimate of :meth:`~telescopic.Result.estimate`: where the
         run evaluated a log-density of ``-inf``, or one more than :math:`10^5` below those
         of its starts (``result.n_outside_support``), so that its support may end where
-        the density does not vanish; where some fold has at most :math:`2d + 2` training replicates. Keeping the
-        estimate: where the Stein terms of some training folds do not average to 0, which
-        leaves those folds unadjusted.
+        the density does not vanish; where some fold has at most :math:`2d + 2` training
+        replicates. Keeping the estimate: where ``result.line_check`` found a jump or an
+        error of the gradient, or could not tell; where the Stein terms of some training
+        folds do not average to 0, which leaves those folds unadjusted.
 
     Notes
     -----
@@ -185,35 +193,42 @@ def control_variate_estimate(
             "the gradient, on the kernel's scale, is not finite at an atom: the control "
             "variates need it finite at every atom"
         )
-    return _adjusted(z, plain, level)
+    lines = result.line_check
+    if lines is not None and lines.reason:
+        warn(f"control variates can bias this estimate: {lines.reason}", InputWarning)
+    return _adjusted(z, plain, level, result.n_censored)
 
 
-def _default_terms(result: Result) -> FloatArray | None:
-    # The Stein terms of Result's default estimates, or None where they take the plain
-    # ones: with fewer than max(10d, 40) replicates, below which the fit costs more
-    # accuracy than it gains and the fold test of a smooth density has little power;
-    # where the control variates do not apply, as control_variate_estimate falls
-    # back; where a gradient was taken as 0, which could be at an atom; and without the
-    # gradients, kept by the kernel or from the run's target. Evaluates gradients only in
-    # the last case, and warns, once for the result, where one is not finite at an atom.
-    if (
-        result.measure.n_replicates < max(10 * result.ndim, 40)
-        or _plain_reason(result)
-        or result.n_grad_zeroed
-    ):
-        return None
-    target = result._target
+def _default_terms(result: Result) -> tuple[FloatArray | None, str]:
+    # The Stein terms of Result's default estimates, or None and the reason, in one
+    # sentence, where these are plain. The reasons known before the run come first. A
+    # reason read off the run itself could bias the estimates, but not one that a run
+    # never meets under the conditions of the control variates: a log-density of -inf and
+    # a gradient that is not finite. Evaluates gradients only where the kernel kept none,
+    # and warns, once for the result, where one is not finite at an atom.
+    target, lines = result._target, result.line_check
+    n, enough = result.measure.n_replicates, max(10 * result.ndim, 40)
+    if lines is None:
+        # Also of a file written before the check was, and of a result made by hand.
+        return None, "the run had no gradient, or did not check it"
+    if lines.reason:
+        return None, lines.reason
+    if n < enough:
+        # The fit then costs more accuracy than it gains.
+        return None, f"{n} replicates are fewer than max(10 d, 40) = {enough}"
+    reason = _plain_reason(result)
+    if reason:
+        return None, reason
+    if result.n_grad_zeroed:
+        return None, "the run took a gradient that is not finite as 0"
     z = _terms(result, target if target is not None and target.has_grad else None)
     if z is None:
-        return None
+        return None, "the result holds no gradient, as after loading a run whose kernel used none"
     if not np.all(np.isfinite(z)):
-        warn(
-            "the gradient, on the kernel's scale, is not finite at an atom, so the "
-            "estimates take no control variates",
-            InputWarning,
-        )
-        return None
-    return z
+        reason = "the gradient, on the kernel's scale, is not finite at an atom"
+        warn(f"{reason}, so the estimates take no control variates", InputWarning)
+        return None, reason
+    return z, ""
 
 
 def _terms(result: Result, target: Target | None) -> FloatArray | None:
@@ -228,9 +243,10 @@ def _terms(result: Result, target: Target | None) -> FloatArray | None:
     return _stein_terms(result, target)
 
 
-def _adjusted(z: FloatArray, plain: Estimate, level: float) -> Estimate:
+def _adjusted(z: FloatArray, plain: Estimate, level: float, n_censored: int) -> Estimate:
     # The estimate of the plain one's replicates adjusted by the cross-fitted control
-    # variates z, with the jackknife's standard error.
+    # variates z, with the jackknife's standard error; n_censored counts the pairs that a
+    # cap stopped, whose Stein terms average to 0 only once the chains have converged.
     # Imported at first use, which keeps import telescopic free of scipy.stats.
     from scipy import stats
 
@@ -243,8 +259,15 @@ def _adjusted(z: FloatArray, plain: Estimate, level: float) -> Estimate:
     if unfitted:
         warn(
             f"the Stein terms of {unfitted} of the {_FOLDS} training folds do not average "
-            "to 0, as they must where the density is smooth on its support and vanishes "
-            "at its edge; those folds are not adjusted",
+            "to 0, as they must where the density has no jump, goes to 0 at the edge of its "
+            "support and has the right gradient"
+            + (
+                f", and where the chains have converged by the cap: max_iter stopped "
+                f"{n_censored} pairs"
+                if n_censored
+                else ""
+            )
+            + "; those folds are not adjusted",
             InputWarning,
         )
     return _estimate(adjusted, level, error)
@@ -261,8 +284,8 @@ def _plain_reason(result: Result) -> str:
         return (
             f"the run evaluated {result.n_outside_support} log-densities of -inf, or more "
             f"than {PENALTY:g} below those of its starts, as a finite penalty is, so its "
-            "support may end where the density does not vanish, which biases Stein "
-            "control variates. Run through a Pullback whose warp maps onto the support"
+            "support may end where the density does not vanish, unless lower and upper, or "
+            "a Pullback whose warp maps onto the support, are given"
         )
     n = result.measure.n_replicates
     if n - -(-n // _FOLDS) <= 2 * result.ndim + 2:

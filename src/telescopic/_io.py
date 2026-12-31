@@ -17,6 +17,7 @@ from numpy.random import SeedSequence
 
 from telescopic._target_check import TargetCheck
 from telescopic._types import FloatArray, IntArray
+from telescopic.diagnostics import LineCheck
 from telescopic.engine import COUNTS, Replicates, Settings, _empty, _seed_key, merge
 from telescopic.estimators import averaging_times, correction_coefficients
 from telescopic.results import Result
@@ -29,7 +30,7 @@ from telescopic.warnings import ConvergenceWarning, InputWarning, warn
 # "excludes_censored". The array "replicates.stein" is optional: a file without it loads
 # with no Stein terms, and a version that does not know it ignores it, so it needs no
 # schema of its own. So are the arrays "check.points" and "check.log_prob" and the metadata
-# "covariances" and "rounding" of the target check.
+# "covariances" and "rounding" of the target check, and "lines" of the line check.
 SCHEMA = 4
 
 # The estimator family of this package's results, which a file names (spec section 7.1).
@@ -72,8 +73,9 @@ PLAN = "plan.npz"
 
 class Record(NamedTuple):
     # What a file holds: replicates of a run, none or more, and what a result holds beside
-    # them, the kernel and the initial distribution as their descriptions, and the check
-    # of its target, which a checkpoint's parts and requests leave out. A checkpoint's
+    # them, the kernel and the initial distribution as their descriptions, and the checks
+    # of its target and of its gradient along lines, which a checkpoint's parts and
+    # requests leave out. A checkpoint's
     # records also hold the version of telescopic that wrote them and the digest of the
     # tuning report under which their replicates ran.
     replicates: Replicates
@@ -86,6 +88,7 @@ class Record(NamedTuple):
     version: str | None = None
     tuned: str | None = None
     check: TargetCheck | None = None
+    lines: LineCheck | None = None
 
 
 def record_of(result: Result) -> Record:
@@ -99,6 +102,7 @@ def record_of(result: Result) -> Record:
         result.pilot,
         result._k_rule,
         check=result._check,
+        lines=result.line_check,
     )
 
 
@@ -152,6 +156,7 @@ def write(path: str | os.PathLike[str] | IO[bytes], record: Record) -> None:
         **(
             {} if check is None else {"covariances": check.covariances, "rounding": check.rounding}
         ),
+        **({} if record.lines is None else {"lines": vars(record.lines)}),
     }
     # NumPy numbers and arrays in the metadata become Python ones, which JSON writes;
     # Python integers keep a seed's entropy of any size exactly.
@@ -178,6 +183,7 @@ def result_of(record: Record, cls: type[Result]) -> Result:
         pilot=record.pilot,
     )
     result._k_rule, result._check = record.k_rule, record.check
+    result.line_check = record.lines
     return result
 
 
@@ -222,6 +228,9 @@ def read(path: str | os.PathLike[str] | IO[bytes]) -> Record:
                 "excludes_censored", bool(np.isinf(arrays["meeting_time"]).any())
             ),
         )
+        lines = metadata.get("lines")
+        if lines is not None:
+            lines = LineCheck(**{**lines, "ends": np.array(lines["ends"])})
         tuning = metadata["tuning"]
         if tuning is not None:
             # Files written before the notes were saved lack them, and the strategy.
@@ -251,6 +260,7 @@ def read(path: str | os.PathLike[str] | IO[bytes]) -> Record:
                 metadata["covariances"],
                 metadata.get("rounding"),
             ),
+            lines,
         )
 
 

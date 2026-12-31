@@ -371,7 +371,8 @@ distribution, differs from the result's
 falling back from a strategy that failed
 ([The automatic mode](../guide/kernels.md#the-automatic-mode)), and control variates
 that cannot be used by {func}`~telescopic.control_variates.control_variate_estimate`,
-which returns the plain estimate, that meet a gradient that is not finite at an atom,
+which returns the plain estimate, that it takes although the check of the gradient failed,
+that meet a gradient that is not finite at an atom,
 or that leave some replicates unadjusted
 ([Control variates](../guide/estimates.md#control-variates)).
 Each warning points at the line of your code that called telescopic.

@@ -33,9 +33,10 @@ censored pair as meeting at `max_iter` + 1.
 | `names`, `ndim` | the parameter names and the dimension $d$ |
 | `measure` | the replicates' {term}`signed measures <signed measure>` |
 | `index`, `meeting_times`, `costs` | for every replicate, censored ones included: its index, its {term}`meeting time` (`inf` if censored) and its kernel applications |
-| `n_log_prob`, `n_grad`, `wall_time` | the evaluations of the log-density and of its gradient, and the seconds, of the replicates, without tuning, the {term}`meeting-time pilot`, the gradient check, which runs when the sampler is built, the 20 evaluations by which a [continued run](../guide/save-load-merge.md#continuing-a-run) recognizes its target, and the evaluations of the control variates at the atoms |
+| `n_log_prob`, `n_grad`, `wall_time` | the evaluations of the log-density and of its gradient, and the seconds, of the replicates, without tuning, the {term}`meeting-time pilot`, the [checks of the gradient](../guide/log-density.md#checking-the-gradient), the 20 evaluations by which a [continued run](../guide/save-load-merge.md#continuing-a-run) recognizes its target, and the evaluations of the control variates at the atoms |
 | `n_grad_zeroed` | the gradients of the replicates taken as 0 because they were not finite where the log-density is; where it is positive, the estimates take no control variates |
 | `n_outside_support` | the log-densities of the replicates that were `-inf`, at the starts and the proposals, or [a finite penalty in its place](../guide/log-density.md#special-values); where it is positive, the estimates take no control variates |
+| `line_check`, `plain_reason` | what the check of the gradient along lines found before the run, a {class}`telescopic.diagnostics.LineCheck`, `None` where it did not run; and why the default estimates take no control variates, in a sentence, `""` where they do ([Control variates](../guide/estimates.md#control-variates)) |
 | `kernel`, `initial` | the frozen kernel and the initial distribution |
 | `tuning`, `pilot` | the report of the tuning chains, and the meeting times of the lag-1 pilot pairs that chose `k`; `None` when not run. The report's `marginal`, when set, is the reference marginal of one coordinate that the [`marginal` warning](warnings.md#a-missed-reference-marginal-marginal) checks the run against |
 | `seed` | the root `numpy.random.SeedSequence`, which reproduces the run |
@@ -97,6 +98,9 @@ The lines below it:
   ([`variance`](warnings.md#one-replicate-dominating-the-variance-variance));
 - for a kernel that the automatic mode chose, its strategy and its notes, which count its
   evaluations of the target ([The automatic mode](../guide/kernels.md#the-automatic-mode));
+- whether the means take control variates, with the number of lines along which the gradient
+  was checked, or the reason why not
+  ([Control variates](../guide/estimates.md#control-variates));
 - for an interrupted run, that its estimates are consistent but not exactly unbiased
   ([Interrupting a run](../guide/parallel.md#interrupting-a-run)); while `abandoned` is not
   empty, that the estimates may leave out replicates selected for long
@@ -106,8 +110,9 @@ The lines below it:
 
 `summary.table` holds the columns as arrays, and `summary.footer` the rest as a
 dictionary, with `keep`, `n_kept` and `abandoned`, the number of abandoned replicates,
-and `strategy` and `auto_notes`, the automatic mode's strategy and notes (`None` and an
-empty list for a kernel it did not choose). {meth}`telescopic.Summary.to_dict` converts both to Python numbers, and
+`strategy` and `auto_notes`, the automatic mode's strategy and notes (`None` and an
+empty list for a kernel it did not choose), and `plain_reason` and `n_lines`, the reason and
+the number of lines of the line on control variates. {meth}`telescopic.Summary.to_dict` converts both to Python numbers, and
 {meth}`telescopic.Summary.to_pandas` returns the table as a `pandas.DataFrame` indexed by
 parameter name (it needs the `pandas` extra):
 

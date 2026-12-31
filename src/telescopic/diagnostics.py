@@ -18,6 +18,7 @@ if TYPE_CHECKING:
 __all__ = [
     "GradientCheck",
     "Issue",
+    "LineCheck",
     "hill",
     "issues",
     "slow_pair_threshold",
@@ -374,6 +375,58 @@ class GradientCheck:
             where=self.tolerance > 0,
         )
         return ratio
+
+
+# Spec section 4.4.
+@dataclass(frozen=True, eq=False)
+class LineCheck:
+    r"""What the check of a gradient along lines found before a run.
+
+    On the scale :math:`u` that the kernel runs on, the check draws 32 lines, each between
+    the states where two pairs of the meeting-time pilot stopped, or between draws of the
+    initial distribution where no pilot ran. Along each it compares the change of the
+    log-density with the integral of the gradient,
+
+    .. math:: \log\tilde\pi(y) - \log\tilde\pi(x) = \int_0^1
+              \nabla\log\tilde\pi\bigl(x + s(y - x)\bigr) \cdot (y - x)\,ds,
+
+    which holds for almost every pair of points exactly where the density has no jump and
+    the gradient is right. A kink satisfies it. The estimates of a result take control
+    variates by default only when the check found nothing against them
+    (:doc:`/concepts/control-variates`).
+
+    Attributes
+    ----------
+    n_lines : int
+        The lines compared: 32, or fewer where the ends of some coincide, and 0 where the
+        check stopped at a density of 0 or a gradient that is not finite.
+    n_failed : int
+        The lines whose two sides differ by more than the tolerance.
+    n_unsettled : int
+        The lines whose tolerance is above 0.01 nats, after 2,048 evaluations or because the
+        log-density rounds by as much.
+    gap : float
+        The difference of the two sides, in nats, on the line where it is largest against
+        its tolerance; ``nan`` without lines.
+    tolerance : float
+        The tolerance of that line: twice a bound on the error of the integral, plus 10 times
+        the rounding.
+    ends : ndarray, shape (2, d)
+        The two ends of that line, in the coordinates of the target.
+    n_evaluations : int
+        The points at which the check evaluated the log-density.
+    reason : str
+        Why the estimates take no control variates, or ``""`` where the check passed.
+    """
+
+    n_lines: int
+    n_failed: int
+    n_unsettled: int
+    gap: float
+    tolerance: float
+    ends: FloatArray
+    n_evaluations: int
+    reason: str
 
 
 # Spec section 7.4.

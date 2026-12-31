@@ -38,7 +38,8 @@ the draws differ, the offset of the second from its mean mirrors that of the fir
   evaluates the log-density and the gradient once (MALA, TamedMALA) or `n_steps` times
   (HMC). Their automatic step sizes can fail to couple
   ([When the automatic step fails](step-size.md#when-the-automatic-step-fails)). A wrong gradient
-  leaves them exact but slow, so a sampler built with one compares the gradient with
+  leaves the chains exact but slow, and turns the
+  [control variates](estimates.md#control-variates) of the estimates off, so a sampler built with one compares the gradient with
   differences of the log-density first
   ([Checking the gradient](log-density.md#checking-the-gradient)).
 - **The independence kernel** suits a target that a Student-$t$ approximates well, such

@@ -1,0 +1,346 @@
+import warnings
+
+import numpy as np
+import pytest
+
+from references import assert_same_replicates, gaussian_log_prob
+from telescopic import CoupledSampler, Result, _line_check, engine, sample
+from telescopic.control_variates import control_variate_estimate
+from telescopic.initial import Normal, Uniform
+from telescopic.kernels import MALA, RandomWalk
+from telescopic.target import Target
+from telescopic.warnings import InputWarning
+from telescopic.warps import BoxWarp, Pullback
+
+UNCHECKED = "the run had no gradient, or did not check it"
+
+
+def laplace(x):
+    return -np.sum(np.abs(x), axis=1)
+
+
+def step(size, at=0.0):
+    # A normal density times 1 + size where x_0 is above at, whose gradient misses the step.
+    return lambda x: gaussian_log_prob(x) + np.log1p(size * (x[:, 0] > at))
+
+
+def run(log_prob, grad, ndim=2, kernel="rwmh", n=100, **options):
+    init = Normal(np.zeros(ndim), 4 * np.eye(ndim))
+    options = {"rng": 0, "vectorize": True} | options
+    return sample(log_prob, init, n, grad=grad, kernel=kernel, **options)
+
+
+@pytest.mark.filterwarnings("ignore:replicate:telescopic.warnings.ConvergenceWarning")
+@pytest.mark.parametrize("kernel", ["rwmh", MALA(0.7, cov=np.eye(2))], ids=["rwmh", "mala"])
+@pytest.mark.parametrize(
+    ("log_prob", "grad"),
+    [
+        (gaussian_log_prob, lambda x: -x),
+        (laplace, lambda x: -np.sign(x)),
+        (lambda x: -2.5 * np.log1p(x**2 / 4).sum(axis=1), lambda x: -5 * x / (4 + x**2)),
+    ],
+    ids=["Gaussian", "Laplace", "Student t"],
+)
+def test_a_right_gradient_keeps_the_control_variates_also_with_kinks(log_prob, grad, kernel):
+    result = run(log_prob, grad, kernel=kernel)
+    check = result.line_check
+    assert (check.n_lines, check.n_failed, check.n_unsettled, check.reason) == (32, 0, 0, "")
+    assert check.gap <= check.tolerance < 0.01
+    assert result.plain_reason == ""
+    plain = result.estimate(lambda x: x, control_variates=False)
+    assert not np.array_equal(result.mean().replicates, plain.replicates)
+    assert "means with control variates: no jump and no error" in repr(result.summary())
+
+
+@pytest.mark.parametrize(
+    ("log_prob", "grad"),
+    [
+        # The control variates put the interval of the first within 1e-15 of 0.01, and that
+        # of the second within 1e-15 of 0, against a mean of 0 and one of 0.0195.
+        (gaussian_log_prob, lambda x: -(x - 0.01)),
+        (step(0.05), lambda x: -x),
+        # Above the rounding, so the gradient is known to be wrong, though by little.
+        (gaussian_log_prob, lambda x: -x * (1 + 1e-6)),
+    ],
+    ids=["offset", "5% step", "relative error of 1e-6"],
+)
+@pytest.mark.parametrize("both", [False, True])
+def test_a_wrong_gradient_or_a_jump_makes_the_default_estimates_plain(log_prob, grad, both):
+    options = {"log_prob_and_grad": lambda x: (log_prob(x), grad(x))} if both else {}
+    result = run(log_prob, None if both else grad, **options)
+    check = result.line_check
+    assert check.n_failed > 5
+    assert check.gap > check.tolerance
+    assert "the density has a jump or the gradient is wrong" in check.reason
+    assert result.plain_reason == check.reason
+    plain = result.estimate(lambda x: x, control_variates=False)
+    np.testing.assert_array_equal(result.mean().replicates, plain.replicates)
+    summary = " ".join(repr(result.summary()).split())
+    assert f"means without control variates: {check.reason}" in summary
+    # The gap is that of the line it names.
+    x, y = check.ends
+    path = np.linspace(x, y, 100_001)
+    middle = (path[1:] + path[:-1]) / 2
+    integral = grad(middle).mean(axis=0) @ (y - x)
+    change = np.diff(log_prob(check.ends))[0]
+    np.testing.assert_allclose(abs(change - integral), check.gap, rtol=1e-3)
+
+
+def test_control_variate_estimate_warns_after_a_failed_check_and_adjusts():
+    result = run(gaussian_log_prob, lambda x: -(x - 0.01), n=40)
+    with pytest.warns(InputWarning, match="can bias this estimate: on 32 of 32 lines"):
+        estimate = control_variate_estimate(result, lambda x: x, result._target)
+    np.testing.assert_allclose(estimate.replicates, 0.01, atol=1e-9)
+
+
+def test_the_check_compares_the_log_density_that_the_chains_use():
+    # log_prob_and_grad is of another density than log_prob, which the random walk uses.
+    both = {"log_prob_and_grad": lambda x: (gaussian_log_prob(x), -x)}
+    shifted = lambda x: gaussian_log_prob(x - 0.1)
+    assert run(shifted, None, **both).line_check.n_failed
+    assert not run(shifted, None, kernel=MALA(0.7, cov=np.eye(2)), **both).line_check.n_failed
+
+
+@pytest.mark.parametrize("outside", [-np.inf, -1e10, np.nan])
+def test_a_density_of_zero_between_two_draws_turns_control_variates_off(outside):
+    # Two intervals; a NaN between them, which a run could meet, does not stop the check.
+    def log_prob(x):
+        return np.where(np.abs(x[:, 0]) > 0.5, gaussian_log_prob(x), outside)
+
+    init = Uniform([-2.0], [2.0])
+    inside = lambda g: (0.6 + abs(init.rvs(random_state=g))) * g.choice([-1, 1])
+    sampler = CoupledSampler(
+        log_prob, inside, grad=lambda x: -x, kernel=RandomWalk([[4.0]]), vectorize=True, rng=1
+    )
+    if not np.isnan(outside):
+        sampler.plan()
+    else:
+        sampler.plan(k=5)
+    assert sampler.line_check.reason.startswith("the density is 0, or a finite penalty")
+
+
+def test_a_gradient_that_is_not_finite_between_two_draws_turns_control_variates_off():
+    def grad(x):
+        return np.where(np.abs(x) < 0.1, np.nan, -x)
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        check = run(gaussian_log_prob, grad, ndim=1, n=2).line_check
+    assert check.reason == "the gradient is not finite on a line between two draws"
+
+
+def test_a_line_that_does_not_settle_at_the_cap_turns_control_variates_off(monkeypatch):
+    monkeypatch.setattr(_line_check, "CAP", 40)
+    check = run(laplace, lambda x: -np.sign(x), ndim=5, n=2).line_check
+    assert (check.n_failed, check.n_evaluations <= 32 * 40) == (0, True)
+    assert check.n_unsettled > 20
+    assert "is not known to 0.01 nats" in check.reason
+
+
+def test_a_start_at_one_point_without_a_pilot_compares_no_line():
+    sampler = CoupledSampler(
+        gaussian_log_prob, np.ones((1, 2)), grad=lambda x: -x, vectorize=True, rng=0
+    )
+    sampler.kernel = RandomWalk(np.eye(2))
+    sampler.plan(k=5)
+    check = sampler.line_check
+    assert (check.n_lines, check.n_evaluations) == (0, 0)
+    assert "no length" in check.reason
+
+
+def test_the_check_runs_on_the_scale_of_the_kernel():
+    # N(0, 1) above -1: it jumps at the edge on its own scale, and not on that of the box.
+    init = Uniform([-1.0], [3.0])
+    result = sample(
+        gaussian_log_prob,
+        init,
+        grad=lambda x: -x,
+        lower=-1.0,
+        kernel=MALA(0.8, cov=np.eye(1)),
+        vectorize=True,
+        rng=0,
+    )
+    check = result.line_check
+    assert (check.n_failed, result.plain_reason) == (0, "")
+    # The pulled-back density at the ends, from the formula of the box: x = log(1 + e^u) - 1.
+    kernel = Pullback(MALA(0.8, cov=np.eye(1)), BoxWarp([-1.0], None))
+    target = Target(gaussian_log_prob, lambda x: -x, vectorize=True)
+    slopes = _line_check._Slopes(target, kernel, check.ends[:1], check.ends[1:])
+    values, slope = slopes(np.array([0]), np.array([[0.0, 1.0]]))
+    x = check.ends[:, 0]
+    u, share = np.log(np.expm1(x + 1)), -np.expm1(-x - 1)
+    np.testing.assert_allclose(values[0], -(x**2) / 2 + np.log(share))
+    np.testing.assert_allclose(slope[0], (-x * share + 1 - share) * (u[1] - u[0]))
+    assert (target.n_log_prob, target.n_grad) == (0, 0)
+
+
+def test_the_tolerance_covers_the_integral_of_a_gradient_that_jumps():
+    # Piecewise constant slopes with 1 to 200 jumps at random places, whose integral is
+    # exact: the interval's own error, unlike the polynomial's misfit, can vanish by accident.
+    rng = np.random.default_rng(5)
+    for n_jumps in (1, 1, 1, 1, 3, 20, 200):
+        places, sizes = np.sort(rng.random((32, n_jumps))), rng.normal(size=(32, n_jumps))
+
+        class Steps:
+            positive = True
+
+            def __call__(self, line, s, places=places, sizes=sizes):
+                over = s[:, :, None] > places[line, None, :]
+                return s, np.sum(sizes[line, None, :] * over, axis=2)
+
+        steps, line = Steps(), np.arange(32)
+        first = steps(line, np.tile(_line_check._NODES, (32, 1)))[1]
+        total, tolerance = _line_check._integrals(steps, line, first, np.zeros(32))
+        exact = np.sum(sizes * (1 - places), axis=1)
+        assert np.all(np.abs(total - exact) <= tolerance)
+        assert np.all(tolerance < (0.01 if n_jumps < 200 else 0.2))
+
+
+@pytest.mark.parametrize(("function", "gradient"), [("f4", "f4"), ("f8", "f4"), ("f4", "f8")])
+def test_float32_values_pass_with_a_wider_tolerance(function, gradient):
+    with pytest.warns(InputWarning, match="returned float32 values"):
+        result = run(
+            lambda x: (gaussian_log_prob(x) / 3).astype(function),
+            lambda x: (-x / 3).astype(gradient),
+            kernel=MALA(1.0, cov=np.eye(2)),
+        )
+    assert result.plain_reason == ""
+    assert 1e-7 < result.line_check.tolerance < 1e-3
+
+
+def test_the_rounding_of_a_large_log_density_does_not_fail_the_check():
+    # Near -1e10 the log-density rounds to 2e-6, far above the error of the integral.
+    result = run(lambda x: gaussian_log_prob(x) - 1e10, lambda x: -x)
+    assert result.plain_reason == ""
+    assert 1e-7 < result.line_check.gap < result.line_check.tolerance
+
+
+def test_without_check_grad_the_estimates_are_plain_and_say_so():
+    result = run(gaussian_log_prob, lambda x: -x, n=40, check_grad=False)
+    assert (result.line_check, result.plain_reason) == (None, UNCHECKED)
+    # The explicit function adjusts them, without a warning.
+    estimate = control_variate_estimate(result, lambda x: x, result._target)
+    np.testing.assert_allclose(estimate.replicates, 0.0, atol=1e-9)
+
+
+@pytest.mark.parametrize(
+    ("options", "reason"),
+    [
+        ({"grad": None}, UNCHECKED),
+        ({"n": 39}, "39 replicates are fewer than max(10 d, 40) = 40"),
+    ],
+)
+def test_the_reason_for_plain_estimates_is_given_in_words(options, reason):
+    result = run(gaussian_log_prob, **{"grad": lambda x: -x} | options)
+    assert result.plain_reason == reason
+    assert f"means without control variates: {reason}" in repr(result.summary())
+    asked = result.summary(control_variates=False)
+    assert "means without control variates: control_variates=False" in repr(asked)
+
+
+def sampler(grad=lambda x: -x, **options):
+    init = Normal(np.zeros(2), 4 * np.eye(2))
+    options = {"kernel": "mala", "rng": 3, "vectorize": True} | options
+    return CoupledSampler(gaussian_log_prob, init, grad=grad, **options)
+
+
+def same(a, b):
+    return all(np.array_equal(getattr(a, name), value) for name, value in vars(b).items())
+
+
+@pytest.mark.filterwarnings("ignore:grad disagrees:telescopic.warnings.InputWarning")
+@pytest.mark.parametrize("grad", [lambda x: -x, lambda x: -(x - 0.01)], ids=["right", "wrong"])
+def test_the_decision_survives_saving_loading_resuming_and_checkpoints(tmp_path, grad):
+    first = sampler(grad).run(40, checkpoint=tmp_path / "parts")
+    first.save(tmp_path / "result.npz")
+    for loaded in (Result.load(tmp_path / "result.npz"), Result.load(tmp_path / "parts")):
+        assert same(loaded.line_check, first.line_check)
+        assert loaded.plain_reason == first.plain_reason
+        np.testing.assert_array_equal(loaded.mean().value, first.mean().value)
+        # Resumed with a right gradient, the run keeps what it began with.
+        resumed = sampler(kernel=first.kernel, rng=None)
+        resumed.resume(loaded)
+        assert same(resumed.run(10).line_check, first.line_check)
+    joined = sampler(grad).run(1, start=50, checkpoint=tmp_path / "parts")
+    assert same(joined.line_check, first.line_check)
+
+
+def test_a_run_resumed_without_the_gradient_is_plain():
+    first = sampler(kernel="rwmh").run(40)
+    assert first.plain_reason == ""
+    resumed = sampler(None, kernel=first.kernel, rng=None)
+    resumed.resume(first)
+    assert resumed.run(10).plain_reason.startswith("the result holds no gradient")
+
+
+def test_a_resumed_run_that_was_not_checked_stays_unchecked():
+    first = sampler(check_grad=False).run(40)
+    resumed = sampler(kernel=first.kernel, rng=None)
+    resumed.resume(first)
+    assert resumed.run(10).plain_reason == UNCHECKED
+
+
+@pytest.mark.filterwarnings("ignore:grad disagrees:telescopic.warnings.InputWarning")
+def test_a_merged_result_takes_control_variates_only_where_every_part_passed():
+    right, wrong, unchecked = (
+        sampler(kernel=MALA(1.0, cov=np.eye(2)), **options).run(40, k=5, start=40 * i)
+        for i, options in enumerate(
+            [{}, {"grad": lambda x: -(x - 0.01)}, {"grad": lambda x: -x, "check_grad": False}]
+        )
+    )
+    assert right.plain_reason == ""
+    assert right.merge(wrong).line_check is wrong.line_check
+    assert wrong.merge(right).plain_reason == wrong.plain_reason != ""
+    assert right.merge(unchecked).plain_reason == UNCHECKED
+
+
+def test_the_check_is_the_same_on_a_pool_and_changes_no_replicate():
+    from concurrent.futures import ThreadPoolExecutor
+
+    alone = sampler().run(10)
+    with ThreadPoolExecutor(2) as pool:
+        assert same(sampler(pool=pool).run(10).line_check, alone.line_check)
+    assert_same_replicates(alone._replicates, sampler(check_grad=False).run(10)._replicates)
+
+
+def test_a_pilot_records_where_its_pairs_stopped():
+    target = Target(gaussian_log_prob, vectorize=True)
+    options = {"k": 0, "m": 0, "lag": 1, "max_iter": 6, "rng": 2, "store": False}
+    init, kernel = Normal(np.zeros(2), 9 * np.eye(2)), RandomWalk(np.eye(2))
+    pilot = engine.run(target, kernel, init, range(20), keep_paths=True, lanes=4, **options)
+    assert np.isinf(pilot.meeting_time).any()
+    np.testing.assert_array_equal(pilot.last, [pilot.paths[i][0][-1] for i in range(20)])
+    parts = [engine.run(target, kernel, init, part, **options) for part in ([1, 3], [2, 0])]
+    np.testing.assert_array_equal(engine.merge(parts).last, pilot.last[:4])
+
+
+def test_an_error_on_a_line_says_where_it_was_raised():
+    def grad(x):
+        raise RuntimeError("no gradient")
+
+    with pytest.raises(RuntimeError) as caught:
+        run(gaussian_log_prob, grad)
+    assert "check_grad=False turns it off" in caught.value.__notes__[0]
+
+
+def test_the_fold_warning_names_the_cap_where_it_stopped_pairs():
+    # A chain far from convergence, whose Stein terms do not average to 0 at the cap.
+    init = Normal(np.full(2, 30.0), np.eye(2))
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        result = sample(
+            gaussian_log_prob,
+            init,
+            grad=lambda x: -x,
+            kernel=MALA(0.1, cov=np.eye(2)),
+            k=1,
+            m=2,
+            lag=1,
+            max_iter=5,
+            vectorize=True,
+            rng=0,
+        )
+    assert result.n_censored
+    message = f"by the cap: max_iter stopped {result.n_censored} pairs"
+    with pytest.warns(InputWarning, match=message):
+        result.mean()

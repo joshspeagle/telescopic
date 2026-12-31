@@ -229,6 +229,15 @@ Kernel-specific tests:
 - **Default unbiased and covering (slow):** groups of $R = 64$ and $R = 1024$ replicates of one MALA run on the hyperbolic secant law through $x = u + 1$ give unbiased estimates of $\mathbb E(x-1)^2$ and $\mathbb P(x < 2)$, and cover at least $0.95 - 3.5$ binomial standard errors (at $R = 64$ for the indicator only).
 - **Coverage (slow):** 4,000 groups of $R = 12$ replicates of one run on Gamma(1.5) through $x = e^u$, with $h = x^2$, cover 3.75 at least $0.95 - 3.5\sqrt{0.95 \cdot 0.05/4000}$ of the time; Student's t on the adjusted replicates alone covers 0.917 there.
 
+### 2.7b `tests/test_line_check.py` (R-OUT-CV, §4.4a)
+
+- **Passes:** a Gaussian, a Laplace and a Student-$t$ density with their gradients, for a kernel with and without gradients; float32 values and a log-density near $-10^{10}$, by their rounding; a density truncated by `lower`, on the scale of the box.
+- **Fails, and the default estimates are the plain ones:** a gradient off by 0.01, a step of 5%, a relative error of $10^{-6}$, with `grad` and with `log_prob_and_grad`, and a `log_prob` that is not that of `log_prob_and_grad` for a kernel that uses `log_prob`. The gap it reports is that of the line it names. `control_variate_estimate` warns and adjusts.
+- **Other reasons:** a density of 0, a penalty or NaN between two draws, a gradient that is not finite, lines that do not settle at the cap, a start at one point, `check_grad=False`, no gradient and too few replicates.
+- **Quadrature:** its tolerance covers the exact integral of piecewise constant slopes with 1 to 200 jumps.
+- **Storage:** the outcome survives saving, checkpoints, resuming and pools, a run that began without it stays without it, and a merged result needs every part to have passed. No replicate depends on it.
+- **Pilot:** `Replicates.last` holds the state of $X$ where each pair stopped.
+
 ### 2.8 `tests/test_diagnostics.py` (R-DIAG-1, R-DIAG-2)
 
 - **TV bound:**

@@ -16,6 +16,7 @@ import numpy.typing as npt
 
 from telescopic import _io, _target_check, diagnostics, engine
 from telescopic._gradient_check import check_gradient
+from telescopic._line_check import check_lines
 from telescopic._parallel import Interrupt, check_pool, check_workers, execute, opened
 from telescopic._progress import Progress, tuning
 from telescopic._random import (
@@ -182,7 +183,14 @@ class CoupledSampler:
         first draw; with ``log_prob_and_grad``, 40 evaluations of it for float64 values,
         and for narrower ones at most as many as of ``log_prob`` with the same dtypes,
         unless its gradient is narrower only where its value is ``-inf``.
-        It draws 48 points of the initial distribution and changes no result.
+        It draws 48 points of the initial distribution and changes no replicate. Before the
+        first run, with any kernel, compare also the change of the log-density along 32
+        lines between draws with the integral of its gradient, which decides whether the
+        estimates take control variates by default
+        (:class:`~telescopic.diagnostics.LineCheck`). That costs 352 evaluations of the
+        log-density and its gradient on a Gaussian target, more where the gradient curves or
+        jumps, and at most 65,536. ``False`` skips both, and the estimates are then plain by
+        default.
     rng : None, int, numpy.random.SeedSequence or numpy.random.Generator
         The root of every random stream.
 
@@ -198,6 +206,10 @@ class CoupledSampler:
         the kernel is tuned.
     gradient_check : telescopic.diagnostics.GradientCheck or None
         What the gradient check compared; ``None`` when it did not run.
+    line_check : telescopic.diagnostics.LineCheck or None
+        What the check of the gradient along lines found, from the first run or
+        :meth:`plan`; a resumed run keeps that of the run it continues. ``None`` when it did
+        not run.
     tuning : TuningReport or None
         The report of the tuning pilot, on the unbounded scale with ``lower`` or
         ``upper``; ``None`` before tuning or with nothing to tune.
@@ -231,7 +243,7 @@ class CoupledSampler:
     ) -> None:
         self.pool, self.progress = check_pool(pool), flag("progress", progress)
         self.n_workers = check_workers(n_workers, self.pool)
-        check_grad = flag("check_grad", check_grad)
+        self._check_grad = flag("check_grad", check_grad)
         self.target = Target(
             log_prob,
             grad,
@@ -282,6 +294,7 @@ class CoupledSampler:
         self.names = None if names is None else parameter_names(names, self.ndim, draws)
         self.tuning: TuningReport | None = None
         self.pilot: FloatArray | None = None
+        self._pilot_ends = np.empty((0, self.ndim))  # where the pilot's pairs stopped
         self._pilot_zero_density = 0  # pilot pairs started where the density is zero
         # The pilot's k when the settings were fixed, if a pilot had run (DECISIONS #259).
         self._k_rule: int | None = None
@@ -291,8 +304,9 @@ class CoupledSampler:
         self._replicates: engine.Replicates | None = None
         # From its own stream, before any tuning, so that it changes no result.
         self.gradient_check: diagnostics.GradientCheck | None = None
+        self.line_check: diagnostics.LineCheck | None = None
         uses_grad = self.kernel.needs_grad or (_is_auto(self.kernel) and self.target.has_grad)
-        if check_grad and uses_grad:
+        if self._check_grad and uses_grad:
             self.gradient_check = check_gradient(
                 cast(Callable[..., Any], log_prob),
                 grad,
@@ -421,6 +435,7 @@ class CoupledSampler:
         self.seed, self.kernel, self.tuning, self.initial = seed, kernel, report, initial
         self.names, self.pilot = record.names, record.pilot
         self._k_rule, self._check_record = record.k_rule, record.check
+        self.line_check = record.lines
         self._settings = replicates.settings
         self._replicates = replicates if len(replicates.index) else None
         differs = record.check is not None and (
@@ -518,6 +533,7 @@ class CoupledSampler:
         times = replicates.meeting_time
         self.pilot = times if self.pilot is None else np.concatenate([self.pilot, times])
         self._pilot_zero_density += len(replicates.zero_density)
+        self._pilot_ends = np.vstack([self._pilot_ends, replicates.last])
         return times
 
     # Spec sections 6.7 and 8.1.
@@ -762,6 +778,7 @@ class CoupledSampler:
         )
         result._k_rule = self._k_rule
         result._target, result._check = self.target, self._check_record
+        result.line_check = self.line_check
         return result
 
     def _fix(
@@ -816,7 +833,8 @@ class CoupledSampler:
             )
         elif directory is not None:
             _io.check_links(directory)  # before the tuning and the pilot
-        settings = self.settings or self._configure(given, pool, progress)
+        fixed = self.settings
+        settings = fixed or self._configure(given, pool, progress)
         if self._check_record is None:
             self._check_record = _target_check.record(
                 self.target, self.initial, self.ndim, self.seed, self.kernel
@@ -828,6 +846,17 @@ class CoupledSampler:
             self.target._compare_with(
                 points, _target_check.values(self.target, self.kernel, points)
             )
+        if fixed is None and self._check_grad and self.target.has_grad:
+            # Before the run, whose replicates then have no say in it. A run that is
+            # continued keeps the check, or the lack of one, that it began with.
+            self.line_check = check_lines(
+                self.target,
+                self.kernel,
+                self.initial,
+                self._pilot_ends,
+                self.seed,
+                self._check_record.rounding or 0.0,
+            )
         if directory is not None:
             if plan is None:
                 nothing = engine._empty(
@@ -837,7 +866,10 @@ class CoupledSampler:
                     np.zeros(0, dtype=np.int64) if planned is None else planned,
                 )
                 mine = self._record(nothing)._replace(
-                    tuning=self.tuning, pilot=self.pilot, check=self._check_record
+                    tuning=self.tuning,
+                    pilot=self.pilot,
+                    check=self._check_record,
+                    lines=self.line_check,
                 )
                 plan = _io.write_plan(directory, mine)
                 _check_planned(plan, planned, directory)
@@ -1216,7 +1248,8 @@ def sample(
         lines on stderr otherwise.
     check_grad : bool
         Compare the gradient with differences of the log-density before tuning, if the
-        kernel evaluates a gradient, and warn where they disagree; see
+        kernel evaluates a gradient, and warn where they disagree; and before the first
+        replicate, to decide whether the estimates take control variates by default. See
         :class:`CoupledSampler`.
     rng : None, int, numpy.random.SeedSequence or numpy.random.Generator
         The root of every random stream.

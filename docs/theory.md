@@ -319,23 +319,24 @@ covers an estimate from one combined with one from the other.
 ## Control variates
 
 For a vector field $g$ on the scale $u$, $\mathbb E_{\tilde\pi}[\nabla\cdot g +
-g\cdot\nabla\log\tilde\pi] = 0$ when $\tilde\pi$ is continuously differentiable on its
-support and $\tilde\pi g$ vanishes at its edge. The Stein terms are this for
+g\cdot\nabla\log\tilde\pi] = 0$ under the condition below. The Stein terms are this for
 $g = e_j$ and $g = u_j e_j$, for each coordinate $j$: $\partial_j\log\tilde\pi(u)$ and
 $u_j\,\partial_j\log\tilde\pi(u) + 1$ (Assaraf & Caffarel 1999; Mira, Solgi &
 Imparato 2013). Here $u = x$ and $\tilde\pi = \pi$ for a plain kernel, and
 $u = T^{-1}(x)$ with $\tilde\pi$ the pulled-back density for a kernel run through a
-warp $T$. Let $z_r \in \mathbb R^{2d}$ be $\hat\pi_r$ of these terms, so that
-$\mathbb E[z_r] = 0$. The replicates fall into 4 folds,
+warp $T$. Let $z_r \in \mathbb R^{2d}$ be $\hat\pi_r$ of these terms. A run without a cap
+estimates their mean without bias, so $\mathbb E[z_r] = 0$. The replicates fall into 4 folds,
 $I = \{r : r \equiv c \pmod 4\}$ for $c = 1, \dots, 4$, and
 
 $$a_r^{\mathrm{cv}} = a_r - z_r\hat b^{(-I)}, \qquad r \in I,$$
 
 where $\hat b^{(-I)}$ is fitted on the replicates outside $I$: the least-squares
-coefficients of $a$ on $(1, z)$, with the coefficients of each estimated quantity set to zero unless the regression
+coefficients of $a$ on $(1, z)$, from NumPy's `pinv` with its default cutoff on small
+singular values, with the coefficients of each estimated quantity set to zero unless the regression
 improves on a mean-only prediction in exact leave-one-out evaluation within the
 training replicates. Every choice of the
-fit uses only the replicates outside $I$, which are independent of those in $I$, so
+fit uses only the replicates outside $I$, which are independent of those in $I$, so where
+the Stein terms have mean 0
 $\mathbb E[z_r\hat b^{(-I)}] = 0$ and $\mathbb E[a_r^{\mathrm{cv}}] = \mathbb E[a_r]$:
 the mean of the $a_r^{\mathrm{cv}}$ is unbiased whenever $\bar a$ is. The adjusted
 replicates are not independent, so the standard error is the jackknife's,
@@ -349,12 +350,48 @@ mean; the interval is Student's $t$ with $R - 1$ degrees of freedom on it. The
 jackknife tends to overstate the variance, as Efron & Stein (1981) show on average for
 symmetric statistics, so the interval tends to be conservative where $R$ is small
 against $2d$. As $R$ grows it is valid when the $a_r^{\mathrm{cv}}$ have a finite
-variance; where they are heavy-tailed it can cover less than its level at a practical
+variance, which asks one of the Stein terms too; where they are heavy-tailed it can cover less than its level at a practical
 $R$ ([Control variates that keep the estimate unbiased](concepts/control-variates.md)).
 
-The estimates of a result take these control variates by default when the gradient of
-the log-density is known at every atom and $R \ge \max(10d, 40)$, except where the
-control variates cannot be used
+### When the Stein terms have mean 0
+
+Each Stein term is a derivative divided by the density, so its mean is the integral of a
+derivative over the whole space. This is 0 if the reported gradient $G$ accounts for every
+change of the density, and a jump that $G$ misses, or an error in $G$, leaves its own
+contribution. So the condition is that $G$ integrates to the log-density,
+
+$$\log\tilde\pi(y) - \log\tilde\pi(x) = \int_0^1 G\bigl(x + s(y - x)\bigr)\cdot(y - x)\,ds$$
+
+for almost every pair of points, together with $\tilde\pi > 0$ almost everywhere and Stein
+terms and $\tilde\pi$ that are integrable. A kink satisfies it, as in a Laplace density,
+since the integral passes over the one point where the gradient is not defined. A jump and
+a wrong gradient do not. The repository proves in Lean that these conditions give the Stein
+terms the mean 0, and that the adjusted estimate then has the mean of the plain one. The
+interval also needs the Stein terms to have a finite variance.
+
+The condition speaks of pairs of points, so a program can test it. Before the first
+replicate, a sampler with a gradient draws 32 lines on the scale $u$, between states where
+pairs of the pilot stopped, and compares the two sides on each
+({class}`~telescopic.diagnostics.LineCheck`). The right side is an adaptive quadrature that
+does not use the left one. A line disagrees where the two differ by more than the errors of
+the quadrature and of rounding explain. A surface of jumps that splits the mass of the
+target into shares $p$ and $1 - p$ separates the ends of a line with probability $2p(1 - p)$,
+so the check meets it with probability $1 - (1 - 2p(1 - p))^{32}$, which is 0.96 for
+$p = 0.05$ and 0.998 for $p = 0.1$. A check that finds nothing can still miss a jump around a
+small share of the mass, or an error of the gradient that no line crossed.
+
+The choice between the plain and the adjusted estimate is made from the pilot and from
+random numbers of its own, so the replicates are independent of it and either choice keeps
+the estimate unbiased. A choice made from the replicates themselves could bias it. The
+estimates also turn plain when a run evaluates a log-density of $-\infty$ or a gradient that
+is not finite. Under the conditions above a run meets neither, so this rule never acts there
+and leaves the result intact.
+
+### When the estimates take them
+
+The estimates of a result take these control variates by default when the check passed, the
+gradient of the log-density is known at every atom and $R \ge \max(10d, 40)$, except where
+the control variates cannot be used
 ([Control variates](guide/estimates.md#control-variates)); a fold is left unadjusted
 where one of its training replicates holds more than half the sample variance of a
 column of $z$. The sums $z_r$ come from the gradients the kernel computed, or from the

@@ -157,7 +157,7 @@ result = telescopic.sample(
   log-density should return it outside the support. `result.n_outside_support` counts
   the values that were `-inf`.
 - Do not return a large negative number, such as `-1e10`, in place of `-inf`. The gradient
-  does not show the edge of the support, which biases the
+  does not show the edge of the support, which would bias the
   [control variates](estimates.md#control-variates). A run with a gradient detects most
   such penalties: it counts a proposal in `n_outside_support`, and so takes the plain
   estimates, where the log-density is more than $10^5$ below its value at a typical start
@@ -228,9 +228,12 @@ the {term}`couplings <coupling>`.
 
 ## Checking the gradient
 
-MALA and HMC stay exact with a wrong gradient: their Metropolis tests correct any drift.
-A wrong gradient makes them slow instead, and their pairs can take hundreds of times
-longer to meet. So when {class}`telescopic.CoupledSampler` or {func}`telescopic.sample`
+The chains of MALA and HMC keep the right target with a wrong gradient, since their
+Metropolis tests correct any drift. Their pairs can take hundreds of times longer to meet,
+and the [control variates](estimates.md#control-variates) that the estimates take by default
+would be biased. Two checks look for a wrong gradient.
+
+The first is about the chains. When {class}`telescopic.CoupledSampler` or {func}`telescopic.sample`
 is built with `grad` and a kernel that evaluates it, MALA, HMC, a mixture with one of
 them or the automatic mode, it compares `grad` with differences of `log_prob` before tuning. At each of 8 draws
 $x$ of the initial distribution, along the direction $u$ between two further draws, it
@@ -243,8 +246,7 @@ of the differences, from a second difference at steps $2hu$, and the rounding of
 dimension, and 8 more of each when `grad` returns float32 values, and again when
 `log_prob` does; a `log_prob` whose values narrow to float32 only after the first draw
 costs a second sweep at float32. It draws 48 points of the initial distribution, in two
-passes of 24, from a random stream of its own, and it changes no result: a run is the
-same with and without it. A sampler built with `log_prob_and_grad` compares its
+passes of 24, from a random stream of its own. A sampler built with `log_prob_and_grad` compares its
 gradient with differences of its own values, which are those the chains use, and does
 not call `log_prob`; its warnings then name the gradient and the log-density of
 `log_prob_and_grad`. It evaluates `log_prob_and_grad` at most at the points where a
@@ -253,6 +255,44 @@ float64 values, and for narrower ones sometimes fewer, since it reads the gradie
 dtype at draws of zero density too. The exception is a gradient narrower than float64
 only where the value is `-inf`, which the check of two functions never sees: the
 combined check then evaluates a few more points and compares with a wider tolerance.
+
+The second decides about the control variates, and runs with any kernel once tuning and the
+pilot have finished, before the first replicate. Along 32 lines between states where pairs
+of the pilot stopped, or between draws of the initial distribution where no pilot ran, it
+compares the change of the log-density with the integral of the gradient. It sees the jumps
+of the density as well as errors of the gradient, and allows kinks. Where a line disagrees,
+the estimates of the result are plain, and the summary says why. It does not warn, since
+the plain estimates are unbiased all the same. `sampler.line_check` and `result.line_check`
+hold what it found, as a {class}`telescopic.diagnostics.LineCheck`:
+
+```{code-cell} python
+target = telescopic.examples.gaussian(2)
+right = telescopic.sample(target.log_prob, target.initial, grad=target.grad, vectorize=True, rng=0)
+shifted = telescopic.sample(
+    target.log_prob,
+    target.initial,
+    grad=lambda x: target.grad(x) + 0.01,
+    kernel="rwmh",
+    vectorize=True,
+    rng=0,
+)
+for result in (right, shifted):
+    check = result.line_check
+    print(check.n_lines, check.n_failed, check.n_evaluations, repr(result.plain_reason))
+```
+
+```{code-cell} python
+:tags: [remove-cell]
+
+# The claims of the text around: the figures of the first line, and that the second fails.
+assert (right.line_check.n_evaluations, right.plain_reason) == (352, "")
+assert shifted.line_check.n_failed == 32
+```
+
+It evaluates the log-density and its gradient 352 times on a Gaussian target, where the
+gradient is linear along a line. It takes more where the gradient curves, most where it jumps,
+and at most 65,536. No run counts them. A run is the same with and without
+the checks, and a run that is continued keeps the outcome that it began with.
 
 A gradient with its sign wrong warns before any pair runs, with the size of the
 disagreement:
@@ -292,7 +332,8 @@ check = sampler.gradient_check
 print(f"{len(check.gap)} lines, the smallest ratio {check.ratio.min():.3g}")
 ```
 
-`check_grad=False` turns the check off, and `gradient_check` is then `None`. A check
+`check_grad=False` turns both checks off. `gradient_check` and `line_check` are then `None`,
+and the estimates are plain by default. A check
 that could compare no line warns too, since it leaves the gradient unchecked: every draw has
 zero density or a gradient that is not finite, or every line reaches zero density, as
 from a start on a boundary of the support, or takes steps that round away in the dtype
@@ -331,7 +372,9 @@ independent attempt to refute it:
   1.005, the missing prior and the float32 gradient, on the two targets where it was
   measured, slowed the meeting of MALA pairs by no measurable amount; for forward
   differences and the ODE solver that was not measured. Such a gradient warns once per
-  sampler; pass `check_grad=False` once its accuracy is known to be enough.
+  sampler; pass `check_grad=False` once its accuracy is known to be enough for the chains.
+  The estimates are then plain by default, as they are after the second check, which such
+  a gradient fails.
 - **A correct gradient can warn on a strongly periodic or finely tabulated
   log-density** from a wide start: with $10^5$ periods per unit across a start of
   standard deviation 1, 48 of 200 checks warned, with $10^6$, all 200; a

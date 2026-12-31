@@ -745,17 +745,16 @@ def test_a_run_warns_of_a_missed_reference_marginal_without_evaluating_the_targe
     # The automatic estimate would take control variates, whose gradients this kernel
     # did not keep; the check estimates without them.
     grad = Counted(lambda x: -x)
-    sampler = CoupledSampler(
-        log_prob, INIT, grad=grad, vectorize=True, kernel=KERNEL, check_grad=False, rng=0
-    )
+    sampler = CoupledSampler(log_prob, INIT, grad=grad, vectorize=True, kernel=KERNEL, rng=0)
     p = np.array([0.1, 0.5, 0.9])
     # Coordinate 1 is standard normal; the reference puts it about 3.
     sampler.tuning = tuning.TuningReport(np.zeros(2), np.eye(2), marginal=(1, 3 + p, p))
     with pytest.warns(ConvergenceWarning, match="reference marginal of coordinate 1 \\(x1\\)"):
         result = sampler.run(50, k=20, m=100, lag=20)
-    assert grad.points == 0
+    before = grad.points
+    assert before == result.line_check.n_evaluations
     result.estimate(lambda x: x[:, 1])
-    assert grad.points > 0
+    assert grad.points > before
 
 
 def tuned_sampler(kernel):
@@ -1040,7 +1039,9 @@ def test_the_gradient_check_changes_no_result(kernel):
     np.testing.assert_array_equal(runs[0].meeting_times, runs[1].meeting_times)
     np.testing.assert_array_equal(runs[0].measure.atoms, runs[1].measure.atoms)
     np.testing.assert_array_equal(runs[0].measure.weights, runs[1].measure.weights)
-    np.testing.assert_array_equal(counts[0] - counts[1], [40, 8])  # the check, once
+    lines = runs[0].line_check.n_evaluations
+    assert runs[1].line_check is None
+    np.testing.assert_array_equal(counts[0] - counts[1], [40 + lines, 8 + lines])  # each once
 
 
 def test_the_gradient_check_passes_args_and_kwargs():

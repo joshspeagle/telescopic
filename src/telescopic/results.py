@@ -153,6 +153,9 @@ class Result:
     keep : int or None
         The replicates of index below ``keep`` stored their signed measures; ``None`` when
         every replicate did.
+    line_check : telescopic.diagnostics.LineCheck or None
+        What the check of the gradient along lines, which decides before the run whether the
+        estimates can take control variates, found; ``None`` where it did not run.
     seed : numpy.random.SeedSequence
         The root seed, whose ``entropy`` and ``spawn_key`` reproduce the run.
     index : ndarray of int, shape (R_total,)
@@ -255,6 +258,8 @@ class Result:
         self._target: Target | None = None
         # The record against which resume checks a sampler's target. The sampler sets it.
         self._check: TargetCheck | None = None
+        # The check of the gradient along lines, made before the run. The sampler sets it.
+        self.line_check: diagnostics.LineCheck | None = None
         # The engine runs only requested indices, so missing ones make index shorter.
         self.interrupted = len(replicates.index) < len(replicates.requested)
         self.abandoned = np.setdiff1d(replicates.abandoned, replicates.index)
@@ -289,20 +294,20 @@ class Result:
         freedom. By default with the cross-fitted Stein control variates
         of :func:`~telescopic.control_variates.control_variate_estimate`, which keep the
         estimate unbiased and shrink its error most where :math:`h` is close to a
-        quadratic in the kernel's coordinates. They apply when the gradient of the
-        log-density is at hand, summed by a kernel that evaluates it as the run went or
-        evaluated with the run's target, and there are at least :math:`\max(10d, 40)`
+        quadratic in the kernel's coordinates. They need a density without a jump and the
+        right gradient, which the run checks along 32 lines before its first replicate
+        (``line_check``). They apply when that check passed, the gradient is at hand,
+        summed by a kernel that evaluates it as the run went or evaluated with the run's
+        target, and there are at least :math:`\max(10d, 40)`
         kept replicates, below which fitting the :math:`2d + 1` coefficients costs more
         accuracy than it gains. Otherwise the estimate is plain, without a warning, as it
         is where the run evaluated a log-density of ``-inf``, or a finite penalty in its
-        place (``n_outside_support``) or took a gradient as 0. A quarter of the replicates is left
+        place (``n_outside_support``) or took a gradient as 0; the summary gives the
+        reason. A quarter of the replicates is left
         unadjusted where one of the others, on which its weights are fitted, holds more
         than half the sample variance of a Stein term, a mark of heavy tails. A result
         loaded from a file has no target: its estimates take
-        control variates only where its kernel summed them. They assume a density that
-        is continuously differentiable where it is positive and vanishes at the edge of
-        its support: a density with a jump, whose gradient misses the jump, biases them
-        unless the test of the folds catches it, which warns. For an :math:`h` with
+        control variates only where its kernel summed them. For an :math:`h` with
         heavy tails, their interval can cover less than the plain one. A merged or
         resumed result keeps each part's Stein terms on the scale of the kernel that ran
         it; they are unbiased on any scale, but fit best when every part ran the same
@@ -316,8 +321,9 @@ class Result:
         level : float
             Confidence level of the interval, in (0, 1).
         control_variates : bool
-            Whether to take the control variates where they apply; ``False`` gives the
-            plain estimate, the mean of the independent :math:`\hat\pi_r(h)`.
+            Whether to take the control variates where they apply; ``True`` does not force
+            them, and ``False`` gives the plain estimate, the mean of the independent
+            :math:`\hat\pi_r(h)`.
 
         Returns
         -------
@@ -356,13 +362,28 @@ class Result:
         control_variates = flag("control_variates", control_variates)
         self._require_kept(2)
         plain = _estimate(self.measure.per_replicate(h), level)
-        z = self._stein if control_variates else None
+        z = self._stein[0] if control_variates else None
         if z is None:
             return plain
         # Imported here: telescopic.control_variates imports this module.
         from telescopic.control_variates import _adjusted
 
-        return _adjusted(z, plain, level)
+        return _adjusted(z, plain, level, self.n_censored)
+
+    @property
+    def plain_reason(self) -> str:
+        """Why the default estimates take no control variates; ``""`` where they do.
+
+        One sentence, on what the check before the run found (``line_check``), the number of
+        replicates or what the run met. Where the kernel kept no gradients, reading it
+        evaluates them at the atoms, once for the result, as :meth:`estimate` does. With
+        ``keep``, :meth:`mean` is plain whatever it says.
+
+        Returns
+        -------
+        str
+        """
+        return self._stein[1]
 
     def mean(self, control_variates: bool = True) -> Estimate:
         r"""The estimate of the mean of each coordinate.
@@ -780,6 +801,14 @@ class Result:
             "kernel": str(self.kernel),
             "strategy": None if self.tuning is None else self.tuning.strategy,
             "auto_notes": [] if self.tuning is None else list(self.tuning.notes),
+            "plain_reason": (
+                "control_variates=False"
+                if not control_variates
+                else "keep takes them from the moments"
+                if self.keep is not None
+                else self.plain_reason
+            ),
+            "n_lines": 0 if self.line_check is None else self.line_check.n_lines,
             **self.diagnostics(),
             "interrupted": self.interrupted,
             "abandoned": len(self.abandoned),
@@ -801,7 +830,8 @@ class Result:
         and its kernel, initial distribution, tuning report, pilot meeting times and
         target, from which the control variates of :meth:`estimate` take gradients, each
         from the first of ``others`` that has one where this result has none. It keeps
-        the Stein terms of its replicates only where every result holds them. When one of
+        the Stein terms of its replicates only where every result holds them, and takes
+        control variates only where the ``line_check`` of every result passed. When one of
         the results leaves out its censored pairs, as one loaded from a file of version
         0.5.0 or earlier does, the merged result leaves out those of all. Its
         replicates, run on one machine, are bitwise those of one run of all of them for
@@ -861,6 +891,9 @@ class Result:
         rules = [result._k_rule for result in results if result._k_rule is not None]
         merged._k_rule = max(rules, default=None)
         merged._target, merged._check = first("_target"), check
+        # Control variates need every part to have passed the check of its gradient.
+        checks = [result.line_check for result in results]
+        merged.line_check = next((c for c in checks if c is None or c.reason), checks[0])
         return merged
 
     # Spec R-OUT-1.
@@ -1097,9 +1130,9 @@ class Result:
         return centered, self.measure.per_replicate(lambda _: centered)
 
     @functools.cached_property
-    def _stein(self) -> FloatArray | None:
+    def _stein(self) -> tuple[FloatArray | None, str]:
         # The Stein terms of the kept replicates, for the control variates of
-        # estimate, or None where it takes the plain estimate; computed once.
+        # estimate, or None and why where it takes the plain estimate; computed once.
         from telescopic.control_variates import _default_terms
 
         return _default_terms(self)
@@ -1192,7 +1225,8 @@ class Summary:
     footer : dict
         The configuration and diagnostics of the run, and the warnings that apply;
         ``strategy`` and ``auto_notes`` hold the automatic mode's strategy and notes,
-        ``None`` and empty for a kernel it did not choose.
+        ``None`` and empty for a kernel it did not choose, and ``plain_reason`` says why the
+        means take no control variates, empty where they do.
     """
 
     names: list[str]
@@ -1300,6 +1334,13 @@ class Summary:
         if footer["strategy"] is not None:
             lines.append(f"auto: the {footer['strategy']} strategy")
             lines += [f"auto: {note}" for note in footer["auto_notes"]]
+        if footer["plain_reason"]:
+            lines.append(f"means without control variates: {footer['plain_reason']}")
+        else:
+            lines.append(
+                "means with control variates: no jump and no error of the gradient found "
+                f"along {footer['n_lines']} lines"
+            )
         lines.append(
             f"meeting times: median {times[0]}, 90% {times[1]}, 99% {times[2]}, max "
             f"{times[3]}; censored {footer['censored']}"

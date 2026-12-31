@@ -93,7 +93,9 @@ strategies of the automatic mode ([The automatic mode](kernels.md#the-automatic-
 Before any of it, a sampler built with a gradient and a kernel that evaluates it
 compares the gradient with differences of the log-density, `grad` with those of
 `log_prob` or the gradient of `log_prob_and_grad` with those of its own values, unless
-`check_grad=False` ([Checking the gradient](log-density.md#checking-the-gradient)).
+`check_grad=False` ([Checking the gradient](log-density.md#checking-the-gradient)). After the
+pilot, and before the first replicate, it checks a gradient along 32 lines too, for the
+[control variates](estimates.md#control-variates).
 
 - {meth}`~telescopic.CoupledSampler.tune` tunes the kernel once, keeps it as
   `sampler.kernel`, and returns the report of the tuning pilot, or `None` when nothing
@@ -191,7 +193,8 @@ log-density and its gradient once per step (MALA) or once per leapfrog step (HMC
 pilot's pairs evaluate it about twice per step, and `result.n_log_prob` counts only the
 evaluations of the run's replicates. Before its first replicate, a run evaluates the
 log-density at 20 points more, to recognize the target when the run is continued
-([Continuing a run](save-load-merge.md#continuing-a-run)). With a kernel that evaluates
+([Continuing a run](save-load-merge.md#continuing-a-run)), and with a gradient evaluates both
+at 352 points or more to check it along lines. With a kernel that evaluates
 the gradient, the gradient check adds 40
 evaluations of `log_prob` and 8 of `grad`, or 40 of `log_prob_and_grad`, with float64
 values when the sampler is built, before tuning, which no run counts

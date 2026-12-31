@@ -16,6 +16,11 @@ All notable changes to this project are documented here. The format follows
 - `telescopic.testing.check_warp` compares a warp of your own with finite differences and
   returns a `WarpReport` that names what is wrong; the guide *Choose a kernel* has a
   section on writing one (#93).
+- Before its first replicate, a run with a gradient compares the change of the log-density
+  along 32 lines between draws with the integral of the gradient, which shows a jump of the
+  density or a wrong gradient and allows kinks. `line_check` of the sampler and the result
+  holds what it found, a `telescopic.diagnostics.LineCheck`, and `Result.plain_reason` says
+  why the default estimates take no control variates. The summary prints that line too.
 - Checkpoints and saved results record the log-density at 8 draws of the initial
   distribution, which `n_log_prob` does not count.
 - Tuning warns when a step size collapses, as HMC's does at an undeclared edge of the
@@ -39,6 +44,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- `estimate`, `mean` and `summary` take control variates only where that check passed. Their
+  intervals missed the truth in 39 of 40 runs of a random walk with a gradient off by 0.01
+  standard deviations, and in 39 of 40 on a density with a step of 5%. Such estimates are now
+  plain. So are those of a gradient that is approximate by design, those with
+  `check_grad=False`, and those of a file saved by an earlier version.
+  `control_variate_estimate` still computes the adjusted estimate, and warns after a failed
+  check. No replicate changes.
 - A pair that reaches `max_iter` without meeting stays in the estimates with what it
   recorded up to the cap; it was left out. The estimates of such a run now have the bias of
   one chain after about `max_iter - lag` steps, which vanishes as the chain converges, where

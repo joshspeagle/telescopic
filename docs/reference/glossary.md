@@ -147,8 +147,8 @@ signed measure
   ([Signed measures, not samples](../concepts/signed-measures.md)).
 
 Stein term
-  A function of the state whose expectation under the target is 0, built from the
-  gradient of the log-density
+  A function of the state built from the gradient of the log-density, whose expectation under
+  the target is 0 where the density has no jump and the gradient is right
   ([Stein terms](../concepts/control-variates.md#stein-terms-functions-whose-expectation-is-0)).
 
 tail index
