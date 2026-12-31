@@ -280,8 +280,8 @@ class MixtureStudentT:
         The modes must be local maxima of :math:`\pi` in the interior of its support,
         such as an optimizer's results, and must be fixed before the run from
         information independent of its random numbers: the estimates are then unbiased
-        for any proposal, and the approximation affects only how fast pairs meet. A mode
-        the list misses gets only the tails of the other components.
+        under the conditions of :doc:`/theory`, and the approximation affects how fast pairs
+        meet. A mode the list misses gets only the tails of the other components.
 
         Parameters
         ----------
@@ -503,10 +503,10 @@ class Independence(MetropolisHastings):
     a warning. A chain at a point where the target is positive and the proposal is 0
     rejects every proposal.
 
-    Meeting times are geometric only when the weights :math:`\pi/q` are bounded; a
-    proposal with lighter tails than the target gives heavy-tailed meeting times. A run
-    then usually gives too little mass to the region where :math:`\pi/q` is large, with
-    error bars that are too small and often without a warning.
+    A proposal with lighter tails than the target has unbounded weights :math:`\pi/q`, and
+    then no coupling gives the meeting times a geometric tail. A run then usually gives too
+    little mass to the region where :math:`\pi/q` is large, with error bars that are too
+    small and often without a warning.
 
     A tuned proposal covers only the modes that the pilot chains reached. On a target with
     well-separated modes, the chains can settle in one mode, and pairs then meet quickly

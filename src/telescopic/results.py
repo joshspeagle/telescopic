@@ -251,9 +251,9 @@ class Result:
         # The engine runs only requested indices, so missing ones make index shorter.
         self.interrupted = len(replicates.index) < len(replicates.requested)
         self.abandoned = np.setdiff1d(replicates.abandoned, replicates.index)
-        # The cap for a censored pair makes the bounds of section 3.6 lower bounds of
-        # their estimates. The engine compared its chains at the cap before censoring
-        # it, so the TV bound counts it as meeting at cap + 1, the least it can.
+        # Censored pairs make the bounds of section 3.6 at most those without a cap. The
+        # engine compared the chains of a pair at the cap before censoring it, so the TV
+        # bound counts it as meeting at cap + 1, the least it can.
         self._earliest_meeting = replicates.stopped.astype(np.int64) + ~met
 
     def __getstate__(self) -> dict[str, object]:
@@ -577,7 +577,7 @@ class Result:
         The bound derived under Distance to stationarity, in :doc:`/theory`, with its
         standard error, as :func:`telescopic.diagnostics.tv_bound` computes them. A
         censored pair counts as meeting just after its cap, the earliest it can, so with
-        censored pairs it is a lower bound of the estimate without a cap.
+        censored pairs it is at most the estimate without a cap.
 
         Parameters
         ----------
@@ -606,7 +606,7 @@ class Result:
         The bound derived under Distance to stationarity, in :doc:`/theory`, with its
         standard error, as :func:`telescopic.diagnostics.w1_bound` computes them. It
         depends on the parameterization of the target. A censored
-        pair's distances stop at its cap, so with censored pairs it is a lower bound of the
+        pair's distances stop at its cap, so with censored pairs it is at most the
         estimate without a cap. With ``keep``, it averages over the kept replicates,
         censored ones included.
 
@@ -645,11 +645,12 @@ class Result:
             ``tail_index``,
             :func:`~telescopic.diagnostics.hill` of :math:`\\tau - L + 1` with
             ``n_tail`` :math:`= \\lfloor R/10 \\rfloor`, ``nan`` below 500 replicates;
-            ``censored``; ``late_fraction``, the fraction of pairs with
-            :math:`\\tau - L > k`, censored ones included (the leading term of the TV
-            bound at :math:`k`), with ``late_fraction_upper``, its
-            one-sided 95% Clopper-Pearson upper bound, which stays informative when the
-            fraction is 0; ``tv_bound_at_k``; ``variance_share``, the largest share of one
+            ``censored``; ``late_fraction``, the fraction of pairs known to have
+            :math:`\\tau - L > k` (the leading term of the TV bound at :math:`k`), where a
+            censored pair counts as meeting just after its cap, with
+            ``late_fraction_upper``, its one-sided 95% Clopper-Pearson upper bound, which
+            counts every censored pair as late and stays informative when the fraction is
+            0; ``tv_bound_at_k``; ``variance_share``, the largest share of one
             replicate in the sample variance of the estimate of a coordinate's mean or
             variance, ``variance_share_of``, that estimate, and
             ``variance_share_replicate``, the index of that replicate, ``nan``, ``None``
@@ -670,9 +671,12 @@ class Result:
         if self.n_replicates >= 500:
             met = self.meeting_times[np.isfinite(self.meeting_times)]
             tail_index = diagnostics.hill(met - self.lag + 1, self.n_replicates // 10)
-        n_late = int(np.sum(self.meeting_times - self.lag > self.k))
+        n_late = int(np.sum(self._earliest_meeting - self.lag > self.k))
         n_total = len(self.meeting_times)
-        upper = stats.binomtest(n_late, n_total, alternative="less").proportion_ci(0.95).high
+        # A pair censored before k + lag might have met by then without the cap. The fraction
+        # leaves it out, and its upper bound counts it as late.
+        n_maybe = int(np.sum(self.meeting_times - self.lag > self.k))
+        upper = stats.binomtest(n_maybe, n_total, alternative="less").proportion_ci(0.95).high
         # The TV bound at k as an average over replicates (section 3.6), in O(R) memory:
         # diagnostics.tv_bound's survival function takes memory up to the largest time.
         excess = np.ceil((self._earliest_meeting - self.lag - self.k) / self.lag)

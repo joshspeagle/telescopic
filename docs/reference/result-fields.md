@@ -88,9 +88,9 @@ The lines below it:
   pairs ([`censored`](warnings.md#censored-pairs-censored));
 - the mean cost of a replicate in kernel applications and in seconds, and the
   {term}`relative cost`, the mean cost over $m - k + 1$ ([Settings](../guide/settings.md#cost));
-- the fraction of pairs that met after `k + lag`, censored ones included, with a
-  one-sided 95% upper bound: only these replicates carry a bias correction, and with
-  `lag = k` the fraction is close to the bound on the total variation distance at `k`
+- the fraction of pairs known to meet after `k + lag`, with a one-sided 95% upper bound
+  that counts every censored pair as late. Only replicates that meet after `k + lag`
+  carry a bias correction. With `lag = k` the fraction is close to the bound on the total variation distance at `k`
   ([Distance to stationarity](../guide/meeting-times.md#distance-to-stationarity));
 - the largest share of one replicate in the variance of the estimate of a coordinate's
   mean or variance, and that estimate
@@ -147,10 +147,12 @@ assert abs(values["late_fraction"] - values["tv_bound_at_k"]) < 0.01
   probability of a value above $t$ falls as $t^{-\alpha}$, by Hill's estimate from the
   largest values; `nan` below 500 replicates or behind ties
   ([`tail`](warnings.md#heavy-tailed-meeting-times-tail)).
-- `late_fraction` and `late_fraction_upper`: the fraction of pairs that met after
-  `k + lag`, censored ones included, and its one-sided 95% Clopper-Pearson upper bound,
-  an exact binomial confidence bound, which stays informative when the fraction is 0. The fraction is the leading term of
-  `tv_bound_at_k`, the TV bound at $k$, and with `lag = k` the two are close.
+- `late_fraction` and `late_fraction_upper`: the fraction of pairs known to meet
+  after `k + lag`, where a censored pair counts as meeting just after its cap, and its
+  one-sided 95% Clopper-Pearson upper bound, an exact binomial confidence bound, which
+  counts every censored pair as late and stays informative when the fraction is 0. The
+  fraction is the leading term of `tv_bound_at_k`, the TV bound at $k$, and with
+  `lag = k` the two are close.
 - `variance_share`, `variance_share_of` and `variance_share_replicate`: the largest share
   of one replicate in the variance of the estimate of a coordinate's mean or variance,
   with each replicate's second moments taken about the mean estimate, that estimate,

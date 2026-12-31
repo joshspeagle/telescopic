@@ -630,10 +630,10 @@ class CoupledSampler:
         Returns
         -------
         Result
-            Unbiased for an ``n_replicates`` fixed in advance, unless ``max_iter``
-            censors a pair, which biases it and warns, or a Ctrl-C interrupts the run,
-            which leaves it consistent and flagged ``interrupted``; extending a run after
-            looking at it keeps consistency, not exact unbiasedness.
+            Unbiased for an ``n_replicates`` fixed in advance and no ``max_iter``, under the
+            conditions of :doc:`/theory`. A cap that leaves pairs unmet biases it and
+            warns. A Ctrl-C interrupts the run, which leaves it consistent and flagged ``interrupted``;
+            extending a run after looking at it keeps consistency, not exact unbiasedness.
 
         Examples
         --------
@@ -1187,12 +1187,12 @@ def sample(
     Returns
     -------
     Result
-        Its estimates are unbiased unless ``max_iter`` censors a pair, which biases them
-        and warns, or a Ctrl-C interrupts the run, which leaves them consistent and flags
-        the result ``interrupted``. It warns about the conditions listed under Warnings,
-        in :doc:`/reference/warnings`. An error during the replicates is raised with the
-        result of those finished before it as its attribute ``telescopic_result``, which
-        :meth:`CoupledSampler.resume` continues.
+        Its estimates are unbiased without ``max_iter``, under the conditions of
+        :doc:`/theory`. A cap that leaves pairs unmet biases them and warns. A Ctrl-C
+        interrupts the run, which leaves them consistent and flags the result
+        ``interrupted``. It warns about the conditions listed under Warnings, in
+        :doc:`/reference/warnings`. An error during the replicates is raised with the result of those finished before it as its attribute
+        ``telescopic_result``, which :meth:`CoupledSampler.resume` continues.
 
     Examples
     --------

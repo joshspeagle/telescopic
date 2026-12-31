@@ -84,8 +84,8 @@ the replicates' terms $\max(0, \lceil(\tau - L - t)/L\rceil)$ over $\sqrt R$, th
 the average before the cap. By default it returns both at every $t$ from 0 to the last
 time at which the bound is positive, so that entry `t` is the bound at `t`. A censored pair is known to
 meet after its cap, where its chains were last compared, and counts as meeting at the
-cap plus 1, so with censored pairs the estimate is a lower bound of the one without a
-cap.
+cap plus 1, so with censored pairs the estimate is at most the one without a
+cap, and can be below the distance.
 
 ```{code-cell} python
 bound, standard_error = result.tv_bound([0, result.k // 2, result.k])
@@ -114,7 +114,7 @@ result.plot_tv_bound();
 {meth}`telescopic.Result.w1_bound` estimates the bound on the 1-Wasserstein distance in
 the same way, with its standard error, from the distances $\lVert X_t - Y_{t-L} \rVert$
 that the engine records before each pair meets. A censored pair's distances stop at its cap, so with censored
-pairs it too is a lower bound. It depends on the parameterization of the target through
+pairs it too is at most the estimate without a cap. It depends on the parameterization of the target through
 the Euclidean norm: in other units or coordinates the bound changes.
 
 ```{code-cell} python

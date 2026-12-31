@@ -48,6 +48,8 @@ def tv_bound(
 ) -> tuple[FloatArray, FloatArray]:
     r"""Estimated upper bound on the total variation distance to the target.
 
+    When :math:`\pi_t` converges to :math:`\pi`,
+
     .. math:: d_{TV}(\pi_t, \pi) \le \mathbb E\big[\max(0, \lceil (\tau - L - t)/L \rceil)\big]
 
     (Biswas, Jacob & Vanetti 2019, Theorem 2.5), estimated by the average over replicates
@@ -58,8 +60,7 @@ def tv_bound(
     ----------
     meeting_times : array_like of int, shape (R,)
         The meeting times :math:`\tau`. A censored pair, given as its cap plus 1, the
-        least meeting time it can have, makes the estimate a lower bound of the true
-        average.
+        least meeting time it can have, makes the estimate at most the one without a cap.
     lag : int
         The lag :math:`L` of the runs that produced the meeting times.
     t : array_like of int
@@ -115,6 +116,9 @@ def w1_bound(
     t: npt.ArrayLike,
 ) -> tuple[FloatArray, FloatArray]:
     r"""Estimated upper bound on the 1-Wasserstein distance to the target.
+
+    When the mean of every 1-Lipschitz function under :math:`\pi_t` converges to its mean
+    under :math:`\pi`,
 
     .. math:: d_{W_1}(\pi_t, \pi) \le \mathbb E\Big[\sum_{j=1}^{\lceil(\tau - L - t)/L\rceil}
               \lVert X_{t+jL} - Y_{t+(j-1)L}\rVert\Big]
@@ -422,9 +426,9 @@ def issues(result: Result) -> list[Issue]:
         found.append(
             Issue(
                 "late",
-                f"{values['late_fraction']:.0%} of the pairs met after k + lag, so k may be "
-                "too small: the bias correction is large and the variance high; run a new "
-                "sampler with a larger k",
+                f"{values['late_fraction']:.0%} of the pairs were still unmet at k + lag, "
+                "so k may be too small: the bias correction is large and the variance high; run "
+                "a new sampler with a larger k",
             )
         )
     # A squared deviation above both the sum of the others' and 160 times their mean; the
@@ -576,8 +580,8 @@ def tuning_disagreement(tuning: TuningReport | None) -> str | None:
     if largest > np.sqrt(2):
         parts.append(
             f"the tuning chains disagree (R-hat up to {largest:.2f}): the target may have "
-            "several modes, or the chains may not have converged; several modes make "
-            "meeting times heavy-tailed, and pairs that never leave one mode miss the "
+            "several modes, or the chains may not have converged; several modes can "
+            "make some pairs take very long to meet, and pairs that never leave one mode miss the "
             "others; unless the initial distribution already covers every mode, use one "
             "that does"
         )

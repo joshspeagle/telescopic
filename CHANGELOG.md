@@ -79,6 +79,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- With a `max_iter` below `k + lag`, `late_fraction` and the `late` warning counted
+  censored pairs that might have met by `k + lag` without the cap. They now count the pairs
+  known to be late, and `late_fraction_upper` still counts every censored pair.
 - Resuming a result or a checkpoint after the log-density changed raises `ValueError`; it
   mixed or returned replicates of the old target. Another covariance of a given kernel
   warns.

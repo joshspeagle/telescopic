@@ -84,9 +84,10 @@ $$\mathbb E_q\!\left[\min\left\{1, \frac{w(x')}{W}\right\}\right]
 = \mathbb E_q\!\left[\frac{w(x')}{W}\right] = \frac{1}{W}\int \pi = \frac{1}{W},$$
 
 and the meeting time has a geometric tail, $P(\tau > L + n) \le (1 - 1/W)^n$. The closer
-$q$ is to $\pi$, the closer $W$ is to 1. Where $q$ has lighter tails than $\pi$, or
-misses a region of $\pi$, the importance weights are unbounded, and the meeting times
-can have a heavy tail ([Independence](../guide/kernels.md#independence)).
+$q$ is to $\pi$, the closer $W$ is to 1. Where $q$ has lighter tails than $\pi$, the
+importance weights are unbounded, and no coupling gives the meeting times a geometric tail
+([Independence](../guide/kernels.md#independence)). Where $q$ is 0 in a region of $\pi$,
+pairs that start elsewhere can meet fast, and the estimates leave that region out.
 
 {class}`telescopic.kernels.MixtureStudentT` builds $q$ for a target with several modes
 (Oh & Berger 1993; Ardia, Hoogerheide & van Dijk 2009): one Student-$t$ component $q_j$
@@ -109,9 +110,9 @@ of its own, as tuning is. Given the fit, each replicate is a run of one fixed co
 kernel, and the replicates are independent, so the guarantees of
 [Theory](../theory.md#guarantees-and-their-limits) apply to that kernel whenever it
 meets their conditions. A detector or an optimizer can therefore be a heuristic. A fit
-that misses part of the target's shape lengthens the meeting times, and it biases the
-estimates only through what long meeting times bring: a heavy tail that the run cannot
-resolve, or pairs censored at `max_iter`
+that misses part of the target's shape can lengthen the meeting times. Unless it gives a
+proposal that is 0 in a region of the target, it biases the estimates only
+through what long meeting times bring: a heavy tail that the run cannot resolve, or pairs censored at `max_iter`
 ([Censored pairs](../reference/warnings.md#censored-pairs-censored)). Refitting during
 the run, for example moving the proposal toward the states that the chains have
 reached, is different: the kernel would then depend on the replicates, and the
