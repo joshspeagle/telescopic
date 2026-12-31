@@ -40,6 +40,12 @@ theorem invariant_hmc_wrong_gradient : (hmc (ContinuousLinearMap.id ℝ E) (fun 
   rw [stdGaussian_eq_withDensity]
   exact invariant_hmc _ _ 3 (by fun_prop) measurable_id (fun _ => ENNReal.coe_ne_top) _ _ _
 
+theorem invariant_independence_one {X : Type*} [MeasurableSpace X] {π : Measure X}
+    [IsProbabilityMeasure π] : (independence π fun _ => 1).Invariant π := by
+  ext s hs
+  simp [Measure.bind_apply hs (Kernel.aemeasurable _), independence,
+    metropolis_apply _ measurable_snd measurable_const _ hs, lintegral_indicator_one hs]
+
 /-- **The conditions of `estimate_of_invariant` hold together.** The kernel proposes from the target
 `π` itself and accepts, and the two chains share the proposal. A replicate exists from every start
 `π₀` that is at most a finite multiple of `π`, and its estimate has a finite second moment and the
@@ -55,14 +61,9 @@ theorem exists_estimate_independence {X : Type*} [MeasurableSpace X] [Measurable
       MemLp (replicateEstimate S L (fun t (ω : ℕ → X × X) => ω t) h) 2 μ ∧
       ∫ ω, replicateEstimate S L (fun t (ω : ℕ → X × X) => ω t) h ω ∂μ = ∫ x, h x ∂π := by
   have hr : Measurable fun _ : X × X => (1 : ℝ≥0∞) := measurable_const
-  have hP : IsMarkovKernel (independence π fun _ => 1) :=
-    isMarkovKernel_metropolis _ measurable_snd hr
+  have := isMarkovKernel_independence (ν := π) hr
   have hQ := couples_independence (ν := π) hr
   have := hQ.isMarkovKernel
-  have hinv : (independence π fun _ => 1).Invariant π := by
-    ext s hs
-    simp [Measure.bind_apply hs (Kernel.aemeasurable _), independence,
-      metropolis_apply _ measurable_snd hr _ hs, lintegral_indicator_one hs]
   obtain ⟨μ, hW, hind, -⟩ :=
     exists_isReplicate (independence π fun _ => 1) (sharedIndependence π fun _ => 1) π₀ L
   obtain ⟨μ', hW', hind', -⟩ :=
@@ -72,8 +73,8 @@ theorem exists_estimate_independence {X : Type*} [MeasurableSpace X] [Measurable
     have := hW'.measure_lt_meetingTime_le_geometric (ε := 1)
       (fun x y _ => by simpa using le_sharedIndependence (ν := π) hr x y) 1
     simpa [ae_iff] using this
-  refine ⟨μ, hW, estimate_of_invariant hinv hQ hW hind hW' hind' hB hπ₀ hL hS (p := ∞) one_le_two
-    (by simp) (.of_bound hh.aestronglyMeasurable C (ae_of_all _ hC)) (κ := 3)
+  refine ⟨μ, hW, estimate_of_invariant invariant_independence_one hQ hW hind hW' hind' hB hπ₀ hL
+    hS (p := ∞) one_le_two (by simp) (.of_bound hh.aestronglyMeasurable C (ae_of_all _ hC)) (κ := 3)
     (by norm_num) (ne_top_of_le_ne_top ENNReal.one_ne_top ?_)⟩
   exact (lintegral_mono_ae <| hone.mono fun ω hω => ENNReal.rpow_le_one
     (by simpa using ENat.toENNReal_le.2 hω) (by norm_num)).trans_eq (by simp)

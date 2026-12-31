@@ -1158,6 +1158,23 @@ Telescopic.pairLaw.{u_1} {E : Type u_1} [MeasurableSpace E] [MeasurableEq E] (P 
 
 Rests on: `Telescopic.laneStep`
 
+### `Telescopic.IsReplicate.map_eq_prod`
+<!-- Telescopic.IsReplicate.map_eq_prod | 8916081303161951589 | 4151485775945419306 -->
+
+At each time up to the lag, the two states of a pair with independent initial states are
+independent, and the second has the law `π₀`.
+
+```lean
+Telescopic.IsReplicate.map_eq_prod.{u_1, u_2} {E : Type u_1} [MeasurableSpace E] [MeasurableEq E] {Ω : Type u_2}
+  [MeasurableSpace Ω] {P : ProbabilityTheory.Kernel E E} {Q : ProbabilityTheory.Kernel (E × E) (E × E)}
+  {π₀ : MeasureTheory.Measure E} {L : ℕ} {μ : MeasureTheory.Measure Ω} {W : ℕ → Ω → E × E}
+  [ProbabilityTheory.IsMarkovKernel P] [ProbabilityTheory.IsMarkovKernel Q] [MeasureTheory.IsProbabilityMeasure π₀]
+  (hW : Telescopic.IsReplicate P Q π₀ L μ W) (hind : MeasureTheory.Measure.map (W (0 : ℕ)) μ = π₀.prod π₀) {t : ℕ}
+  (ht : t ≤ L) : MeasureTheory.Measure.map (W t) μ = (Telescopic.chainLaw π₀ P t).prod π₀
+```
+
+Rests on: `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.chainLaw`
+
 ### `Telescopic.IsReplicate.map_le_pairLaw`
 <!-- Telescopic.IsReplicate.map_le_pairLaw | 728377218902227288 | 12800033485780574868 -->
 
@@ -1634,19 +1651,28 @@ Telescopic.overlap_withDensity.{u_1} {B : Type u_1} [MeasurableSpace B] (μ : Me
 
 Rests on: `Telescopic.overlap`
 
-### `Telescopic.one_sub_overlap`
-<!-- Telescopic.one_sub_overlap | 6186636171471379422 | 7446508339179900810 -->
+### `Telescopic.variation`
+<!-- Telescopic.variation | 18418743203666654650 | 12427413390960853199 -->
 
-For a probability measure `P`, one minus the overlap is the supremum of `P t - Q t` over the
-measurable sets `t`. When `Q` is one too, this is their total variation distance.
+The total variation distance between two probability measures, in `[0, 1]`: the largest amount
+by which the probability of a set under `P` exceeds that under `Q`.
+
+```lean
+Telescopic.variation.{u_1} {B : Type u_1} [MeasurableSpace B] (P Q : MeasureTheory.Measure B) : ENNReal :=
+  ⨆ t, ⨆ (_ : MeasurableSet t), P t - Q t
+```
+
+### `Telescopic.one_sub_overlap`
+<!-- Telescopic.one_sub_overlap | 8596542429242693077 | 10941322269109230006 -->
+
+One minus the overlap of two laws is their total variation distance.
 
 ```lean
 Telescopic.one_sub_overlap.{u_1} {B : Type u_1} [MeasurableSpace B] (P Q : MeasureTheory.Measure B)
-  [MeasureTheory.IsProbabilityMeasure P] :
-  (1 : ENNReal) - Telescopic.overlap P Q = ⨆ t, ⨆ (_ : MeasurableSet t), P t - Q t
+  [MeasureTheory.IsProbabilityMeasure P] : (1 : ENNReal) - Telescopic.overlap P Q = Telescopic.variation P Q
 ```
 
-Rests on: `Telescopic.overlap`
+Rests on: `Telescopic.overlap`, `Telescopic.variation`
 
 ## Telescopic.Kernels.Gaussian
 
@@ -3829,3 +3855,836 @@ Telescopic.Example.exists_estimate_independence.{u_2} {X : Type u_2} [Measurable
 ```
 
 Rests on: `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.independence`, `Telescopic.metropolis`, `Telescopic.moved`, `Telescopic.settle`, `Telescopic.sharedIndependence`, `Telescopic.coupledMetropolis`, `Telescopic.sharedUniform`, `Telescopic.both`, `Telescopic.common`, `Telescopic.replicateEstimate`, `Telescopic.estimate`, `Telescopic.lagCount`, `Telescopic.lagDiff`, `Telescopic.meetingTime`, `Telescopic.pathX`, `Telescopic.pathY`
+
+## Telescopic.Meeting.Floor
+
+### `Telescopic.div_le_sharedIndependence`
+<!-- Telescopic.div_le_sharedIndependence | 1378750601392603307 | 11194711054628799217 -->
+
+**Bounded importance weights.** Let the independence kernel propose from `ν` and accept with the
+ratio of the weights `w` at the proposal and at the state, and let `w ≤ M`. From any two states, one
+coupled step with a shared proposal and a shared uniform makes the chains equal with probability at
+least the mean of `w` under `ν` divided by `M`. For weights that are normalized to have mean 1, this
+is `1 / M`.
+
+```lean
+Telescopic.div_le_sharedIndependence.{u_1} {X : Type u_1} [MeasurableSpace X] [MeasurableEq X]
+  {ν : MeasureTheory.Measure X} [MeasureTheory.IsProbabilityMeasure ν] {w : X → ENNReal} (hw : Measurable w)
+  {M : ENNReal} (hM : ∀ (x : X), w x ≤ M) (x y : X) :
+  (∫⁻ (v : X), w v ∂ν) / M ≤ ((Telescopic.sharedIndependence ν fun e => w e.2 / w e.1) (x, y)) {p | p.1 = p.2}
+```
+
+Rests on: `Telescopic.sharedIndependence`, `Telescopic.coupledMetropolis`, `Telescopic.moved`, `Telescopic.sharedUniform`, `Telescopic.both`, `Telescopic.settle`, `Telescopic.common`
+
+### `Telescopic.independence_tail_le`
+<!-- Telescopic.independence_tail_le | 5812890958990965796 | 4831525897055060549 -->
+
+**Bounded weights give a geometric tail.** For an independence kernel with weights at most `M`
+and chains that share the proposal and the uniform, a pair has not met `n` steps after the lag with
+probability at most `(1 - m / M) ^ n`, where `m` is the mean of the weights under the proposal.
+
+```lean
+Telescopic.independence_tail_le.{u_1, u_3} {X : Type u_1} {Ω : Type u_3} [MeasurableSpace X] [MeasurableEq X]
+  [MeasurableSpace Ω] {ν : MeasureTheory.Measure X} [MeasureTheory.IsProbabilityMeasure ν] {w : X → ENNReal}
+  (hw : Measurable w) {M : ENNReal} (hM : ∀ (x : X), w x ≤ M) {π₀ : MeasureTheory.Measure X}
+  [MeasureTheory.IsProbabilityMeasure π₀] {L : ℕ} {μ : MeasureTheory.Measure Ω} {W : ℕ → Ω → X × X}
+  (hW :
+    Telescopic.IsReplicate (Telescopic.independence ν fun e => w e.2 / w e.1)
+      (Telescopic.sharedIndependence ν fun e => w e.2 / w e.1) π₀ L μ W)
+  (n : ℕ) : μ {ω | ↑(n + L) < Telescopic.meetingTime L W ω} ≤ ((1 : ENNReal) - (∫⁻ (v : X), w v ∂ν) / M) ^ n
+```
+
+Rests on: `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.independence`, `Telescopic.metropolis`, `Telescopic.moved`, `Telescopic.settle`, `Telescopic.sharedIndependence`, `Telescopic.coupledMetropolis`, `Telescopic.sharedUniform`, `Telescopic.both`, `Telescopic.common`, `Telescopic.meetingTime`
+
+### `Telescopic.mul_le_mixture`
+<!-- Telescopic.mul_le_mixture | 14616186058082000867 | 12850890111279357302 -->
+
+**A mixture keeps the least probability of its parts.** Let a mixture draw the kernel `θ` from
+`ρ`, the same for both chains. If the coupled steps of the kernels in `T` make two states `p` equal
+with probability at least `ε`, the coupled step of the mixture does so with probability at least `ρ
+T * ε`, whatever the other kernels do.
+
+```lean
+Telescopic.mul_le_mixture.{u_1, u_2} {X : Type u_1} {Θ : Type u_2} [MeasurableSpace X] [MeasurableEq X]
+  [MeasurableSpace Θ] {ρ : MeasureTheory.Measure Θ} [MeasureTheory.SFinite ρ]
+  (K : ProbabilityTheory.Kernel (Θ × X × X) (X × X)) {T : Set Θ} {ε : ENNReal} {p : X × X}
+  (hε : ∀ θ ∈ T, ε ≤ (K (θ, p)) {z | z.1 = z.2}) (hT : MeasurableSet T) :
+  ρ T * ε ≤ ((Telescopic.mixture ρ K) p) {z | z.1 = z.2}
+```
+
+Rests on: `Telescopic.mixture`
+
+## Telescopic.Meeting.Limits
+
+### `Telescopic.IsReplicate.lintegral_stay_pow_le`
+<!-- Telescopic.IsReplicate.lintegral_stay_pow_le | 8910470201434489061 | 3521841140819472202 -->
+
+**Chains that stay put meet slowly.** Let `P` move to any given point other than the current one
+with probability 0, as a Metropolis kernel does whose proposals have a density, and let the two
+chains start independently from `π₀`, which gives no mass to single points. Under every coupling, a
+pair has not met `n` steps after the lag with probability at least the mean of `P(x, {x}) ^ n`, the
+probability that a chain at `x` stays there for `n` steps, over the law of the first chain at the
+lag.
+
+```lean
+Telescopic.IsReplicate.lintegral_stay_pow_le.{u_1, u_2} {E : Type u_1} {Ω : Type u_2} [MeasurableSpace E]
+  [MeasurableEq E] [MeasurableSpace Ω] {P : ProbabilityTheory.Kernel E E} {Q : ProbabilityTheory.Kernel (E × E) (E × E)}
+  {π₀ : MeasureTheory.Measure E} {L : ℕ} {μ : MeasureTheory.Measure Ω} {W : ℕ → Ω → E × E}
+  [ProbabilityTheory.IsMarkovKernel P] [ProbabilityTheory.IsMarkovKernel Q] [MeasureTheory.IsProbabilityMeasure π₀]
+  [MeasureTheory.NullSingletonClass π₀] (hQ : Telescopic.IsCoupling P Q) (hW : Telescopic.IsReplicate P Q π₀ L μ W)
+  (hind : MeasureTheory.Measure.map (W (0 : ℕ)) μ = π₀.prod π₀) (hP : ∀ (x y : E), x ≠ y → (P x) {y} = (0 : ENNReal))
+  (n : ℕ) : ∫⁻ (x : E), (P x) {x} ^ n ∂Telescopic.chainLaw π₀ P L ≤ μ {ω | ↑(n + L) < Telescopic.meetingTime L W ω}
+```
+
+Rests on: `Telescopic.IsCoupling`, `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.chainLaw`, `Telescopic.meetingTime`
+
+### `Telescopic.IsReplicate.two_mul_le_of_crossing`
+<!-- Telescopic.IsReplicate.two_mul_le_of_crossing | 4157688726587227600 | 11514003346157102910 -->
+
+**Chains in different regions meet slowly.** Let `P` leave `π` invariant, let the two chains
+start independently from `π₀`, which is at most `B` times `π`, and let `φ` be the probability that a
+chain in its stationary law `π` is in the region `A` and steps outside it. Under every coupling and
+for every `n`,
+
+`2 π₀(A) π₀(Aᶜ) ≤ ℙ(τ > n + L) + 2 B φ (2 n + L)`.
+
+The bound says something when `B φ (2 n + L)` is less than `π₀(A) π₀(Aᶜ)`, so when chains seldom
+cross and the start gives mass to both regions.
+
+```lean
+Telescopic.IsReplicate.two_mul_le_of_crossing.{u_1, u_2} {E : Type u_1} {Ω : Type u_2} [MeasurableSpace E]
+  [MeasurableEq E] [MeasurableSpace Ω] {P : ProbabilityTheory.Kernel E E} {Q : ProbabilityTheory.Kernel (E × E) (E × E)}
+  {π₀ π : MeasureTheory.Measure E} {L : ℕ} {μ : MeasureTheory.Measure Ω} {W : ℕ → Ω → E × E}
+  [ProbabilityTheory.IsMarkovKernel P] [ProbabilityTheory.IsMarkovKernel Q] [MeasureTheory.IsProbabilityMeasure π₀]
+  (hQ : Telescopic.IsCoupling P Q) (hW : Telescopic.IsReplicate P Q π₀ L μ W)
+  (hind : MeasureTheory.Measure.map (W (0 : ℕ)) μ = π₀.prod π₀) [MeasureTheory.IsFiniteMeasure π] (hπ : P.Invariant π)
+  {B : ENNReal} (hB : π₀ ≤ B • π) {A : Set E} (hA : MeasurableSet A) (n : ℕ) :
+  (2 : ENNReal) * π₀ A * π₀ Aᶜ ≤
+    μ {ω | ↑(n + L) < Telescopic.meetingTime L W ω} +
+      ((2 : ENNReal) * B * ∫⁻ (x : E) in A, (P x) Aᶜ ∂π) * ((2 : ENNReal) * ↑n + ↑L)
+```
+
+Rests on: `Telescopic.IsCoupling`, `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.meetingTime`
+
+### `Telescopic.one_sub_le_independence`
+<!-- Telescopic.one_sub_le_independence | 7508754455100040061 | 11899645928847386966 -->
+
+**Rejection at a large weight.** An independence kernel that proposes from `ν` and accepts with
+the ratio of the weights `w` stays at the state `x` with probability at least `max(0, 1 - m / w x)`,
+where `m` is the mean of `w` under `ν`.
+
+```lean
+Telescopic.one_sub_le_independence.{u_1} {E : Type u_1} [MeasurableSpace E] [MeasurableEq E]
+  {ν : MeasureTheory.Measure E} [MeasureTheory.IsProbabilityMeasure ν] {w : E → ENNReal} (hw : Measurable w) (x : E) :
+  (1 : ENNReal) - (∫⁻ (v : E), w v ∂ν) / w x ≤ ((Telescopic.independence ν fun e => w e.2 / w e.1) x) {x}
+```
+
+Rests on: `Telescopic.independence`, `Telescopic.metropolis`, `Telescopic.moved`, `Telescopic.settle`
+
+### `Telescopic.div_le_tsum_stay`
+<!-- Telescopic.div_le_tsum_stay | 10027146835894986282 | 10172656960480926587 -->
+
+The mean number of steps until a chain at `x` first moves is at least `w x / m`. The sum adds
+over `n ≥ 0` the probability that the chain has not moved in the first `n` steps.
+
+```lean
+Telescopic.div_le_tsum_stay.{u_1} {E : Type u_1} [MeasurableSpace E] [MeasurableEq E] {ν : MeasureTheory.Measure E}
+  [MeasureTheory.IsProbabilityMeasure ν] {w : E → ENNReal} (hw : Measurable w) (x : E) :
+  w x / ∫⁻ (v : E), w v ∂ν ≤ ∑' (n : ℕ), ((Telescopic.independence ν fun e => w e.2 / w e.1) x) {x} ^ n
+```
+
+Rests on: `Telescopic.independence`, `Telescopic.metropolis`, `Telescopic.moved`, `Telescopic.settle`
+
+### `Telescopic.independence_tail_ge`
+<!-- Telescopic.independence_tail_ge | 320657610685976027 | 5483850315637460550 -->
+
+**A lower bound on the tail for an independence kernel.** Let the proposal law `ν` and the
+initial law `π₀` give no mass to single points, and let the two chains start independently. Under
+every coupling, a pair has not met `n` steps after the lag with probability at least the mean of
+`max(0, 1 - m / w) ^ n` over the law of the first chain at the lag, where `m` is the mean of the
+weights `w` under the proposal.
+
+```lean
+Telescopic.independence_tail_ge.{u_1, u_2} {E : Type u_1} {Ω : Type u_2} [MeasurableSpace E] [MeasurableEq E]
+  [MeasurableSpace Ω] {Q : ProbabilityTheory.Kernel (E × E) (E × E)} {π₀ : MeasureTheory.Measure E} {L : ℕ}
+  {μ : MeasureTheory.Measure Ω} {W : ℕ → Ω → E × E} [ProbabilityTheory.IsMarkovKernel Q]
+  [MeasureTheory.IsProbabilityMeasure π₀] {ν : MeasureTheory.Measure E} [MeasureTheory.IsProbabilityMeasure ν]
+  {w : E → ENNReal} [MeasureTheory.NullSingletonClass π₀] [MeasureTheory.NullSingletonClass ν] (hw : Measurable w)
+  (hQ : Telescopic.IsCoupling (Telescopic.independence ν fun e => w e.2 / w e.1) Q)
+  (hW : Telescopic.IsReplicate (Telescopic.independence ν fun e => w e.2 / w e.1) Q π₀ L μ W)
+  (hind : MeasureTheory.Measure.map (W (0 : ℕ)) μ = π₀.prod π₀) (n : ℕ) :
+  ∫⁻ (x : E),
+      ((1 : ENNReal) - (∫⁻ (v : E), w v ∂ν) / w x) ^
+        n ∂Telescopic.chainLaw π₀ (Telescopic.independence ν fun e => w e.2 / w e.1) L ≤
+    μ {ω | ↑(n + L) < Telescopic.meetingTime L W ω}
+```
+
+Rests on: `Telescopic.IsCoupling`, `Telescopic.independence`, `Telescopic.metropolis`, `Telescopic.moved`, `Telescopic.settle`, `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.chainLaw`, `Telescopic.meetingTime`
+
+### `Telescopic.lintegral_weight_le_meetingTime`
+<!-- Telescopic.lintegral_weight_le_meetingTime | 15174292490094893354 | 4892685751014396484 -->
+
+**The mean time to meet after the lag is at least a mean weight.** Under the conditions of
+`independence_tail_ge`, the mean of `τ - L` is at least the mean of `w / m` over the law of the
+first chain at the lag, where `m` is the mean of `w` under the proposal.
+
+```lean
+Telescopic.lintegral_weight_le_meetingTime.{u_1, u_2} {E : Type u_1} {Ω : Type u_2} [MeasurableSpace E] [MeasurableEq E]
+  [MeasurableSpace Ω] {Q : ProbabilityTheory.Kernel (E × E) (E × E)} {π₀ : MeasureTheory.Measure E} {L : ℕ}
+  {μ : MeasureTheory.Measure Ω} {W : ℕ → Ω → E × E} [ProbabilityTheory.IsMarkovKernel Q]
+  [MeasureTheory.IsProbabilityMeasure π₀] {ν : MeasureTheory.Measure E} [MeasureTheory.IsProbabilityMeasure ν]
+  {w : E → ENNReal} [MeasureTheory.NullSingletonClass π₀] [MeasureTheory.NullSingletonClass ν] (hw : Measurable w)
+  (hQ : Telescopic.IsCoupling (Telescopic.independence ν fun e => w e.2 / w e.1) Q)
+  (hW : Telescopic.IsReplicate (Telescopic.independence ν fun e => w e.2 / w e.1) Q π₀ L μ W)
+  (hind : MeasureTheory.Measure.map (W (0 : ℕ)) μ = π₀.prod π₀) :
+  ∫⁻ (x : E), w x / ∫⁻ (v : E), w v ∂ν ∂Telescopic.chainLaw π₀ (Telescopic.independence ν fun e => w e.2 / w e.1) L ≤
+    ∫⁻ (ω : Ω), ↑(Telescopic.meetingTime L W ω - ↑L) ∂μ
+```
+
+Rests on: `Telescopic.IsCoupling`, `Telescopic.independence`, `Telescopic.metropolis`, `Telescopic.moved`, `Telescopic.settle`, `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.chainLaw`, `Telescopic.meetingTime`
+
+### `Telescopic.exists_lt_independence_tail`
+<!-- Telescopic.exists_lt_independence_tail | 7186916229382597235 | 11260232147580695847 -->
+
+**Unbounded weights rule out a geometric tail under every coupling.** Let the weights have a
+finite mean under the proposal and exceed every finite `M` with a positive probability, let the
+proposal and the start give no mass to single points, let the two chains start independently, and
+let the lag be at least 1. Then for every `ρ < 1` and every finite `C` some `n` has `ℙ(τ > n + L) >
+C ρ ^ n`.
+
+```lean
+Telescopic.exists_lt_independence_tail.{u_1, u_2} {E : Type u_1} {Ω : Type u_2} [MeasurableSpace E] [MeasurableEq E]
+  [MeasurableSpace Ω] {Q : ProbabilityTheory.Kernel (E × E) (E × E)} {π₀ : MeasureTheory.Measure E} {L : ℕ}
+  {μ : MeasureTheory.Measure Ω} {W : ℕ → Ω → E × E} [ProbabilityTheory.IsMarkovKernel Q]
+  [MeasureTheory.IsProbabilityMeasure π₀] {ν : MeasureTheory.Measure E} [MeasureTheory.IsProbabilityMeasure ν]
+  {w : E → ENNReal} [MeasureTheory.NullSingletonClass π₀] [MeasureTheory.NullSingletonClass ν] (hw : Measurable w)
+  (hm : ∫⁻ (v : E), w v ∂ν ≠ ⊤) (hlarge : ∀ (M : ENNReal), M ≠ ⊤ → ν {x | M < w x} ≠ (0 : ENNReal)) (hL : (1 : ℕ) ≤ L)
+  (hQ : Telescopic.IsCoupling (Telescopic.independence ν fun e => w e.2 / w e.1) Q)
+  (hW : Telescopic.IsReplicate (Telescopic.independence ν fun e => w e.2 / w e.1) Q π₀ L μ W)
+  (hind : MeasureTheory.Measure.map (W (0 : ℕ)) μ = π₀.prod π₀) {C ρ : ENNReal} (hC : C ≠ ⊤) (hρ : ρ < (1 : ENNReal)) :
+  ∃ n, C * ρ ^ n < μ {ω | ↑(n + L) < Telescopic.meetingTime L W ω}
+```
+
+Rests on: `Telescopic.IsCoupling`, `Telescopic.independence`, `Telescopic.metropolis`, `Telescopic.moved`, `Telescopic.settle`, `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.meetingTime`
+
+## Telescopic.Meeting.Distance
+
+### `Telescopic.etvDist_eq_two_mul_variation`
+<!-- Telescopic.etvDist_eq_two_mul_variation | 15126000868179241649 | 758801124478662457 -->
+
+Mathlib's total variation distance `etvDist` is twice `variation`.
+
+```lean
+Telescopic.etvDist_eq_two_mul_variation.{u_1} {B : Type u_1} [MeasurableSpace B] (P Q : MeasureTheory.Measure B)
+  [MeasureTheory.IsProbabilityMeasure P] [MeasureTheory.IsProbabilityMeasure Q] :
+  MeasureTheory.etvDist P Q = (2 : ENNReal) * Telescopic.variation P Q
+```
+
+Rests on: `Telescopic.variation`
+
+### `Telescopic.variation_triangle`
+<!-- Telescopic.variation_triangle | 14133289425182132931 | 11359993383797528507 -->
+
+The distance from `P` to `R` is at most the distance from `P` to `Q` plus that from `Q` to `R`.
+
+```lean
+Telescopic.variation_triangle.{u_1} {B : Type u_1} [MeasurableSpace B] (P Q R : MeasureTheory.Measure B) :
+  Telescopic.variation P R ≤ Telescopic.variation P Q + Telescopic.variation Q R
+```
+
+Rests on: `Telescopic.variation`
+
+### `Telescopic.variation_map_le`
+<!-- Telescopic.variation_map_le | 11096315724239757728 | 14557953013710667632 -->
+
+The coupling inequality for the distance: if `f` and `g` are defined on one probability space,
+the distance between their laws is at most the probability that they differ.
+
+```lean
+Telescopic.variation_map_le.{u_1, u_2} {B : Type u_1} {Ω : Type u_2} [MeasurableSpace B] [MeasurableSpace Ω]
+  {μ : MeasureTheory.Measure Ω} {f g : Ω → B} (hf : Measurable f) (hg : Measurable g) :
+  Telescopic.variation (MeasureTheory.Measure.map f μ) (MeasureTheory.Measure.map g μ) ≤ μ {ω | f ω ≠ g ω}
+```
+
+Rests on: `Telescopic.variation`
+
+### `Telescopic.lagSteps`
+<!-- Telescopic.lagSteps | 11651911305929947954 | 685119372555226686 -->
+
+The number of steps of length `L` that the package counts for the meeting time `τ` at time `t`,
+`max(0, ⌈(τ - L - t) / L⌉)`. Subtraction of natural numbers stops at 0.
+
+```lean
+Telescopic.lagSteps (L t τ : ℕ) : ℕ :=
+  (τ - L - t) ⌈/⌉ L
+```
+
+### `Telescopic.lagSteps_mono`
+<!-- Telescopic.lagSteps_mono | 12971787470627647175 | 12872183921252245008 -->
+
+A smaller meeting time gives a count that is no larger. So a pair stopped at a cap `c` before it
+met, and counted as meeting at `c + 1`, makes the estimated bounds no larger than those without a
+cap.
+
+```lean
+Telescopic.lagSteps_mono {L : ℕ} (hL : (1 : ℕ) ≤ L) (t : ℕ) : Monotone (Telescopic.lagSteps L t)
+```
+
+Rests on: `Telescopic.lagSteps`
+
+### `Telescopic.IsReplicate.variation_lag_le`
+<!-- Telescopic.IsReplicate.variation_lag_le | 12667106880967063635 | 10003980584995957526 -->
+
+**One lag.** The distance between the laws of the chain at times `t` and `t + L` is at most the
+probability that the pair has not met by time `t + L`. So no coupling makes the pairs meet faster
+than these laws approach each other.
+
+```lean
+Telescopic.IsReplicate.variation_lag_le.{u_1, u_2} {E : Type u_1} {Ω : Type u_2} [MeasurableSpace E] [MeasurableEq E]
+  [MeasurableSpace Ω] {P : ProbabilityTheory.Kernel E E} {Q : ProbabilityTheory.Kernel (E × E) (E × E)}
+  {π₀ : MeasureTheory.Measure E} {L : ℕ} {μ : MeasureTheory.Measure Ω} {W : ℕ → Ω → E × E}
+  [ProbabilityTheory.IsMarkovKernel P] [ProbabilityTheory.IsMarkovKernel Q] [MeasureTheory.IsProbabilityMeasure π₀]
+  (hQ : Telescopic.IsCoupling P Q) (hW : Telescopic.IsReplicate P Q π₀ L μ W) (t : ℕ) :
+  Telescopic.variation (Telescopic.chainLaw π₀ P t) (Telescopic.chainLaw π₀ P (t + L)) ≤
+    μ {ω | ↑(t + L) < Telescopic.meetingTime L W ω}
+```
+
+Rests on: `Telescopic.IsCoupling`, `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.variation`, `Telescopic.chainLaw`, `Telescopic.meetingTime`
+
+### `Telescopic.IsReplicate.variation_le`
+<!-- Telescopic.IsReplicate.variation_le | 14665570895831655794 | 5766661836852557405 -->
+
+**The total variation bound.** If the law of the chain converges to `π` on every measurable set,
+its distance from `π` at time `t` is at most the sum over `j ≥ 1` of `ℙ(τ > t + j L)`.
+
+```lean
+Telescopic.IsReplicate.variation_le.{u_1, u_2} {E : Type u_1} {Ω : Type u_2} [MeasurableSpace E] [MeasurableEq E]
+  [MeasurableSpace Ω] {P : ProbabilityTheory.Kernel E E} {Q : ProbabilityTheory.Kernel (E × E) (E × E)}
+  {π₀ π : MeasureTheory.Measure E} {L : ℕ} {μ : MeasureTheory.Measure Ω} {W : ℕ → Ω → E × E}
+  [ProbabilityTheory.IsMarkovKernel P] [ProbabilityTheory.IsMarkovKernel Q] [MeasureTheory.IsProbabilityMeasure π₀]
+  (hQ : Telescopic.IsCoupling P Q) (hW : Telescopic.IsReplicate P Q π₀ L μ W) (hL : (1 : ℕ) ≤ L)
+  (hlim :
+    ∀ (s : Set E), MeasurableSet s → Filter.Tendsto (fun t => (Telescopic.chainLaw π₀ P t) s) Filter.atTop (nhds (π s)))
+  (t : ℕ) :
+  Telescopic.variation (Telescopic.chainLaw π₀ P t) π ≤
+    ∑' (j : ℕ), μ {ω | ↑(t + (j + (1 : ℕ)) * L) < Telescopic.meetingTime L W ω}
+```
+
+Rests on: `Telescopic.IsCoupling`, `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.chainLaw`, `Telescopic.variation`, `Telescopic.meetingTime`
+
+### `Telescopic.IsReplicate.tsum_measure_eq_lintegral`
+<!-- Telescopic.IsReplicate.tsum_measure_eq_lintegral | 5447449897007371511 | 14343714208256618169 -->
+
+**The bound is the mean that the package estimates.** For pairs that meet with probability 1,
+the sum over `j ≥ 1` of `ℙ(τ > t + j L)` is the mean of `max(0, ⌈(τ - L - t) / L⌉)`. The package
+reports 1 where its estimate of this mean is larger.
+
+```lean
+Telescopic.IsReplicate.tsum_measure_eq_lintegral.{u_1, u_2} {E : Type u_1} {Ω : Type u_2} [MeasurableSpace E]
+  [MeasurableEq E] [MeasurableSpace Ω] {P : ProbabilityTheory.Kernel E E} {Q : ProbabilityTheory.Kernel (E × E) (E × E)}
+  {π₀ : MeasureTheory.Measure E} {L : ℕ} {μ : MeasureTheory.Measure Ω} {W : ℕ → Ω → E × E}
+  (hW : Telescopic.IsReplicate P Q π₀ L μ W) (hL : (1 : ℕ) ≤ L)
+  (hmeet : ∀ᵐ (ω : Ω) ∂μ, Telescopic.meetingTime L W ω ≠ ⊤) (t : ℕ) :
+  ∑' (j : ℕ), μ {ω | ↑(t + (j + (1 : ℕ)) * L) < Telescopic.meetingTime L W ω} =
+    ∫⁻ (ω : Ω), ↑(Telescopic.lagSteps L t (Telescopic.meetingTime L W ω).toNat) ∂μ
+```
+
+Rests on: `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.meetingTime`, `Telescopic.lagSteps`
+
+### `Telescopic.IsReplicate.tendsto_chainLaw`
+<!-- Telescopic.IsReplicate.tendsto_chainLaw | 14496715882475307296 | 5363481576149809360 -->
+
+**The law of the chain converges on every measurable set.** Suppose that `P` leaves `π`
+invariant, that the initial distribution is at most `B` times `π` for a finite `B`, and that two
+chains started independently from `π` and coupled without a lag meet with probability 1. Then the
+probability of every measurable set at time `t` converges to that under `π`.
+
+```lean
+Telescopic.IsReplicate.tendsto_chainLaw.{u_1, u_3} {E : Type u_1} {Ω' : Type u_3} [MeasurableSpace E] [MeasurableEq E]
+  [MeasurableSpace Ω'] {P : ProbabilityTheory.Kernel E E} {Q : ProbabilityTheory.Kernel (E × E) (E × E)}
+  {π₀ π : MeasureTheory.Measure E} {μ' : MeasureTheory.Measure Ω'} {W' : ℕ → Ω' → E × E}
+  [ProbabilityTheory.IsMarkovKernel P] [ProbabilityTheory.IsMarkovKernel Q] [MeasureTheory.IsProbabilityMeasure π₀]
+  [MeasureTheory.IsProbabilityMeasure π] (hQ : Telescopic.IsCoupling P Q)
+  (hW' : Telescopic.IsReplicate P Q π (0 : ℕ) μ' W') (hind' : MeasureTheory.Measure.map (W' (0 : ℕ)) μ' = π.prod π)
+  (hπ : π.bind ⇑P = π) {B : ENNReal} (hBtop : B ≠ ⊤) (hB : π₀ ≤ B • π)
+  (hmeet :
+    Filter.Tendsto (fun t => μ' {ω | ↑t < Telescopic.meetingTime (0 : ℕ) W' ω}) Filter.atTop (nhds (0 : ENNReal)))
+  {s : Set E} (hs : MeasurableSet s) :
+  Filter.Tendsto (fun t => (Telescopic.chainLaw π₀ P t) s) Filter.atTop (nhds (π s))
+```
+
+Rests on: `Telescopic.IsCoupling`, `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.meetingTime`, `Telescopic.chainLaw`
+
+### `Telescopic.IsReplicate.variation_le_of_invariant`
+<!-- Telescopic.IsReplicate.variation_le_of_invariant | 4659494942948914370 | 11176907605316397873 -->
+
+**The total variation bound, with conditions on the target.** Under the conditions of
+`tendsto_chainLaw`, the total variation bound holds at every `t`.
+
+```lean
+Telescopic.IsReplicate.variation_le_of_invariant.{u_1, u_2, u_3} {E : Type u_1} {Ω : Type u_2} {Ω' : Type u_3}
+  [MeasurableSpace E] [MeasurableEq E] [MeasurableSpace Ω] [MeasurableSpace Ω'] {P : ProbabilityTheory.Kernel E E}
+  {Q : ProbabilityTheory.Kernel (E × E) (E × E)} {π₀ π : MeasureTheory.Measure E} {L : ℕ} {μ : MeasureTheory.Measure Ω}
+  {W : ℕ → Ω → E × E} {μ' : MeasureTheory.Measure Ω'} {W' : ℕ → Ω' → E × E} [ProbabilityTheory.IsMarkovKernel P]
+  [ProbabilityTheory.IsMarkovKernel Q] [MeasureTheory.IsProbabilityMeasure π₀] [MeasureTheory.IsProbabilityMeasure π]
+  (hQ : Telescopic.IsCoupling P Q) (hW : Telescopic.IsReplicate P Q π₀ L μ W) (hL : (1 : ℕ) ≤ L)
+  (hW' : Telescopic.IsReplicate P Q π (0 : ℕ) μ' W') (hind' : MeasureTheory.Measure.map (W' (0 : ℕ)) μ' = π.prod π)
+  (hπ : π.bind ⇑P = π) {B : ENNReal} (hBtop : B ≠ ⊤) (hB : π₀ ≤ B • π)
+  (hmeet :
+    Filter.Tendsto (fun t => μ' {ω | ↑t < Telescopic.meetingTime (0 : ℕ) W' ω}) Filter.atTop (nhds (0 : ENNReal)))
+  (t : ℕ) :
+  Telescopic.variation (Telescopic.chainLaw π₀ P t) π ≤
+    ∑' (j : ℕ), μ {ω | ↑(t + (j + (1 : ℕ)) * L) < Telescopic.meetingTime L W ω}
+```
+
+Rests on: `Telescopic.IsCoupling`, `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.meetingTime`, `Telescopic.variation`, `Telescopic.chainLaw`
+
+### `Telescopic.IsReplicate.edist_integral_le`
+<!-- Telescopic.IsReplicate.edist_integral_le | 2205253995698251727 | 12656257457067007653 -->
+
+**The bound for one function.** If the mean of `h` under the law of the chain is finite at every
+time and converges to `m`, it differs from `m` at time `t` by at most the sum over `j ≥ 1` of the
+mean distance between `h (X (t + j L))` and `h (Y (t + (j - 1) L))`.
+
+```lean
+Telescopic.IsReplicate.edist_integral_le.{u_1, u_2, u_4} {E : Type u_1} {Ω : Type u_2} {F : Type u_4}
+  [MeasurableSpace E] [MeasurableEq E] [MeasurableSpace Ω] [NormedAddCommGroup F] {P : ProbabilityTheory.Kernel E E}
+  {Q : ProbabilityTheory.Kernel (E × E) (E × E)} {π₀ : MeasureTheory.Measure E} {L : ℕ} {μ : MeasureTheory.Measure Ω}
+  {W : ℕ → Ω → E × E} [ProbabilityTheory.IsMarkovKernel P] [ProbabilityTheory.IsMarkovKernel Q]
+  [MeasureTheory.IsProbabilityMeasure π₀] [NormedSpace ℝ F] {h : E → F} {m : F} (hQ : Telescopic.IsCoupling P Q)
+  (hW : Telescopic.IsReplicate P Q π₀ L μ W) (hL : (1 : ℕ) ≤ L)
+  (hint : ∀ (s : ℕ), MeasureTheory.Integrable h (Telescopic.chainLaw π₀ P s))
+  (hlim : Filter.Tendsto (fun s => ∫ (x : E), h x ∂Telescopic.chainLaw π₀ P s) Filter.atTop (nhds m)) (t : ℕ) :
+  edist (∫ (x : E), h x ∂Telescopic.chainLaw π₀ P t) m ≤
+    ∑' (j : ℕ), ∫⁻ (ω : Ω), edist (h (W (t + (j + (1 : ℕ)) * L) ω).1) (h (W (t + (j + (1 : ℕ)) * L) ω).2) ∂μ
+```
+
+Rests on: `Telescopic.IsCoupling`, `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.chainLaw`
+
+### `Telescopic.IsReplicate.edist_integral_le_of_bounded`
+<!-- Telescopic.IsReplicate.edist_integral_le_of_bounded | 13875812938152002612 | 9666733899743179188 -->
+
+**The bound for a bounded function.** If moreover `‖h‖ ≤ C`, the mean at time `t` differs from
+`m` by at most `2 C` times the sum over `j ≥ 1` of `ℙ(τ > t + j L)`.
+
+```lean
+Telescopic.IsReplicate.edist_integral_le_of_bounded.{u_1, u_2, u_4} {E : Type u_1} {Ω : Type u_2} {F : Type u_4}
+  [MeasurableSpace E] [MeasurableEq E] [MeasurableSpace Ω] [NormedAddCommGroup F] {P : ProbabilityTheory.Kernel E E}
+  {Q : ProbabilityTheory.Kernel (E × E) (E × E)} {π₀ : MeasureTheory.Measure E} {L : ℕ} {μ : MeasureTheory.Measure Ω}
+  {W : ℕ → Ω → E × E} [ProbabilityTheory.IsMarkovKernel P] [ProbabilityTheory.IsMarkovKernel Q]
+  [MeasureTheory.IsProbabilityMeasure π₀] [NormedSpace ℝ F] {h : E → F} {m : F} (hQ : Telescopic.IsCoupling P Q)
+  (hW : Telescopic.IsReplicate P Q π₀ L μ W) (hL : (1 : ℕ) ≤ L)
+  (hint : ∀ (s : ℕ), MeasureTheory.Integrable h (Telescopic.chainLaw π₀ P s))
+  (hlim : Filter.Tendsto (fun s => ∫ (x : E), h x ∂Telescopic.chainLaw π₀ P s) Filter.atTop (nhds m)) {C : ENNReal}
+  (hC : ∀ (x : E), ‖h x‖ₑ ≤ C) (t : ℕ) :
+  edist (∫ (x : E), h x ∂Telescopic.chainLaw π₀ P t) m ≤
+    (2 : ENNReal) * C * ∑' (j : ℕ), μ {ω | ↑(t + (j + (1 : ℕ)) * L) < Telescopic.meetingTime L W ω}
+```
+
+Rests on: `Telescopic.IsCoupling`, `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.chainLaw`, `Telescopic.meetingTime`
+
+### `Telescopic.IsReplicate.edist_integral_le_of_lipschitz`
+<!-- Telescopic.IsReplicate.edist_integral_le_of_lipschitz | 639440606130209164 | 6402455345950356576 -->
+
+**The Wasserstein bound.** If `h` is 1-Lipschitz and its mean under the law of the chain is
+finite at every time and converges to `m`, it differs from `m` at time `t` by at most the sum over
+`j ≥ 1` of the mean distance between `X (t + j L)` and `Y (t + (j - 1) L)`. This sum does not depend
+on `h`.
+
+```lean
+Telescopic.IsReplicate.edist_integral_le_of_lipschitz.{u_1, u_2, u_4} {E : Type u_1} {Ω : Type u_2} {F : Type u_4}
+  [MeasurableSpace E] [MeasurableEq E] [MeasurableSpace Ω] [NormedAddCommGroup F] {P : ProbabilityTheory.Kernel E E}
+  {Q : ProbabilityTheory.Kernel (E × E) (E × E)} {π₀ : MeasureTheory.Measure E} {L : ℕ} {μ : MeasureTheory.Measure Ω}
+  {W : ℕ → Ω → E × E} [ProbabilityTheory.IsMarkovKernel P] [ProbabilityTheory.IsMarkovKernel Q]
+  [MeasureTheory.IsProbabilityMeasure π₀] [NormedSpace ℝ F] {h : E → F} {m : F} [PseudoEMetricSpace E]
+  (hQ : Telescopic.IsCoupling P Q) (hW : Telescopic.IsReplicate P Q π₀ L μ W) (hL : (1 : ℕ) ≤ L)
+  (hint : ∀ (s : ℕ), MeasureTheory.Integrable h (Telescopic.chainLaw π₀ P s))
+  (hlim : Filter.Tendsto (fun s => ∫ (x : E), h x ∂Telescopic.chainLaw π₀ P s) Filter.atTop (nhds m))
+  (hh : LipschitzWith (1 : NNReal) h) (t : ℕ) :
+  edist (∫ (x : E), h x ∂Telescopic.chainLaw π₀ P t) m ≤
+    ∑' (j : ℕ), ∫⁻ (ω : Ω), edist (W (t + (j + (1 : ℕ)) * L) ω).1 (W (t + (j + (1 : ℕ)) * L) ω).2 ∂μ
+```
+
+Rests on: `Telescopic.IsCoupling`, `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.chainLaw`
+
+### `Telescopic.IsReplicate.tsum_edist_eq_lintegral`
+<!-- Telescopic.IsReplicate.tsum_edist_eq_lintegral | 13621101750876930039 | 11060811670640550872 -->
+
+**The Wasserstein bound is the mean that the package estimates.** For pairs that meet with
+probability 1, the sum over `j ≥ 1` of the mean distances at the times `t + j L` is the mean of the
+sum of the distances over the first `max(0, ⌈(τ - L - t) / L⌉)` of these times, all of which come
+before the meeting.
+
+```lean
+Telescopic.IsReplicate.tsum_edist_eq_lintegral.{u_1, u_2} {E : Type u_1} {Ω : Type u_2} [MeasurableSpace E]
+  [MeasurableEq E] [MeasurableSpace Ω] {P : ProbabilityTheory.Kernel E E} {Q : ProbabilityTheory.Kernel (E × E) (E × E)}
+  {π₀ : MeasureTheory.Measure E} {L : ℕ} {μ : MeasureTheory.Measure Ω} {W : ℕ → Ω → E × E}
+  [MeasureTheory.IsProbabilityMeasure π₀] [PseudoEMetricSpace E] [OpensMeasurableSpace E] [SecondCountableTopology E]
+  (hW : Telescopic.IsReplicate P Q π₀ L μ W) (hL : (1 : ℕ) ≤ L)
+  (hmeet : ∀ᵐ (ω : Ω) ∂μ, Telescopic.meetingTime L W ω ≠ ⊤) (t : ℕ) :
+  ∑' (j : ℕ), ∫⁻ (ω : Ω), edist (W (t + (j + (1 : ℕ)) * L) ω).1 (W (t + (j + (1 : ℕ)) * L) ω).2 ∂μ =
+    ∫⁻ (ω : Ω),
+      ∑ j ∈ Finset.range (Telescopic.lagSteps L t (Telescopic.meetingTime L W ω).toNat),
+        edist (W (t + (j + (1 : ℕ)) * L) ω).1 (W (t + (j + (1 : ℕ)) * L) ω).2 ∂μ
+```
+
+Rests on: `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.meetingTime`, `Telescopic.lagSteps`
+
+## Telescopic.Meeting.Dropped
+
+### `Telescopic.integral_cond_sub`
+<!-- Telescopic.integral_cond_sub | 1617791030 | 13668435185570960095 -->
+
+**The bias from dropping replicates.** Let `H` have a finite mean and keep only the replicates
+in the event `A`, which has a positive probability. The mean of `H` over those kept differs from the
+mean of `H` by the odds of being dropped, `ℙ(Aᶜ) / ℙ(A)`, times the difference between the mean of
+`H` and its mean over those dropped.
+
+```lean
+Telescopic.integral_cond_sub.{u_1} {Ω : Type u_1} [MeasurableSpace Ω] {μ : MeasureTheory.Measure Ω}
+  [MeasureTheory.IsProbabilityMeasure μ] {H : Ω → ℝ} {A : Set Ω} (hA : MeasurableSet A)
+  (hH : MeasureTheory.Integrable H μ) (hpos : μ A ≠ (0 : ENNReal)) :
+  ∫ (ω : Ω), H ω ∂μ[|A] - ∫ (ω : Ω), H ω ∂μ = μ.real Aᶜ / μ.real A * (∫ (ω : Ω), H ω ∂μ - ∫ (ω : Ω), H ω ∂μ[|Aᶜ])
+```
+
+### `Telescopic.covariance_sq_le`
+<!-- Telescopic.covariance_sq_le | 3853653228 | 8185990755224306727 -->
+
+The square of the covariance of two variables with finite variances is at most the product of
+the variances.
+
+```lean
+Telescopic.covariance_sq_le.{u_1} {Ω : Type u_1} [MeasurableSpace Ω] {μ : MeasureTheory.Measure Ω}
+  [MeasureTheory.IsProbabilityMeasure μ] {X Y : Ω → ℝ} (hX : MeasureTheory.MemLp X (2 : ENNReal) μ)
+  (hY : MeasureTheory.MemLp Y (2 : ENNReal) μ) :
+  ProbabilityTheory.covariance X Y μ ^ (2 : ℕ) ≤ ProbabilityTheory.variance X μ * ProbabilityTheory.variance Y μ
+```
+
+### `Telescopic.abs_integral_cond_sub_le`
+<!-- Telescopic.abs_integral_cond_sub_le | 1520736155 | 14912424112390713833 -->
+
+**A bound on the bias from dropping replicates.** Let `H` have a finite variance and keep only
+the replicates in the event `A`, which has a positive probability. The mean of those kept differs
+from the mean of `H` by at most the standard deviation of `H` times the square root of the odds of
+being dropped, `ℙ(Aᶜ) / ℙ(A)`.
+
+```lean
+Telescopic.abs_integral_cond_sub_le.{u_1} {Ω : Type u_1} [MeasurableSpace Ω] {μ : MeasureTheory.Measure Ω}
+  [MeasureTheory.IsProbabilityMeasure μ] {H : Ω → ℝ} {A : Set Ω} (hA : MeasurableSet A)
+  (hH : MeasureTheory.MemLp H (2 : ENNReal) μ) (hpos : μ A ≠ (0 : ENNReal)) :
+  |∫ (ω : Ω), H ω ∂μ[|A] - ∫ (ω : Ω), H ω ∂μ| ≤ √(ProbabilityTheory.variance H μ) * √(μ.real Aᶜ / μ.real A)
+```
+
+### `Telescopic.abs_integral_cond_sub_eq`
+<!-- Telescopic.abs_integral_cond_sub_eq | 622934174 | 3694046202865361052 -->
+
+**The bound is attained** by the indicator of the replicates that are dropped, so no smaller
+bound holds for every `H`.
+
+```lean
+Telescopic.abs_integral_cond_sub_eq.{u_1} {Ω : Type u_1} [MeasurableSpace Ω] {μ : MeasureTheory.Measure Ω}
+  [MeasureTheory.IsProbabilityMeasure μ] {A : Set Ω} (hA : MeasurableSet A) (hpos : μ A ≠ (0 : ENNReal)) :
+  |∫ (ω : Ω), Aᶜ.indicator (1 : Ω → ℝ) ω ∂μ[|A] - ∫ (ω : Ω), Aᶜ.indicator (1 : Ω → ℝ) ω ∂μ| =
+    √(ProbabilityTheory.variance (Aᶜ.indicator (1 : Ω → ℝ)) μ) * √(μ.real Aᶜ / μ.real A)
+```
+
+### `Telescopic.cappedEstimate`
+<!-- Telescopic.cappedEstimate | 14298032128171550936 | 5474500264127522439 -->
+
+The estimate that a pair has recorded when it met or was stopped at the cap `c`. The meeting
+time in the estimate is replaced by `c + 1` where it is larger.
+
+```lean
+Telescopic.cappedEstimate.{u_1, u_2, u_3} {E : Type u_1} {Ω : Type u_2} {F : Type u_3} [NormedAddCommGroup F]
+  [NormedSpace ℝ F] (S : Finset ℕ) (L c : ℕ) (W : ℕ → Ω → E × E) (h : E → F) (ω : Ω) : F :=
+  Telescopic.estimate S L (min (Telescopic.meetingTime L W ω) ↑(c + (1 : ℕ))).toNat (Telescopic.pathX W ω)
+  (Telescopic.pathY L W ω) h
+```
+
+Rests on: `Telescopic.estimate`, `Telescopic.lagCount`, `Telescopic.lagDiff`, `Telescopic.meetingTime`, `Telescopic.pathX`, `Telescopic.pathY`
+
+### `Telescopic.cappedEstimate_eq`
+<!-- Telescopic.cappedEstimate_eq | 6399258469421796652 | 8078971531072552126 -->
+
+A pair that met by the cap has recorded its whole estimate.
+
+```lean
+Telescopic.cappedEstimate_eq.{u_1, u_2, u_3} {E : Type u_1} {Ω : Type u_2} {F : Type u_3} [NormedAddCommGroup F]
+  [NormedSpace ℝ F] {L : ℕ} {W : ℕ → Ω → E × E} (S : Finset ℕ) {c : ℕ} (h : E → F) {ω : Ω}
+  (hω : Telescopic.meetingTime L W ω ≤ ↑c) :
+  Telescopic.cappedEstimate S L c W h ω = Telescopic.replicateEstimate S L W h ω
+```
+
+Rests on: `Telescopic.meetingTime`, `Telescopic.cappedEstimate`, `Telescopic.estimate`, `Telescopic.lagCount`, `Telescopic.lagDiff`, `Telescopic.pathX`, `Telescopic.pathY`, `Telescopic.replicateEstimate`
+
+### `Telescopic.lastTime`
+<!-- Telescopic.lastTime | 476651603637380105 | 10030772842884055103 -->
+
+The last of the times `l`, `l + L`, `l + 2 L`, ... that is at most `c`, for `l ≤ c` and `L ≥ 1`.
+It is `l` otherwise.
+
+```lean
+Telescopic.lastTime (L c l : ℕ) : ℕ :=
+  l + (c - l) / L * L
+```
+
+### `Telescopic.IsReplicate.cappedEstimate_memLp_and_integral`
+<!-- Telescopic.IsReplicate.cappedEstimate_memLp_and_integral | 7537736436386369215 | 7908022223618491734 -->
+
+**Keeping the stopped pairs gives the mean of the chain near the cap.** Let `h` have a finite
+`q`-th moment under the law of the chain at every time, for some `q ≥ 1`. The estimate with a cap
+`c` that is at least every averaged time has a finite `q`-th moment. Its mean is the average, over
+the averaged times `l`, of the mean of `h` under the chain at the last of the times `l`, `l + L`, `l
++ 2 L`, ... that is at most `c`. This asks nothing of the meeting time.
+
+```lean
+Telescopic.IsReplicate.cappedEstimate_memLp_and_integral.{u_1, u_2, u_3} {E : Type u_1} {Ω : Type u_2} {F : Type u_3}
+  [NormedAddCommGroup F] [NormedSpace ℝ F] {L : ℕ} {W : ℕ → Ω → E × E} [MeasurableSpace E] [MeasurableEq E]
+  [MeasurableSpace Ω] {P : ProbabilityTheory.Kernel E E} {Q : ProbabilityTheory.Kernel (E × E) (E × E)}
+  {π₀ : MeasureTheory.Measure E} {μ : MeasureTheory.Measure Ω} [ProbabilityTheory.IsMarkovKernel P]
+  [ProbabilityTheory.IsMarkovKernel Q] [MeasureTheory.IsProbabilityMeasure π₀] (hQ : Telescopic.IsCoupling P Q)
+  (hW : Telescopic.IsReplicate P Q π₀ L μ W) (hL : (1 : ℕ) ≤ L) {S : Finset ℕ} {c : ℕ} (hc : ∀ l ∈ S, l ≤ c) {h : E → F}
+  {q : ENNReal} (hq : (1 : ENNReal) ≤ q) (hh : ∀ (t : ℕ), MeasureTheory.MemLp h q (Telescopic.chainLaw π₀ P t)) :
+  MeasureTheory.MemLp (Telescopic.cappedEstimate S L c W h) q μ ∧
+    ∫ (ω : Ω), Telescopic.cappedEstimate S L c W h ω ∂μ =
+      (↑S.card)⁻¹ • ∑ l ∈ S, ∫ (x : E), h x ∂Telescopic.chainLaw π₀ P (Telescopic.lastTime L c l)
+```
+
+Rests on: `Telescopic.IsCoupling`, `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.chainLaw`, `Telescopic.cappedEstimate`, `Telescopic.estimate`, `Telescopic.lagCount`, `Telescopic.lagDiff`, `Telescopic.meetingTime`, `Telescopic.pathX`, `Telescopic.pathY`, `Telescopic.lastTime`
+
+### `Telescopic.IsReplicate.edist_integral_cappedEstimate_le`
+<!-- Telescopic.IsReplicate.edist_integral_cappedEstimate_le | 7291841543134910863 | 13863707394489269654 -->
+
+**The bias when the stopped pairs are kept.** Let moreover `‖h‖ ≤ C`, let the mean of `h` under
+the chain converge to `m`, and let `S` be nonempty. Then the mean of the estimate with a cap `c`
+differs from `m` by at most `2 C` times the sum over `j ≥ 0` of `ℙ(τ > c + j L)`. The first term is
+the probability that the pair is stopped.
+
+```lean
+Telescopic.IsReplicate.edist_integral_cappedEstimate_le.{u_1, u_2, u_3} {E : Type u_1} {Ω : Type u_2} {F : Type u_3}
+  [NormedAddCommGroup F] [NormedSpace ℝ F] {L : ℕ} {W : ℕ → Ω → E × E} [MeasurableSpace E] [MeasurableEq E]
+  [MeasurableSpace Ω] {P : ProbabilityTheory.Kernel E E} {Q : ProbabilityTheory.Kernel (E × E) (E × E)}
+  {π₀ : MeasureTheory.Measure E} {μ : MeasureTheory.Measure Ω} [ProbabilityTheory.IsMarkovKernel P]
+  [ProbabilityTheory.IsMarkovKernel Q] [MeasureTheory.IsProbabilityMeasure π₀] {m : F} (hQ : Telescopic.IsCoupling P Q)
+  (hW : Telescopic.IsReplicate P Q π₀ L μ W) (hL : (1 : ℕ) ≤ L) {S : Finset ℕ} (hS : S.Nonempty) {c : ℕ}
+  (hc : ∀ l ∈ S, l ≤ c) {h : E → F} (hint : ∀ (t : ℕ), MeasureTheory.Integrable h (Telescopic.chainLaw π₀ P t))
+  (hlim : Filter.Tendsto (fun t => ∫ (x : E), h x ∂Telescopic.chainLaw π₀ P t) Filter.atTop (nhds m)) {C : ENNReal}
+  (hC : ∀ (x : E), ‖h x‖ₑ ≤ C) :
+  edist (∫ (ω : Ω), Telescopic.cappedEstimate S L c W h ω ∂μ) m ≤
+    (2 : ENNReal) * C * ∑' (j : ℕ), μ {ω | ↑(c + j * L) < Telescopic.meetingTime L W ω}
+```
+
+Rests on: `Telescopic.IsCoupling`, `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.chainLaw`, `Telescopic.cappedEstimate`, `Telescopic.estimate`, `Telescopic.lagCount`, `Telescopic.lagDiff`, `Telescopic.meetingTime`, `Telescopic.pathX`, `Telescopic.pathY`
+
+### `Telescopic.IsReplicate.abs_integral_dropped_sub_le`
+<!-- Telescopic.IsReplicate.abs_integral_dropped_sub_le | 5864023153163676339 | 17109474948837660814 -->
+
+**The bias of the package's average with a cap.** Let the estimate have a finite variance, and
+let some pairs meet by the cap `c`. The mean of the estimate over the pairs that met by then differs
+from the mean over all pairs by at most the standard deviation of the estimate times the square root
+of `ℙ(τ > c) / ℙ(τ ≤ c)`.
+
+```lean
+Telescopic.IsReplicate.abs_integral_dropped_sub_le.{u_1, u_2} {E : Type u_1} {Ω : Type u_2} {L : ℕ} {W : ℕ → Ω → E × E}
+  [MeasurableSpace E] [MeasurableEq E] [MeasurableSpace Ω] {P : ProbabilityTheory.Kernel E E}
+  {Q : ProbabilityTheory.Kernel (E × E) (E × E)} {π₀ : MeasureTheory.Measure E} {μ : MeasureTheory.Measure Ω}
+  [MeasureTheory.IsProbabilityMeasure π₀] (hW : Telescopic.IsReplicate P Q π₀ L μ W) {S : Finset ℕ} {h : E → ℝ}
+  (hH : MeasureTheory.MemLp (Telescopic.replicateEstimate S L W h) (2 : ENNReal) μ) (c : ℕ)
+  (hpos : μ {ω | Telescopic.meetingTime L W ω ≤ ↑c} ≠ (0 : ENNReal)) :
+  |∫ (ω : Ω), Telescopic.replicateEstimate S L W h ω ∂μ[|{ω | Telescopic.meetingTime L W ω ≤ ↑c}] -
+        ∫ (ω : Ω), Telescopic.replicateEstimate S L W h ω ∂μ| ≤
+    √(ProbabilityTheory.variance (Telescopic.replicateEstimate S L W h) μ) *
+      √(μ.real {ω | ↑c < Telescopic.meetingTime L W ω} / μ.real {ω | Telescopic.meetingTime L W ω ≤ ↑c})
+```
+
+Rests on: `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.replicateEstimate`, `Telescopic.estimate`, `Telescopic.lagCount`, `Telescopic.lagDiff`, `Telescopic.meetingTime`, `Telescopic.pathX`, `Telescopic.pathY`
+
+## Telescopic.Meeting.Example
+
+### `Telescopic.Example.tilt`
+<!-- Telescopic.Example.tilt | 16222303128058893803 | 10731089282443173361 -->
+
+The weight `1 / 2 + u` at the point `u` of `[0, 1]`.
+
+```lean
+Telescopic.Example.tilt (u : ↑unitInterval) : ENNReal :=
+  ENNReal.ofReal ((1 / 2 : ℝ) + ↑u)
+```
+
+### `Telescopic.Example.spike`
+<!-- Telescopic.Example.spike | 9443602971710086639 | 16367421947159269437 -->
+
+The weight `u ^ (-1 / 2)` at the point `u` of `[0, 1]`, which has no upper bound. Lean gives it
+the value 0 at `u = 0`.
+
+```lean
+Telescopic.Example.spike (u : ↑unitInterval) : ENNReal :=
+  ENNReal.ofReal (↑u ^ (-1 / 2 : ℝ))
+```
+
+### `Telescopic.Example.tiltStep`
+<!-- Telescopic.Example.tiltStep | 7651493822836360639 | 17782934564256336745 -->
+
+The independence kernel that proposes uniformly on `[0, 1]` and has the weights `tilt`.
+
+```lean
+Telescopic.Example.tiltStep : ProbabilityTheory.Kernel ↑unitInterval ↑unitInterval :=
+  Telescopic.independence MeasureTheory.volume fun e => Telescopic.Example.tilt e.2 / Telescopic.Example.tilt e.1
+```
+
+Rests on: `Telescopic.independence`, `Telescopic.metropolis`, `Telescopic.moved`, `Telescopic.settle`, `Telescopic.Example.tilt`
+
+### `Telescopic.Example.tiltPair`
+<!-- Telescopic.Example.tiltPair | 13474288390233027012 | 7040718630293608484 -->
+
+The coupled step of `tiltStep`, with a shared proposal and a shared uniform.
+
+```lean
+Telescopic.Example.tiltPair : ProbabilityTheory.Kernel (↑unitInterval × ↑unitInterval) (↑unitInterval × ↑unitInterval) :=
+  Telescopic.sharedIndependence MeasureTheory.volume fun e => Telescopic.Example.tilt e.2 / Telescopic.Example.tilt e.1
+```
+
+Rests on: `Telescopic.sharedIndependence`, `Telescopic.coupledMetropolis`, `Telescopic.moved`, `Telescopic.sharedUniform`, `Telescopic.both`, `Telescopic.settle`, `Telescopic.common`, `Telescopic.Example.tilt`
+
+### `Telescopic.Example.exists_bounded_weights`
+<!-- Telescopic.Example.exists_bounded_weights | 1204006131181475677 | 4977858239642998644 -->
+
+An example with bounded weights. The proposal is uniform on `[0, 1]` and the target has the
+density `1 / 2 + u`, so the largest weight is `3 / 2`. For every lag and every start there is a
+replicate whose chains share the proposal and the uniform, and its pair has not met `n` steps after
+the lag with probability at most `(1 / 3) ^ n`.
+
+```lean
+Telescopic.Example.exists_bounded_weights (π₀ : MeasureTheory.Measure ↑unitInterval)
+  [MeasureTheory.IsProbabilityMeasure π₀] (L : ℕ) :
+  ∃ μ,
+    (Telescopic.IsReplicate Telescopic.Example.tiltStep Telescopic.Example.tiltPair π₀ L μ fun t ω => ω t) ∧
+      ∀ (n : ℕ), μ {ω | ↑(n + L) < Telescopic.meetingTime L (fun t ω => ω t) ω} ≤ (1 / 3 : ENNReal) ^ n
+```
+
+Rests on: `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.Example.tiltStep`, `Telescopic.independence`, `Telescopic.metropolis`, `Telescopic.moved`, `Telescopic.settle`, `Telescopic.Example.tilt`, `Telescopic.Example.tiltPair`, `Telescopic.sharedIndependence`, `Telescopic.coupledMetropolis`, `Telescopic.sharedUniform`, `Telescopic.both`, `Telescopic.common`, `Telescopic.meetingTime`
+
+### `Telescopic.Example.exists_unbounded_weights`
+<!-- Telescopic.Example.exists_unbounded_weights | 18342520907070095979 | 15836959341315583324 -->
+
+An example with unbounded weights. The proposal is uniform on `[0, 1]`, and the target has a
+density proportional to `u ^ (-1 / 2)`. For every start that gives no mass to single points, every
+lag `L ≥ 1` and every coupling there is a replicate, and no geometric rate bounds the probability
+that its pair has not met.
+
+```lean
+Telescopic.Example.exists_unbounded_weights (π₀ : MeasureTheory.Measure ↑unitInterval)
+  [MeasureTheory.IsProbabilityMeasure π₀] [MeasureTheory.NullSingletonClass π₀] {L : ℕ} (hL : (1 : ℕ) ≤ L)
+  {Q : ProbabilityTheory.Kernel (↑unitInterval × ↑unitInterval) (↑unitInterval × ↑unitInterval)}
+  [ProbabilityTheory.IsMarkovKernel Q]
+  (hQ :
+    Telescopic.IsCoupling
+      (Telescopic.independence MeasureTheory.volume fun e =>
+        Telescopic.Example.spike e.2 / Telescopic.Example.spike e.1)
+      Q) :
+  ∃ μ,
+    (Telescopic.IsReplicate
+        (Telescopic.independence MeasureTheory.volume fun e =>
+          Telescopic.Example.spike e.2 / Telescopic.Example.spike e.1)
+        Q π₀ L μ fun t ω => ω t) ∧
+      ∀ (C ρ : ENNReal),
+        C ≠ ⊤ → ρ < (1 : ENNReal) → ∃ n, C * ρ ^ n < μ {ω | ↑(n + L) < Telescopic.meetingTime L (fun t ω => ω t) ω}
+```
+
+Rests on: `Telescopic.IsCoupling`, `Telescopic.independence`, `Telescopic.metropolis`, `Telescopic.moved`, `Telescopic.settle`, `Telescopic.Example.spike`, `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.meetingTime`
+
+### `Telescopic.Example.tiltLaw`
+<!-- Telescopic.Example.tiltLaw | 2828038264137232659 | 13713602157315321004 -->
+
+The law on `[0, 1]` with the density `1 / 2 + u`.
+
+```lean
+Telescopic.Example.tiltLaw : MeasureTheory.Measure ↑unitInterval :=
+  MeasureTheory.volume.withDensity Telescopic.Example.tilt
+```
+
+Rests on: `Telescopic.Example.tilt`
+
+### `Telescopic.Example.exists_distance_and_cap`
+<!-- Telescopic.Example.exists_distance_and_cap | 12565021446130371738 | 2517178809806156484 -->
+
+An example for the distances and the cap. The chain is the one of `exists_bounded_weights`,
+started from the uniform law. For every lag `L ≥ 1`, every nonempty set of averaged times and every
+cap `c > L` that is at least each of them, there is a replicate whose pair is stopped at the cap
+with a probability strictly between 0 and 1. It satisfies the total variation bound and, for the
+function `u`, the Wasserstein bound at every time. It also satisfies both bounds on the bias that
+the cap causes in the estimate of the mean of `u`.
+
+```lean
+Telescopic.Example.exists_distance_and_cap {L : ℕ} (hL : (1 : ℕ) ≤ L) {S : Finset ℕ} (hS : S.Nonempty) {c : ℕ}
+  (hc : ∀ l ∈ S, l ≤ c) (hLc : L < c) :
+  ∃ μ W,
+    Telescopic.IsReplicate Telescopic.Example.tiltStep Telescopic.Example.tiltPair MeasureTheory.volume L μ W ∧
+      (0 : ENNReal) < μ {ω | ↑c < Telescopic.meetingTime L W ω} ∧
+        μ {ω | ↑c < Telescopic.meetingTime L W ω} < (1 : ENNReal) ∧
+          (∀ (t : ℕ),
+              Telescopic.variation (Telescopic.chainLaw MeasureTheory.volume Telescopic.Example.tiltStep t)
+                  Telescopic.Example.tiltLaw ≤
+                ∑' (j : ℕ), μ {ω | ↑(t + (j + (1 : ℕ)) * L) < Telescopic.meetingTime L W ω}) ∧
+            (∀ (t : ℕ),
+                edist
+                    (∫ (u : ↑unitInterval), ↑u ∂Telescopic.chainLaw MeasureTheory.volume Telescopic.Example.tiltStep t)
+                    (∫ (u : ↑unitInterval), ↑u ∂Telescopic.Example.tiltLaw) ≤
+                  ∑' (j : ℕ),
+                    ∫⁻ (ω : ℕ → ↑unitInterval × ↑unitInterval),
+                      edist (W (t + (j + (1 : ℕ)) * L) ω).1 (W (t + (j + (1 : ℕ)) * L) ω).2 ∂μ) ∧
+              edist (∫ (ω : ℕ → ↑unitInterval × ↑unitInterval), Telescopic.cappedEstimate S L c W (fun u => ↑u) ω ∂μ)
+                    (∫ (u : ↑unitInterval), ↑u ∂Telescopic.Example.tiltLaw) ≤
+                  (2 : ENNReal) * ∑' (j : ℕ), μ {ω | ↑(c + j * L) < Telescopic.meetingTime L W ω} ∧
+                |∫ (ω : ℕ → ↑unitInterval × ↑unitInterval),
+                        Telescopic.replicateEstimate S L W (fun u => ↑u)
+                          ω ∂μ[|{ω | Telescopic.meetingTime L W ω ≤ ↑c}] -
+                      ∫ (u : ↑unitInterval), ↑u ∂Telescopic.Example.tiltLaw| ≤
+                  √(ProbabilityTheory.variance (Telescopic.replicateEstimate S L W fun u => ↑u) μ) *
+                    √(μ.real {ω | ↑c < Telescopic.meetingTime L W ω} / μ.real {ω | Telescopic.meetingTime L W ω ≤ ↑c})
+```
+
+Rests on: `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.Example.tiltStep`, `Telescopic.independence`, `Telescopic.metropolis`, `Telescopic.moved`, `Telescopic.settle`, `Telescopic.Example.tilt`, `Telescopic.Example.tiltPair`, `Telescopic.sharedIndependence`, `Telescopic.coupledMetropolis`, `Telescopic.sharedUniform`, `Telescopic.both`, `Telescopic.common`, `Telescopic.meetingTime`, `Telescopic.variation`, `Telescopic.chainLaw`, `Telescopic.Example.tiltLaw`, `Telescopic.cappedEstimate`, `Telescopic.estimate`, `Telescopic.lagCount`, `Telescopic.lagDiff`, `Telescopic.pathX`, `Telescopic.pathY`, `Telescopic.replicateEstimate`
+
+### `Telescopic.Example.flipChain`
+<!-- Telescopic.Example.flipChain | 9366471292312761471 | 14940230034233624461 -->
+
+The chain on two states that changes its state with probability `δ`.
+
+```lean
+Telescopic.Example.flipChain (δ : ↑unitInterval) : ProbabilityTheory.Kernel Bool Bool :=
+  ProbabilityTheory.Kernel.ofFunOfCountable fun b =>
+  MeasureTheory.Measure.map (fun u => if u < δ then !b else b) MeasureTheory.volume
+```
+
+### `Telescopic.Example.coin`
+<!-- Telescopic.Example.coin | 4370064259718370123 | 18286585259385404604 -->
+
+The uniform law on two states.
+
+```lean
+Telescopic.Example.coin : MeasureTheory.Measure Bool :=
+  (1 / 2 : ENNReal) • MeasureTheory.Measure.dirac true + (1 / 2 : ENNReal) • MeasureTheory.Measure.dirac false
+```
+
+### `Telescopic.Example.exists_slow_chain`
+<!-- Telescopic.Example.exists_slow_chain | 4759090840708002978 | 11917190417806968682 -->
+
+An example of a slow chain. Two chains on two states start independently and uniformly, and each
+changes its state with probability `δ` at every step. For every coupling, one of which moves the
+chains independently, there is a replicate. The probability that its pair has not met `n` steps
+after the lag is at least `1 / 2 - δ (2 n + L)`.
+
+```lean
+Telescopic.Example.exists_slow_chain (δ : ↑unitInterval) {Q : ProbabilityTheory.Kernel (Bool × Bool) (Bool × Bool)}
+  [ProbabilityTheory.IsMarkovKernel Q] (hQ : Telescopic.IsCoupling (Telescopic.Example.flipChain δ) Q) (L : ℕ) :
+  ∃ μ,
+    (Telescopic.IsReplicate (Telescopic.Example.flipChain δ) Q Telescopic.Example.coin L μ fun t ω => ω t) ∧
+      MeasureTheory.Measure.map (fun ω => ω (0 : ℕ)) μ = Telescopic.Example.coin.prod Telescopic.Example.coin ∧
+        ∀ (n : ℕ),
+          (1 / 2 : ENNReal) ≤
+            μ {ω | ↑(n + L) < Telescopic.meetingTime L (fun t ω => ω t) ω} +
+              ENNReal.ofReal ↑δ * ((2 : ENNReal) * ↑n + ↑L)
+```
+
+Rests on: `Telescopic.IsCoupling`, `Telescopic.Example.flipChain`, `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.Example.coin`, `Telescopic.meetingTime`

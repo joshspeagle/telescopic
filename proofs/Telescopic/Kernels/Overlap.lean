@@ -6,7 +6,8 @@ import Mathlib.MeasureTheory.Measure.WithDensity
 Two draws with given laws `P` and `Q` can be equal with a probability of at most the overlap of `P`
 and `Q`. This file defines the overlap for any two measures, proves this bound (the coupling
 inequality), and computes the overlap of two laws with densities as the integral of the smaller
-density. A coupling that attains the bound is called maximal.
+density. A coupling that attains the bound is called maximal. One minus the overlap is the total
+variation distance.
 
 It leaves out the existence of a maximal coupling of two arbitrary laws. `Reflection.lean` gives one
 for two Gaussians with a shared covariance.
@@ -86,11 +87,18 @@ theorem overlap_withDensity (μ : Measure B) {p q : B → ℝ≥0∞} (hp : Meas
     exact add_le_add (lintegral_mono fun x => min_le_left _ _)
       (lintegral_mono fun x => min_le_right _ _)
 
-/-- For a probability measure `P`, one minus the overlap is the supremum of `P t - Q t` over the
-measurable sets `t`. When `Q` is one too, this is their total variation distance. -/
+/-- The total variation distance between two probability measures, in `[0, 1]`: the largest amount
+by which the probability of a set under `P` exceeds that under `Q`. -/
+noncomputable def variation (P Q : Measure B) : ℝ≥0∞ :=
+  ⨆ t, ⨆ (_ : MeasurableSet t), P t - Q t
+
+theorem sub_le_variation {P Q : Measure B} {t : Set B} (ht : MeasurableSet t) :
+    P t - Q t ≤ variation P Q := le_iSup₂ (f := fun t (_ : MeasurableSet t) => P t - Q t) t ht
+
+/-- One minus the overlap of two laws is their total variation distance. -/
 theorem one_sub_overlap (P Q : Measure B) [IsProbabilityMeasure P] :
-    1 - overlap P Q = ⨆ t, ⨆ (_ : MeasurableSet t), P t - Q t := by
-  simp only [overlap, ENNReal.sub_iInf]
+    1 - overlap P Q = variation P Q := by
+  simp only [variation, overlap, ENNReal.sub_iInf]
   rw [← compl_surjective.iSup_comp]
   refine iSup_congr fun t => iSup_congr_Prop MeasurableSet.compl_iff fun ht => ?_
   rw [compl_compl, ← tsub_tsub, prob_compl_eq_one_sub ht,

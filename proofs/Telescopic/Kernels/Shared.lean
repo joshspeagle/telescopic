@@ -40,6 +40,14 @@ theorem faithful_independence [MeasurableEq X] [SFinite ν] (hr : Measurable r) 
 
 variable [IsProbabilityMeasure ν]
 
+theorem isMarkovKernel_independence (hr : Measurable r) : IsMarkovKernel (independence ν r) :=
+  isMarkovKernel_metropolis _ measurable_snd hr
+
+theorem isMarkovKernel_sharedIndependence (hr : Measurable r) :
+    IsMarkovKernel (sharedIndependence ν r) :=
+  have := isMarkovKernel_independence (ν := ν) hr
+  (couples_independence hr).isMarkovKernel
+
 /-- From the states `x` and `y`, both chains accept the shared proposal, and so are equal after the
 step, with probability at least `∫ min(1, r (x, v), r (y, v)) dν(v)`. -/
 theorem le_sharedIndependence [MeasurableEq X] (hr : Measurable r) (x y : X) :

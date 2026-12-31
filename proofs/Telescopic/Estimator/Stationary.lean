@@ -72,21 +72,25 @@ variable {Ω Ω' F : Type*} [MeasurableSpace Ω] [MeasurableSpace Ω'] [NormedAd
 
 namespace IsReplicate
 
+omit [IsProbabilityMeasure π] in
+/-- At each time up to the lag, the two states of a pair with independent initial states are
+independent, and the second has the law `π₀`. -/
+theorem map_eq_prod (hW : IsReplicate P Q π₀ L μ W) (hind : μ.map (W 0) = π₀.prod π₀) {t : ℕ}
+    (ht : t ≤ L) : μ.map (W t) = (chainLaw π₀ P t).prod π₀ := by
+  induction t with
+  | zero => exact hind
+  | succ t ih =>
+    rw [hW.map_succ, ih (by omega), laneStep, ite_eq_left (by omega : t < L), chainLaw,
+      Measure.prod_comp_left]
+
 /-- After the lag, the law of a pair is at most `B ^ 2` times the law of a pair without a lag whose
 chains start independently from the target. -/
 theorem map_le_pairLaw (hW : IsReplicate P Q π₀ L μ W) (hind : μ.map (W 0) = π₀.prod π₀)
     (hπ : P ∘ₘ π = π) {B : ℝ≥0∞} (hB : π₀ ≤ B • π) (n : ℕ) :
     μ.map (W (n + L)) ≤ (B * B) • pairLaw P Q (π.prod π) n := by
-  have hstart : ∀ t ≤ L, μ.map (W t) = (chainLaw π₀ P t).prod π₀ := by
-    intro t ht
-    induction t with
-    | zero => exact hind
-    | succ t ih =>
-      rw [hW.map_succ, ih (by omega), laneStep, ite_eq_left (by omega : t < L), chainLaw,
-        Measure.prod_comp_left]
   induction n with
   | zero =>
-    rw [zero_add, hstart L le_rfl]
+    rw [zero_add, hW.map_eq_prod hind le_rfl]
     refine (Measure.prod_mono (chainLaw_le_smul hπ hB L) hB).trans ?_
     rw [Measure.prod_smul_left, Measure.prod_smul_right, smul_smul]; rfl
   | succ n ih =>

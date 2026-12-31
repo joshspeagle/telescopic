@@ -78,6 +78,31 @@ theorem lagDiff_eq {t : ℕ} (ht : L ≤ t) (h : E → F) :
     lagDiff L (pathX W ω) (pathY L W ω) h t = h (W t ω).1 - h (W t ω).2 := by
   simp only [lagDiff, pathX, pathY, Nat.sub_add_cancel ht]
 
+theorem singleTime_eq_sum_range (hL : 1 ≤ L) (h : E → F) {l T n : ℕ}
+    (hn : ∀ j, l + j * L < T → j ≤ n)
+    (heq : ∀ j ≤ n, L ≤ l + j * L → T ≤ l + j * L → (W (l + j * L) ω).1 = (W (l + j * L) ω).2) :
+    singleTime L T (pathX W ω) (pathY L W ω) h l = h (W l ω).1 +
+      ∑ j ∈ range n, (h (W (l + (j + 1) * L) ω).1 - h (W (l + (j + 1) * L) ω).2) := by
+  have hle : ∀ j, 1 ≤ j → L ≤ l + j * L := fun j hj =>
+    (Nat.le_mul_of_pos_left L hj).trans (Nat.le_add_left _ l)
+  rw [singleTime]
+  congr 1
+  calc ∑ j ∈ (Icc 1 T).filter (fun j => l + j * L < T),
+          lagDiff L (pathX W ω) (pathY L W ω) h (l + j * L)
+      = ∑ j ∈ (Icc 1 T).filter (fun j => l + j * L < T),
+          (h (W (l + j * L) ω).1 - h (W (l + j * L) ω).2) :=
+        sum_congr rfl fun j hj => lagDiff_eq (hle j (mem_Icc.1 (mem_filter.1 hj).1).1) h
+    _ = ∑ j ∈ Icc 1 n, (h (W (l + j * L) ω).1 - h (W (l + j * L) ω).2) := by
+        refine sum_subset (fun j hj => ?_) fun j hj hj' => ?_
+        · simp only [mem_filter, mem_Icc] at hj ⊢
+          exact ⟨hj.1.1, hn j hj.2⟩
+        · simp only [mem_filter, mem_Icc] at hj hj'
+          have := Nat.le_mul_of_pos_right j hL
+          rw [heq j hj.2 (hle j hj.1) (by omega), sub_self]
+    _ = _ := by
+        rw [range_eq_Ico, sum_Ico_add' (fun j => h (W (l + j * L) ω).1 - h (W (l + j * L) ω).2)]
+        rfl
+
 /-- On a path that meets and stays together, the partial sums of the telescoping series are equal
 to `H_l` from the meeting time on. -/
 theorem singleTime_eq_partialSum (hL : 1 ≤ L)
@@ -86,40 +111,19 @@ theorem singleTime_eq_partialSum (hL : 1 ≤ L)
     singleTime L (meetingTime L W ω).toNat (pathX W ω) (pathY L W ω) h l =
       h (W l ω).1 +
         ∑ j ∈ range n, (h (W (l + (j + 1) * L) ω).1 - h (W (l + (j + 1) * L) ω).2) := by
-  have hz : ∀ t, L ≤ t → (meetingTime L W ω).toNat ≤ t → h (W t ω).1 - h (W t ω).2 = 0 := by
-    intro t _ ht
-    rw [eq_of_meetingTime_le hf (t := t) (by rw [← ENat.natCast_toNat hτ]; exact Nat.cast_le.2 ht),
-      sub_self]
-  generalize (meetingTime L W ω).toNat = T at *
-  rw [singleTime]
-  congr 1
-  calc ∑ j ∈ (Icc 1 T).filter (fun j => l + j * L < T),
-          lagDiff L (pathX W ω) (pathY L W ω) h (l + j * L)
-      = ∑ j ∈ (Icc 1 T).filter (fun j => l + j * L < T),
-          (h (W (l + j * L) ω).1 - h (W (l + j * L) ω).2) := by
-        refine sum_congr rfl fun j hj => lagDiff_eq ?_ h
-        simp only [mem_filter, mem_Icc] at hj
-        have : 1 * L ≤ j * L := Nat.mul_le_mul_right L hj.1.1
-        omega
-    _ = ∑ j ∈ Icc 1 n, (h (W (l + j * L) ω).1 - h (W (l + j * L) ω).2) := by
-        refine sum_subset ?_ ?_
-        · intro j hj
-          simp only [mem_filter, mem_Icc] at hj ⊢
-          omega
-        · intro j hj hj'
-          simp only [mem_filter, mem_Icc, not_and, not_lt] at hj hj'
-          have : 1 * L ≤ j * L := Nat.mul_le_mul_right L hj.1
-          refine hz _ (by omega) ?_
-          by_cases hjT : j ≤ T
-          · exact hj' ⟨hj.1, hjT⟩
-          · have := Nat.le_mul_of_pos_right j hL; omega
-    _ = _ := by
-        rw [range_eq_Ico, sum_Ico_add' (fun j => h (W (l + j * L) ω).1 - h (W (l + j * L) ω).2)]
-        rfl
+  refine singleTime_eq_sum_range hL h (fun j hj => ?_) fun j _ _ hj =>
+    eq_of_meetingTime_le hf (ENat.natCast_toNat hτ ▸ Nat.cast_le.2 hj)
+  have := Nat.le_mul_of_pos_right j hL
+  omega
 
 end Paths
 
 section Series
+
+theorem tendsto_add_mul {L : ℕ} (hL : 1 ≤ L) (t : ℕ) :
+    Tendsto (fun n => t + n * L) atTop atTop :=
+  tendsto_atTop_mono (fun n => (Nat.le_mul_of_pos_right n hL).trans (Nat.le_add_left _ t))
+    tendsto_id
 
 theorem exponent_pos {p q : ℝ≥0∞} (hq : 1 ≤ q) (hqp : q < p) :
     0 < 1 / q.toReal - 1 / p.toReal := by
@@ -373,8 +377,7 @@ theorem singleTime_memLp_and_integral (hQ : IsCoupling P Q) (hW : IsReplicate P 
     (hW.tsum_eLpNorm_lagDiff_ne_top hQ hL hq hqp.le hM hmom htail l) heventually
   refine ⟨hmem, tendsto_nhds_unique hmean (Tendsto.congr
     (fun n => (hW.integral_partialSum hQ (fun t => (memh t).integrable hp) l n).symm) ?_)⟩
-  exact hlim.comp (tendsto_atTop_mono (fun n => (Nat.le_mul_of_pos_right n hL).trans
-    (Nat.le_add_left _ l)) tendsto_id)
+  exact hlim.comp (tendsto_add_mul hL l)
 
 /-- **The estimate of a replicate is unbiased, with finite moments.** Let the coupling preserve the
 law of each chain, let `1 ≤ q < p`, where `p` can be `∞`, and suppose that
