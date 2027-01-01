@@ -72,7 +72,7 @@ Control variates help most for smooth functions of the state, such as moments, o
 targets close to Gaussian, where $h$ is close to the span of the Stein terms, and with
 many more replicates than coefficients. They help little for a function that is far
 from that span, such as a probability of a small region. Where the error comes from a
-few replicates with heavy tails, which the `variance` and `tail` warnings report, no
+few replicates with heavy tails, which the `variance` note and the `tail` warning report, no
 linear adjustment removes it, and the plain estimate is the safer choice.
 
 The Stein terms have expectation 0 only when the density goes to 0 at the edge of its
@@ -90,17 +90,18 @@ kernels correct for it, so the chains and the plain estimates keep the right tar
 the control variates do not. For a standard normal density whose gradient is that of
 $\mathcal N(0.01, 1)$, they move every replicate's mean to 0.01, with an error bar of 0.
 
-So a run with enough replicates for control variates first checks the gradient. It draws 128
-lines, each between states of two chains that it runs for `k` steps and more, and compares
-the change of the log-density along each with the integral of the gradient
+So a run with enough replicates for control variates first checks the gradient. It draws 16
+lines, each between two draws of the initial distribution that the replicates start from,
+and compares the change of the log-density along each with the integral of the gradient
 ({class}`~telescopic.diagnostics.LineCheck`). Without a jump and with the right gradient the
-two agree on every line. Where they do not, the estimates are plain. They are also plain
-where the check cannot tell, as with so many kinks that the integral does not settle. A
-passed check shows that no jump and no error was found along these lines. It can miss a jump
-far out. One that cuts off 2% of the target's mass shows with probability 0.994, one that
-cuts off 1% with probability 0.92, and one that cuts off 0.1% with probability 0.23. A jump
-that it missed moves the estimate by a small amount, which the smaller error bar does not
-show. `control_variates=False` gives the plain estimate, whose error bar does not rest on
+two agree on every line. Where the two differ by more than the error of the comparison, the
+estimates are plain, and where they also differ by more than 0.01 nats the run warns. The
+estimates are also plain where a line meets a density of 0 or a gradient that is not finite,
+and where more than half of the lines are too rough to compare. A passed check shows that no jump and no error was found
+along these lines. A jump that cuts off 10% of the mass of the initial distribution shows
+with probability 0.96, one that cuts off 5% with probability 0.80, and one that cuts off 2%
+with probability 0.47. A jump that it missed moves the estimate, which the smaller error bar
+does not show. `control_variates=False` gives the plain estimate, whose error bar does not rest on
 the condition. The choice comes before the replicates and does not depend on them, which
 keeps the estimate unbiased where the density is positive everywhere
 ([When the Stein terms have mean 0](../theory.md#when-the-stein-terms-have-mean-0)).

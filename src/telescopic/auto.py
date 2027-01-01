@@ -20,6 +20,7 @@ from telescopic._random import (
 )
 from telescopic._strategies import BLOCK_STREAM, MASS_STREAM, _Choice
 from telescopic._types import Distribution, FloatArray, Seed, flag, integer
+from telescopic._warmup import CHAINS as WARM_CHAINS
 from telescopic.initial import as_initial
 from telescopic.kernels import (
     Kernel,
@@ -40,7 +41,7 @@ from telescopic.tuning import (
 from telescopic.warnings import ConvergenceWarning, InputWarning, warn
 from telescopic.warps import (
     _detect_gaussian_block,
-    detect_exponential_warp,
+    _find_exponential_warp,
     detect_polynomial_shear,
 )
 from telescopic.warps.pullback import _PullbackTarget
@@ -60,9 +61,7 @@ SMALL_MASS = 10.0
 MASS_DRAWS = 500
 # A mode found where the variance of the draws exceeds 1e7 times the Laplace variance
 # along a direction, each coordinate scaled by the draws' standard deviation, is a
-# funnel's neck where the probes find a funnel (#220's singular-neck test). One whose
-# Laplace variance exceeds 1e7 times the squared width of the density itself is too flat
-# for a Laplace fit (#256).
+# funnel's neck where the probes find a funnel (#220's singular-neck test).
 NECK_CURVATURE = 1e7
 
 
@@ -82,10 +81,7 @@ class Auto(Kernel):
        independence proposal (0.15) run through the
        :class:`~telescopic.warps.GaussianBlockWarp`, as a
        :class:`~telescopic.warps.Pullback`.
-    3. ``"warped_exponential"``: otherwise in 2 or more dimensions, when
-       :func:`~telescopic.warps.detect_exponential_warp` finds a funnel's exponential
-       scaling at the draws, the same mixture through that warp.
-    4. ``"warped_laplace"``: otherwise in 2 or more dimensions, when the mode search finds
+    3. ``"warped_laplace"``: otherwise in 2 or more dimensions, when the mode search finds
        no mode, or one whose Gaussian fits the target poorly, and
        :func:`~telescopic.warps.detect_laplace_block_warp` finds one to three coordinates
        given which the others are close to Gaussian, as the scales of a hierarchical model
@@ -93,26 +89,37 @@ class Auto(Kernel):
        weight 0.5 each, run through the :class:`~telescopic.warps.LaplaceBlockWarp`. Where
        fewer than half of the draws of its fit are effective, a tenth of the steps are those
        of :class:`~telescopic.kernels.HMC` without the warp.
+    4. ``"warped_exponential"``: otherwise in 2 or more dimensions, when the mode search finds
+       no mode, or one whose Gaussian fits the target poorly, and
+       :func:`~telescopic.warps.detect_exponential_warp` finds one funnel's exponential
+       scaling at the draws, and no scale beside it, the mixture of ``"warped_block"``
+       through that warp.
     5. ``"warped_shear"``: otherwise in 2 or more dimensions, when the target has one mode
        and :func:`~telescopic.warps.detect_polynomial_shear` finds a curved ridge there,
        the mixture of ``"warped_block"``, with weights 0.85 and 0.15, through the shear. A
-       ridge whose Gaussian fits poorly can already have taken strategy 4.
+       ridge whose Gaussian fits poorly can already have taken strategy 3.
     6. ``"multimodal"``: with several modes, a mixture of MALA with the Laplace
        covariance of the mode of largest mass (weight 0.55) and an independence
        proposal over all the modes
-       (:meth:`~telescopic.kernels.MixtureStudentT.from_modes`, weight 0.45).
+       (:meth:`~telescopic.kernels.MixtureStudentT.from_modes`, weight 0.45). Where a
+       funnel's exponential scaling is found beside them, half of the steps are those
+       of the kernel through its warp, which reaches the funnel's neck, and the start is that
+       of warmup chains of both. So it is
+       with one mode beside a neck, and with one whose Gaussian has an effective share below
+       0.2 where that warp leaves out a second scale.
     7. ``"unimodal"``: with one mode, MALA with its Laplace covariance, mixed up to 8
        dimensions with a Student-:math:`t_4` independence proposal at the mode.
-    8. ``"pilot"``: with no warp and no mode, trajectories of
+    8. ``"pilot"``: with no warp, and no mode whose Gaussian is the target's shape,
+       trajectories of
        :class:`~telescopic.kernels.HMC` of length about 0.5 and 1 in whitened coordinates
        (weight 0.34 each), MALA (0.17) and an independence proposal (0.15), tuned on
        Hamiltonian chains that start where a warm-up of such chains ended. The step sizes are
        small, for acceptance rates of 0.95 and 0.9, so that a chain still moves where the
        target is steep. Where a trajectory would take more than 128 leapfrog steps, as at an
        undeclared edge of the support, the mixture is MALA (0.85) and the independence
-       proposal (0.15), tuned on adaptive Metropolis chains, and a note says so. Before, the
-       Laplace block is looked for again from the states of the warm-up, with one to four
-       coordinates that set the scale of the others, and the strategy is
+       proposal (0.15), tuned on adaptive Metropolis chains, and a note says so. Before
+       this kernel is tuned, the Laplace block is looked for again from the states of the
+       warm-up, with one to four coordinates that set the scale of the others, and the strategy is
        ``"warped_laplace"`` when one is found.
 
     The modes are those of :func:`~telescopic.tuning.find_modes` from the draws of
@@ -152,10 +159,11 @@ class Auto(Kernel):
     times larger for that Gaussian, or :math:`e^3` times where its share is at most 0.2. The
     points where the mode search ended also serve to look for a second mode of the block.
 
-    The warm-up runs where neither a warp nor a mode is found. From the first draws of
-    :math:`\pi_0`, 16 uncoupled chains of Hamiltonian Monte Carlo run for 320 iterations of 1
-    to 32 leapfrog steps each, and adapt their step sizes and a shared diagonal metric. The
-    number of iterations is doubled, up to 2,560, while the median log-density of most chains
+    The warm-up runs where no warp is found, and no mode or one whose Gaussian is not the
+    target's shape. From the modes given, if any, and the first draws of :math:`\pi_0`, 16
+    uncoupled chains of Hamiltonian Monte Carlo run for 320 iterations of 1 to 32 leapfrog
+    steps each, and adapt their step sizes and a shared diagonal metric. The number of
+    iterations is doubled, up to 2,560, while the median log-density of most chains
     is higher over the last quarter of them than over the quarter before it. A block close to
     Gaussian is then looked for from their later states. Its warp is used when at least half of
     1,024 independent draws of its fit are effective, or, where pairs of ``"pilot"`` do not
@@ -166,11 +174,10 @@ class Auto(Kernel):
     high as another's. In one dimension, and with
     ``detect_warps=False``, ``"pilot"`` is used without this search.
 
-    The Laplace fit of ``"unimodal"`` and ``"multimodal"`` is checked with 32 such chains
-    from the fitted start. Where some of them do not move in their last 19 steps, or the step
-    size cannot be tuned, the fit of ``"unimodal"`` is not the target's shape: the kernel is
-    then the mixture of the warped strategies, without a warp, tuned on adaptive Metropolis
-    pilot chains, with a start from its own 32 chains.
+    The Laplace fit of ``"unimodal"`` and ``"multimodal"`` is checked with 32
+    uncoupled chains of its kernel, run for 25 steps from the fitted start. Where some of them
+    do not move in their last 19 steps, or the step size cannot be tuned, the fit of
+    ``"unimodal"`` is not the target's shape, and the warm-up follows.
 
     In every other case the chains that do not move are left out of the start, since pairs
     that start where the tuned step is almost never accepted do not meet; for
@@ -179,15 +186,16 @@ class Auto(Kernel):
     density at one of them is as high as at some chain that moved: they may sit in a region
     with mass that the kernel rarely visits.
 
-    When a strategy fails, it falls back and emits an
-    :class:`~telescopic.warnings.InputWarning` naming the strategy it uses instead: a warp
-    that maps a draw of :math:`\pi_0` to a point that is not finite gives way to the mode
-    search; a found mode along some direction of which the variance of the draws exceeds
-    :math:`10^7` times the Laplace variance, each coordinate scaled by the draws' standard
-    deviation, where the gradient probes also find a funnel, is dropped as a funnel's neck;
-    one is dropped as too flat for its Laplace start where the log-density falls by more
-    than 0.5 within :math:`10^{-3.5}` Laplace standard deviations along an axis; and a mode
-    search left with no mode, with none given and no warp found, gives way to ``"pilot"``.
+    When a strategy that it chose fails, as through a warp that maps a draw of :math:`\pi_0`
+    to a point that is not finite, it goes on to the next and emits an
+    :class:`~telescopic.warnings.InputWarning` naming the strategy it uses instead. A mode
+    found is dropped as a funnel's neck, with a note, or with a
+    :class:`~telescopic.warnings.ConvergenceWarning` where no warp is then used. Such
+    a mode is one where the gradient probes find a funnel and the variance of the draws along
+    some direction exceeds :math:`10^7` times the Laplace variance, each coordinate scaled by the draws' standard deviation. A search left with no mode
+    is a note, since a warp or the warm-up serves. Where more than half of the
+    optimizations ended at no mode and the strategy uses the modes found, a
+    :class:`~telescopic.warnings.ConvergenceWarning` says so.
     A Gaussian block whose warp the detector refuses because more than :math:`10^{-6}` of
     the driver's mass lies beyond its grid's refined cells warns too, with a
     :class:`~telescopic.warnings.ConvergenceWarning` from
@@ -217,7 +225,8 @@ class Auto(Kernel):
         :math:`e^{-(10 + d)}` of the largest, at a cost of 500 log-density evaluations per mode.
     detect_warps : bool
         Whether to look for a Gaussian block, an exponential, a Laplace block or a shear
-        warp. The first three are looked for only when no modes are given. With ``lower``
+        warp. The first three are looked for only when no modes are given, except
+        for a Laplace block from the states of a warm-up. With ``lower``
         or ``upper`` they are looked for on the unbounded scale.
 
     Notes
@@ -242,7 +251,8 @@ class Auto(Kernel):
     adds its own. The kernel's tuning follows: for ``"warped_block"``,
     ``"warped_laplace"``, ``"unimodal"`` whose fit passes its check and ``"multimodal"``,
     the 1000 steps of dual averaging on 4 chains, after an adaptive Metropolis pilot where
-    ``"warped_laplace"`` refits a block found after a warm-up; for ``"pilot"``, one to four
+    ``"warped_laplace"`` refits a block found after a warm-up, and one through the warp of a
+    funnel beside ``"multimodal"``; for ``"pilot"``, one to four
     rounds of 200 steps of 32 Hamiltonian chains, most often one or two, with dual averaging
     before each and for the two step sizes of its kernel; otherwise the kernel's own
     ``tune``, whose adaptive Metropolis pilot runs rounds of
@@ -364,6 +374,17 @@ class Auto(Kernel):
             message = f"the automatic mode {reasons}; it uses the {strategy} strategy"
             warn(message, InputWarning)
             notes.append(message)
+        if choice.missed and strategy in ("unimodal", "multimodal", "warped_shear"):
+            warn(
+                f"the automatic mode uses the {strategy} strategy: {choice.missed}",
+                ConvergenceWarning,
+            )
+        if choice.neck and not strategy.startswith("warped"):
+            warn(
+                f"the automatic mode uses the {strategy} strategy without a warp: {choice.neck}, "
+                "and estimates without one can miss the neck's mass",
+                ConvergenceWarning,
+            )
         notes.append(
             f"choosing and tuning cost {target.n_log_prob - counts[0]:,} log-density and "
             f"{target.n_grad - counts[1]:,} gradient evaluations"
@@ -388,7 +409,8 @@ class Auto(Kernel):
         d = draws.shape[1]
         self.check_ndim(d)
         points = draws[: min(16, max(8, 2 * d))]
-        if self.detect_warps and self.modes is None and d >= 2:
+        seeks = self.detect_warps and d >= 2
+        if seeks and self.modes is None:
             generator = replicate_generator(choice.plan_root, TUNING, BLOCK_STREAM)
             block, reason, choice.marginal = _detect_gaussian_block(target, points, generator)
             if block is None:
@@ -403,29 +425,29 @@ class Auto(Kernel):
                 warped = choice.warped(block, np.zeros(d), points, cov=np.eye(d))
                 if warped is not None:
                     return (*warped, "warped_block")
-            warp = detect_exponential_warp(target, points)
-            if warp is not None:
-                warped = choice.warped(warp, warp.shifts, points)
-                if warped is not None:
-                    notes.append(f"found {warp!r} from gradient probes at {len(points)} draws")
-                    return (*warped, "warped_exponential")
         found = self._modes(choice, dist, points, len(draws))
-        if self.detect_warps and self.modes is None and d >= 2:
-            plan = choice.laplace_block(found, points)
+        funnel = None
+        if seeks and self.modes is None:
+            plan, funnel = choice.scales(found, points)
             if plan is not None:
                 return plan
-        if found is None:
-            return choice.after_warm_up(draws, self.detect_warps and d >= 2)
-        modes, covs = found
-        if self.detect_warps and len(modes) == 1 and d >= 2:
-            shear = detect_polynomial_shear(target, modes[0], np.linalg.inv(covs[0]), covs[0])
-            if shear is not None:
-                center = shear.x_to_u(modes[:1])[0]
-                warped = choice.warped(shear, center, points)
-                if warped is not None:
-                    notes.append(f"found {shear!r} from gradient probes at the mode")
-                    return (*warped, "warped_shear")
-        return choice.laplace(modes, covs)
+        if found is not None:
+            modes, covs = found
+            if seeks and len(modes) == 1 and funnel is None:
+                shear = detect_polynomial_shear(target, modes[0], np.linalg.inv(covs[0]), covs[0])
+                if shear is not None:
+                    center = shear.x_to_u(modes[:1])[0]
+                    warped = choice.warped(shear, center, points)
+                    if warped is not None:
+                        notes.append(f"found {shear!r} from gradient probes at the mode")
+                        return (*warped, "warped_shear")
+            plan = choice.laplace(modes, covs, points, funnel)
+            if plan is not None:
+                return plan
+        if self.modes is not None:  # the draws may lie far from the mode given
+            near = self.modes[np.arange(WARM_CHAINS // 2) % len(self.modes)]
+            draws = np.concatenate([near, draws])
+        return choice.after_warm_up(draws, seeks)
 
     def _modes(
         self, choice: _Choice, dist: Distribution, points: FloatArray, n_starts: int
@@ -446,7 +468,15 @@ class Auto(Kernel):
         try:
             optima = _climb_from(target, _mode_starts(dist, choice.plan_root))
             choice.ends = np.array([*optima.modes, *optima.rejected])
-            found, found_covs = optima.kept(self.max_modes)
+            missed = optima.missed()
+            if missed:
+                if not optima.modes:
+                    missed = f"the search found no mode: {missed}"
+                notes.append(missed)
+                if optima.n_far() > optima.n_starts / 2:
+                    choice.missed = missed
+            if optima.modes:
+                found, found_covs = optima.kept(self.max_modes)
             beyond = [x for x in optima.modes if not (found == x).all(axis=1).any()]
             if beyond:  # kept has warned of them
                 notes.append(
@@ -454,42 +484,28 @@ class Auto(Kernel):
                     f"{self.max_modes}"
                 )
         except ValueError as error:
-            if not given:
-                reason = f"found no mode ({error})"
-                choice.fallbacks.append(reason)
-                if choice.ends is not None:  # the search ended, at no mode
-                    choice.modeless.append(reason)
-                return None
-            notes.append(f"the search found no mode ({error})")
-        # A funnel's neck is a true local maximum of extreme curvature; centering there
-        # leaves the chains in the neck. The curvature alone would also drop a narrow
-        # Gaussian mode, so the gradient probes must find the funnel too. A mode of
-        # near-zero curvature, as at the mode of exp(-|x|^4), has a Laplace covariance
-        # so wide that a start fitted there never meets.
+            choice.fallbacks.append(f"found no mode, since the search raised: {error}")
+        if not given and not len(found):
+            return None
+        # A funnel's neck is a true local maximum of extreme curvature, whose chains can move
+        # there and never leave it. The curvature alone would also drop a narrow Gaussian mode,
+        # so the gradient probes must find a funnel too.
         scales = np.std(points, axis=0)
         scaled = np.linalg.inv(found_covs) * np.outer(scales, scales)
         neck = np.linalg.eigvalsh(scaled)[:, -1] > NECK_CURVATURE
-        flat = np.array(
-            [_is_flat(target, x, cov) for x, cov in zip(found, found_covs, strict=True)],
-            dtype=bool,
-        )
-        if neck.any() and detect_exponential_warp(target, points) is None:
-            neck[:] = False
-        for dropped, kind in (
-            (neck, "extreme curvature, a funnel's neck"),
-            (flat, "near-zero curvature"),
-        ):
-            if dropped.any():
-                reason = (
-                    f"dropped {int(dropped.sum())} found mode{'' if dropped.sum() == 1 else 's'} "
-                    f"of {kind}"
+        if neck.any() and _find_exponential_warp(target, points)[0] is not None:
+            found, found_covs = found[~neck], found_covs[~neck]
+            choice.neck = (
+                f"dropped {int(neck.sum())} found mode{'' if neck.sum() == 1 else 's'} of extreme "
+                "curvature, a funnel's neck"
+            )
+            notes.append(choice.neck)
+            if not given and not len(found):
+                notes.append(
+                    "no mode is left; one whose basin holds no draw of the initial distribution "
+                    "is missed, often without a warning"
                 )
-                choice.fallbacks.append(reason)
-                if dropped is neck:
-                    choice.modeless.append(reason)
-        found, found_covs = found[~(neck | flat)], found_covs[~(neck | flat)]
-        if not given and not len(found):
-            return None
+                return None
         precisions = [np.linalg.inv(cov) for cov in covs]
         for x, cov in zip(found, found_covs, strict=True):
             precision = np.linalg.inv(cov)
@@ -541,8 +557,8 @@ class Auto(Kernel):
         skips_warps = self.detect_warps and self.modes is None and d >= 2 and len(order) > 1
         if skips_warps and log_mass[order[1]] < log_mass[order[0]] - SMALL_MASS:
             notes.append(
-                "with several modes no shear and no Laplace block warp is looked for, which can "
-                "cost efficiency; all kept but the first have a Laplace mass below "
+                "with several modes no shear and no Laplace block warp is looked for, which can cost "
+                "efficiency; all kept but the first have a Laplace mass below "
                 f"e^-{SMALL_MASS:g} of its mass, and where they hold no more than that, "
                 "Auto(max_modes=1) keeps the first alone and looks for these warps"
             )
@@ -597,16 +613,3 @@ def _starts(target: Target, dist: Distribution, plan_root: Any) -> FloatArray:
             "automatic mode probes has log-density -inf: draw it inside the support of the target"
         )
     return points[finite]
-
-
-def _is_flat(target: Target, mode: FloatArray, cov: FloatArray) -> bool:
-    # Whether the log-density has already dropped by the 0.5 of one standard deviation on
-    # both sides of the mode at 1 / sqrt(NECK_CURVATURE) of the Laplace standard deviation
-    # along a principal axis of the Laplace correlations. Neither the units of x nor the
-    # draws of the initial distribution enter.
-    sds = np.sqrt(np.diag(cov))
-    variances, axes = np.linalg.eigh(cov / np.outer(sds, sds))
-    offsets = (axes * np.sqrt(variances / NECK_CURVATURE)).T * sds
-    log_probs = target.log_prob(np.concatenate([mode[None, :], mode + offsets, mode - offsets]))
-    after, before = np.split(log_probs[0] - log_probs[1:], 2)
-    return bool((np.minimum(after, before) > 0.5).any())

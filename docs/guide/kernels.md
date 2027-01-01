@@ -583,7 +583,7 @@ result = sample(
 result.estimate(lambda x: x[:, 0] ** 2)
 ```
 
-A warning about the variance of the variance of $x_j$ can appear here: the variance of
+A note about the variance of the variance of $x_j$ can appear here: the variance of
 $x_j$ is $E[e^v] = e^{9/2}$, and its estimates are heavy-tailed on any funnel, whatever
 the kernel.
 
@@ -748,12 +748,12 @@ Auto first considers the applicable warp and mode-based strategies.
 |---|---|---|---|
 | `random_walk` | the target has no gradient | `RandomWalk` | the one given |
 | `warped_block` | in 2 or more dimensions, with no modes given, {func}`~telescopic.warps.detect_gaussian_block_warp` finds every coordinate but one jointly Gaussian given that one | `Pullback` of 0.85 MALA and 0.15 `Independence` | up to 640 warmup states of the tuned kernel |
-| `warped_exponential` | in 2 or more dimensions, with no modes given, {func}`~telescopic.warps.detect_exponential_warp` finds a funnel | the same, through the exponential warp | up to 640 warmup states of the tuned kernel |
 | `warped_laplace` | otherwise in 2 or more dimensions, with no modes given, the search finds no mode, or one whose Gaussian fits poorly, and {func}`~telescopic.warps.detect_laplace_block_warp` finds the others close to Gaussian given one to three coordinates; or, after a warm-up, a second search finds them close to Gaussian given one to four | `Pullback` of 0.5 MALA and 0.5 `Independence`, with a tenth of `HMC` without the warp where the fit is not close | up to 640 warmup states of the tuned kernel |
+| `warped_exponential` | otherwise in 2 or more dimensions, with no modes given, the search finds no mode, or one whose Gaussian fits poorly, and {func}`~telescopic.warps.detect_exponential_warp` finds one funnel and no scale beside it | `Pullback` of 0.85 MALA and 0.15 `Independence`, through the exponential warp | up to 640 warmup states of the tuned kernel |
 | `warped_shear` | otherwise in 2 or more dimensions, one mode, and {func}`~telescopic.warps.detect_polynomial_shear` finds a ridge there | `Pullback` of 0.85 MALA and 0.15 `Independence`, through the shear | up to 640 warmup states of the tuned kernel |
-| `multimodal` | several modes | 0.55 MALA with the Laplace covariance of the largest mode, 0.45 `Independence` with a `MixtureStudentT` over the modes | a Gaussian mixture over the modes, at 1.25 times their Laplace covariances |
-| `unimodal` | one mode | MALA with its Laplace covariance, mixed up to 8 dimensions with a Student-$t_4$ `Independence` at the mode | a Gaussian at the mode, at 1.3 times its Laplace covariance; or, where the Laplace fit is not the target's shape, 0.85 MALA and 0.15 `Independence`, and their warmup states |
-| `pilot` | no warp and no mode | 0.68 `HMC`, in trajectories of two lengths, 0.17 MALA and 0.15 `Independence`, tuned from the end of a warm-up of Hamiltonian chains | up to 640 warmup states of the tuned kernel |
+| `multimodal` | several modes, or one beside a funnel (below) | 0.55 MALA with the Laplace covariance of the largest mode, 0.45 `Independence` with a `MixtureStudentT` over the modes; beside a funnel, half of the steps through its exponential warp | a Gaussian mixture over the modes, at 1.25 times their Laplace covariances; beside a funnel, up to 640 warmup states |
+| `unimodal` | one mode, from whose Gaussian every warmup chain moves | MALA with its Laplace covariance, mixed up to 8 dimensions with a Student-$t_4$ `Independence` at the mode | a Gaussian at the mode, at 1.3 times its Laplace covariance |
+| `pilot` | no warp, and no mode whose Gaussian is the target's shape | 0.68 `HMC`, in trajectories of two lengths, 0.17 MALA and 0.15 `Independence`, tuned from the end of a warm-up of Hamiltonian chains | up to 640 warmup states of the tuned kernel |
 
 The strategy `warped_laplace` is for hierarchical models whose likelihood is not Gaussian,
 such as a logistic regression with random effects, and for models with two to four
@@ -766,15 +766,22 @@ mode's Gaussian, unless the warp misses mass that this Gaussian has. The mean of
 estimates the mass where the draws land. A warp whose mean weight is more than $e$ times
 smaller than that of the Gaussian is not used, or more than $e^3$ times smaller where the
 Gaussian's share is at most 0.2 and its mean weight is noisy. The notes give the drivers and
-the share, or why there is no warp. The mode search has run by then, and its warning that
-some optimizations ended at no mode can come before a good fit of the block. The share says
+the share, or why there is no warp. The share says
 nothing about a region that the fit does not reach, such as a mode that the search missed.
 
 A curved ridge with one mode, such as a banana, can take `warped_laplace` too, when the
 Gaussian at its mode fits poorly. The shear is tried after it.
 
+An exponential warp describes one funnel. Through it alone, the chains hardly reach another
+mode or the neck of a second funnel. So Auto looks for it after the modes and the scales. With
+several modes, or one mode beside a funnel's neck, it is used beside the kernel of the modes, in
+half of the steps. Where another coordinate scales one that it leaves out, as in a second
+funnel, it is used in this way too if the Gaussian at the mode hardly overlaps the target, and
+otherwise not. Pairs can then take thousands of steps to meet, where a mode of little mass or the
+neck of a deep funnel keeps a chain.
+
 The strategy `pilot` is for a target on which the draws of the initial distribution show
-neither a warp nor a mode. Auto first runs a
+neither a warp nor a mode whose Gaussian is the target's shape. Auto first runs a
 warm-up of 16 uncoupled Hamiltonian Monte Carlo chains from these draws, of 320 iterations
 with 1 to 32 leapfrog steps each. It costs about 84,000 gradient evaluations. While most of
 the chains still climb in log-density at the end, as where the scales of a target differ
@@ -809,15 +816,18 @@ distribution. `multimodal` and `unimodal` take the covariance from the Laplace f
 $\mathcal N(0, I)$ on the unwarped scale. Their `result.tuning` holds that
 covariance as `cov` and its center as `mean`. Its `acceptance`, `rhat`, `n_steps` and
 `initial_width` are `None`, so the warnings about disagreeing tuning chains and about a
-start far wider than the target do not run. The report of `pilot` describes its 32
+start far wider than the target do not run. Beside a funnel, `multimodal` also runs the
+adaptive Metropolis chains of the kernel through the warp, which its report leaves out. The
+report of `pilot` describes its 32
 Hamiltonian chains, with no `initial_width`. The other strategies tune on the
 {term}`tuning pilot`, as a named kernel does.
 
 Every strategy but `random_walk` then runs 32 warmup chains of the tuned kernel for 25
 steps. A chain that does not move in the last 19 steps shows that the start reaches places
 where the kernel's steps are not accepted, such as an edge of the support. `unimodal` then
-drops the Laplace fit, tunes 0.85 MALA and 0.15 `Independence` on the tuning pilot, and
-says so in `result.tuning.notes`. The other strategies leave such chains out of the start,
+gives way to the warm-up of `pilot`, and `result.tuning.notes` say so. That costs more where the
+one mode has a flat top or heavy tails, 3 to 12 times as many evaluations on most such targets
+tried, and far less where the target has several funnels. The other strategies leave such chains out of the start,
 with a note, and with a warning where the density at one of them is as high as at a chain
 that moved; `multimodal` then starts from the last 20 states of the others ([Warnings of
 tuning alone](../reference/warnings.md#warnings-of-tuning-alone)).
@@ -856,17 +866,18 @@ for kernel in ("auto", Auto(modes=[[-4.0]])):
 
 The first run finds only the mode at 4. Its estimate of the mean, whose true value is 0,
 rests on the few replicates whose independence proposals happened to reach the mode at
-$-4$, and the run warns that one replicate holds most of a variance. The second run
+$-4$, and its summary notes that one replicate holds most of a variance. The second run
 covers both modes, and its estimate is close to 0 with a small error bar.
 
 Auto continues to the next applicable strategy when it finds no suitable warp.
-It can emit an {class}`~telescopic.warnings.InputWarning` when it falls back or discards a
-mode. It skips a warp that maps a draw to a non-finite point. It also drops modes whose
-curvature is extreme for the spread of the draws in a funnel, and modes whose Laplace
-covariance is far wider than the density itself, as at the mode of $e^{-x^4}$. If the mode
-search is left with no mode and none was given, Auto looks for a Laplace block and then
-goes on to the warm-up of `pilot`, with an `InputWarning`. When it finds a block, a note
-replaces the warning, but for a mode dropped as too flat. With `lower` or `upper`, it
+It emits an {class}`~telescopic.warnings.InputWarning` when a strategy that it chose cannot be
+used, as a warp that maps a draw to a non-finite point. It drops modes whose
+curvature is extreme for the spread of the draws in a funnel, with a note, or with a warning
+where no warp is then used. If the mode
+search is left with no mode and none was given, Auto looks for a warp and then goes on to the
+warm-up of `pilot`, with a note too. It warns where it uses the modes it found and most of the
+optimizations ended at a point that is not a mode ([Warnings of tuning
+alone](../reference/warnings.md#warnings-of-tuning-alone)). With `lower` or `upper`, it
 works on the unbounded scale: it maps the modes there, and looks for the warps there, so a
 hierarchical model whose scale is declared positive can run through a block warp.
 
@@ -885,8 +896,8 @@ margin of $d$ is there because that mass falls short of the true one for a skewe
 heavy-tailed mode, by about half a nat per dimension for a Cauchy or Student-$t$ density in
 many dimensions. Where the largest is too large, as for a mode of little curvature, the mean
 importance weight of 500 draws around the mode takes its place. A mode named in
-`Auto(modes=...)` is always kept. With several modes no shear and no Laplace block warp is
-looked for. Where all modes kept but one have a Laplace mass below $e^{-10}$ of the largest, a
+`Auto(modes=...)` is always kept. With several modes no shear and no Laplace
+block warp is looked for. Where all modes kept but one have a Laplace mass below $e^{-10}$ of the largest, a
 note says so. `Auto(max_modes=1)` then keeps the largest alone and looks for these warps,
 which can make the run more efficient. The run can then miss whatever mass the other modes
 hold. `Auto(detect_warps=False)` skips the warps, as when a

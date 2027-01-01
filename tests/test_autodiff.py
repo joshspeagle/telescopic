@@ -52,8 +52,8 @@ def test_a_log_density_in_jax_or_torch_gets_its_gradient_unasked(log_prob, vecto
     result = sample(log_prob, INIT, 60, **options)
     words = result.configuration
     assert words["gradient"] == (
-        f"from {library}; no error found at 8 draws; no jump and no error found along 128 lines "
-        "between states of 64 chains after k steps"
+        f"from {library}; no error found at 8 draws; no jump and no error found along 16 lines "
+        "between draws of the start"
     )
     # The means of a Gaussian target are then exact.
     assert words["estimates"].startswith(f"{ADJUSTED}over 1,000;")

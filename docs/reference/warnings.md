@@ -21,19 +21,20 @@ from telescopic import examples
 
 A run emits a
 {class}`telescopic.ConvergenceWarning <telescopic.warnings.ConvergenceWarning>` for each
-condition below that applies, at the time this table gives:
+condition below that applies, except `variance`, which is a note, at the time this table gives:
 
 | Warning | Emitted |
 |---|---|
-| `censored`, `late`, `variance`, `tail`, `marginal` | when the run ends, about the result of all its {term}`replicates <replicate>` so far |
+| `censored`, `late`, `tail`, `marginal` | when the run ends, about the result of all its {term}`replicates <replicate>` so far |
 | `tuning`, `wide` | when the kernel is tuned, before any {term}`pair` runs |
 | `slow` | when a pair passes the [threshold](#slow-pairs-slow) in this process, or when the run ends on a pool |
 
 {meth}`telescopic.Result.check`
 emits the warnings that apply to any result, and {func}`telescopic.diagnostics.issues`
-returns them, without warning, as a list of {class}`telescopic.diagnostics.Issue` with
+returns them without warning, as a list of {class}`telescopic.diagnostics.Issue` with
 the `kind` named in each heading below and a `message`, which ends with the remedy in a
-few words. An empty list means only that none of them holds, not that the run is right.
+few words. The list also holds the note
+`variance`, which the summary shows and no run warns of. An empty list means only that none of them holds, not that the run is right.
 They are heuristics, with thresholds set so that clean Gaussian runs at the default
 settings rarely trigger them; the measured rates below show how often they fire
 elsewhere.
@@ -80,10 +81,13 @@ targets, the banana and the pump model's Gibbs sampler, at 10 to 100 replicates,
 in at most 2 of 400 runs of any one case and number of replicates.
 `result.diagnostics()` reports the largest share as `variance_share`, the estimate that
 holds it as `variance_share_of`, and the index of the replicate that holds it, which
-the warning names, as `variance_share_replicate`, whether or not the warning fires.
-**Meaning:** heavy tails or rare excursions make the error bars unreliable. The largest
+the note names, as `variance_share_replicate`, whether or not the note appears.
+**A note:** the summary shows it, `issues` lists it with `is_note` true, and no run warns of it,
+since many right runs show it: on 207 runs of the Stan benchmark with it, 4.8% of the estimates
+were more than 2 standard errors off, against 4.2% on the other runs of the same models.
+**Meaning:** heavy tails or rare excursions can make the error bars unreliable. The largest
 share falls to 0 as $R$ grows when the estimates have a finite variance, so at one $R$ the
-warning says that a rare, large replicate was drawn. When none was drawn, nothing warns, the
+note says that a rare, large replicate was drawn. When none was drawn, nothing says so, the
 interval is short, and it is then the more likely to miss. A replicate
 whose chain is still on its way to the target at `k` does this, as from a start far
 wider than the target ([Initial distributions](../guide/initial-distribution.md#choosing-one)),
@@ -91,7 +95,7 @@ which the `wide` warning looks for ([A start far wider than the target](#a-start
 replicate that found a mode that the others missed. **Remedy:** check the initial
 distribution, and look for a mode that the other replicates missed, starting with the
 one named; its row in the `replicates` of an estimate is its position in
-`result.index`. The warning looks at the first two moments of each coordinate only;
+`result.index`. The note looks at the first two moments of each coordinate only;
 {func}`telescopic.diagnostics.variance_share` applied to
 `result.estimate(h, control_variates=False).replicates` checks a function of your own.
 
@@ -236,6 +240,16 @@ Tuning also emits these, a `ConvergenceWarning` each, which
   $\exp(-x^4)$ with a small quadratic term. The proposals there are almost never accepted,
   so the run can miss the mass of that mode. **Remedy:** a kernel and an initial distribution
   that cover it, such as `Independence` with a mixture of your own.
+- **A funnel's neck was found and no warp is used.** The automatic mode dropped a mode of
+  extreme curvature in a funnel's neck and runs without a warp, as with
+  `Auto(detect_warps=False)`, with modes given, or where the warp
+  cannot be used. Its chains can miss the neck's mass. **Remedy:** let it look for warps, or
+  give a {class}`~telescopic.kernels.Pullback` of your own.
+- **Most optimizations ended at no mode.** The automatic mode relies on the modes that it found,
+  and more than half of the optimizations that looked for them ended at a point that is not a mode,
+  away from all of them, as in the neck of a funnel. A part of the target may be missing. Where a warp
+  or a warm-up serves in place of the modes, or fewer ended so, a note says it. **Remedy:** the
+  modes that you know, as `Auto(modes=...)`, or the same estimate from another kernel.
 - **A step size that collapsed.** The step size of MALA or HMC ended below 0.05 of the one
   that its tuning started from. HMC rejects a whole trajectory that crosses the edge of
   the support, so at an undeclared edge its step falls until few trajectories reach it,
@@ -250,7 +264,7 @@ Tuning also emits these, a `ConvergenceWarning` each, which
 
 ## A run that warns
 
-Running the banana target from its wide default start with `k`, `lag` and `m` set by hand triggers two warnings:
+Running the banana target from its wide default start with `k`, `lag` and `m` set by hand triggers a warning and a note:
 
 ```{code-cell} python
 banana = examples.banana()
@@ -270,8 +284,8 @@ short = telescopic.sample(
 assert [issue.kind for issue in telescopic.diagnostics.issues(short)] == ["late", "variance"]
 ```
 
-The warnings say that `k` may be too small: more than a quarter of the pairs met after
-`k + lag`, and one replicate holds more than half of the variance of an estimate.
+The warning says that `k` may be too small: more than a quarter of the pairs met after
+`k + lag`. The note says that one replicate holds more than half of the variance of an estimate.
 
 ## Measured rates
 
@@ -284,7 +298,7 @@ log-densities, and the first two targets `sample()`'s default settings:
   replicate held more than half of the variance of an estimate in 37 of 200 runs.
   This count uses the historical half-variance threshold. For $E[x_0^2]$, the 95%
   intervals covered the truth in 95% of those runs and 97% of the other runs. At
-  $R = 500$, the variance warning fired in 4 of 50 runs and the tail warning in 14.
+  $R = 500$, the `variance` condition held in 4 of 50 runs and the tail warning in 14.
 - The `wide` warning, over 200 tuning seeds of each case, with the random walk's
   tuning pilot. From the default starts of {func}`~telescopic.examples.gaussian` in 1,
   2, 10 and 50 dimensions, {func}`~telescopic.examples.banana`,
@@ -310,7 +324,7 @@ log-densities, and the first two targets `sample()`'s default settings:
   {func}`telescopic.examples.mixture`, from $\mathcal N(10, 1)$, with a random walk of
   proposal variance 1, `k = 50`, `m = 500`, `lag = 1` and $R = 1000$: the 95% intervals
   of $P(x > 3)$ missed the truth in 33 of 50 runs, none of which warned. The 17 runs whose
-  replicates found the other mode raised the variance warning, and their intervals
+  replicates found the other mode met the `variance` condition and their intervals
   covered the truth.
 - The mixture $0.7\,\mathcal N(-6e_1, I) + 0.3\,\mathcal N(6e_1, I)$ in 10 and 32
   dimensions, from $\mathcal N(0, 100I)$, with
@@ -362,7 +376,8 @@ detector refusing a warp for the mass beyond its checked grid
 legal but questionable: replicates or pilot pairs whose initial draws have zero target
 density, gradients taken as 0 because they were not finite where the log-density is
 ([Special values](../guide/log-density.md#special-values)), a gradient that disagrees with differences of
-the log-density when a sampler is built, or a check of it that could compare nothing
+the log-density when a sampler is built, or with its changes along a line, a `log_prob` and a
+`log_prob_and_grad` that differ by more than a constant, or a check that could compare nothing
 ([Checking the gradient](../guide/log-density.md#checking-the-gradient)), a run that, with its
 first estimates, would take more than 1 GB ([Settings](../guide/settings.md#memory-and-thinning)),
 a resumed result whose kernel, given or tuned again, or whose fitted initial
@@ -395,7 +410,7 @@ with warnings.catch_warnings():
         print("raised:", error)
 ```
 
-`check(strict=True)` raises a `RuntimeError` that lists every condition, and leaves the
+`check(strict=True)` raises a `RuntimeError` that lists every warning that applies, and leaves the
 result in hand:
 
 ```{code-cell} python

@@ -30,8 +30,8 @@ def test_the_configuration_says_what_was_chosen_and_by_whom():
         automatic["settings"],
     )
     assert automatic["gradient"] == (
-        "passed as grad; no error found at 8 draws; no jump and no error found along 128 lines "
-        "between states of 64 chains after k steps"
+        "passed as grad; no error found at 8 draws; no jump and no error found along 16 lines "
+        "between draws of the start"
     )
     assert automatic["estimates"] == (
         "adjusted by control variates, which divide the standard errors of the means by over "

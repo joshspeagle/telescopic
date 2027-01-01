@@ -3,7 +3,7 @@ import warnings
 import numpy as np
 import pytest
 
-from references import Counted, gaussian_log_prob, never_called
+from references import Counted, gaussian_log_prob
 from telescopic._gradient_check import check_gradient
 from telescopic._random import replicate_generator, root_seed
 from telescopic.diagnostics import GradientCheck
@@ -283,11 +283,53 @@ def test_a_combined_callable_gets_the_record_and_cost_of_its_two_functions(funct
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         expected = checked(separate[1], separate[0], rng=5)
-        record = checked(None, never_called, rng=5, log_prob_and_grad=combined)
+        record = checked(None, function, rng=5, log_prob_and_grad=combined)
     for name, value in vars(expected).items():
         np.testing.assert_array_equal(getattr(record, name), value, err_msg=name)
     assert len(caught) == 2 * (expected.gap > expected.tolerance).any()
-    assert combined.points == separate[0].points
+    # Besides, its values are compared with those of log_prob at 8 draws.
+    assert combined.points == separate[0].points + 8
+
+
+def test_a_log_prob_and_grad_of_another_density_than_log_prob_warns():
+    # It lacks the prior N(0, I), or is 0 where the other is not.
+    def no_prior(x):
+        return log_prob(x) + 0.5 * np.sum(x**2, axis=1), grad(x) + x
+
+    message = "differ, by [0-9.]+ nats beside a constant; .* as a prior; check_grad=False"
+    with pytest.warns(InputWarning, match=message):
+        checked(None, log_prob, log_prob_and_grad=no_prior)
+
+    def cut(x):
+        return np.where(x[:, 0] > MEAN[0], log_prob(x), -np.inf)
+
+    with pytest.warns(InputWarning, match="differ, where one is 0 and the other is not"):
+        checked(None, cut, log_prob_and_grad=lambda x: (log_prob(x), grad(x)))
+
+
+@pytest.mark.parametrize("dtype", [np.float64, np.float32])
+def test_a_constant_and_rounding_between_log_prob_and_log_prob_and_grad_pass(dtype):
+    # Neither moves an estimate: a run takes its values from one of the two.
+    def both(x):
+        return (log_prob(x) - 1e6).astype(dtype), grad(x)
+
+    checked(None, log_prob, log_prob_and_grad=both)  # a warning fails the test
+
+
+def test_the_two_log_densities_may_differ_by_noise_and_not_by_a_tenth_of_a_nat():
+    def noisy(x):
+        return log_prob(x) + 1e-3 * np.sin(1e6 * x[:, 0]), grad(x)
+
+    with warnings.catch_warnings(record=True) as caught:  # the check of the gradient may warn
+        warnings.simplefilter("always")
+        checked(None, log_prob, log_prob_and_grad=noisy)
+    assert not any("different densities" in str(each.message) for each in caught)
+
+    def one_off(x):
+        return log_prob(x) + 0.1 * (x[:, 0] == x[:, 0].max()), grad(x)
+
+    with pytest.warns(InputWarning, match="at 1 of 8 draws"):
+        checked(None, log_prob, log_prob_and_grad=one_off)
 
 
 def test_the_check_of_a_combined_callable_names_it_in_its_warning_and_errors():
@@ -299,9 +341,9 @@ def test_the_check_of_a_combined_callable_names_it_in_its_warning_and_errors():
         match="the gradient of log_prob_and_grad disagrees with "
         "differences of the log-density of log_prob_and_grad",
     ):
-        checked(None, never_called, log_prob_and_grad=wrong_sign)
+        checked(None, log_prob, log_prob_and_grad=wrong_sign)
     with pytest.raises(ValueError, match="returned None") as raised:
-        checked(None, never_called, log_prob_and_grad=lambda x: None)
+        checked(None, log_prob, log_prob_and_grad=lambda x: None)
     assert raised.value.__notes__[0].startswith(
-        "raised in the gradient check, which evaluates log_prob_and_grad at draws"
+        "raised in the gradient check, which evaluates log_prob and log_prob_and_grad at draws"
     )

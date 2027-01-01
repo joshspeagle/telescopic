@@ -96,7 +96,7 @@ compares the gradient with differences of the log-density, `grad` with those of
 `log_prob` or the gradient of `log_prob_and_grad` with those of its own values, unless
 `check_grad=False` ([Checking the gradient](log-density.md#checking-the-gradient)). After the
 pilot, and before the replicates, a run long enough for the
-[control variates](estimates.md#control-variates) checks a gradient along 128 lines too.
+[control variates](estimates.md#control-variates) checks a gradient along 16 lines too.
 
 - {meth}`~telescopic.CoupledSampler.tune` tunes the kernel once, keeps it as
   `sampler.kernel`, and returns the report of the tuning pilot, or `None` when nothing
@@ -195,12 +195,11 @@ pilot's pairs evaluate it about twice per step, and `result.n_log_prob` counts o
 evaluations of the run's replicates. Before its first replicate, a run evaluates the
 log-density at 20 points more, to recognize the target when the run is continued
 ([Continuing a run](save-load-merge.md#continuing-a-run)). With a gradient and at least
-$\max(10d, 40)$ replicates, it also runs 64 chains of about $2k$ steps and evaluates both
-functions at 1,664 points or more, to check the gradient along lines
+$\max(10d, 40)$ replicates, it also evaluates both functions at 208 points or more, to check the gradient along lines
 ([its cost](log-density.md#checking-the-gradient)). With a kernel that evaluates
 the gradient, the gradient check adds 40
-evaluations of `log_prob` and 8 of `grad`, or 40 of `log_prob_and_grad`, with float64
-values when the sampler is built, before tuning, which no run counts
+evaluations of `log_prob` and 8 of `grad`, or 48 of `log_prob_and_grad` and 8 of `log_prob`,
+with float64 values when the sampler is built, before tuning, which no run counts
 ([Checking the gradient](log-density.md#checking-the-gradient)). In a process that has imported
 JAX or torch, a sampler without a gradient evaluates `log_prob` once more to see whether it
 returns their array, and where it does, 8 times, and its gradient at 64 points
@@ -291,7 +290,7 @@ holds the width it measured. {func}`telescopic.engine.run` runs the confirmation
 without storing their states, and its `meeting_time` holds their $\tau$; the run then
 keeps the `k` given, and takes `lag` and `m` from it. The round does not always raise
 `k`: here its pairs met sooner than the pilot's, so $k = k_0$, and one replicate still
-holds most of the variance of an estimate, as the run's warning says.
+holds most of the variance of an estimate, as the summary's note says.
 
 ## How many replicates
 

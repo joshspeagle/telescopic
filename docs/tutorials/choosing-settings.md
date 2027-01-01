@@ -111,8 +111,8 @@ for seed, (name, settings) in enumerate(choices.items(), start=1):
 
 For each run: the estimate of $\mathbb E[x_0^2] = 1$, the mean cost of a replicate in
 kernel applications, the relative cost, the fraction of pairs that met after $k + L$,
-the {term}`inefficiency` ([Theory](../theory.md#cost)), and the kinds of the warnings that
-apply, from {func}`telescopic.diagnostics.issues`:
+the {term}`inefficiency` ([Theory](../theory.md#cost)), and the kinds of the warnings and
+notes that apply, from {func}`telescopic.diagnostics.issues`:
 
 ```{code-cell} python
 def second_moment(x):

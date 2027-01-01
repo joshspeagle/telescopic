@@ -145,8 +145,9 @@ def control_variate_estimate(
         of its starts (``result.n_outside_support``), so that its support may end where
         the density does not vanish; where some fold has at most :math:`2d + 2` training
         replicates. Keeping the estimate: where ``result.line_check`` found a jump or an
-        error of the gradient, or could not tell; where the Stein terms of some training
-        folds do not average to 0, which leaves those folds unadjusted.
+        error of the gradient, met a density of 0 or a gradient that is not finite, or could
+        not tell; where the Stein terms of some training folds do not average to 0, which
+        leaves those folds unadjusted.
 
     Notes
     -----

@@ -17,7 +17,7 @@ import numpy as np
 import numpy.typing as npt
 
 from telescopic import diagnostics, engine
-from telescopic._line_check import CHAINS, join_checks
+from telescopic._line_check import join_checks
 from telescopic._target_check import TargetCheck, compare
 from telescopic._types import (
     FloatArray,
@@ -145,11 +145,11 @@ def _gradient(choices: Choices | None, lines: diagnostics.LineCheck | None) -> s
         found = (
             f"a jump or an error found on {wrong} of {n}"
             if wrong
-            else f"the check did not settle on {unsettled} of {n}"
-            if unsettled
             else f"no jump and no error found along {n}"
         )
-        words.append(f"{found} lines between states of {CHAINS} chains after k steps")
+        words.append(f"{found} lines between draws of the start")
+        if unsettled and not wrong:
+            words.append(f"{unsettled} of them too rough to tell")
     elif choices is not None and choices.checks_lines:
         words.append("not checked along lines, for lack of replicates")
     return "; ".join(words)
@@ -468,11 +468,12 @@ class Result:
         of :func:`~telescopic.control_variates.control_variate_estimate`, which keep the
         estimate unbiased and shrink its error most where :math:`h` is close to a
         quadratic in the kernel's coordinates. They need a density without a jump and the
-        right gradient, which a run long enough for them checks along 128 lines beforehand
+        right gradient, which a run long enough for them checks along 16 lines beforehand
         (``line_check``). The smaller error rests on this condition. A jump that cuts off a
-        share :math:`p` of the target's mass shows with probability
-        :math:`1 - (1 - 2p(1 - p))^{128}`, 0.92 at :math:`p = 0.01`. One further out can
-        bias the estimate by a small amount that the smaller error does not show, and
+        share :math:`p` of the mass of the start shows with probability
+        :math:`1 - (1 - 2p(1 - p))^{16}`, 0.96 at :math:`p = 0.1` and 0.47 at
+        :math:`p = 0.02`. A jump that no line crosses can bias
+        the estimate by an amount that the smaller error does not show, and
         ``control_variates=False`` gives an interval that does not rest on the condition.
         They apply when that check passed, the gradient is at hand,
         summed by a kernel that evaluates it as the run went or evaluated with the run's
@@ -972,6 +973,7 @@ class Result:
             "q50": quantiles[1],
             "q84": quantiles[2],
         }
+        found = diagnostics.issues(self)
         footer: dict[str, Any] = {
             "n_replicates": self.n_replicates,
             "keep": self.keep,
@@ -988,7 +990,8 @@ class Result:
             **self.diagnostics(),
             "interrupted": self.interrupted,
             "abandoned": len(self.abandoned),
-            "warnings": [issue.message for issue in diagnostics.issues(self)],
+            "warnings": [issue.message for issue in found if not issue.is_note],
+            "notes": [issue.message for issue in found if issue.is_note],
         }
         return Summary(self.names, table, footer)
 
@@ -1268,7 +1271,7 @@ class Result:
             Raise ``RuntimeError`` instead of warning.
         """
         strict = flag("strict", strict)
-        messages = [issue.message for issue in diagnostics.issues(self)]
+        messages = [issue.message for issue in diagnostics.issues(self) if not issue.is_note]
         if strict and messages:
             raise RuntimeError("; ".join(messages))
         for message in messages:
@@ -1397,9 +1400,9 @@ class Summary:
     """Estimates per parameter and the diagnostics of a run, printable as a table.
 
     ``repr`` gives the table, then the configuration of the run
-    (:class:`~telescopic.Configuration`), then its diagnostics and warnings, as lines of
-    at most 80 characters (a word longer than that keeps its line). A notebook shows
-    the summary as an HTML table and the other lines as a list, one warning per item.
+    (:class:`~telescopic.Configuration`), then its diagnostics, warnings and notes, as
+    lines of at most 80 characters (a word longer than that keeps its line). A notebook
+    shows the summary as an HTML table and the other lines as a list, one warning per item.
 
     Attributes
     ----------
@@ -1408,7 +1411,7 @@ class Summary:
         The columns ``mean``, ``standard_error``, ``std``, ``q16``, ``q50`` and ``q84``,
         each with one entry per parameter.
     footer : dict
-        The settings and diagnostics of the run, and the warnings that apply;
+        The settings and diagnostics of the run, and the ``warnings`` and ``notes`` that apply;
         ``configuration`` holds the configuration in words, and
         ``strategy`` and ``auto_notes`` the automatic mode's strategy and notes,
         ``None`` and empty for a kernel it did not choose.
@@ -1545,4 +1548,8 @@ class Summary:
                 "interrupted: the estimates are consistent but not exactly unbiased; run "
                 "the remaining replicates to restore unbiasedness"
             )
-        return lines + [f"warning: {message}" for message in footer["warnings"]]
+        return [
+            *lines,
+            *(f"warning: {message}" for message in footer["warnings"]),
+            *(f"note: {message}" for message in footer["notes"]),
+        ]

@@ -22,6 +22,7 @@ from telescopic.warps._laplace_marginal import _weigh as _weigh
 from telescopic.warps.block import GaussianBlockWarp
 from telescopic.warps.block import _entries as _entries
 from telescopic.warps.coordinates import BoxWarp, ExponentialScaleWarp, PolynomialShearWarp
+from telescopic.warps.detect import _find_exponential_warp as _find_exponential_warp
 from telescopic.warps.detect import detect_exponential_warp, detect_polynomial_shear
 from telescopic.warps.laplace import LaplaceBlockWarp
 from telescopic.warps.pullback import Pullback

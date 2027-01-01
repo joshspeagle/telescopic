@@ -339,7 +339,7 @@ mode. As with a random walk whose steps are much shorter than the gap between mo
 ([Theory](../theory.md#guarantees-and-their-limits)), the replicates that would correct
 the estimate are too rare to occur in a run.
 
-The next cell runs ten seeds and lists the kinds of warning that each run emits:
+The next cell runs ten seeds and lists the kinds of warning and note that each run gives:
 
 ```{code-cell} python
 def compare_seeds(proposal=None):
@@ -354,7 +354,7 @@ def compare_seeds(proposal=None):
         rows.append((wrong, "tuning" in kinds, bool(kinds), kinds <= {"variance"}))
         print(
             f"seed {seed}: {estimate}, more than 5 standard errors from 0.7: {wrong}, "
-            f"warnings: {sorted(kinds)}"
+            f"warnings and notes: {sorted(kinds)}"
         )
     return np.array(rows)
 
@@ -378,9 +378,8 @@ Most runs estimate the weight 0.7 as 0 or 1, depending on the mode that the tuni
 chains found, each with a small error bar. The warning that the tuning chains disagree
 (`tuning`) fires only in a run whose estimate is right: there they split between the
 modes, and the proposal fitted to them spans both. Agreeing tuning chains do not show
-that the run found every mode. Some of the wrong runs emit no warning at all, and the
-others only the warning that one replicate holds most of the variance (`variance`),
-which does not name the cause
+that the run found every mode. None of the wrong runs emits a warning. Some show the
+note that one replicate holds most of the variance (`variance`), which does not name the cause
 ([Measured rates](../reference/warnings.md#measured-rates)).
 
 Two things help. Runs with different seeds disagree by far more than their error bars,
@@ -473,7 +472,7 @@ assert {"variance", "wide"} <= {issue.kind for issue in telescopic.diagnostics.i
 ```
 
 Tuning warned first, before any pair ran, that the start is far wider than the target.
-One replicate then holds most of the variance of an estimate, and the run warns again. Against the
+One replicate then holds most of the variance of an estimate, which the summary notes. Against the
 exact posterior, with the variances estimated as the expectations of
 $(\theta - \mu)^2$ for the exact mean $\mu$:
 

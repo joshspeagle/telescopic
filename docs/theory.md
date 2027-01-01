@@ -403,21 +403,24 @@ $|a_s|$ there. The repository proves these statements in Lean, in
 variance.
 
 The condition speaks of pairs of points, so a program can test it. Before the replicates of
-a run with a gradient and $R \ge \max(10d, 40)$, a sampler runs 64 chains alone from the
-initial distribution, on random streams of their own, and joins the states of each at four
-times from $k$ on, $k/3$ apart, to those of another chain. On each of these 128 lines, on
-the scale $u$, it compares the two sides ({class}`~telescopic.diagnostics.LineCheck`). The
-right side is an adaptive quadrature that does not use the left one. A line disagrees where
-the two differ by more than the errors of the quadrature and of rounding explain. A surface
-of jumps that splits the mass of the target into shares $p$ and $1 - p$ separates two
-independent draws with probability $2p(1 - p)$, so 128 lines meet it with probability
+a run with a gradient and $R \ge \max(10d, 40)$, a sampler joins 32 draws of the initial
+distribution, in the automatic mode of the fitted one, by 16 lines, on a random stream of its
+own. On each line it compares the two sides ({class}`~telescopic.diagnostics.LineCheck`). It
+does so in the coordinates of the target: a warp is smooth, so the condition holds on the
+scale $u$ where it holds there. The right side is an adaptive quadrature that does not use the
+left one. A line disagrees where the two differ by more than the errors of the
+quadrature and of rounding explain, and the run warns where they differ by more than 0.01 nats. A surface of jumps that splits the mass of
+the initial distribution into shares $p$ and $1 - p$ separates two independent draws with
+probability $2p(1 - p)$, so 16 lines meet it with probability
 
-$$1 - \bigl(1 - 2p(1 - p)\bigr)^{128},$$
+$$1 - \bigl(1 - 2p(1 - p)\bigr)^{16},$$
 
-which is 0.994 for $p = 0.02$, 0.92 for $p = 0.01$ and 0.23 for $p = 0.001$.
+which is 0.96 for $p = 0.1$, 0.80 for $p = 0.05$ and 0.47 for $p = 0.02$. The check looks once,
+at a small cost, and otherwise relies on the density that it is given. A jump that the
+initial distribution does not reach stays hidden from it.
 
 The smaller error bar rests on what the check cannot show. The condition must also hold
-beyond the 128 lines, and the Stein terms must have the moments. A jump far out in the
+beyond the 16 lines, and the Stein terms must have the moments. A jump far out in the
 tail, which no line crossed, biases the adjusted estimate by a small amount, and the error
 bar does not show it, since it can be smaller by orders of magnitude than the plain one. For
 a standard normal density that halves above 3, where 0.1% of the mass lies, the mean moves by
@@ -426,7 +429,7 @@ $-0.002$, and the interval of the adjusted mean lies within rounding of 0.
 condition.
 
 The choice between the plain and the adjusted estimate is made from the pilot and from
-these chains, so the replicates are independent of it and either choice keeps
+draws on a stream of their own, so the replicates are independent of it and either choice keeps
 the estimate unbiased. A choice made from the replicates themselves could bias it. The
 estimates also turn plain when a run evaluates a log-density of $-\infty$ or a gradient that
 is not finite. Where the density is positive everywhere on the scale $u$, a run meets neither

@@ -238,10 +238,9 @@ here = telescopic.sample(gaussian.log_prob, gaussian.initial, rng=3)
 
 Tuning runs in this process, on your functions as you passed them. So does the last part of the
 [check of the gradient](log-density.md#checking-the-gradient) that decides about the
-control variates. It runs 64 chains on the pool, then evaluates the log-density and its gradient
-along 128 lines here, one group of lines after another. That is 1,664 evaluations on a Gaussian
-target, and 1,664 to 107,000 on the synthetic problems of the [test suite](test-suite.md). With a slow
-log-density and many workers, the lines can take longer than the replicates. `check_grad=False`
+control variates. It evaluates the log-density and its gradient along 16 lines, at 208 points on a
+Gaussian target and at 30,000 on a Laplace density in 50 dimensions. With a slow log-density and many workers, the
+lines can take longer than the replicates. `check_grad=False`
 skips them, and the estimates are then plain
 ([Control variates](estimates.md#control-variates)).
 

@@ -12,7 +12,7 @@ from numpy.random import Generator, SeedSequence
 
 from telescopic._random import GRADIENT_CHECK, replicate_generator
 from telescopic._types import Distribution, FloatArray
-from telescopic.diagnostics import GradientCheck
+from telescopic.diagnostics import UNSETTLED, GradientCheck
 from telescopic.initial import draw
 from telescopic.target import Target
 from telescopic.warnings import InputWarning, warn
@@ -198,6 +198,41 @@ def _sweep(
     return rows, unusable, skipped, (itemsize_f, itemsize_g), (seen_f, seen_g), h
 
 
+def _values_differ(
+    target: Target,
+    recorders: tuple[_Recorder, ...],
+    initial: Distribution,
+    seed: SeedSequence,
+) -> str | None:
+    # What says that log_prob and the log-density of log_prob_and_grad differ by more than a
+    # constant between POINTS draws of the initial distribution, or None.
+    generator = replicate_generator(seed, GRADIENT_CHECK, 0)
+    x = np.array([draw(initial, generator) for _ in range(POINTS)])
+    one, other = target.log_prob(x), target.log_prob_and_grad(x)[0]
+    inside = np.isfinite(one) & np.isfinite(other)
+    gap = np.where(np.isfinite(one) == np.isfinite(other), 0.0, np.inf)
+    if inside.any():
+        size = np.maximum(np.abs(one[inside]), np.abs(other[inside])).max()
+        shift = one[inside] - other[inside]
+        gap[inside] = np.abs(shift - np.median(shift))
+        eps = np.finfo(f"f{min(size for each in recorders for size in each.itemsizes)}").eps
+        gap[gap <= max(UNSETTLED, SAFETY * ULPS * eps * size)] = 0.0
+    if not gap.any():
+        return None
+    found = (
+        f"by {gap.max():.2g} nats beside a constant"
+        if np.isfinite(gap).all()
+        else "where one is 0 and the other is not"
+    )
+    return (
+        f"log_prob and the log-density of log_prob_and_grad are of different densities: at "
+        f"{np.count_nonzero(gap)} of {POINTS} draws of the initial distribution they differ, "
+        f"{found}; the run takes its values from log_prob_and_grad where it evaluates "
+        "gradients, so look for a term that one of them lacks, as a prior; check_grad=False "
+        "turns the check off"
+    )
+
+
 # Spec section 4.4.
 def check_gradient(
     log_prob: Callable[..., Any],
@@ -215,30 +250,34 @@ def check_gradient(
     # as having warned of a narrow dtype, which the sampler's own Target warns of in the
     # run, so the check filters no warning. Warns when a line disagrees, and when no line
     # could be compared. A log_prob_and_grad, which the chains then evaluate wherever they
-    # evaluate a gradient, is compared with differences of its own values, and log_prob
-    # is not called.
+    # evaluate a gradient, is compared with differences of its own values, and its values with
+    # those of log_prob at POINTS draws.
     if grad is not None:
         recorders: tuple[_Recorder, ...] = (_Recorder(log_prob), _Recorder(grad))
         target = Target(*recorders, args=args, kwargs=kwargs, vectorize=vectorize)
         values_at = target.log_prob
         evaluated, gradient_name, values_name = "log_prob and grad", "grad", "log_prob"
     else:
+        own = _Recorder(log_prob)
         recorders = (_Recorder(cast(Callable[..., Any], log_prob_and_grad), parts=2),)
         target = Target(
-            log_prob, log_prob_and_grad=recorders[0], args=args, kwargs=kwargs, vectorize=vectorize
+            own, log_prob_and_grad=recorders[0], args=args, kwargs=kwargs, vectorize=vectorize
         )
 
         def values_at(x: FloatArray) -> FloatArray:
             return target.log_prob_and_grad(x)[0]
 
-        evaluated = "log_prob_and_grad"
+        evaluated = "log_prob and log_prob_and_grad"
         gradient_name = "the gradient of log_prob_and_grad"
         values_name = "the log-density of log_prob_and_grad"
         if target._library:
+            evaluated = "log_prob"
             gradient_name, values_name = f"the gradient from {target._library}", "log_prob"
     target._warned_precision = True
-    assumed = (8, 8)
+    assumed, differ = (8, 8), None
     try:
+        if grad is None and not target._library:
+            differ = _values_differ(target, (own, *recorders), initial, seed)
         while True:
             # A function whose dtype narrows after the first draw restarts the sweep with
             # the narrowest dtype; for any other function this runs once.
@@ -278,6 +317,8 @@ def check_gradient(
         n_skipped=skipped,
         n_unusable=unusable,
     )
+    if differ:
+        warn(differ, InputWarning)
     message = _message(record, gradient_name, values_name)
     if message:
         if target._library:

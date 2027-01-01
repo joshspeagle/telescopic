@@ -39,7 +39,9 @@ from telescopic.warps import (
     GaussianBlockWarp,
     PolynomialShearWarp,
     Pullback,
+    _find_exponential_warp,
     _Fit,
+    detect_exponential_warp,
 )
 
 
@@ -139,7 +141,7 @@ def gamma_product_gradient(x):
     return 2 / np.where(x > 0, x, 1.0) - 1
 
 
-def test_a_pilot_replaces_a_laplace_fit_whose_chains_do_not_move():
+def test_a_warm_up_replaces_a_laplace_fit_whose_chains_do_not_move():
     # The start N(2, 2.6 I) of the Laplace fit reaches past the edges of the support, where
     # chains sat: 88 of 100 pilot pairs never met.
     d = 10
@@ -151,11 +153,10 @@ def test_a_pilot_replaces_a_laplace_fit_whose_chains_do_not_move():
         rng=0,
     )
     with warnings.catch_warnings():
-        warnings.simplefilter("ignore", ConvergenceWarning)  # find_modes at the boundary
+        warnings.simplefilter("ignore", ConvergenceWarning)  # chains at an edge
         sampler.tune()
-    assert sampler.tuning.strategy == "unimodal"
-    assert any("a pilot fitted the kernel" in note for note in sampler.tuning.notes)
-    assert sampler.kernel.kernels[0].step_size > 0.1
+    assert sampler.tuning.strategy == "pilot"
+    assert "the Gaussian at the mode is not the target's shape" in sampler.tuning.notes
     assert np.isfinite(sampler.meeting_times(100, max_iter=2000)).all()
 
 
@@ -512,7 +513,7 @@ def test_the_block_strategy_runs_no_laplace_fit_and_no_pilot_chains(monkeypatch)
     assert sampler.tuning.rhat is None
 
 
-def test_auto_leaves_out_and_reports_the_warmup_chains_its_kernel_never_moves(monkeypatch):
+def test_auto_leaves_a_laplace_fit_that_reaches_too_far_for_a_warm_up(monkeypatch):
     # A non-centered logistic model with plate effects. Its Laplace fit reaches scales of
     # the effects far beyond their posterior, where the tuned step is never accepted: 17 of
     # the 32 warmup chains stayed there, and with them 69 of 100 pilot pairs unmet.
@@ -543,9 +544,9 @@ def test_auto_leaves_out_and_reports_the_warmup_chains_its_kernel_never_moves(mo
     )
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", InputWarning)  # a scale warp it finds and drops
-        with pytest.warns(ConvergenceWarning, match="of the 32 warmup chains .* did not move"):
-            sampler.tune()
-    assert any("did not move" in note for note in sampler.tuning.notes)
+        sampler.tune()
+    assert sampler.tuning.strategy in ("pilot", "warped_laplace")
+    assert "the Gaussian at the mode is not the target's shape" in sampler.tuning.notes
     assert np.isinf(sampler.meeting_times(40, max_iter=500)).sum() <= 6
 
 
@@ -556,6 +557,7 @@ def test_auto_notes_why_it_finds_no_gaussian_block_warp():
 
 def test_auto_finds_the_exponential_warp_of_the_funnel_without_a_block(monkeypatch):
     no_block(monkeypatch)
+    no_laplace_block(monkeypatch)
     sampler = auto_sampler(examples.funnel(4))
     assert sampler.tuning.strategy == "warped_exponential"
     assert isinstance(sampler.kernel.warp, ExponentialScaleWarp)
@@ -564,10 +566,196 @@ def test_auto_finds_the_exponential_warp_of_the_funnel_without_a_block(monkeypat
     assert sampler.tuning.notes[0] == "no Gaussian block warp: switched off"
 
 
+def funnel_beside_a_blob(d, sd, at, share=0.5):
+    # A share of the mass in a Gaussian about (0, at, ..., at), and the rest in a funnel,
+    # x_0 ~ N(0, sd^2) and the others N(0, e^x_0) given it.
+    def parts(x):
+        v, y = x[:, 0], x[:, 1:]
+        neck = -0.5 * (v / sd) ** 2 - math.log(sd) - 0.5 * np.exp(-v) * np.sum(y**2, axis=1)
+        neck -= 0.5 * (d - 1) * v
+        blob = -0.5 * v**2 - 0.5 * np.sum((y - at) ** 2, axis=1) + np.log(share / (1 - share))
+        return np.stack([neck, blob])
+
+    def log_prob(x):
+        return special.logsumexp(parts(x), axis=0)
+
+    def grad(x):
+        neck, blob = special.softmax(parts(x), axis=0)[:, :, None]
+        v, y = x[:, :1], x[:, 1:]
+        d_v = -v / sd**2 + 0.5 * np.exp(-v) * np.sum(y**2, axis=1, keepdims=True) - 0.5 * (d - 1)
+        of_neck = np.hstack([d_v, -np.exp(-v) * y])
+        return neck * of_neck + blob * np.hstack([-v, at - y])
+
+    return log_prob, grad, Normal(np.zeros(d), [1.0] + [49.0] * (d - 1))
+
+
+@pytest.mark.parametrize(
+    ("d", "sd", "at", "share", "seed"),
+    [
+        (3, 1.0, 14.0, 0.5, 1),
+        (3, 1.0, 14.0, 0.5, 2),
+        (3, 1.0, 14.0, 0.5, 3),
+        (4, 2.0, 15.0, 0.01, 0),
+    ],
+)
+def test_auto_visits_a_funnel_and_another_mode(monkeypatch, d, sd, at, share, seed):
+    # Through the funnel's warp alone, 7 of 10 runs gave half of the mass at most 0.11. With the
+    # Gaussians at the modes alone, a run missed the funnel for the 1% of the mass beside it.
+    no_block(monkeypatch)  # which can take the funnel alone for the target
+    log_prob, grad, init = funnel_beside_a_blob(d, sd, at, share)
+    with np.errstate(over="ignore", invalid="ignore"):
+        result = sample(log_prob, init, 100, grad=grad, vectorize=True, rng=seed)
+    assert result.tuning.strategy == "multimodal"
+    assert any(note.startswith("found ExponentialScaleWarp") for note in result.tuning.notes)
+    low = special.ndtri(0.05) * sd
+    probabilities = result.estimate(
+        lambda x: np.column_stack([(x[:, 1:] > at / 2).all(axis=1), x[:, 0] < low]),
+        control_variates=False,
+    )
+    truth = [share, 0.05 * (1 - share) + share * special.ndtr(low)]
+    assert np.all(np.abs(probabilities.value - truth) < 4 * probabilities.standard_error)
+    assert probabilities.standard_error[1] < 0.02
+
+
+def test_an_error_through_a_funnels_warp_leaves_the_modes():
+    # The warp's chains go far out, where this density is NaN; the chains at the modes do not.
+    log_prob, grad, init = funnel_beside_a_blob(3, 2.0, 14.0, 0.5)
+
+    def bounded(x):
+        return np.where(np.abs(x).max(axis=1) > 1000, np.nan, log_prob(x))
+
+    message = "through which ValueError: log_prob returned nan"
+    with np.errstate(all="ignore"), pytest.warns(InputWarning, match=message):
+        report = CoupledSampler(bounded, init, grad=grad, vectorize=True, rng=0).tune()
+    assert report.strategy == "multimodal"
+
+
+def test_auto_straightens_a_funnel_with_two_modes_in_one_coordinate():
+    # Given x_0, x_1 / e^(x_0 / 2) is 0.7 N(0, 1) + 0.3 N(3.5, 1): two modes in the neck.
+    def parts(x):
+        scale = np.exp(-x[:, 0] / 2)
+        z = x[:, 1:] * scale[:, None]
+        two = np.stack([np.log(0.7) - z[:, 0] ** 2 / 2, np.log(0.3) - (z[:, 0] - 3.5) ** 2 / 2])
+        return scale, z, two
+
+    def log_prob(x):
+        _, z, two = parts(x)
+        d = x.shape[1]
+        return (
+            -(x[:, 0] ** 2) / 8
+            - (d - 1) * x[:, 0] / 2
+            + special.logsumexp(two, axis=0)
+            - np.sum(z[:, 1:] ** 2, axis=1) / 2
+        )
+
+    def grad(x):
+        scale, z, two = parts(x)
+        by_z = -z
+        by_z[:, 0] += 3.5 * special.softmax(two, axis=0)[1]
+        by_v = -x[:, 0] / 4 - (x.shape[1] - 1) / 2 - np.sum(by_z * z, axis=1) / 2
+        return np.column_stack([by_v, by_z * scale[:, None]])
+
+    result = sample(
+        log_prob, Normal(np.zeros(3), [4.0] * 3), 100, grad=grad, vectorize=True, rng=0
+    )
+    low = result.estimate(lambda x: x[:, 0] < 2 * special.ndtri(0.05), control_variates=False)
+    assert abs(low.value - 0.05) < 4 * low.standard_error < 0.03
+
+
+def two_funnels(x):
+    v, y = x[:, :2], x[:, 2:].reshape(-1, 2, 3)
+    return np.sum(-0.5 * (v / 3) ** 2 - 1.5 * v - 0.5 * np.exp(-v) * np.sum(y**2, axis=2), axis=1)
+
+
+def two_funnels_grad(x):
+    v, y = x[:, :2], x[:, 2:].reshape(-1, 2, 3)
+    pull = -np.exp(-v)[:, :, None] * y
+    return np.hstack([-v / 9 - 1.5 - 0.5 * np.sum(pull * y, axis=2), pull.reshape(-1, 6)])
+
+
+def test_the_exponential_detector_refuses_one_of_two_funnels():
+    # Through the warp of one, no replicate reached the lowest 5% of the other's scale.
+    target = Target(two_funnels, grad=two_funnels_grad, vectorize=True)
+    points = np.random.default_rng(0).standard_normal((16, 8))
+    assert _find_exponential_warp(target, points)[0] is not None
+    assert detect_exponential_warp(target, points) is None
+
+
+@pytest.mark.parametrize(
+    ("example", "share"),
+    [(examples.gaussian(2), 0.5), (examples.banana(), 1.0)],
+    ids=["half of them", "a strategy without the modes"],
+)
+def test_auto_only_notes_missed_optimizations_that_matter_less(monkeypatch, example, share):
+    monkeypatch.setattr(tuning._Optima, "n_far", lambda self: int(share * self.n_starts))
+    sampler = auto_sampler(example)  # a warning fails the test
+    assert any("optimizations ended at a point" in note for note in sampler.tuning.notes)
+
+
+def test_auto_looks_for_a_laplace_block_before_the_exponential_warp(monkeypatch):
+    no_block(monkeypatch)
+    assert auto_sampler(examples.funnel(4)).tuning.strategy == "warped_laplace"
+
+
+def test_auto_warns_where_the_mode_search_raises(monkeypatch):
+    # As where the density is NaN at one point: it ends the search, which then says nothing of
+    # the modes.
+    def climb(*args):
+        raise ValueError("log_prob returned nan")
+
+    monkeypatch.setattr(auto, "_climb_from", climb)
+    message = "found no mode, since the search raised: log_prob returned nan; it uses the "
+    with pytest.warns(InputWarning, match=message):
+        auto_sampler(examples.gaussian(2))
+
+
+@pytest.mark.parametrize(
+    "example", [examples.mixture(), examples.banana()], ids=["mixture", "banana"]
+)
+def test_auto_warns_where_three_in_five_optimizations_end_at_no_mode(monkeypatch, example):
+    monkeypatch.setattr(tuning._Optima, "n_far", lambda self: int(0.6 * self.n_starts))
+    no_laplace_block(monkeypatch)
+    d = len(example.initial.rvs(random_state=np.random.default_rng(0)))
+    with pytest.warns(ConvergenceWarning, match="strategy: 19 of 32 optimizations ended"):
+        auto_sampler(example, init=Normal(np.zeros(d), [100.0] * d))
+
+
+def test_auto_warns_where_most_optimizations_end_at_no_mode_and_it_uses_one():
+    # The neck of this funnel is so narrow that the optimizations stop short of its maximum.
+    # The blob is then the one mode found, and the run would miss the funnel.
+    log_prob, grad, init = funnel_beside_a_blob(10, 3.0, 14.0)
+    sampler = CoupledSampler(log_prob, init, grad=grad, vectorize=True, rng=1)
+    message = (
+        "the unimodal strategy: [0-9]+ of 25 optimizations ended at a point that is not a mode"
+    )
+    with (
+        np.errstate(over="ignore", invalid="ignore"),
+        pytest.warns(ConvergenceWarning, match=message),
+    ):
+        sampler.tune()
+
+
+def test_a_warm_up_starts_at_a_mode_given(monkeypatch):
+    # Where the Gaussian at the one mode given does not fit, the draws may lie far from it.
+    given = []
+
+    def warm_up(target, starts, generator):
+        given.extend(starts)
+        raise ValueError("stopped here")
+
+    monkeypatch.setattr(_strategies, "warm_up", warm_up)
+    monkeypatch.setattr(tuning, "COLLAPSED", 1e6)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        auto_sampler(examples.gaussian(2), kernel=Auto(modes=[[0.0, 0.0]]))
+    assert [not start.any() for start in given] == 8 * [True] + 8 * [False]
+
+
 def warmup_starts(monkeypatch, log_prob, grad, init):
     # The points from which a sampler, whose kernel runs through a warp other than the
     # block's, starts the chains that tune the kernel and give the run's start.
     no_block(monkeypatch)
+    no_laplace_block(monkeypatch)
     given = []
 
     class Recorded(Pullback):
@@ -616,8 +804,14 @@ def test_auto_starts_a_warped_kernel_with_the_covariance_of_its_laplace_fit(monk
         return np.concatenate([d_v, -pulled * np.exp(-0.5 * x[..., :1])], axis=-1)
 
     warp = ExponentialScaleWarp(0, [0.0, 0.5, 0.5])
-    monkeypatch.setattr(auto, "detect_exponential_warp", lambda *args: warp)
-    points = warmup_starts(monkeypatch, log_prob, grad, Normal(np.zeros(3), [9.0, 4.0, 400.0]))
+    monkeypatch.setattr(_strategies, "_find_exponential_warp", lambda *args: (warp, True))
+    init = Normal(np.zeros(3), [9.0, 4.0, 400.0])
+    # In the search for modes it overflows and returns NaN.
+    with (
+        np.errstate(over="ignore", invalid="ignore"),
+        pytest.warns(InputWarning, match="the search raised: log_prob returned nan"),
+    ):
+        points = warmup_starts(monkeypatch, log_prob, grad, init)
     w = parts(points)
     length = (points[:, 0] / 3) ** 2 + np.sum(w @ precision * w, axis=1)
     assert length.max() < 40
@@ -626,7 +820,6 @@ def test_auto_starts_a_warped_kernel_with_the_covariance_of_its_laplace_fit(monk
 def test_auto_centers_the_start_of_a_shear_at_the_mode(monkeypatch):
     # The banana moved to a mode at x_0 = 11: the mean of 32 starts of standard deviation
     # sqrt(1/2) is within 5 standard errors of it.
-    no_laplace_block(monkeypatch)
     banana = examples.banana()
 
     def log_prob(x):
@@ -643,9 +836,10 @@ def test_auto_says_why_it_dropped_a_warp_without_a_laplace_fit(monkeypatch):
     def refuse(*args):
         raise ValueError("the fit was refused")
 
-    monkeypatch.setattr(
-        auto, "detect_exponential_warp", lambda *args: ExponentialScaleWarp(0, [0.0, 0.5])
-    )
+    no_laplace_block(monkeypatch)
+    monkeypatch.setattr(_strategies, "GOOD_FIT", 2.0)  # so that a warp is looked for
+    warp = ExponentialScaleWarp(0, [0.0, 0.5])
+    monkeypatch.setattr(_strategies, "_find_exponential_warp", lambda *args: (warp, True))
     monkeypatch.setattr(_strategies, "laplace_covariance", refuse)
     message = "ExponentialScaleWarp.* in its unwarped coordinates the fit was refused; it uses"
     with pytest.warns(InputWarning, match=message):
@@ -676,7 +870,7 @@ def exponential_gradient(x):
     return -np.ones_like(x)
 
 
-def test_auto_warns_and_fits_mala_from_a_warm_up_when_it_finds_no_mode():
+def test_auto_notes_that_it_finds_no_mode_and_fits_mala_from_a_warm_up():
     # The maximum of the exponential density is on the edge of its support, where no
     # optimum has a positive-definite Hessian.
     sampler = CoupledSampler(
@@ -686,12 +880,9 @@ def test_auto_warns_and_fits_mala_from_a_warm_up_when_it_finds_no_mode():
         vectorize=True,
         rng=0,
     )
-    with (
-        pytest.warns(InputWarning, match="found no mode .*; it uses the pilot strategy"),
-        pytest.warns(ConvergenceWarning, match="not a mode"),
-    ):
-        sampler.tune()
+    sampler.tune()  # a warning fails the test
     assert sampler.tuning.strategy == "pilot"
+    assert any(note.startswith("the search found no mode: ") for note in sampler.tuning.notes)
     # Trajectories that end at the edge are rejected, so no short ones can be tuned.
     assert any(
         note.startswith("no warp is used, and Hamiltonian trajectories could not be tuned")
@@ -705,31 +896,32 @@ def test_auto_warns_and_fits_mala_from_a_warm_up_when_it_finds_no_mode():
 
 def test_auto_warns_and_falls_back_to_the_modes_when_a_warp_cannot_be_used(monkeypatch):
     # A detected warp that sends the starts beyond the float64 range cannot be used.
-    monkeypatch.setattr(
-        auto,
-        "detect_exponential_warp",
-        lambda target, points: ExponentialScaleWarp(0, [0.0, 1.5]),
-    )
+    warp = ExponentialScaleWarp(0, [0.0, 1.5])
+    monkeypatch.setattr(_strategies, "_find_exponential_warp", lambda *args: (warp, True))
+    no_laplace_block(monkeypatch)
+    monkeypatch.setattr(_strategies, "GOOD_FIT", 2.0)  # so that a warp is looked for
     with pytest.warns(InputWarning, match="not finite; it uses the unimodal strategy"):
         sampler = auto_sampler(examples.gaussian(2), init=Normal([-1000.0, 0.0], [1.0, 1.0]))
     assert sampler.tuning.strategy == "unimodal"
 
 
 def test_auto_drops_a_funnels_neck_and_fits_mala_from_a_warm_up():
-    # The neck of the funnel is a true local maximum of extreme curvature; without the
-    # exponential warp the automatic mode would center MALA there.
+    # The neck of the funnel is a true local maximum of extreme curvature; without a warp the
+    # automatic mode would center MALA there, whose chains move and never leave it: a run of
+    # 100 replicates gave x_0 a mean of -5.6 +- 0.2 in place of 0.
     # Without a warp MALA does poorly on a funnel. Rounding decides which warnings that gives,
     # and in about 1 run of 60 whether it can be fitted.
     example = examples.funnel(4)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", ConvergenceWarning)
-        with pytest.warns(InputWarning, match="dropped 1 found mode .*, a funnel's neck; "):
+        warnings.simplefilter("ignore", InputWarning)
+        with pytest.warns(ConvergenceWarning, match="without a warp: dropped 1 .* funnel's neck"):
             sampler = auto_sampler(example, kernel=Auto(detect_warps=False))
     assert sampler.tuning.strategy in ("pilot", "random_walk")
     assert sampler.kernel.needs_grad == (sampler.tuning.strategy == "pilot")
 
 
-def test_auto_drops_a_mode_of_near_zero_curvature_and_fits_mala_from_a_warm_up(monkeypatch):
+def test_auto_leaves_a_mode_of_near_zero_curvature_for_a_warm_up(monkeypatch):
     # At the mode of exp(-|x|^4) the Laplace covariance is about 1e10 times the target's
     # variance; its fitted start gave a mean of 1739 +- 1900 where the true one is 0.
     # The second coordinate has another unit.
@@ -742,9 +934,9 @@ def test_auto_drops_a_mode_of_near_zero_curvature_and_fits_mala_from_a_warm_up(m
         vectorize=True,
         rng=0,
     )
-    with pytest.warns(InputWarning, match="dropped 1 found mode of near-zero curvature"):
-        sampler.tune()
+    sampler.tune()
     assert sampler.tuning.strategy == "pilot"
+    assert "the Gaussian at the mode is not the target's shape" in sampler.tuning.notes
 
 
 @pytest.mark.parametrize(
@@ -784,6 +976,7 @@ def test_auto_raises_an_error_in_tuning_the_warped_kernel(monkeypatch):
         raise ValueError("log_prob returned nan at x = [839.9]")
 
     no_block(monkeypatch)
+    no_laplace_block(monkeypatch)
     monkeypatch.setattr(_strategies.Pullback, "tune", nan)
     with pytest.raises(ValueError, match="returned nan"):
         auto_sampler(examples.funnel(4))
@@ -1043,15 +1236,16 @@ def test_auto_cannot_step_or_share_a_mixtures_pilot():
         ("multimodal", examples.mixture, Normal([10.0], [[1.0]]), Auto([[-4.0], [4.0]])),
         ("warped_shear", examples.banana, None, "auto"),
         ("warped_block", lambda: examples.funnel(4), None, "auto"),
+        ("warped_laplace", lambda: examples.funnel(4), None, "auto"),
         ("warped_exponential", lambda: examples.funnel(4), None, "auto"),
     ],
 )
 def test_automatic_estimates_are_unbiased(name, make, init, kernel, monkeypatch):
     # The mean of the first coordinate, whose exact value the example gives; seeded z-scores
     # under the test plan's tolerance rule, the choice made again for each run.
-    if name == "warped_exponential":
+    if name in ("warped_laplace", "warped_exponential"):
         no_block(monkeypatch)
-    if name == "warped_shear":
+    if name in ("warped_exponential", "warped_shear"):
         no_laplace_block(monkeypatch)
     example = make()
 
@@ -1144,19 +1338,6 @@ def test_auto_with_the_two_modes_given_covers_the_ten_dimensional_mixture():
     assert sum(covered) >= 33, sum(covered)
 
 
-def test_auto_keeps_a_flat_mode_that_is_sharp_on_one_side():
-    # The mode of an asymmetric density, far sharper on one side than its curvature says,
-    # still has a Laplace start on the other: only one sharp on both is dropped.
-    cov = np.eye(1)
-    for sides, flat in ((1, False), (2, True)):
-
-        def log_prob(x, sides=sides):
-            sharp = np.where((x[:, 0] > 0) | (sides == 2), 1e12, 1.0)
-            return -0.5 * sharp * x[:, 0] ** 2
-
-        assert auto._is_flat(Target(log_prob, vectorize=True), np.zeros(1), cov) == flat
-
-
 def _stuck_choice(log_prob, stuck):
     # 32 chains of which those of index below stuck sat, each chain i at x = i.
     states = np.tile(np.arange(32.0)[:, None], (20, 1, 1))
@@ -1189,15 +1370,13 @@ def test_a_start_of_which_every_chain_is_stuck_warns_and_keeps_them():
     assert len(start.points) == 32 * 20
 
 
-def test_a_step_size_that_collapses_on_a_laplace_fit_hands_it_to_a_pilot(monkeypatch):
-    # The warning would blame a MALA that the pilot's kernel then replaces, and the pilot
-    # starts from the fit, whose width says nothing of the user's start. Here every step size
-    # counts as collapsed, and only that of the pilot's kernel warns.
+def test_a_step_size_that_collapses_on_a_laplace_fit_hands_it_to_a_warm_up(monkeypatch):
+    # A warning, which fails the test, would blame a MALA that the kernel after the warm-up
+    # then replaces. Here every step size counts as collapsed.
     monkeypatch.setattr(tuning, "COLLAPSED", 1e6)
-    with pytest.warns(ConvergenceWarning) as caught:
-        sampler = auto_sampler(examples.gaussian(2))
-    assert sum("the step size fell" in str(w.message) for w in caught) == 1
-    assert any("a pilot fitted the kernel" in note for note in sampler.tuning.notes)
+    sampler = auto_sampler(examples.gaussian(2), kernel=Auto(detect_warps=False))
+    assert sampler.tuning.strategy == "pilot"
+    assert "the Gaussian at the mode is not the target's shape" in sampler.tuning.notes
     assert sampler.tuning.initial_width is None
     assert sampler.tuning.rhat is not None
 
@@ -1234,9 +1413,7 @@ def test_a_finite_penalty_outside_the_support_does_not_send_the_pilot_there(outs
         check_grad=False,
         rng=0,
     )
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", ConvergenceWarning)  # searches that end at the edge
-        sampler.tune()
+    sampler.tune()
     assert np.isfinite(sampler.meeting_times(40, max_iter=2000)).all()
     assert (sampler.initial.rvs(random_state=np.random.default_rng(0)) > 0).all()
 

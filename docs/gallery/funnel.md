@@ -174,7 +174,7 @@ budget = walk.run(500, k=200, lag=200, m=2000, max_iter=20_000)
 estimate = budget.estimate(moments_of_v)
 print("E[v], E[v^2], P(v < -3):", estimate)
 print("exact values:", truth.round(4))
-print("warnings:", [issue.kind for issue in telescopic.diagnostics.issues(budget)])
+print("warnings and notes:", [issue.kind for issue in telescopic.diagnostics.issues(budget)])
 ```
 
 ```{code-cell} python
@@ -341,7 +341,7 @@ axes[1].legend(fontsize=9);
 ```
 
 No warning names the funnel's changing scale as the cause: the warnings report
-symptoms, such as long meeting times, censored pairs or a dominant replicate, and here
+symptoms, such as long meeting times or censored pairs, and here
 those of the budget run pointed to the kernel. An empty list of warnings means only that
 none of their conditions holds ([Warnings and errors](../reference/warnings.md#warnings)).
 
@@ -373,7 +373,7 @@ print("with control variates:", automatic.estimate(moments_of_v))
 :tags: [remove-cell]
 
 # The claims of the next paragraph: the strategy, the estimates within three standard
-# errors, the one warning, and the warp's map of the first coordinate, v = 3 u_0.
+# errors, the one note, and the warp's map of the first coordinate, v = 3 u_0.
 assert automatic.tuning.strategy == "warped_block"
 assert [issue.kind for issue in telescopic.diagnostics.issues(automatic)] == ["variance"]
 assert np.all(np.abs(plain.value - truth) < 3 * plain.standard_error)

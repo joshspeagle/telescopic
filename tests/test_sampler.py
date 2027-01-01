@@ -27,7 +27,6 @@ from references import (
     assert_same_outputs,
     assert_same_replicates,
     gaussian_log_prob,
-    never_called,
     synthetic,
 )
 from references import Normal as Conditional
@@ -752,7 +751,7 @@ def test_a_run_warns_of_a_missed_reference_marginal_without_evaluating_the_targe
     with pytest.warns(ConvergenceWarning, match="reference marginal of coordinate 1 \\(x1\\)"):
         result = sampler.run(50, k=20, m=100, lag=20)
     before = grad.points
-    assert before == 128 * 11  # the line check's
+    assert before == 16 * 11  # the line check's
     result.estimate(lambda x: x[:, 1])
     assert grad.points > before
 
@@ -1041,13 +1040,8 @@ def test_the_gradient_checks_change_no_result(kernel):
     np.testing.assert_array_equal(runs[0].measure.weights, runs[1].measure.weights)
     lines = runs[0].line_check.n_evaluations
     assert runs[1].line_check is None
-    # Each check evaluates once. Each of the 64 chains of the line check has 2 starts, takes 101
-    # steps to the last of its states and one to its lag, and ends with a coupled step, which
-    # evaluates once or twice.
-    chains = counts[0] - counts[1] - [40 + lines, 8 + lines]
-    assert chains[0] == chains[1]
-    if isinstance(kernel, MALA):
-        assert 64 * 105 <= chains[0] <= 64 * 106
+    # Each check evaluates once, and the line check the log-density at its 32 draws before.
+    assert tuple(counts[0] - counts[1]) == (40 + 32 + lines, 8 + lines)
 
 
 def test_the_gradient_check_passes_args_and_kwargs():
@@ -1154,10 +1148,11 @@ def test_combined_callable_matches_separate_log_prob_and_grad(kernel, vectorize)
 )
 def test_a_run_with_log_prob_and_grad_takes_its_values_from_it_alone(kernel, check_grad):
     # Kernels given with their parameters, and k, m and lag, so that nothing is tuned:
-    # tuning's pilot chains are the one part of a run that calls log_prob. Every other
-    # evaluation, the gradient check's included, comes from log_prob_and_grad.
+    # tuning's pilot chains and the gradient check, which compares the two functions at 8
+    # draws, are the parts of a run that call log_prob.
+    counted = Counted(gaussian_log_prob)
     result = sample(
-        never_called,
+        counted,
         Normal([0.0, 0.0], [1.0, 1.0]),
         4,
         log_prob_and_grad=lambda x: (gaussian_log_prob(x), -x),
@@ -1166,9 +1161,11 @@ def test_a_run_with_log_prob_and_grad_takes_its_values_from_it_alone(kernel, che
         m=4,
         lag=2,
         check_grad=check_grad,
+        vectorize=True,
         rng=0,
     )
     assert result.n_log_prob == result.n_grad > 0
+    assert counted.points == (8 if check_grad else 0)
 
 
 def failed_sampler(at=30_000, n=600):

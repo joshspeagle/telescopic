@@ -100,8 +100,8 @@ def log_prob(x):
 init = telescopic.initial.Normal(np.zeros(2), np.eye(2))
 result = telescopic.sample(log_prob, init)
 print(result.configuration["gradient"])
-# from JAX; no error found at 8 draws; no jump and no error found along 128 lines between
-# states of 64 chains after k steps
+# from JAX; no error found at 8 draws; no jump and no error found along 16 lines between
+# draws of the start
 ```
 
 - **What `log_prob` must do.** It must return the library's array itself. A `float(...)`,
@@ -302,26 +302,30 @@ of the differences, from a second difference at steps $2hu$, and the rounding of
 dimension, and 8 more of each when `grad` returns float32 values, and again when
 `log_prob` does; a `log_prob` whose values narrow to float32 only after the first draw
 costs a second sweep at float32. It draws 48 points of the initial distribution, in two
-passes of 24, from a random stream of its own. A sampler built with `log_prob_and_grad` compares its
-gradient with differences of its own values, which are those the chains use, and does
-not call `log_prob`; its warnings then name the gradient and the log-density of
-`log_prob_and_grad`. An automatic gradient is checked in the same way, and its warnings name the
-library. The check evaluates `log_prob_and_grad` at most at the points where a
-check of `log_prob` and `grad` returning the same dtypes evaluates `log_prob`: 40 for
+passes of 24, from a random stream of its own.
+
+A sampler built with `log_prob_and_grad` compares its gradient with differences of its own
+values, which are those the chains use; its warnings then name the gradient and the
+log-density of `log_prob_and_grad`. It also compares these values with those of `log_prob`
+at 8 draws, and warns where they differ by more than a constant, as where one of the two
+lacks the prior. An automatic gradient is checked without that comparison, and its warnings
+name the library. Beside those 8 draws, the check evaluates `log_prob_and_grad` at most at the points where a check
+of `log_prob` and `grad` returning the same dtypes evaluates `log_prob`: 40 for
 float64 values, and for narrower ones sometimes fewer, since it reads the gradient's
 dtype at draws of zero density too. The exception is a gradient narrower than float64
 only where the value is `-inf`, which the check of two functions never sees: the
 combined check then evaluates a few more points and compares with a wider tolerance.
 
 The second decides about the control variates, and runs with any kernel once tuning and the
-pilot have finished, before the replicates. It runs 64 chains alone from the initial
-distribution, on random streams of their own, and joins the states of each at four times from
-step `k` on to those of another chain. By step `k` the chains have reached the target, whether
-the pilot chose `k` or you gave it. Along each of these 128 lines it
+pilot have finished, before the replicates. It joins 32 draws of the initial distribution that
+the replicates start from, in the automatic mode of the fitted one, by 16 lines. Along each it
 compares the change of the log-density with the integral of the gradient. It sees the jumps
-of the density as well as errors of the gradient, and allows kinks. Where a line disagrees,
-the estimates of the result are plain, and the summary says why. It does not warn, since
-the plain estimates are unbiased all the same. `sampler.line_check` and `result.line_check`
+of the density as well as errors of the gradient, and allows kinks.
+
+Where a line disagrees by more than the error of the comparison, the estimates of the result
+are plain, which are unbiased where the kernel is, and the summary says why. Where it also
+disagrees by more than 0.01 nats, the run warns, unless the first check has warned already. A
+smaller gap is what the noise of a solver leaves. `sampler.line_check` and `result.line_check`
 hold what it found, as a {class}`telescopic.diagnostics.LineCheck`:
 
 ```{code-cell} python
@@ -344,29 +348,25 @@ for result in (right, shifted):
 :tags: [remove-cell]
 
 # The claims of the text around: the figures of the first line, and that the second fails.
-assert (right.line_check.n_evaluations, right.line_check.reason) == (1664, "")
-assert shifted.line_check.n_failed == 32
+assert (right.line_check.n_evaluations, right.line_check.reason) == (208, "")
+assert shifted.line_check.n_failed > 8
 ```
 
-The check costs evaluations of the log-density and its gradient, which no run counts, in two
-parts:
+The check costs evaluations of the log-density and its gradient, which no run counts: 208 on a
+Gaussian target, where the gradient is linear along a line, and more where the gradient curves
+or jumps. On 50 problems of the [test suite](test-suite.md) it took 208 to 4,720, with a
+median of 358. Many kinks take more: a Laplace density took 5,000 in 5 dimensions and 30,000
+in 50. It makes them in the calling process, with a `pool` too. Before them it evaluates the log-density at the 32 draws, and leaves out those where
+the density is 0.
 
-- **The chains** take about $2k$ steps each. With the default settings that is 13% to 21% of
-  the evaluations of a run of 100 replicates, on the 14 synthetic problems of the
-  [test suite](test-suite.md) at four seeds, and a smaller share of a longer run. It can be as
-  much as the whole run where you give a large `k` and an `m` close to it. The chains run on
-  the `pool`.
-- **The lines** take 1,664 evaluations on a Gaussian target, where the gradient is linear along
-  a line. They take more where the gradient curves, and most where it jumps. The range was
-  1,664 to 15,000 on 12 of these problems, which is 5% to 190% of the evaluations of the run of
-  100 replicates. It was 23,000 to 27,000 on the banana and 4,000 to 107,000 on the supernova
-  model, up to 8 and 20 times those of the run. The check compares 32 lines at a time, one
-  group after another, and stops after a group that decides against the control variates. It
-  evaluates them in the calling process, with a `pool` too.
-
-Where one evaluation of the log-density and its gradient takes 10 ms, 1,664 of them one at a
-time take 17 seconds. `check_grad=False` skips the check of a slow density, and its estimates
-are then plain.
+The check runs once and tests the density on these lines alone. From a start
+with 1.3 times the variance of a normal target, it misses a jump that cuts off 2% of the
+target's mass about one time in three. It missed a density 2.7 times too high beyond 2.5
+standard deviations in 25 of 40 runs, whose adjusted means were 0.03 standard deviations off.
+It misses any jump that the initial distribution does not reach, as from a start far
+narrower than the target. Where one evaluation of the log-density and its gradient takes
+10 ms, 208 of them one at a time take 2 seconds. `check_grad=False` skips the check of a slow
+density, and its estimates are then plain.
 
 A run is the same with and without the checks. A run that holds fewer than the
 $\max(10d, 40)$ replicates that control variates need skips the check along lines, since its
@@ -455,8 +455,8 @@ independent attempt to refute it:
   measured, slowed the meeting of MALA pairs by no measurable amount; for forward
   differences and the ODE solver that was not measured. Such a gradient warns once per
   sampler; pass `check_grad=False` once its accuracy is known to be enough for the chains.
-  The estimates are then plain by default, as they are after the second check, which such
-  a gradient fails.
+  The estimates are then plain, as they are after the second check, which such a
+  gradient fails.
 - **A correct gradient can warn on a strongly periodic or finely tabulated
   log-density** from a wide start: with $10^5$ periods per unit across a start of
   standard deviation 1, 48 of 200 checks warned, with $10^6$, all 200; a

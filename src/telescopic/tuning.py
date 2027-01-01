@@ -814,7 +814,11 @@ def find_modes(
     if max_iter is not None:
         max_iter = integer("max_iter", max_iter, "an integer or None", minimum=1)
     starts = _mode_starts(as_initial(initial), root_seed(rng), n_starts)
-    return _climb_from(target, starts, max_iter).kept(max_modes)
+    optima = _climb_from(target, starts, max_iter)
+    missed = optima.missed()
+    if missed:
+        warn(f"find_modes: {missed}", ConvergenceWarning)
+    return optima.kept(max_modes)
 
 
 class _Optima(NamedTuple):
@@ -826,26 +830,32 @@ class _Optima(NamedTuple):
     precisions: list[FloatArray]
     rejected: list[FloatArray]
 
-    def kept(self, max_modes: int) -> tuple[FloatArray, FloatArray]:
-        # What find_modes returns, with its warnings and its error.
-        modes, log_probs, precisions = self.modes, self.log_probs, self.precisions
-        # An optimum that stopped short beside a kept mode is that mode's, not a missed one.
-        n_far = sum(
+    def n_far(self) -> int:
+        # How many ended at a point that is no mode, away from every mode. An optimum that
+        # stopped short beside a mode is that mode's, not a missed one.
+        return sum(
             all(
                 _distance(x - mode, precision) > SEPARATION
-                for mode, precision in zip(modes, precisions, strict=True)
+                for mode, precision in zip(self.modes, self.precisions, strict=True)
             )
             for x in self.rejected
         )
-        if n_far:
-            warn(
-                f"find_modes: {n_far} of {self.n_starts} optimizations ended at a point that is not "
-                "a mode, because its negative Hessian is not positive definite to working "
-                "precision or the "
-                "optimizer stopped short of the maximum, away from every mode kept; a mode "
-                "may be missing",
-                ConvergenceWarning,
-            )
+
+    def missed(self) -> str | None:
+        # What says that a mode may be missing, where some optimizations ended at none.
+        n_far = self.n_far()
+        if not n_far:
+            return None
+        return (
+            f"{n_far} of {self.n_starts} optimizations ended at a point that is not "
+            "a mode, because its negative Hessian is not positive definite to working "
+            "precision or the optimizer stopped short of the maximum, away from every mode "
+            "kept; a mode may be missing"
+        )
+
+    def kept(self, max_modes: int) -> tuple[FloatArray, FloatArray]:
+        # The modes that find_modes returns and their covariances, with its error.
+        modes, log_probs, precisions = self.modes, self.log_probs, self.precisions
         if not modes:
             raise ValueError(
                 f"none of the {self.n_starts} optimizations ended at a mode, a point with a "

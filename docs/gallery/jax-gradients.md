@@ -262,7 +262,7 @@ from telescopic import diagnostics
 
 lines = []
 for label, run in (("point by point", point), ("in padded batches", batch), ("random walk", reference)):
-    kinds = [issue.kind for issue in diagnostics.issues(run)]
+    kinds = [issue.kind for issue in diagnostics.issues(run) if not issue.is_note]
     lines.append(f"- {label}: {warning_links(kinds) if kinds else 'no warning'};")
 lines[-1] = lines[-1][:-1] + "."
 glue("warnings_text", Markdown("The three runs emit these warnings:\n\n" + "\n".join(lines)), display=False)

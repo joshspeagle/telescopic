@@ -171,7 +171,7 @@ which includes the error of fitting the weights
 ([Control variates that keep the estimate unbiased](../concepts/control-variates.md)).
 `control_variates=False` gives the plain estimate. The run above passed no gradient, so
 its estimates are plain. A run that passes `grad` and holds at least $\max(10d, 40)$ replicates
-checks it along 128 lines beforehand, and takes the control variates where it finds no jump of
+checks it along 16 lines beforehand, and takes the control variates where it finds no jump of
 the density and no error of the gradient:
 
 ```{code-cell} python
@@ -198,10 +198,11 @@ comes from the same replicates, and its `replicates` hold the adjusted values.
 
 The smaller error bar rests on the condition that the density has no jump and the gradient
 is right. The check of the run supports the condition and does not prove it. A jump that
-cuts off a share $p$ of the target's mass shows on at least one of the 128 lines with
-probability $1 - (1 - 2p(1 - p))^{128}$, which is 0.994 for 2% of the mass, 0.92 for 1% and
-0.23 for 0.1%. A jump further out that no line crossed biases the estimate by a small amount
-that the smaller error bar does not show. The configuration, which the summary prints, says
+cuts off a share $p$ of the mass of the initial distribution shows on at least one of the 16
+lines with probability $1 - (1 - 2p(1 - p))^{16}$, which is 0.96 for 10% of the mass, 0.80 for
+5% and 0.47 for 2%. A jump that no line crossed biases the estimate by an amount that the
+smaller error bar does not show: 0.02 standard deviations of a normal target for the mean, where
+its density is 1.5 times too high over the outer 2%. The configuration, which the summary prints, says
 by how much the standard errors of the means shrank, so by how much they rest on the
 condition. It also says where the control variates increased one of them, as they can with
 heavy tails:
@@ -221,18 +222,19 @@ repeated atoms of the target given to {func}`~telescopic.sample` the first time 
 estimate needs them; consecutive repeats of an atom, from rejected moves, share one.
 Each fit has $2d + 1$ coefficients, so the gain needs many more replicates than that.
 
-The estimates are plain, without a warning, in the cases below. The entry `estimates` of
+The estimates are plain in the cases below. The entry `estimates` of
 [`result.configuration`](../reference/result-fields.md#the-configuration) gives the one that
 applies in a sentence, and the summary prints it.
 
 - The run passed no gradient, or `check_grad=False`, or the result was loaded from a file
   written before the check or from one whose kernel did not keep its Stein terms.
 - The check of the gradient along lines found that the density jumps or that the gradient is
-  wrong, met a density of 0 or a gradient that is not finite between two states, or did not
-  settle ([Checking the gradient](log-density.md#checking-the-gradient)). A gradient that is
-  approximate by design, with a relative error of $10^{-6}$ for example, fails it too. The
-  check sees the error, and cannot know before the run whether the bias it causes is small
-  beside the interval, which the control variates can shrink to the size of rounding.
+  wrong, met a density of 0 or a gradient that is not finite between two draws, or found
+  more than half of its lines too rough to compare
+  ([Checking the gradient](log-density.md#checking-the-gradient)). The run warns where the
+  two sides differ by more than 0.01 nats on a line. A smaller difference, as from a solver of
+  differential equations or a gradient that is approximate by design, turns the control
+  variates off without a warning, since their error bar would not show its bias.
 - The signed measure has fewer than $\max(10d, 40)$ replicates. Below that, fitting the $2d + 1$
   coefficients of each quarter costs more accuracy than it gains, and the test that the
   Stein terms average to 0 has little power.
@@ -263,7 +265,7 @@ cover less than the plain one without a warning.
 They suit smooth functions of the state, such as moments, on targets close to Gaussian
 in the kernel's coordinates, with many more replicates than $2d$. They help little for
 the probability of a small region, and not at all where a few heavy-tailed replicates
-dominate the error, which the `variance` and `tail` warnings report
+dominate the error, which the `variance` note and the `tail` warning report
 ([When they help](../concepts/control-variates.md#when-they-help-and-when-they-cannot-be-used)).
 With a kernel that does not evaluate gradients, the evaluations at the atoms can cost as
 much as the control variates save; pass `control_variates=False` where the run was

@@ -1309,11 +1309,9 @@ def test_auto_looks_for_a_block_in_the_bulk_where_the_pilots_pairs_do_not_meet(
 
 
 def _quietly(run):
-    # The mode search can end at points that are not modes, and a few replicates in the long
-    # left tail of a log scale can hold much of a variance. A rare proposal lies so far out in
-    # that tail, at log scales below -355, that the gradient of Scales overflows.
+    # A rare proposal lies so far out in the left tail of a log scale, below -355, that the
+    # gradient of Scales overflows.
     with warnings.catch_warnings():
-        warnings.filterwarnings("ignore", "find_modes|replicate .* holds", ConvergenceWarning)
         warnings.filterwarnings("ignore", "gradients that were not finite", InputWarning)
         return run()
 
@@ -1326,7 +1324,7 @@ def test_auto_runs_a_logistic_model_through_its_block_warp():
         vectorize=True,
         rng=0,
     )
-    _quietly(sampler.tune)  # which lets a warning that no mode was found through
+    _quietly(sampler.tune)
     report = sampler.tuning
     assert report.strategy == "warped_laplace"
     assert isinstance(sampler.kernel, Pullback)
@@ -1367,8 +1365,7 @@ def test_auto_does_not_use_a_laplace_block_of_the_flat_quartic_density():
         vectorize=True,
         rng=0,
     )
-    with pytest.warns(InputWarning, match="near-zero curvature"):
-        sampler.tune()
+    sampler.tune()
     assert sampler.tuning.strategy == "pilot"
     assert any(note.startswith("no Laplace block warp: ") for note in sampler.tuning.notes)
     # Trajectories of two lengths, smaller steps of MALA and the pilot's proposal.
@@ -1409,8 +1406,7 @@ def test_the_covariance_without_a_warp_fits_a_rotated_target_whose_scales_are_fa
         kernel=Auto(detect_warps=False),
         rng=0,
     )
-    with pytest.warns(InputWarning, match="near-zero curvature"):
-        sampler.tune()
+    sampler.tune()
     assert isinstance(sampler.kernel.kernels[0], HMC)
     assert sampler.tuning.rhat.max() < np.sqrt(2)
     sd = np.sqrt(np.diag(a @ sampler.tuning.cov @ a.T))
@@ -1468,8 +1464,12 @@ def test_auto_survives_a_log_density_that_is_nan_far_out():
     assert sampler.tuning.strategy in ("warped_laplace", "pilot")
 
 
-@pytest.mark.parametrize("where", ["_detect_laplace_block", "_draws"])
-def test_auto_falls_back_where_the_density_raises_at_a_probe_of_the_warp(monkeypatch, where):
+@pytest.mark.parametrize(
+    ("where", "strategy"), [("_detect_laplace_block", "warped_laplace"), ("_draws", "pilot")]
+)
+def test_auto_goes_on_where_the_density_raises_at_a_probe_of_the_warp(
+    monkeypatch, where, strategy
+):
     # A density in plain Python raises where math.exp overflows, which the detector's probes and
     # the draws of a warp in the tails of a log scale can reach and other strategies do not.
     original = getattr(_strategies, where)
@@ -1490,7 +1490,8 @@ def test_auto_falls_back_where_the_density_raises_at_a_probe_of_the_warp(monkeyp
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", ConvergenceWarning)
         sampler.tune()
-    assert sampler.tuning.strategy == "unimodal"
+    # The Gaussian at the mode does not fit, so a warm-up follows, and a search after it.
+    assert sampler.tuning.strategy == strategy
     assert (
         "no Laplace block warp: the search raised OverflowError: math range error"
         in sampler.tuning.notes
@@ -1546,7 +1547,8 @@ def test_auto_uses_a_block_warp_that_fits_better_and_misses_no_mass(
     choice = _choice(_student_t(None, 3))
     found = None if plain is None else (np.zeros((1, 3)), np.eye(3)[None])
     points = np.random.default_rng(0).standard_normal((16, 3))
-    plan = choice.laplace_block(found, points)
+    monkeypatch.setattr(_strategies, "_find_exponential_warp", lambda *args: (None, True))
+    plan, _ = choice.scales(found, points)
     if refused is None:
         assert plan[3] == "warped_laplace"
         assert choice.notes[-1] == f"found {warp!r}: a block"
@@ -1604,9 +1606,7 @@ def test_auto_passes_the_ends_of_its_mode_search_to_the_block_detector(monkeypat
 
     monkeypatch.setattr(_strategies, "_detect_laplace_block", recorded)
     sampler = _example_sampler(examples.banana()) if where == "a mode" else _edge_sampler()
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")  # the search that ends at no mode
-        sampler.tune()
+    sampler.tune()
     [found] = ends
     if where == "a mode":
         np.testing.assert_allclose(found[0], [1.0, 1.0], atol=1e-3)
@@ -1643,33 +1643,13 @@ def test_auto_looks_for_no_laplace_block_with_several_modes_or_given_ones(monkey
     assert sampler.tuning.strategy == strategy
 
 
-def _tune_through_a_given_block(monkeypatch, sampler, center):
-    found = _identity_warp(2, center), "a block", _Fit(0.9, 0.9, 0.0)
+def test_a_mode_search_that_found_none_is_a_note(monkeypatch):
+    found = _identity_warp(2, 1.0), "a block", _Fit(0.9, 0.9, 0.0)
     monkeypatch.setattr(_strategies, "_detect_laplace_block", lambda *args: found)
-    with warnings.catch_warnings():
-        # The searches that end at no mode, and the chains left at an edge of the support.
-        warnings.simplefilter("ignore", ConvergenceWarning)
-        sampler.tune()
+    sampler = _edge_sampler()
+    sampler.tune()  # a warning fails the test
     assert sampler.tuning.strategy == "warped_laplace"
-    return sampler.tuning.notes
-
-
-def test_a_block_makes_a_mode_search_that_found_none_a_note(monkeypatch):
-    # The block's warp needs no mode, so an InputWarning, which fails the test, would be noise.
-    notes = _tune_through_a_given_block(monkeypatch, _edge_sampler(), 1.0)
-    assert any(note.startswith("found no mode (") for note in notes)
-
-
-def test_a_block_keeps_the_warning_of_a_mode_dropped_as_too_flat(monkeypatch):
-    sampler = CoupledSampler(
-        lambda x: -(x**4).sum(axis=1),
-        Normal([0.0, 0.0], [1.0, 1.0]),
-        grad=lambda x: -4 * x**3,
-        vectorize=True,
-        rng=0,
-    )
-    with pytest.warns(InputWarning, match="near-zero curvature; it uses the warped_laplace"):
-        _tune_through_a_given_block(monkeypatch, sampler, 0.0)
+    assert any(note.startswith("the search found no mode: ") for note in sampler.tuning.notes)
 
 
 @pytest.mark.parametrize(

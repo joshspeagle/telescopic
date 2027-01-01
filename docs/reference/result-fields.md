@@ -49,7 +49,7 @@ censored pair as meeting at `max_iter` + 1.
 
 {meth}`telescopic.Result.summary` returns a {class}`telescopic.Summary`. It shows a table
 with one row per parameter, then [the configuration](#the-configuration) of the run, its
-diagnostics and the warnings that apply, one per line. A notebook shows it in HTML, as here; `print` gives it as text,
+diagnostics and the warnings and notes that apply, one per line. A notebook shows it in HTML, as here; `print` gives it as text,
 whose lines below the table are wrapped at 80 characters:
 
 ```{code-cell} python
@@ -100,11 +100,12 @@ The lines below it:
   empty, that the estimates may leave out replicates selected for long
   meeting times, in its place
   ([Continuing after an error](../guide/save-load-merge.md#continuing-after-an-error));
-- each warning that applies ([Warnings](warnings.md#warnings)).
+- each warning and note that applies ([Warnings](warnings.md#warnings)).
 
 `summary.table` holds the columns as arrays, and `summary.footer` the rest as a
 dictionary, with `keep`, `n_kept` and `abandoned`, the number of abandoned replicates,
-`configuration`, `kernel` with every digit of its parameters, and
+`configuration`, `kernel` with every digit of its parameters, `warnings` and `notes`, the
+messages of each, and
 `strategy` and `auto_notes`, the automatic mode's strategy and notes (`None` and an
 empty list for a kernel it did not choose). {meth}`telescopic.Summary.to_dict` converts both to Python numbers, and
 {meth}`telescopic.Summary.to_pandas` returns the table as a `pandas.DataFrame` indexed by
@@ -131,8 +132,9 @@ result.configuration
 - `gradient`: where the gradient came from, passed or
   [from JAX or torch](../guide/log-density.md#automatic-gradients), or why there is none, and what each of
   [its checks](../guide/log-density.md#checking-the-gradient) covered and found. "No jump and no
-  error found along 128 lines" is a statement about those lines. A jump elsewhere is possible.
-  The ends of the lines are states of 64 chains that the check runs for `k` steps and more.
+  error found along 16 lines" is a statement about those lines. A jump elsewhere is possible.
+  The ends of the lines are draws of the initial distribution that the replicates start from.
+  Lines "too rough to tell" stayed uncertain by more than 0.01 nats.
   With too few replicates for control variates it says that the lines were not checked.
 - `kernel`: the kernel as run, with its {term}`warp` if it has one. Floats show to 4
   significant figures, and `result.kernel` keeps every digit.

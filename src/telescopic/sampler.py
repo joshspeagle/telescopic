@@ -17,11 +17,10 @@ import numpy.typing as npt
 
 from telescopic import _autodiff, _io, _target_check, diagnostics, engine
 from telescopic._gradient_check import check_gradient
-from telescopic._line_check import CHAINS, SPACING, STATES, check_lines, join_checks
+from telescopic._line_check import check_lines, join_checks, line_ends
 from telescopic._parallel import Interrupt, check_pool, check_workers, execute, forks, opened
 from telescopic._progress import Progress, tuning
 from telescopic._random import (
-    LINE_CHECK,
     MAIN,
     PILOT,
     TARGET_CHECK,
@@ -189,18 +188,20 @@ class CoupledSampler:
         values, 8 more of each for a float32 ``grad`` and again for a float32
         ``log_prob``, and a second sweep for a ``log_prob`` whose values narrow after the
         first draw; with ``log_prob_and_grad``, 40 evaluations of it for float64 values,
-        and for narrower ones at most as many as of ``log_prob`` with the same dtypes,
-        unless its gradient is narrower only where its value is ``-inf``.
-        It draws 48 points of the initial distribution and changes no replicate. Before the
+        8 more of it and of ``log_prob`` to compare the two, and for narrower ones at most
+        as many as of ``log_prob`` with the same dtypes, unless its gradient is narrower
+        only where its value is ``-inf``.
+        It draws 48 points of the initial distribution, 56 with ``log_prob_and_grad``, and
+        changes no replicate. Before the
         replicates of the first run that can hold the :math:`\max(10d, 40)` replicates that
         control variates need, with any kernel, compare also the change of the log-density
-        along 128 lines with the integral of its gradient, which decides whether the
-        estimates take control variates by default
-        (:class:`~telescopic.diagnostics.LineCheck`). The lines join states of 64 chains
-        that the check runs for about :math:`2k` steps. That costs 1,664 evaluations of the
-        log-density and its gradient on a Gaussian target beside those of the chains, and
-        more where the gradient curves or jumps, one group of lines after another in this
-        process, with a pool too (Checking the gradient, in :doc:`/guide/log-density`).
+        along 16 lines between draws of the initial distribution, in the automatic mode of
+        the fitted one, with the integral of its gradient. Where a line fails, the run warns
+        and its estimates take no control variates by default
+        (:class:`~telescopic.diagnostics.LineCheck`). That costs 208 evaluations of the
+        log-density and its gradient on a Gaussian target, and more where the gradient curves
+        or jumps, in this process, with a pool too (Checking the gradient, in
+        :doc:`/guide/log-density`).
         ``False`` skips both checks, which saves time where the log-density is slow, and the
         estimates are then plain by default.
     rng : None, int, numpy.random.SeedSequence or numpy.random.Generator
@@ -826,7 +827,7 @@ class CoupledSampler:
                     del error  # the traceback keeps this frame
             result = self._result()
             for issue in diagnostics.issues(result):
-                if issue.kind not in _LIVE:
+                if issue.kind not in _LIVE and not issue.is_note:
                     warn(issue.message, ConvergenceWarning)
         return result
 
@@ -924,7 +925,7 @@ class CoupledSampler:
         total = None
         if n is not None and start is None and directory is None:
             total = n + (0 if self._replicates is None else len(self._replicates.index))
-        self._settle_lines(settings, pool, total, progress)
+        self._settle_lines(settings, total, progress)
         if directory is not None:
             if plan is None:
                 nothing = engine._empty(
@@ -961,41 +962,7 @@ class CoupledSampler:
                 _io.write_request(directory, cast(_io.Record, plan), indices)
         return settings, indices, plan
 
-    def _line_ends(self, settings: engine.Settings, pool: Any) -> FloatArray:
-        # The ends of the lines of the line check, (n, 2, d): the states at step k and at
-        # STATES - 1 later steps of chains run alone, as long as their lag, from the initial
-        # distribution, on streams of their own. Each line joins chains of its own.
-        gap = -(-settings.k // SPACING) or 1
-        last = settings.k + (STATES - 1) * gap
-        job = functools.partial(
-            engine._run,
-            self.target,
-            self.kernel,
-            self.initial,
-            rng=namespace_seed(self.seed, LINE_CHECK),
-            **engine.Settings(settings.k, last, last + 1, gap, last + 2)._asdict(),
-        )
-        chains, error, _ = execute(
-            job, np.arange(CHAINS), pool, lambda status: False, self.n_workers
-        )
-        if error is not None:
-            error.add_note(
-                f"raised in {CHAINS} chains run before the replicates for the check of the "
-                "gradient along lines; check_grad=False turns it off"
-            )
-            try:
-                raise error
-            finally:
-                del error  # the traceback keeps this frame
-        chains = cast(engine.Replicates, chains)
-        states = chains.atoms[chains.time <= last].reshape(CHAINS, STATES, self.ndim)
-        pairs = np.stack(np.split(states, 2), axis=2)  # (CHAINS / 2, STATES, 2, d)
-        # The first lines, which can decide alone, are of different chains.
-        return pairs.swapaxes(0, 1).reshape(-1, 2, self.ndim)
-
-    def _settle_lines(
-        self, settings: engine.Settings, pool: Any, total: int | None, progress: bool
-    ) -> None:
+    def _settle_lines(self, settings: engine.Settings, total: int | None, progress: bool) -> None:
         # The line check, once the run can hold the replicates that control variates need;
         # total is None where that is not known. An error in it leaves it to the next call.
         lines, mine = self.line_check, self._check_grad and self.target.has_grad
@@ -1011,14 +978,19 @@ class CoupledSampler:
         if progress and mine:
             print("telescopic: checking the gradient along lines", file=sys.stderr)
         if lines is None:
-            lines = self._check_lines(self._line_ends(settings, pool))
-            if self._adopted and not lines.reason:
-                self._renew_stein_terms()
-            self.line_check = lines
+            ends = line_ends(self.target, self.initial, self.seed, self.ndim)
+            made: diagnostics.LineCheck | None = self._check_lines(ends)
+            if self._adopted and made and not made.reason:
+                self._renew_stein_terms()  # before the outcome is kept: an error leaves both
+            self.line_check = made
         else:
-            again = self._check_lines(lines.ends) if mine else None
-            self.line_check = join_checks([again, lines])
+            made = self._check_lines(lines.ends) if mine else None
+            self.line_check = join_checks([made, lines])
         self._adopted = False
+        # The check at draws, where it ran and failed, has warned of the gradient already.
+        told = self.gradient_check is not None and self.gradient_check.n_failed > 0
+        if made is not None and not told and made._is_off():
+            warn(f"{made.reason}; the estimates are plain, without control variates", InputWarning)
 
     def _renew_stein_terms(self) -> None:
         # The Stein terms that an adopted run's kernel kept hold its own gradient, which
@@ -1033,7 +1005,7 @@ class CoupledSampler:
 
     def _check_lines(self, ends: FloatArray) -> diagnostics.LineCheck:
         rounding = cast(_target_check.TargetCheck, self._check_record).rounding or 0.0
-        return check_lines(self.target, self.kernel, ends, rounding)
+        return check_lines(self.target, ends, self.kernel.needs_grad, rounding)
 
     def _write_part(self, directory: Path, part: engine.Replicates) -> None:
         # The sink of a checkpointed run.

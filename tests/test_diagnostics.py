@@ -257,6 +257,16 @@ def test_changing_the_diagnostics_returned_leaves_the_results_own():
     assert result.diagnostics()["late_fraction"] == 0
 
 
+def test_one_replicate_that_holds_most_of_a_variance_is_a_note():
+    result = synthetic([2] * 100, [0.0] * 99 + [100.0], k=5)
+    result.check()  # a warning fails the test
+    (issue,) = issues(result)
+    assert (issue.kind, issue.is_note) == ("variance", True)
+    summary = result.summary()
+    assert (summary.footer["warnings"], summary.footer["notes"]) == ([], [issue.message])
+    assert "note: replicate 99 holds 99%" in " ".join(repr(summary).split())
+
+
 def test_the_variance_warning_needs_one_replicate_to_hold_more_than_half_the_variance():
     # Shares of 0.5 and 0.58 in the variance of the mean or the second moment.
     assert issues(synthetic([2] * 200, [0.0] * 198 + [10.0, -10.0], k=5)) == []

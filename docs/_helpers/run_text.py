@@ -13,7 +13,6 @@ from telescopic import Result, diagnostics
 ANCHORS = {
     "censored": "censored-pairs-censored",
     "late": "late-pairs-late",
-    "variance": "one-replicate-dominating-the-variance-variance",
     "tail": "heavy-tailed-meeting-times-tail",
     "tuning": "disagreeing-tuning-chains-tuning",
     "slow": "slow-pairs-slow",
@@ -36,7 +35,7 @@ def warnings_text(result: Result) -> str:
     The share's replicate is named with the time its pair met and whether that time
     leaves a bias correction in its estimate.
     """
-    kinds = [issue.kind for issue in diagnostics.issues(result)]
+    kinds = [issue.kind for issue in diagnostics.issues(result) if not issue.is_note]
     checks = result.diagnostics()
     if not kinds:
         text = "The run emits no warning."
