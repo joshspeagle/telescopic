@@ -164,15 +164,17 @@ def test_jax_is_not_differentiated_for_a_pool_that_may_fork(jax):
     with (
         ThreadPoolExecutor(1) as threads,
         ProcessPoolExecutor(1, context("spawn")) as spawned,
-        ProcessPoolExecutor(1, context("fork")) as forked,
     ):
         for pool in (None, 2, threads, spawned):
             assert why(pool) == ("JAX", "")
-        # As a multiprocessing pool, whose workers start when it is made.
-        started = SimpleNamespace(map=map, _ctx=context("fork"))
-        for pool in (forked, started, Unknown()):
-            source, reason = why(pool)
-            assert (source, "may be forks of this process" in reason) == ("", True)
+    pools = [Unknown()]
+    if "fork" in multiprocessing.get_all_start_methods():  # Windows has none
+        fork = context("fork")
+        # The second is as a multiprocessing pool, whose workers start when it is made.
+        pools += [ProcessPoolExecutor(1, fork), SimpleNamespace(map=map, _ctx=fork)]
+    for pool in pools:
+        source, reason = why(pool)
+        assert (source, "may be forks of this process" in reason) == ("", True)
 
 
 def test_progress_announces_the_compilation(jax, capsys):
