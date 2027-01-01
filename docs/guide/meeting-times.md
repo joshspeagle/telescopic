@@ -73,7 +73,7 @@ plotting.survival(result.meeting_times, result.lag, max_iter=result.max_iter);
 ## Distance to stationarity
 
 With `keep`, the 1-Wasserstein bound comes from the distances of the kept replicates,
-censored ones included, which are the only ones stored; the meeting times, the TV bound
+which are the only ones stored; the meeting times, the TV bound
 and the other diagnostics of this page come from every replicate.
 
 {meth}`telescopic.Result.tv_bound` estimates the upper bound on the total variation

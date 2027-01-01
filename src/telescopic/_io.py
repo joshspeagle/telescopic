@@ -23,12 +23,13 @@ from telescopic.tuning import TuningReport
 from telescopic.warnings import InputWarning, warn
 
 # The file layout's version; a file of a later version raises on loading. Schema 3 adds
-# n_outside_support to the counts, which reads as 0 from earlier files. The array
-# "replicates.stein" is optional: a file without it loads with no Stein terms, and a
-# version that does not know it ignores it, so it needs no schema of its own. So are the
-# arrays "check.points" and "check.log_prob" and the metadata "covariances" of the target
-# check.
-SCHEMA = 3
+# n_outside_support to the counts, which reads as 0 from earlier files. Schema 4 holds the
+# estimates of the censored pairs, which earlier files left out, and the metadata
+# "excludes_censored". The array "replicates.stein" is optional: a file without it loads
+# with no Stein terms, and a version that does not know it ignores it, so it needs no
+# schema of its own. So are the arrays "check.points" and "check.log_prob" and the metadata
+# "covariances" of the target check.
+SCHEMA = 4
 
 # The estimator family of this package's results, which a file names (spec section 7.1).
 FAMILY = "coupled"
@@ -131,6 +132,7 @@ def write(path: str | os.PathLike[str] | IO[bytes], record: Record) -> None:
         "kernel": None if record.kernel is None else str(record.kernel),
         "initial": None if record.initial is None else str(record.initial),
         "counts": {name: getattr(replicates, name) for name in (*COUNTS, "seconds")},
+        "excludes_censored": replicates.excludes_censored,
         "k_rule": record.k_rule,
         "tuning": None
         if tuning is None
@@ -212,6 +214,10 @@ def read(path: str | os.PathLike[str] | IO[bytes]) -> Record:
             settings=settings,
             **arrays,
             **metadata["counts"],
+            # Without censored pairs, a file of an earlier schema holds what a new one does.
+            excludes_censored=metadata.get(
+                "excludes_censored", bool(np.isinf(arrays["meeting_time"]).any())
+            ),
         )
         tuning = metadata["tuning"]
         if tuning is not None:

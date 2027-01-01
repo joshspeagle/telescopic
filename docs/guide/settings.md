@@ -22,7 +22,8 @@ they meet ([Theory](../theory.md#the-time-averaged-estimator)).
   estimate is the ordinary MCMC average after a burn-in of `k`.
 - `thin`, at least 1, averages every `thin`-th state from `k`
   ([Memory and thinning](#memory-and-thinning)).
-- `max_iter` censors the pairs still unmet at that time, which biases the estimates
+- `max_iter` stops the pairs still unmet at that time, which gives the estimates the bias
+  of one chain after more than `max_iter - lag` steps
   ([Censored pairs](../reference/warnings.md#censored-pairs-censored)). It must exceed
   `max(lag, m)` and be at most $2^{31} - 1$, the largest time the {term}`atoms <atom>` record; `None`,
   the default, runs every pair until it meets.
@@ -284,7 +285,7 @@ holds most of the variance of an estimate, as the run's warning says.
 ## How many replicates
 
 - {func}`telescopic.sample` runs 100 by default, and at least 2, since the estimates and
-  their standard errors need two replicates that met. The standard errors fall as
+  their standard errors need two replicates. The standard errors fall as
   $1/\sqrt R$, and the error bars are valid as $R$ grows
   ([Theory](../theory.md#guarantees-and-their-limits)).
 - The estimates are exactly unbiased for a number of replicates fixed before the run.

@@ -13,7 +13,17 @@ from references import (
 )
 from telescopic._io import record_times
 from telescopic._random import MAIN, replicate_generator
-from telescopic.engine import FLUSH, Settings, Status, _Batch, _run, merge, run, stored_bytes
+from telescopic.engine import (
+    FLUSH,
+    Settings,
+    Status,
+    _Batch,
+    _run,
+    _without_censored,
+    merge,
+    run,
+    stored_bytes,
+)
 from telescopic.estimators import averaging_times, correction_coefficients
 from telescopic.initial import Empirical, Normal
 from telescopic.kernels import MALA, Gibbs, RandomWalk, State
@@ -150,10 +160,11 @@ def test_each_chain_receives_its_own_transition():
         np.testing.assert_array_equal(np.diff(y, axis=0), 100.0)
 
 
-def test_a_cap_censors_unmet_pairs_and_drops_their_measures():
+def test_a_cap_censors_unmet_pairs_and_keeps_their_measures():
     replicates = simulate(Tagged(np.eye(2)), n=6, k=2, m=10, max_iter=15)
     np.testing.assert_array_equal(replicates.meeting_time, np.inf)
-    assert len(replicates.atoms) == 0
+    # The 9 averaged atoms, and two for each correction at t = 3 to 15, the cap included.
+    np.testing.assert_array_equal(np.bincount(replicates.owner), 9 + 2 * 13)
     np.testing.assert_array_equal(np.bincount(replicates.distance_owner), 15)
     # X's L steps alone, then max_iter - L coupled steps of both chains.
     np.testing.assert_array_equal(replicates.cost, 1 + 2 * (15 - 1))
@@ -365,19 +376,22 @@ def test_the_replicates_count_the_gradients_taken_as_zero():
 
 @pytest.mark.parametrize("kernel", [None, MALA(0.5, cov=np.eye(2))], ids=["random_walk", "mala"])
 @pytest.mark.parametrize("keep", [None, 13])
-@pytest.mark.parametrize("lag", [1, 3])
-def test_the_storage_estimate_equals_the_bytes_a_run_stores(lag, keep, kernel):
+@pytest.mark.parametrize(("lag", "max_iter"), [(1, None), (3, None), (1, 8)])
+def test_the_storage_estimate_equals_the_bytes_a_run_stores(lag, max_iter, keep, kernel):
     # Pairs met at different times, some before and some after k + L, so that the
     # correction atoms and the distances both count; with keep, the moments too, and
-    # with a gradient kernel, the Stein terms.
+    # with a gradient kernel, the Stein terms. A censored pair counts as meeting after its
+    # cap.
     target = Target(gaussian_log_prob, grad=lambda x: -x)
-    replicates = simulate(kernel, n=40, k=2, m=6, lag=lag, keep=keep, target=target)
+    options = {"k": 2, "m": 6, "lag": lag, "max_iter": max_iter, "keep": keep}
+    replicates = simulate(kernel, n=40, target=target, **options)
+    assert np.isinf(replicates.meeting_time).any() == (max_iter is not None)
     assert len(np.unique(replicates.meeting_time)) > 3
     columns = ("atoms", "weights", "owner", "time", "distance_owner", "distance_time", "distance")
     stored = sum(
         getattr(replicates, name).nbytes for name in (*columns, "center", "moments", "stein")
     )
-    coupled = replicates.meeting_time - lag
+    coupled = replicates.stopped + np.isinf(replicates.meeting_time) - lag
     grad = kernel is not None
     assert stored_bytes(replicates.settings, 2, coupled, grad) == stored
 
@@ -455,11 +469,11 @@ def test_each_atom_records_the_time_it_was_recorded(options):
     k, m, lag, thin = options["k"], options["m"], options["lag"], options.get("thin", 1)
     averaged = set(averaging_times(k, m, thin).tolist())
     for index, tau in zip(replicates.index, replicates.meeting_time, strict=True):
-        if np.isinf(tau):
-            continue
+        # The corrections of a pair unmet at the cap run to the cap.
+        tau = min(tau, options.get("max_iter", np.inf) + 1)
         x, y = replicates.paths[index]
         rows = []
-        for t in range(int(max(tau, m)) + 1):
+        for t in range(len(x)):
             if t in averaged:
                 rows.append((t, x[t], 1 / len(averaged)))
             c = correction_coefficients(t, k, m, lag, thin) if lag <= t < tau else 0.0
@@ -470,11 +484,13 @@ def test_each_atom_records_the_time_it_was_recorded(options):
         np.testing.assert_array_equal(replicates.atoms[mine], [row[1] for row in rows])
         np.testing.assert_allclose(replicates.weights[mine], [row[2] for row in rows], rtol=1e-15)
     assert replicates.time.dtype == np.int32
+    assert np.isinf(replicates.meeting_time).any() == ("max_iter" in options)
 
 
 @pytest.mark.parametrize("options", SETTINGS_CASES)
 def test_the_record_order_rebuilds_the_times_of_every_atom(options):
-    replicates = simulate(n=30, **options)
+    # A file of schema 1 holds no atoms of the censored pairs.
+    replicates = _without_censored(simulate(n=30, **options))
     times = record_times(
         replicates.settings, replicates.index, replicates.meeting_time, replicates.owner
     )
@@ -512,7 +528,7 @@ def test_keep_must_be_none_or_a_non_negative_integer_with_store():
     ids=["point by point", "vectorized"],
 )
 def test_kept_rows_equal_the_same_rows_of_a_run_that_keeps_every_atom(target):
-    # Replicate 12, the last kept, met; the others' rows are left out.
+    # Replicate 12 is the last kept; the others' rows are left out.
     options = {"n": 40, "k": 2, "m": 10, "lag": 2, "max_iter": 30, "target": target}
     full, reduced = simulate(**options), simulate(keep=13, **options)
     assert 12 in full.owner
@@ -529,14 +545,13 @@ def test_kept_rows_equal_the_same_rows_of_a_run_that_keeps_every_atom(target):
 
 def moment_values(replicates):
     # Each replicate's values of h_c(x) = (x - c_r, products over triu_indices(d)), the
-    # sums of |w h_c(x)|, and the atom counts n, for the replicates that met.
-    met = np.isfinite(replicates.meeting_time)
-    position = np.searchsorted(replicates.index[met], replicates.owner)
-    center = replicates.center[met]
+    # sums of |w h_c(x)|, and the atom counts n.
+    position = np.searchsorted(replicates.index, replicates.owner)
+    center = replicates.center
     shifted = replicates.atoms - center[position]
     i, j = np.triu_indices(replicates.atoms.shape[1])
     h = np.concatenate([shifted, shifted[:, i] * shifted[:, j]], axis=1)
-    measure = SignedMeasure(replicates.atoms, replicates.weights, position, int(met.sum()))
+    measure = SignedMeasure(replicates.atoms, replicates.weights, position, len(center))
     magnitude = SignedMeasure(replicates.atoms, np.abs(replicates.weights), position, len(center))
     count = np.bincount(position, minlength=len(center))[:, None]
     return measure.per_replicate(lambda _: h), magnitude.per_replicate(lambda _: np.abs(h)), count
@@ -545,29 +560,26 @@ def moment_values(replicates):
 def test_moments_equal_per_replicate_values_of_the_kept_atoms_within_rounding():
     # Claim M2: |moments - pi_r(h_c)| <= 2 gamma_{n+1} sum |w h_c(x)| elementwise, and for
     # the means |a_r - pi_r(x)| <= |s_r - 1| |c_r| + 2 gamma_{n+1} sum |w x| + eps |a_r|,
-    # with s_r the sum of the replicate's weights. Censored pairs have NaN rows, and c_r is
-    # the replicate's first atom, X_k.
+    # with s_r the sum of the replicate's weights. Some pairs are censored, and c_r is the
+    # replicate's first atom, X_k.
     replicates = simulate(n=30, k=3, m=12, lag=4, max_iter=14, keep=30)
-    met = np.isfinite(replicates.meeting_time)
-    assert 0 < met.sum() < 30
-    assert np.isnan(replicates.moments[~met]).all()
-    assert np.isnan(replicates.center[~met]).all()
-    first = np.searchsorted(replicates.owner, replicates.index[met])
-    np.testing.assert_array_equal(replicates.center[met], replicates.atoms[first])
+    assert 0 < np.isfinite(replicates.meeting_time).sum() < 30
+    first = np.searchsorted(replicates.owner, replicates.index)
+    np.testing.assert_array_equal(replicates.center, replicates.atoms[first])
     assert (replicates.time[first] == 3).all()
     expected, magnitude, n = moment_values(replicates)
     eps = np.finfo(float).eps
     gamma = (n + 1) * eps / (1 - (n + 1) * eps)
-    moments = replicates.moments[met]
+    moments = replicates.moments
     assert np.all(np.abs(moments - expected) <= 2 * gamma * magnitude)
-    position = np.searchsorted(replicates.index[met], replicates.owner)
-    measure = SignedMeasure(replicates.atoms, replicates.weights, position, int(met.sum()))
+    position = np.searchsorted(replicates.index, replicates.owner)
+    measure = SignedMeasure(replicates.atoms, replicates.weights, position, 30)
     plain = measure.per_replicate(lambda x: x)
     size = SignedMeasure(replicates.atoms, np.abs(replicates.weights), position, len(plain))
     total = np.bincount(position, replicates.weights)[:, None]
-    mean = replicates.center[met] + moments[:, :2]
+    mean = replicates.center + moments[:, :2]
     bound = (
-        np.abs(total - 1) * np.abs(replicates.center[met])
+        np.abs(total - 1) * np.abs(replicates.center)
         + 2 * gamma * size.per_replicate(np.abs)
         + eps * np.abs(mean)
     )
@@ -598,13 +610,11 @@ def test_moments_are_variances_above_100_dimensions(ndim, width):
         rng=2,
     )
     assert replicates.moments.shape == (8, width)
-    met = np.isfinite(replicates.meeting_time)
-    assert met.any()
-    position = np.searchsorted(replicates.index[met], replicates.owner)
-    shifted = replicates.atoms - replicates.center[met][position]
-    measure = SignedMeasure(replicates.atoms, replicates.weights, position, int(met.sum()))
+    position = np.searchsorted(replicates.index, replicates.owner)
+    shifted = replicates.atoms - replicates.center[position]
+    measure = SignedMeasure(replicates.atoms, replicates.weights, position, 8)
     i, j = np.triu_indices(ndim) if ndim <= 100 else (np.arange(ndim), np.arange(ndim))
-    squares = replicates.moments[met][:, ndim:][:, i == j]
+    squares = replicates.moments[:, ndim:][:, i == j]
     np.testing.assert_allclose(
         squares, measure.per_replicate(lambda _: shifted**2), rtol=1e-12, atol=1e-12
     )

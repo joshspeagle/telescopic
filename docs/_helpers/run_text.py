@@ -56,6 +56,11 @@ def warnings_text(result: Result) -> str:
         if later == 0
         else f"with {later} of the {len(result.meeting_times)} pairs meeting later or not at all"
     )
+    meeting = (
+        f"stopped at the cap of {result.max_iter:,} without meeting"
+        if np.isinf(tau)
+        else f"met at $\\tau$ = {tau:,.0f}, {rank}"
+    )
     k_lag = result.k + result.lag
     correction = (
         f"after $k + L$ = {k_lag:,}, so its estimate carries a bias correction"
@@ -65,6 +70,6 @@ def warnings_text(result: Result) -> str:
     text += (
         f" The largest share of one replicate in the variance of an estimate is"
         f" {checks['variance_share']:.2f}, for {checks['variance_share_of']}, held by"
-        f" replicate {replicate}, whose pair met at $\\tau$ = {tau:,.0f}, {rank}, {correction}."
+        f" replicate {replicate}, whose pair {meeting}, {correction}."
     )
     return text

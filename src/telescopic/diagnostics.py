@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING, NamedTuple, cast
 
 import numpy as np
 import numpy.typing as npt
@@ -414,12 +414,19 @@ def issues(result: Result) -> list[Issue]:
             if outside
             else "run a new sampler with a larger max_iter, or none"
         )
+        # A file of version 0.5.0 or earlier holds no estimate of its censored pairs.
+        cap = cast(int, result.max_iter)
+        effect = (
+            " and are excluded, which biases the estimates"
+            if result._replicates.excludes_censored
+            else "; their estimates stop there, which gives the result the bias of one chain "
+            f"after about {cap - result.lag} steps (max_iter - lag)"
+        )
         found.append(
             Issue(
                 "censored",
                 f"{result.n_censored} of {len(result.meeting_times)} pairs reached max_iter = "
-                f"{result.max_iter} without meeting and are excluded, which biases the "
-                f"estimates; {remedy}",
+                f"{cap} without meeting{effect}; {remedy}",
             )
         )
     if values["late_fraction"] > 0.25:

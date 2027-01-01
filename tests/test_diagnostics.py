@@ -209,8 +209,31 @@ def test_each_warning_ends_with_its_remedy(meeting_times, values, options, remed
 def test_a_pair_censored_at_the_slow_threshold_is_slow(met):
     # Its chains were compared at the cap, 10^4, so it was unmet there. Where no pair
     # met, the largest meeting time was nan, and max(nan, max_iter) nan.
-    found = issues(synthetic([2] * met + [-1] * 3, np.zeros(met), max_iter=10_000))
+    found = issues(synthetic([2] * met + [-1] * 3, np.zeros(met + 3), max_iter=10_000))
     assert {"censored", "slow"} <= {issue.kind for issue in found}
+
+
+@pytest.mark.parametrize(
+    ("excludes", "effect"),
+    [
+        (
+            False,
+            (
+                "without meeting; their estimates stop there, which gives the result the bias "
+                "of one chain after about 40 steps (max_iter - lag); run a new sampler"
+            ),
+        ),
+        (True, "without meeting and are excluded, which biases the estimates; run"),
+    ],
+    ids=["kept", "left out"],
+)
+def test_the_censored_warning_says_what_happens_to_the_pairs(excludes, effect):
+    result = synthetic(
+        [13, -1, 14], [0.0, 0.0, 1.0], lag=10, max_iter=50, excludes_censored=excludes
+    )
+    (message,) = [issue.message for issue in issues(result) if issue.kind == "censored"]
+    assert message.startswith("1 of 3 pairs reached max_iter = 50 ")
+    assert effect in message
 
 
 def test_the_censored_warning_does_not_advise_no_cap_after_zero_density_starts():
@@ -350,11 +373,11 @@ def test_the_variance_share_names_the_moment_and_coordinate_that_hold_it(column)
 
 
 def test_the_variance_share_names_the_replicate_that_holds_it():
-    # Replicate 3 is the outlier; the censored pair 0 shifts the rows of the replicates
-    # that met by one, so a row would read 2.
+    # Replicate 3 is the outlier; the pair 0, left out of the estimates, shifts the rows of
+    # the others by one, so a row would read 2.
     values = np.r_[0.0, np.repeat([1.0, -1.0], [50, 49])]
     values = np.insert(values, 3, 30.0)
-    result = synthetic([-1] + [2] * 100, values, k=5, max_iter=50)
+    result = synthetic([-1] + [2] * 100, values, k=5, max_iter=50, excludes_censored=True)
     assert result.diagnostics()["variance_share_replicate"] == 3
     assert any(issue.message.startswith("replicate 3 holds") for issue in issues(result))
 
@@ -368,6 +391,15 @@ def test_the_tail_index_is_that_of_tau_minus_the_lag_from_500_replicates():
     assert found == hill(tau, 50)
 
 
+def test_the_tail_index_reads_the_pairs_that_met():
+    # 505 of 520 pairs met: the tail holds a tenth of these, 50, and 499 are too few.
+    tau = np.r_[np.random.default_rng(8).geometric(0.1, size=505) + 1, np.full(15, -1)]
+    found = synthetic(tau, np.zeros(520), max_iter=500).diagnostics()["tail_index"]
+    assert found == hill(tau[:505], 50)
+    found = synthetic(tau[6:], np.zeros(514), max_iter=500).diagnostics()["tail_index"]
+    assert np.isnan(found)
+
+
 def test_without_late_pairs_the_upper_bound_of_the_late_fraction_is_the_rule_of_three():
     # Pairs that meet at k + L need no bias correction, so they are not late.
     found = synthetic([6] * 50, np.zeros(50), k=5).diagnostics()
@@ -376,16 +408,16 @@ def test_without_late_pairs_the_upper_bound_of_the_late_fraction_is_the_rule_of_
 
 
 def test_censored_pairs_count_as_late():
-    found = synthetic([2] * 8 + [-1] * 2, np.zeros(8), k=5, max_iter=50).diagnostics()
+    found = synthetic([2] * 8 + [-1] * 2, np.zeros(10), k=5, max_iter=50).diagnostics()
     assert found["late_fraction"] == 0.2
 
 
 def test_pairs_censored_before_k_plus_lag_are_not_known_to_be_late():
     # A pair stopped at 7 can still meet at k + L = 8, so only the upper bound counts it.
-    result = synthetic([4] * 6 + [-1] * 4, np.zeros(6), k=5, lag=3, max_iter=7)
+    result = synthetic([4] * 6 + [-1] * 4, np.zeros(10), k=5, lag=3, max_iter=7)
     found = result.diagnostics()
     assert found["late_fraction"] == found["tv_bound_at_k"] == 0
-    late = synthetic([4] * 6 + [-1] * 4, np.zeros(6), k=5, lag=3, max_iter=8).diagnostics()
+    late = synthetic([4] * 6 + [-1] * 4, np.zeros(10), k=5, lag=3, max_iter=8).diagnostics()
     assert late["late_fraction"] == late["tv_bound_at_k"] == 0.4
     assert found["late_fraction_upper"] == late["late_fraction_upper"] > 0.4
     assert "late" not in {issue.kind for issue in issues(result)}

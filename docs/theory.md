@@ -212,6 +212,29 @@ so telescopic also counts those, and the wall time.
   mode, JOA20 (§5.1) report a 95% interval of [0.799, 0.816] for a true value of 0.421
   at $R = 1000$.
 
+### A cap on the iterations
+
+The guarantees above are for a run without `max_iter`. With `max_iter` $= c$, a pair that is
+still unmet at time $c$ stops there and stays in the estimates with the terms it has
+recorded, so its bias correction ends at $t = c$. Its weights still sum to 1. The cap is
+above $m$, and for each averaged time $l$ the expectations of the recorded terms telescope to
+that of the last $X_t$ among $t = l, l + L, l + 2L, \dots$ up to the cap:
+
+$$\mathbb E[H_S] = \frac{1}{|S|}\sum_{l \in S} \mathbb E[h(X_{t(l)})], \qquad
+t(l) = l + \Big\lfloor \frac{c - l}{L} \Big\rfloor L, \qquad c - L < t(l) \le c.$$
+
+The estimate has the bias of one chain after more than $c - L$ steps. It is unbiased when
+the chain has converged by time $c - L + 1$, however long the pairs take to meet, and it has
+as many finite moments as $h$ has along the chain. When $|h| \le C$, the bias is at most
+$2C\sum_{j \ge 0} \mathbb P(\tau > c + jL)$, where $\tau$ is the meeting time without a cap.
+The Stein terms of [Control variates](#control-variates) have the same kind of mean, so an
+adjusted estimate has the bias of one chain for $h$ less the fitted combination of these
+terms. The repository proves the expectation, the moments and the bound in Lean.
+
+The pairs that met by the cap are a selected set. An average over them alone would estimate
+the mean of $H_S$ given an early meeting, which differs from $\pi(h)$ in general, even when
+$\pi_0 = \pi$.
+
 ## Estimates from many replicates
 
 Let $a_r = \hat\pi_r(h) \in \mathbb R^p$ for replicates $r = 1, \dots, R$, with mean

@@ -5,15 +5,15 @@ import Mathlib.Probability.Moments.Variance
 /-!
 # Pairs that have not met at the cap
 
-With `max_iter = c`, the engine stops a pair that has not met by time `c`. The package leaves such
-pairs out, so its average estimates the mean of the estimate given that the pair met in time. This
-file gives the bias that this causes, and a bound on it by the standard deviation of the estimate
-and the probability of being stopped. For a general random variable in place of the estimate, no
-smaller bound holds.
+With `max_iter = c`, the engine stops a pair that has not met by time `c`. An average that leaves
+such pairs out estimates the mean of the estimate given that the pair met in time. This file gives
+the bias that this causes, and a bound on it by the standard deviation of the estimate and the
+probability of being stopped. For a general random variable in place of the estimate, no smaller
+bound holds.
 
-A stopped pair has recorded the terms of its bias correction up to the cap. Kept with these terms,
-it gives an estimate with a different bias, the average of those of the chain at times within one
-lag of the cap. This estimate has the moments that `h` has, whatever the tail of the meeting time.
+A stopped pair has recorded the terms of its bias correction up to the cap. The package keeps it
+with these terms. The bias is then the average of those of the chain at times within one lag of the
+cap, and the estimate has the moments that `h` has, whatever the tail of the meeting time.
 
 Code: `finish` in `src/telescopic/engine.py`; `Result` in `src/telescopic/results.py`.
 -/

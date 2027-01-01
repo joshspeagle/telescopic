@@ -1,6 +1,7 @@
 import dataclasses
 import io
 import json
+import re
 import tempfile
 import warnings
 from functools import cached_property
@@ -13,7 +14,7 @@ import telescopic
 from references import gaussian_log_prob, synthetic
 from telescopic import _io
 from telescopic._target_check import TargetCheck
-from telescopic.engine import run
+from telescopic.engine import _without_censored, run
 from telescopic.initial import Normal
 from telescopic.kernels import MALA, RandomWalk
 from telescopic.results import Result
@@ -151,16 +152,51 @@ def test_reduced_results_round_trip_bitwise_through_a_file():
     assert repr(loaded.summary()) == repr(result.summary())
 
 
-def schema_1_file(result):
-    # The file that schema 1 wrote for a result without keep: no family, no times, no
-    # moments and no abandoned replicates, every array under "replicates.".
+def without_censored(result):
+    # The result that left the censored pairs out of the estimates, as before schema 4.
+    replicates = result._replicates
+    if result.n_censored:
+        replicates = dataclasses.replace(_without_censored(replicates), excludes_censored=True)
+    old = Result(
+        replicates,
+        names=result.names,
+        kernel=result.kernel,
+        initial=result.initial,
+        tuning=result.tuning,
+        pilot=result.pilot,
+    )
+    old._k_rule, old._check = result._k_rule, result._check
+    return old
+
+
+def saved(result):
+    # The metadata and the arrays of the result's file.
     buffer = io.BytesIO()
     result.save(buffer)
     buffer.seek(0)
     with np.load(buffer) as data:
         metadata = json.loads(str(data["metadata"]))
-        arrays = {name: data[name] for name in data.files if name != "metadata"}
-    del metadata["family"], metadata["settings"]["keep"]
+        return metadata, {name: data[name] for name in data.files if name != "metadata"}
+
+
+def file_of(metadata, arrays):
+    file = io.BytesIO()
+    np.savez(file, metadata=np.array(json.dumps(metadata)), **arrays)
+    file.seek(0)
+    return file
+
+
+def schema_3_file(result):
+    metadata, arrays = saved(without_censored(result))
+    del metadata["excludes_censored"]
+    return file_of(metadata | {"schema": 3}, arrays)
+
+
+def schema_1_file(result):
+    # The file that schema 1 wrote for a result without keep: no family, no times, no
+    # moments and no abandoned replicates, every array under "replicates.".
+    metadata, arrays = saved(without_censored(result))
+    del metadata["family"], metadata["settings"]["keep"], metadata["excludes_censored"]
     if "covariances" in metadata:  # the record of the target
         del metadata["covariances"], arrays["check.points"], arrays["check.log_prob"]
     metadata["schema"] = 1
@@ -170,14 +206,58 @@ def schema_1_file(result):
             arrays[f"replicates.{name}"] = array
     for name in _io.COUPLED_ARRAYS:
         arrays[f"replicates.{name}"] = arrays.pop(f"coupled.{name}")
-    old = io.BytesIO()
-    np.savez(old, metadata=np.array(json.dumps(metadata)), **arrays)
-    old.seek(0)
-    return old
+    return file_of(metadata, arrays)
+
+
+def test_a_file_from_before_schema_4_leaves_its_censored_pairs_out(result):
+    # A file without censored pairs loads as a new one.
+    old, met = Result.load(schema_3_file(result)), int(np.isfinite(result.meeting_times).sum())
+    assert old._replicates.excludes_censored == bool(result.n_censored)
+    assert (old.n_replicates, old.n_censored) == (met, result.n_censored)
+    if result.n_censored:
+        with pytest.raises(RuntimeError, match="and are excluded, which biases"):
+            old.check(strict=True)
+    assert repr(reloaded(old).summary()) == repr(old.summary())
+
+
+@pytest.mark.parametrize("keep", [None, 7])
+def test_merging_with_an_older_file_leaves_out_every_censored_pair(keep):
+    # One rule for all: a mean over both kinds would have a bias that nobody can state.
+    def part(indices):
+        return Result(
+            run(
+                Target(gaussian_log_prob),
+                RandomWalk(np.eye(2)),
+                INIT,
+                indices,
+                k=2,
+                m=10,
+                lag=2,
+                max_iter=12,
+                keep=keep,
+                rng=6,
+            )
+        )
+
+    first, second, whole = part(range(8)), part(range(8, 20)), part(range(20))
+    assert first.n_censored
+    assert second.n_censored
+    old = Result.load(schema_3_file(first))
+    expected = repr(without_censored(whole).summary())
+    for merged in (old.merge(second), second.merge(old)):
+        assert merged.n_replicates == 20 - whole.n_censored
+        assert merged.n_censored == whole.n_censored
+        assert drop_seconds(repr(merged.summary())) == drop_seconds(expected)
+    assert drop_seconds(repr(first.merge(second).summary())) == drop_seconds(repr(whole.summary()))
+
+
+def drop_seconds(summary):
+    # The summary without the time per replicate, which differs between runs.
+    return re.sub(r"[\d.e-]+ s;", "", summary)
 
 
 def test_schema_1_files_load_with_the_times_a_new_run_records(result):
-    loaded = Result.load(schema_1_file(result))
+    loaded, result = Result.load(schema_1_file(result)), without_censored(result)
     np.testing.assert_array_equal(loaded._replicates.time, result._replicates.time)
     assert loaded.keep is None
     assert loaded._replicates.moments.shape == (len(result.index), 0)

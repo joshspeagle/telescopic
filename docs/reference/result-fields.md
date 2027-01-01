@@ -28,7 +28,7 @@ censored pair as meeting at `max_iter` + 1.
 
 | Attribute | Content |
 |---|---|
-| `n_replicates`, `n_censored` | $R$, the number of {term}`replicates <replicate>` whose {term}`pairs <pair>` met, and the number of pairs censored at `max_iter` ([Censored pairs](warnings.md#censored-pairs-censored)) |
+| `n_replicates`, `n_censored` | $R$, the number of {term}`replicates <replicate>` in the estimates, and the number of them whose {term}`pairs <pair>` were censored at `max_iter` ([Censored pairs](warnings.md#censored-pairs-censored)) |
 | `k`, `m`, `lag`, `thin`, `max_iter` | the settings of the run ([Settings](../guide/settings.md)) |
 | `names`, `ndim` | the parameter names and the dimension $d$ |
 | `measure` | the replicates' {term}`signed measures <signed measure>` |
@@ -40,7 +40,7 @@ censored pair as meeting at `max_iter` + 1.
 | `tuning`, `pilot` | the report of the tuning chains, and the meeting times of the lag-1 pilot pairs that chose `k`; `None` when not run. The report's `marginal`, when set, is the reference marginal of one coordinate that the [`marginal` warning](warnings.md#a-missed-reference-marginal-marginal) checks the run against |
 | `seed` | the root `numpy.random.SeedSequence`, which reproduces the run |
 | `interrupted` | whether a requested replicate never ran ([Parallel runs](../guide/parallel.md#interrupting-a-run)) |
-| `keep`, `n_kept` | the run's `keep`, `None` when every replicate stored its signed measure, and the number of kept replicates that met, which `measure`, the quantiles, the histograms, `estimate`, `chains()` and `to_datatree()` read ([Keeping a subset](../guide/settings.md#keeping-a-subset)) |
+| `keep`, `n_kept` | the run's `keep`, `None` when every replicate stored its signed measure, and the number of kept replicates, which `measure`, the quantiles, the histograms, `estimate`, `chains()` and `to_datatree()` read ([Keeping a subset](../guide/settings.md#keeping-a-subset)) |
 | `abandoned` | the replicates that an error stopped while they ran and that have not run since ([Continuing after an error](../guide/save-load-merge.md#continuing-after-an-error)) |
 
 ## The summary
@@ -78,12 +78,12 @@ The lines below it:
   every digit);
 - with `keep`, which replicates each column comes from: the mean, its standard error and
   the standard deviation from all $R$, and the quantiles from the kept replicates, or
-  "no kept replicate" when none met, with the quantile columns then `nan`
+  "no kept replicate" when there is none, with the quantile columns then `nan`
   ([Keeping a subset](../guide/settings.md#keeping-a-subset));
 - the median, the 90% and 99% quantiles and the maximum of the meeting times of every
   pair, where {term}`censored pairs <censored pair>` sort above every pair that met, and a quantile that falls
-  on one shows as `>` and the cap, such as `> 12` for `max_iter=12`; from 500
-  replicates, the {term}`tail index` of those that met
+  on one shows as `>` and the cap, such as `> 12` for `max_iter=12`; when 500
+  pairs or more met, the {term}`tail index` of their meeting times
   ([`tail`](warnings.md#heavy-tailed-meeting-times-tail)); and the number of censored
   pairs ([`censored`](warnings.md#censored-pairs-censored));
 - the mean cost of a replicate in kernel applications and in seconds, and the
@@ -145,7 +145,7 @@ assert abs(values["late_fraction"] - values["tv_bound_at_k"]) < 0.01
   the number of censored pairs. A quantile that falls on a censored pair is `inf`.
 - `tail_index`: the tail index of $\tau - L + 1$, the power $\alpha$ at which the
   probability of a value above $t$ falls as $t^{-\alpha}$, by Hill's estimate from the
-  largest values; `nan` below 500 replicates or behind ties
+  largest values; `nan` when fewer than 500 pairs met or behind ties
   ([`tail`](warnings.md#heavy-tailed-meeting-times-tail)).
 - `late_fraction` and `late_fraction_upper`: the fraction of pairs known to meet
   after `k + lag`, where a censored pair counts as meeting just after its cap, and its
