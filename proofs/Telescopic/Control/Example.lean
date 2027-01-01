@@ -107,8 +107,8 @@ theorem integral_segment_abs (a w : ℝ) :
       have h2 := hasDerivAt_abs_div hne
       exact ((h2.comp s h1).neg).congr_deriv (neg_mul _ _).symm
 
-/-- Every segment passes the check: for all points `x` and `y` the reported gradient integrates to
-the difference of the log-density, also across the kinks. -/
+/-- Every segment satisfies the condition. For all points `x` and `y` the reported gradient
+integrates to the difference of the log-density, also across the kinks. -/
 theorem segmentIntegral_laplace (x y : EuclideanSpace ℝ ι) :
     SegmentIntegral laplace laplaceGrad x y := by
   have hinner : ∀ s : ℝ, ⟪laplaceGrad (x + s • (y - x)), y - x⟫ =

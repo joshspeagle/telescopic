@@ -61,9 +61,11 @@ the error. The {term}`jackknife` includes the error of the weights: it leaves ou
 replicate in turn, refits the weights, recomputes the estimate, and measures how much
 the estimates spread. It tends to overstate the error, most when there are few
 replicates for the $2d + 1$ coefficients of each fit, so the interval is then wider than
-it needs to be. Like the plain interval, it is valid as $R$ grows when the adjusted
-values have a finite variance. Where they are heavy-tailed, it can cover less than its
-level at a practical $R$, and less than the plain interval
+it needs to be. Like the plain interval, it is valid as $R$ grows when the plain estimates
+and the Stein terms of the replicates have finite variances
+([the exact statement](../theory.md#control-variates)). Where they are
+heavy-tailed, it can cover less than its level at a practical $R$, and less than the plain
+interval
 ([Error bars from replicates](error-bars.md)).
 
 ## When they help, and when they cannot be used

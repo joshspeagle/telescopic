@@ -145,6 +145,16 @@ def test_hill_recovers_a_pareto_tail_index(alpha):
     assert abs(hill(values, n // 10) - alpha) < 4 * alpha / np.sqrt(n // 10)
 
 
+@pytest.mark.parametrize("p_apart", [0.15, 0.312, 0.6, 0.9, 0.98])
+def test_hill_reads_geometric_meeting_times_as_a_light_tail(p_apart):
+    # docs/reference/warnings.md: for pairs that are apart at the lag and then stay apart with
+    # one probability at every step, the limit of the estimate from the largest tenth is at
+    # least 2.6, above the threshold 2 of the tail warning. Exact quantiles stand for a sample.
+    n = 200_000
+    steps = np.ceil(np.log1p(-(np.arange(n) + 0.5) / n) / np.log(p_apart))
+    assert hill(steps + 1, n // 10) > 2.55
+
+
 def test_hill_measures_the_tail_from_the_largest_value_below_it():
     # The 2 largest of [1, 2, 4, 8] over the next, 2: log 4 and log 2. In uint8, -n_tail
     # would wrap.

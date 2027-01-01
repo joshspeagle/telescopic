@@ -92,8 +92,9 @@ def control_variate_estimate(
     (1981) show on average for symmetric statistics, most where :math:`R` is small
     against :math:`2d`: the interval then tends to be conservative and can be wider than
     the plain one. Like the plain interval, it is valid
-    as :math:`R` grows when the adjusted values have a finite variance, for which the Stein
-    terms need one of their own, beside that of :math:`h`. Where they are
+    as :math:`R` grows when :math:`a_r` and :math:`z_r` have finite variances, up to the
+    probability of at most :math:`10^{-3}` that a fold of a valid run is left unadjusted for a
+    mean of :math:`z` far from 0 (Control variates, in :doc:`/theory`). Where they are
     heavy-tailed it can cover less than its level at a practical :math:`R`, and less
     than the plain interval where the Stein terms remove the light center of the
     variance of :math:`h` but not its tail. Where :math:`h` lies in the span of the

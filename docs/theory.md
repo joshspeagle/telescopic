@@ -227,15 +227,24 @@ so telescopic also counts those, and the wall time.
   asymptotically valid interval as $R \to \infty$, and an exact one at every $R$ when
   the replicates are normal. At small $R$ it is wider than the interval with the normal
   quantile, which covers less than its level. That the cost of each replicate is random
-  does not change this.
+  does not change this. How many replicates are enough depends on $h$ and the kernel. For every
+  $R$ there are estimates of finite variance whose interval almost never covers, because a rare
+  value that carries part of the mean is absent from the run
+  ([Where the error bar comes from](concepts/error-bars.md#where-the-error-bar-comes-from)).
+  The repository proves in Lean, in `proofs/Telescopic/Errors`, the limit, the exactness for
+  normal replicates and the last statement.
 - **Fixed $R$:** unbiasedness holds for a number of replicates fixed before any result is
   seen. Choosing $R$ after looking at results is optional stopping. The mean stays
-  consistent, but exact unbiasedness is lost. The intervals stay valid only for a rule that
-  reads the error bar alone, such as extending a run until it is small, and only in the
-  limit of many replicates. At a practical $R$ such a run can stop because no rare, large
-  replicate has been drawn yet, and its interval then covers less than its level. A rule
-  that reads the estimate breaks the intervals. A run extended until its 95% interval
-  excludes some value excludes the true one far more often than in 5% of runs.
+  consistent, but exact unbiasedness is lost. A run can be extended until its error bar is
+  below a width $w$. As $w \to 0$ the coverage of its interval tends to the level if the
+  variance is finite and the run becomes long. The run becomes long when no two replicates
+  can be equal, or when the smallest number of replicates allowed grows without bound as $w$
+  falls, more slowly than $1/w^2$. Replicates that are all equal have an error bar of 0, as
+  when an event was seen by none of them, and the run then stops at once. At a practical $w$ a
+  run can also stop because no rare, large replicate has been drawn yet, and its interval then
+  covers less than its level. A rule that reads the estimate can break the intervals. A run
+  extended until its 95% interval excludes some value excludes the true one far more often than
+  in 5% of runs.
 - **Kernels chosen before the run:** the kernel can depend on anything computed before
   the first replicate from random numbers of its own, such as tuned step sizes, a
   proposal built from modes, a warp, or the $k$, $m$ and $L$ of a pilot.
@@ -301,6 +310,26 @@ The pairs that met by the cap are a selected set. An average over them alone wou
 the mean of $H_S$ given an early meeting, which differs from $\pi(h)$ in general, even when
 $\pi_0 = \pi$.
 
+### What a run cannot show
+
+Let $A$ be a part of the space, such as the neighborhood of one mode, and let $\pi_A$ be the
+target restricted to $A$. With the same proposal, a Metropolis-Hastings kernel for $\pi_A$ makes
+the same moves inside $A$ as the one for $\pi$ and rejects every move that leaves $A$. Let $D$ be
+any event that the states of a run decide, such as that no warning fires. Let the starts lie in
+$A$, and let $\epsilon$ be the sum over the replicates of the probability that one of the two
+chains leaves $A$ before its pair stops. Then
+
+$$\lvert \mathbb P_\pi(D) - \mathbb P_{\pi_A}(D) \rvert \le \epsilon.$$
+
+So a diagnostic that is silent on a correct run for $\pi_A$ is as silent, up to $\epsilon$, on a
+run for $\pi$ that missed the rest of the target. This holds for the meeting times, for every
+warning once the tuning report is fixed, and for every other rule that reads the states alone.
+Knowledge from outside the run is needed, such as modes that are given, a start that covers the
+target, or the density itself, which the automatic mode searches before the run. The repository
+proves the bound in Lean, in `proofs/Telescopic/Diagnostics`, for Metropolis-Hastings kernels and
+their mixtures. It leaves out sweeps of `Gibbs`, trajectories of `HMC` that pass outside $A$ and
+return, and the adaptive chains of the pilot.
+
 ## Estimates from many replicates
 
 Let $a_r = \hat\pi_r(h) \in \mathbb R^p$ for replicates $r = 1, \dots, R$, with mean
@@ -312,7 +341,8 @@ $\bar a$ and sample covariance $S_a$ (divisor $R - 1$).
   $\pi(h)\pi(h)^\top$ when $R \ge 2$.
 - **Covariance:**
   $\widehat{\mathrm{Cov}}_\pi(h) = R^{-1}\sum_r \hat\pi_r(hh^\top) - \bar a\bar a^\top + S_a/R$
-  is unbiased. Standard deviations are $\sqrt{\max(0, \widehat{\mathrm{Var}})}$, which is
+  is unbiased for $R \ge 2$, and asks only for finite means of $\hat\pi_r(h)$ and
+  $\hat\pi_r(hh^\top)$. Standard deviations are $\sqrt{\max(0, \widehat{\mathrm{Var}})}$, which is
   consistent but not unbiased.
 - **Histograms:** each replicate's signed mass in each bin, averaged over replicates, is
   unbiased for bins fixed before the run, with standard errors from
@@ -322,7 +352,14 @@ $\bar a$ and sample covariance $S_a$ (divisor $R - 1$).
   with equal coordinates; sort them along the coordinate; project the cumulative weights
   onto non-decreasing sequences by isotonic regression and clip them to $[0, 1]$; the
   $\beta$-quantile is the smallest atom whose projected cumulative weight is at least
-  $\beta$. This is consistent as $R \to \infty$ but not unbiased (JOA20, Prop. 3.2).
+  $\beta$. This is consistent as $R \to \infty$ but not unbiased (JOA20, Prop. 3.2). It asks
+  for a chain that converges, a meeting time of finite mean, no cap on the iterations, and a
+  target with one $\beta$-quantile. A target with an interval of them, as with a gap between two
+  modes of mass $\beta$ and $1 - \beta$, gives quantiles that approach the interval and need not
+  converge.
+
+The repository proves in Lean, in `proofs/Telescopic/Errors`, that the products and the
+covariance are unbiased and that the quantiles converge under these conditions.
 
 ### Keeping a subset
 
@@ -376,9 +413,14 @@ weights, with the same folds and the same columns kept, and $\bar\psi_{(\cdot)}$
 mean; the interval is Student's $t$ with $R - 1$ degrees of freedom on it. The
 jackknife tends to overstate the variance, as Efron & Stein (1981) show on average for
 symmetric statistics, so the interval tends to be conservative where $R$ is small
-against $2d$. As $R$ grows it is valid when the $a_r^{\mathrm{cv}}$ have a finite
-variance, which asks one of the Stein terms too; where they are heavy-tailed it can cover less than its level at a practical
-$R$ ([Control variates that keep the estimate unbiased](concepts/control-variates.md)).
+against $2d$. As $R$ grows its coverage tends to the level, up to the probability of at most
+$10^{-3}$ that the test for a mean of $z$ far from 0 rejects a fold of a valid run. This asks
+for $\mathbb E[z_r] = 0$, finite variances of $a_r$ and $z_r$, an invertible covariance matrix of
+$z_r$, and an $a_r$ that is not an affine function of $z_r$. The weights then converge to the best
+fixed ones, and their error adds less to the estimate than $1/\sqrt R$. Where the Stein terms are
+heavy-tailed, the interval can cover less than its level at a practical
+$R$ ([Control variates that keep the estimate unbiased](concepts/control-variates.md)). The
+repository proves the limit in Lean, in `proofs/Telescopic/Errors`.
 
 ### When the Stein terms have mean 0
 
@@ -400,7 +442,7 @@ The weights that the code fits meet what the argument asks of them. They depend 
 folds alone, and the cutoff on small singular values bounds them by a multiple of the
 $|a_s|$ there. The repository proves these statements in Lean, in
 `proofs/Telescopic/Control`. The interval also needs the Stein terms to have a finite
-variance.
+variance ([above](#control-variates)).
 
 The package does not test the condition, and trusts the density and the gradient that it is given.
 No finite set of evaluations can show that it holds everywhere. Where it fails, the error bar does not
