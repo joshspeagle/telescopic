@@ -181,7 +181,7 @@ print(counts, "pilot steps:", int(tau.sum()), "result.n_log_prob:", result.n_log
 # The claims of the next paragraph.
 assert counts["tuning"] == 4 * max(2000, 200 * 2, 10 * 2**2) + 4
 assert 1.5 < counts["pilot"] / tau.sum() < 2.5
-assert counts["run"] == result.n_log_prob + 8
+assert counts["run"] == result.n_log_prob + 20
 ```
 
 For the random walk, tuning evaluates the log-density $4\max(2000, 200d, 10d^2) + 4$
@@ -190,7 +190,7 @@ and HMC add four chains of 1000 steps that tune the step size, which evaluate th
 log-density and its gradient once per step (MALA) or once per leapfrog step (HMC). The
 pilot's pairs evaluate it about twice per step, and `result.n_log_prob` counts only the
 evaluations of the run's replicates. Before its first replicate, a run evaluates the
-log-density at 8 points more, to recognize the target when the run is continued
+log-density at 20 points more, to recognize the target when the run is continued
 ([Continuing a run](save-load-merge.md#continuing-a-run)). With a kernel that evaluates
 the gradient, the gradient check adds 40
 evaluations of `log_prob` and 8 of `grad`, or 40 of `log_prob_and_grad`, with float64
@@ -226,10 +226,10 @@ print("all:", calls, "n_log_prob:", quick_result.n_log_prob, "pilot:", quick.pil
 :tags: [remove-cell]
 
 # The claims of the next paragraph.
-assert calls == quick_result.n_log_prob + 8 and quick.pilot is None
+assert calls == quick_result.n_log_prob + 20 and quick.pilot is None
 ```
 
-Every evaluation but those 8 belongs to the replicates, and no pilot ran.
+Every evaluation but those 20 belongs to the replicates, and no pilot ran.
 
 ## A start far wider than the target
 
