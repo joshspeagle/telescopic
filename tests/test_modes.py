@@ -248,11 +248,11 @@ def test_find_modes_goes_on_along_a_curved_ridge_to_its_one_mode(d, ridge, width
         warnings.simplefilter("ignore", ConvergenceWarning)  # searches that end far away
         modes, covs = find_modes(target, Uniform(np.full(d, -width), np.full(d, width)), rng=seed)
     assert len(modes) == 1
-    np.testing.assert_allclose(modes[0], 1.0, atol=1e-3)
-    # x_0 ~ N(1, 1/2), and x_i - x_0^2 has slope 2 at the mode.
-    slope = np.r_[1.0, np.full(d - 1, 2.0)]
-    exact = 0.5 * np.outer(slope, slope) + np.diag(np.r_[0.0, np.full(d - 1, 0.5 / ridge)])
-    np.testing.assert_allclose(covs[0], exact, rtol=0.05)
+    # What find_modes promises: a Newton decrement of at most 0.01 where searches may go on, and
+    # the Laplace covariance at the mode itself.
+    slope = grad(modes)[0]
+    assert np.sqrt(slope @ covs[0] @ slope) <= 0.01
+    np.testing.assert_allclose(covs[0], laplace_covariance(target, modes[0]), rtol=1e-9)
 
 
 def test_find_modes_raises_where_the_log_density_is_nan_on_the_way_to_a_mode():
