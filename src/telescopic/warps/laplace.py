@@ -6,7 +6,7 @@ import importlib
 import itertools
 import math
 from collections.abc import Sequence
-from typing import Any, NamedTuple
+from typing import Any, NamedTuple, TypeAlias
 
 import numpy as np
 import numpy.typing as npt
@@ -77,7 +77,7 @@ class _Marginal(NamedTuple):
 
 
 class LaplaceBlockWarp(_FusedWarp):
-    r"""Warp of a block that is close to Gaussian given one to four drivers.
+    r"""Warp of a block that is close to Gaussian given a few drivers.
 
     In a hierarchical model the scales :math:`\theta` set how wide the other coordinates
     are. No single covariance then fits the whole target, but at each :math:`\theta` the
@@ -105,10 +105,24 @@ class LaplaceBlockWarp(_FusedWarp):
     chains reach that part too rarely for a run to show it. The better the fit, the
     closer the pulled-back density is to :math:`\mathcal N(0, I)`.
 
+    One grid over :math:`k` drivers has about :math:`12^k` nodes. With ``groups`` each
+    group of the grid's directions has a grid of its own instead, so the nodes of all of
+    them grow in proportion to :math:`k`. With :math:`t_g` the coordinates of a group,
+
+    .. math::
+
+        f(t) = f(0) + \sum_g \left[ f_g(t_g) - f(0) \right], \qquad
+        q(t) = \prod_g q_g(t_g),
+
+    for :math:`f` each of :math:`m`, :math:`\log L_{ii}` and :math:`L_{ij} / L_{jj}`. This is
+    exact where the target is a product over the groups, and the map stays a bijection with the
+    Jacobian above where it is not.
+
     Parameters
     ----------
     drivers : array_like of int, shape (k,)
-        The drivers :math:`\theta`, 1 to 4 different coordinates.
+        The drivers :math:`\theta`, different coordinates: 1 to 4, or with ``groups`` any
+        number.
     center : array_like, shape (k,)
         The center :math:`c` of the drivers' grid.
     axes : array_like, shape (k, k)
@@ -117,22 +131,29 @@ class LaplaceBlockWarp(_FusedWarp):
     nodes : sequence of array_like
         The grid's nodes in :math:`t`, one strictly increasing vector of at least 3
         values for each driver.
-    modes : array_like, shape (\*n, r)
-        :math:`m` at the nodes, with ``n`` the numbers of nodes.
-    factors : array_like, shape (\*n, r, r)
-        :math:`L` at the nodes, lower triangular with a positive diagonal.
-    log_marginal : array_like, shape (\*n)
-        The log of the drivers' marginal density at the nodes, up to a constant. A value
-        more than 40 below the largest counts as 40 below.
+    modes : array_like, shape (\*n, r), or a sequence of them
+        :math:`m` at the nodes, with ``n`` the numbers of nodes; with ``groups``, one array
+        for each group, at the nodes of its directions and at 0 in the others.
+    factors : array_like, shape (\*n, r, r), or a sequence of them
+        :math:`L` at the nodes, lower triangular with a positive diagonal; with ``groups``,
+        one array for each group.
+    log_marginal : array_like, shape (\*n), or a sequence of them
+        The log of the drivers' marginal density at the nodes, up to a constant; with
+        ``groups``, one array for each group. A value more than 40 below the largest counts
+        as 40 below.
     block : array_like of int, shape (r,), optional
         The block's coordinates in the order of ``modes`` and ``factors``. By default
         every coordinate that is not a driver, in increasing order.
+    groups : sequence of array_like of int, optional
+        The columns of ``axes`` in each group: every one of them in one group, and 1 to 4 in
+        each. Their nodes must include 0, where the groups' modes and factors must agree. By
+        default one group of all.
 
     Notes
     -----
     :math:`m`, :math:`\log L_{ii}` and :math:`L_{ij} / L_{jj}` are tensor-product
-    splines in :math:`t`, constant past the grid's faces. They are cubic for one to three
-    drivers and quadratic for four, which takes 81 nodes per point.
+    splines in :math:`t`, constant past the grid's faces. They are cubic on a grid of one to
+    three directions and quadratic on one of four, which takes 81 nodes per point.
 
     The marginal is tabulated on a second, finer grid, in :math:`v = F(t)`, with
     :math:`F` the distribution function of a Student-:math:`t_3` in each direction,
@@ -143,8 +164,8 @@ class LaplaceBlockWarp(_FusedWarp):
     from there with the tails of the :math:`t_3`. Between the points of the fine grid the
     density of :math:`v` is multilinear, so its conditional distribution functions are
     quadratics, which invert in closed form. A uniform share of :math:`10^{-6}` in
-    :math:`v` bounds it from below. The fine grid has 513 points for one driver, and 129,
-    65 and 33 per driver for two, three and four, even in the sum of their ranks in
+    :math:`v` bounds it from below. The fine grid has 513 points for one direction, and 129,
+    65 and 33 per direction for two, three and four, even in the sum of their ranks in
     :math:`t` and in :math:`v`, so that about half resolve the tails and half the bulk.
 
     Examples
@@ -167,15 +188,19 @@ class LaplaceBlockWarp(_FusedWarp):
         center: npt.ArrayLike,
         axes: npt.ArrayLike,
         nodes: Sequence[npt.ArrayLike],
-        modes: npt.ArrayLike,
-        factors: npt.ArrayLike,
-        log_marginal: npt.ArrayLike,
+        modes: npt.ArrayLike | Sequence[npt.ArrayLike],
+        factors: npt.ArrayLike | Sequence[npt.ArrayLike],
+        log_marginal: npt.ArrayLike | Sequence[npt.ArrayLike],
         block: npt.ArrayLike | None = None,
+        groups: Sequence[npt.ArrayLike] | None = None,
     ) -> None:
         drv = _integers("drivers", drivers)
         k = len(drv)
-        if not 1 <= k <= MAX_DRIVERS:
-            raise ValueError(f"drivers must name 1 to {MAX_DRIVERS} coordinates, not {k}")
+        if groups is None and not 1 <= k <= MAX_DRIVERS:
+            raise ValueError(
+                f"drivers must name 1 to {MAX_DRIVERS} coordinates, not {k}; give groups for more"
+            )
+        self.groups = _partition(groups, k)
         self._nodes = tuple(vector(f"nodes[{i}]", v) for i, v in enumerate(nodes))
         if len(self._nodes) != k or any(
             len(v) < 3 or not np.all(np.diff(v) > 0) for v in self._nodes
@@ -184,15 +209,27 @@ class LaplaceBlockWarp(_FusedWarp):
                 f"nodes must be {k} strictly increasing vectors of at least 3 values, one for "
                 "each driver"
             )
-        shape = tuple(len(v) for v in self._nodes)
-        self._modes = _finite("modes", modes, (*shape, None))
-        r = self._modes.shape[-1]
-        self._factors = _finite("factors", factors, (*shape, r, r))
-        if np.any(np.triu(self._factors, 1)):
-            raise ValueError("factors must be lower triangular, with zeros above the diagonal")
-        if not np.all(np.diagonal(self._factors, axis1=-2, axis2=-1) > 0):
-            raise ValueError("factors must have a positive diagonal")
-        self._log_marginal = _finite("log_marginal", log_marginal, shape)
+        values: dict[str, Any] = {
+            "modes": modes,
+            "factors": factors,
+            "log_marginal": log_marginal,
+        }
+        for name, each in values.items():
+            if groups is None:
+                values[name] = [each]
+            elif not isinstance(each, Sequence) or len(each) != len(self.groups):
+                raise ValueError(f"{name} must be a sequence of one array for each group")
+        self._tables = [
+            _table(
+                "" if groups is None else f"[{g}]",
+                tuple(len(self._nodes[i]) for i in group),
+                *(each[g] for each in values.values()),
+            )
+            for g, group in enumerate(self.groups)
+        ]
+        r = self._tables[0].modes.shape[-1]
+        if any(table.modes.shape[-1] != r for table in self._tables):
+            raise ValueError("modes must have the same last dimension in every group")
         self.center = vector("center", center, k)
         self.axes = _finite("axes", axes, (k, k))
         # Each row has the units of its driver.
@@ -214,30 +251,70 @@ class LaplaceBlockWarp(_FusedWarp):
             )
         self.drivers, self.block = drv, order
         self._log_det_axes = float(np.linalg.slogdet(self.axes)[1])
-        flat = self._factors.reshape(-1, r, r)
-        self._pattern = _Pattern(r, *_entries(flat))
-        # L_ij / L_jj, the coefficients of a regression among the block, change little where
-        # the block's scale does.
-        columns = _field_columns(self._modes.reshape(-1, r), flat, self._pattern, by_column=True)
+        flat = [table.factors.reshape(-1, r, r) for table in self._tables]
+        self._pattern = _Pattern(r, *_entries(np.concatenate(flat)))
         # A dense layout holds the zeros above the diagonal too, which need no spline.
         self._held = np.flatnonzero(self._pattern.rows >= self._pattern.cols)
-        columns = columns[:, np.concatenate([np.arange(1 + r), 1 + r + self._held])]
-        self._fields: _TensorSpline | _LowRankSpline
-        if k < MAX_DRIVERS:
-            self._fields = _TensorSpline(self._nodes, columns.reshape(*shape, -1))
+        columns = [
+            self._columns(table.modes.reshape(-1, r), each)
+            for table, each in zip(self._tables, flat, strict=True)
+        ]
+        self._fields: _Spline | _Sum
+        self._marginal: _DriverMarginal | _Product
+        if groups is None:
+            self._fields = self._spline(self._nodes, columns[0])
+            self._marginal = _DriverMarginal(self._nodes, self._tables[0].log_marginal)
         else:
-            # Units in which a column's error is one of the pulled-back block.
-            size = np.exp(
-                columns[:, 1 + r :][
-                    :, self._pattern.rows[self._held] == self._pattern.cols[self._held]
-                ].mean(axis=0)
+            self._fields = self._sum(columns)
+            self._marginal = _Product(
+                self.groups,
+                [
+                    _DriverMarginal([self._nodes[i] for i in group], table.log_marginal)
+                    for group, table in zip(self.groups, self._tables, strict=True)
+                ],
             )
-            row, col = self._pattern.rows[self._held], self._pattern.cols[self._held]
-            unit = np.concatenate(
-                [[r], 1 / size, np.where(row == col, 1.0, size[row] / size[col])]
-            )
-            self._fields = _LowRankSpline(self._nodes, columns, unit)
-        self._marginal = _DriverMarginal(self._nodes, self._log_marginal)
+
+    def _columns(self, modes: FloatArray, factors: FloatArray) -> FloatArray:
+        # The fields that the splines hold: m, log L_ii and L_ij / L_jj. The last, the
+        # coefficients of a regression among the block, change little where the block's scale
+        # does.
+        r = len(self.block)
+        columns = _field_columns(modes, factors, self._pattern, by_column=True)
+        return columns[:, np.concatenate([np.arange(1 + r), 1 + r + self._held])]
+
+    def _spline(
+        self, nodes: Sequence[FloatArray], columns: FloatArray, center: FloatArray | float = 0.0
+    ) -> _Spline:
+        # The spline through the columns at the nodes of one grid, less their values at a center.
+        r = len(self.block)
+        if len(nodes) < MAX_DRIVERS:
+            return _TensorSpline(nodes, (columns - center).reshape(*(len(v) for v in nodes), -1))
+        # Units in which a column's error is one of the pulled-back block.
+        row, col = self._pattern.rows[self._held], self._pattern.cols[self._held]
+        size = np.exp(columns[:, 1 + r :][:, row == col].mean(axis=0))
+        unit = np.concatenate([[r], 1 / size, np.where(row == col, 1.0, size[row] / size[col])])
+        return _LowRankSpline(nodes, columns - center, unit)
+
+    def _sum(self, columns: list[FloatArray]) -> _Sum:
+        # The sum over the groups of what each changes from the fields at t = 0.
+        centers = []
+        for group, each in zip(self.groups, columns, strict=True):
+            zero = [np.flatnonzero(self._nodes[i] == 0) for i in group]
+            if not all(len(i) for i in zero):
+                raise ValueError("nodes must include 0 in every direction where groups are given")
+            shape = [len(self._nodes[i]) for i in group]
+            centers.append(each[np.ravel_multi_index([int(i[0]) for i in zero], shape)])
+        size = np.maximum(np.abs(centers[0]), 1.0)
+        if any((np.abs(each - centers[0]) > 1e-6 * size).any() for each in centers):
+            raise ValueError("modes and factors must agree between the groups at the node 0")
+        return _Sum(
+            centers[0],
+            self.groups,
+            [
+                self._spline([self._nodes[i] for i in group], each, own)
+                for group, each, own in zip(self.groups, columns, centers, strict=True)
+            ],
+        )
 
     @property
     def ndim(self) -> int:
@@ -286,7 +363,7 @@ class LaplaceBlockWarp(_FusedWarp):
         return u, log_det, grad_u
 
     def _log_det(self, u_d: FloatArray, q: _Marginal, fields: _Fields) -> FloatArray:
-        log_phi = -0.5 * (u_d * u_d).sum(axis=1) - len(self.drivers) * _LOG_SQRT_2PI
+        log_phi = -0.5 * _dot(u_d, u_d) - len(self.drivers) * _LOG_SQRT_2PI
         out: FloatArray = log_phi - q.log_density + self._log_det_axes - fields.log_det
         return out
 
@@ -335,25 +412,123 @@ class LaplaceBlockWarp(_FusedWarp):
 
     def __reduce__(self) -> tuple[type, tuple[Any, ...]]:
         # A pickle holds the values at the nodes; the splines are rebuilt on load.
+        values: list[Any] = [list(each) for each in zip(*self._tables, strict=True)]
+        whole = not isinstance(self._fields, _Sum)
+        if whole:
+            values = [each[0] for each in values]
+        groups = None if whole else self.groups
         return (
             LaplaceBlockWarp,
-            (
-                self.drivers,
-                self.center,
-                self.axes,
-                self._nodes,
-                self._modes,
-                self._factors,
-                self._log_marginal,
-                self.block,
-            ),
+            (self.drivers, self.center, self.axes, self._nodes, *values, self.block, groups),
         )
 
     def __repr__(self) -> str:
-        shape = " x ".join(str(len(v)) for v in self._nodes)
+        shape = " + ".join(
+            " x ".join(str(len(self._nodes[i])) for i in group) for group in self.groups
+        )
         return (
             f"LaplaceBlockWarp(drivers={self.drivers.tolist()}, ndim={self.ndim}, nodes={shape})"
         )
+
+
+class _Table(NamedTuple):
+    # The modes, the factors and the log marginal at the nodes of one group's grid.
+    modes: FloatArray
+    factors: FloatArray
+    log_marginal: FloatArray
+
+
+def _table(
+    at: str,
+    shape: tuple[int, ...],
+    modes: npt.ArrayLike,
+    factors: npt.ArrayLike,
+    log_marginal: npt.ArrayLike,
+) -> _Table:
+    # The values of a group, checked; at is its place in the arguments, for the errors.
+    m = _finite(f"modes{at}", modes, (*shape, None))
+    r = m.shape[-1]
+    chol = _finite(f"factors{at}", factors, (*shape, r, r))
+    if np.any(np.triu(chol, 1)):
+        raise ValueError("factors must be lower triangular, with zeros above the diagonal")
+    if not np.all(np.diagonal(chol, axis1=-2, axis2=-1) > 0):
+        raise ValueError("factors must have a positive diagonal")
+    return _Table(m, chol, _finite(f"log_marginal{at}", log_marginal, shape))
+
+
+def _partition(groups: Sequence[npt.ArrayLike] | None, k: int) -> tuple[IndexArray, ...]:
+    # The columns of the axes in each group: one group of all by default.
+    if groups is None:
+        return (np.arange(k),)
+    out = tuple(_integers(f"groups[{g}]", each) for g, each in enumerate(groups))
+    if not out or not np.array_equal(np.sort(np.concatenate(out)), np.arange(k)):
+        raise ValueError(f"groups must hold each of 0 to {k - 1} once")
+    if not all(1 <= len(each) <= MAX_DRIVERS for each in out):
+        raise ValueError(f"groups must hold 1 to {MAX_DRIVERS} directions each")
+    return out
+
+
+class _Sum:
+    # Columns that are those at t = 0 and, for each group of the coordinates of t, the change
+    # that its spline gives.
+    def __init__(
+        self, center: FloatArray, groups: Sequence[IndexArray], splines: Sequence[_Spline]
+    ) -> None:
+        self._center, self._parts = center, list(zip(groups, splines, strict=True))
+
+    def __call__(self, t: FloatArray) -> FloatArray:
+        out = np.tile(self._center, (len(t), 1))
+        for group, spline in self._parts:
+            out += spline(t[:, group])
+        return out
+
+    def gradient(self, t: FloatArray, dual: FloatArray) -> FloatArray:
+        """The gradient in t of the products of the columns with the rows of dual."""
+        out = np.empty_like(t)
+        for group, spline in self._parts:
+            out[:, group] = spline.gradient(t[:, group], dual)
+        return out
+
+
+class _Product:
+    # The drivers' marginal that is a product over groups of the coordinates of t.
+    def __init__(self, groups: Sequence[IndexArray], marginals: Sequence[_DriverMarginal]) -> None:
+        self._parts = list(zip(groups, marginals, strict=True))
+        # Where the parts of _Marginal.last of the groups after the first start.
+        self._cuts = np.cumsum([_FINE_NODES[len(group)] for group in groups])[:-1]
+
+    def forward(self, u: FloatArray) -> FloatArray:
+        t = np.empty_like(u)
+        for group, marginal in self._parts:
+            t[:, group] = marginal.forward(u[:, group])
+        return t
+
+    def inverse(self, t: FloatArray) -> FloatArray:
+        u = np.empty_like(t)
+        for group, marginal in self._parts:
+            u[:, group] = marginal.inverse(t[:, group])
+        return u
+
+    def at(self, t: FloatArray) -> _Marginal:
+        parts = [marginal.at(t[:, group]) for group, marginal in self._parts]
+        v, log_density = np.empty_like(t), np.zeros(len(t))
+        for (group, _), part in zip(self._parts, parts, strict=True):
+            v[:, group] = part.v
+            log_density += part.log_density
+        return _Marginal(
+            v,
+            np.concatenate([part.last for part in parts], axis=1),
+            np.column_stack([part.density for part in parts]),
+            log_density,
+        )
+
+    def pull(self, u: FloatArray, t: FloatArray, grad_t: FloatArray, q: _Marginal) -> FloatArray:
+        out = np.empty_like(u)
+        lasts = np.split(q.last, self._cuts, axis=1)
+        for g, (group, marginal) in enumerate(self._parts):
+            part = _Marginal(q.v[:, group], lasts[g], q.density[:, g], q.log_density)
+            out[:, group] = marginal.pull(u[:, group], t[:, group], grad_t[:, group], part)
+        return out
 
 
 class _TensorSpline:
@@ -466,6 +641,9 @@ class _LowRankSpline:
         padded[:, : self._n] = dual
         parts = np.matmul(self._pieces, padded.reshape(len(t), n_pieces, width, 1))
         return self._spline.gradient(t, parts[..., 0].sum(axis=1))
+
+
+_Spline: TypeAlias = _TensorSpline | _LowRankSpline
 
 
 def _even(rows: npt.NDArray[Any]) -> npt.NDArray[Any]:

@@ -132,15 +132,15 @@ class Target:
         return self._warned_precision
 
     @contextmanager
-    def _nan_outside(self) -> Iterator[None]:
+    def _nan_outside(self, outside: bool = True) -> Iterator[None]:
         # Within it a NaN log-density is -inf, and the user's function may overflow without
-        # a warning.
-        self._nan_is_zero_density = True
+        # a warning. With outside False, a NaN raises again inside another such block.
+        before, self._nan_is_zero_density = self._nan_is_zero_density, outside
         try:
             with np.errstate(over="ignore", invalid="ignore"):
                 yield
         finally:
-            self._nan_is_zero_density = False
+            self._nan_is_zero_density = before
 
     def _compare_with(self, x: FloatArray, log_prob: FloatArray) -> None:
         # The row of x of largest log-density, against which a finite penalty shows from now

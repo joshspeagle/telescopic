@@ -10,7 +10,7 @@ import numpy.typing as npt
 from telescopic._types import FloatArray, Seed
 from telescopic.target import Target
 from telescopic.warps._block_detect import _detector_input
-from telescopic.warps._laplace_grid import _RISE, _RISES, _build, _Built
+from telescopic.warps._laplace_grid import _RISE, _RISES, _build, _Built, _Grids
 from telescopic.warps._laplace_marginal import (
     _DIFFERENCE,
     _NO_FIT,
@@ -25,8 +25,8 @@ from telescopic.warps.laplace import LaplaceBlockWarp
 # The search for the drivers: how many coordinates are tried, those that change the curvature
 # most, and by this share of the largest change; along how many random directions; the values
 # of each; the draws that measure a fit, whose effective share is told from a poor one's above
-# 0.1; the share at which no other coordinate is tried; that of a good warp's draws; and that
-# at which no further driver is added.
+# 0.1; the share at which no other coordinate is tried; and that at which no further driver is
+# added.
 _CANDIDATES = 8
 _SEARCHED = 3
 _SHARE = 0.1
@@ -35,7 +35,6 @@ _DIRECTIONS = 4
 _FIT_DRAWS = 256
 _TELLS = 0.1
 _WELL = 0.9
-_GOOD = 0.3
 _ENOUGH = 0.5
 
 
@@ -169,7 +168,7 @@ def _detect(
         return built.warp, f"{built}; {target.n_grad - grads:,} gradient evaluations", built.fit
 
     for surface in _search(target, points, rng):
-        built = _build(surface, rng)
+        built = _build(_Grids(surface), rng)
         if isinstance(built, str):
             why = built
         elif built.fit.effective < _ENOUGH:

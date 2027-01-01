@@ -119,8 +119,8 @@ class Auto(Kernel):
        undeclared edge of the support, the mixture is MALA (0.85) and the independence
        proposal (0.15), tuned on adaptive Metropolis chains, and a note says so. Before
        this kernel is tuned, the Laplace block is looked for again from the states of the
-       warm-up, with one to four coordinates that set the scale of the others, and the strategy is
-       ``"warped_laplace"`` when one is found.
+       warm-up, with as many coordinates that set the scale of the others as it takes, and the
+       strategy is ``"warped_laplace"`` when one is found.
 
     The modes are those of :func:`~telescopic.tuning.find_modes` from the draws of
     :math:`\pi_0`, together with the modes given. A mode whose basin holds none of these
@@ -166,9 +166,10 @@ class Auto(Kernel):
     iterations is doubled, up to 2,560, while the median log-density of most chains
     is higher over the last quarter of them than over the quarter before it. A block close to
     Gaussian is then looked for from their later states. Its warp is used when at least half of
-    1,024 independent draws of its fit are effective, or, where pairs of ``"pilot"`` do not
-    meet soon, when the target accepts at least 0.2 of them. Otherwise, or without a warp,
-    ``"pilot"`` is used, tuned from the chains' last states. A chain of the warm-up that
+    1,024 independent draws of its fit are effective and it leaves out no place where the
+    warm-up's chains were, or, where pairs of ``"pilot"`` do not meet soon, when a settled
+    chain accepts at least 0.01 of such draws. Otherwise, or without
+    a warp, ``"pilot"`` is used, tuned from the chains' last states. A chain of the warm-up that
     stops moving, or ends more than :math:`10d` below the median log-density of the chains,
     is left out with a note, and with a warning where it still moved or its density is as
     high as another's. In one dimension, and with
@@ -251,7 +252,7 @@ class Auto(Kernel):
     adds its own. The kernel's tuning follows: for ``"warped_block"``,
     ``"warped_laplace"``, ``"unimodal"`` whose fit passes its check and ``"multimodal"``,
     the 1000 steps of dual averaging on 4 chains, after an adaptive Metropolis pilot where
-    ``"warped_laplace"`` refits a block found after a warm-up, and one through the warp of a
+    ``"warped_laplace"`` refits a block whose fit is not close, and one through the warp of a
     funnel beside ``"multimodal"``; for ``"pilot"``, one to four
     rounds of 200 steps of 32 Hamiltonian chains, most often one or two, with dual averaging
     before each and for the two step sizes of its kernel; otherwise the kernel's own

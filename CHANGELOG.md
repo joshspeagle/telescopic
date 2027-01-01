@@ -9,8 +9,9 @@ All notable changes to this project are documented here. The format follows
 ### Added
 
 - `telescopic.warps.LaplaceBlockWarp` standardizes the coordinates that are close to
-  Gaussian given one to four others, as the effects of a logistic regression given their
-  scales, through their Laplace approximation on a small grid.
+  Gaussian given a few others, as the effects of a logistic regression given their
+  scales, through their Laplace approximation on a small grid, or with many scales on one
+  for each group of scales that interact.
   `telescopic.warps.detect_laplace_block_warp(target, points, rng=None)` finds up to three
   of these others and builds the warp from gradients.
 - `telescopic.testing.check_warp` compares a warp of your own with finite differences and
@@ -76,7 +77,7 @@ All notable changes to this project are documented here. The format follows
 - The automatic mode has a new strategy, `warped_laplace`. It runs through a
   `LaplaceBlockWarp` where the mode search finds no mode, or one whose Gaussian fits the
   target poorly, and the warp fits better, as on hierarchical models with a likelihood
-  that is not Gaussian or with two to four scales. Where the warp's fit is not close, a
+  that is not Gaussian or with several scales. Where the warp's fit is not close, a
   tenth of the steps are `HMC` without it.
 - The automatic mode looks for an exponential warp after the modes and the scales. With several
   modes it uses the warp in half of the steps, beside the kernel of the modes. It does so with one
@@ -95,9 +96,11 @@ All notable changes to this project are documented here. The format follows
   mode. It now warns where more than half did and it uses the modes it found.
 - With a gradient, the automatic mode no longer falls back to the random walk where it
   finds neither a warp nor a mode. It runs a warm-up of Hamiltonian chains, 84,000 to
-  680,000 gradient evaluations, and looks for a `LaplaceBlockWarp` of one to four drivers from their
-  states. Without one, the new strategy `pilot` tunes a mixture of `HMC` trajectories of two
-  lengths, MALA and an independence proposal from their last states.
+  680,000 gradient evaluations, and looks for a `LaplaceBlockWarp`, with as many drivers as it
+  takes, from their states. Without one, the new strategy `pilot` tunes a mixture of `HMC`
+  trajectories of two lengths, MALA and an independence proposal from their last states.
+  A warp that fits its own draws but leaves out a place where chains of the warm-up were, as
+  around a narrow peak, no longer counts as a close fit.
 - `estimate` also takes control variates where the kernel is a `Mixture` whose first
   component is a `Pullback`, or a `Pullback` within another, on the scale of their warps.
 - `telescopic.warps` is now a package of several modules, with the same import paths.

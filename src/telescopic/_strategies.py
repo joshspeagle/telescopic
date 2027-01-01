@@ -77,19 +77,28 @@ WARMUP_STEPS = 25
 WARMUP_BURN = 5
 # MALA and the independence proposal through a Laplace block warp, whose fit is measured; the
 # draws that measure one, the effective share at which a mode's Gaussian needs no warp, and
-# that below which a warp is not used; the nats of mass it may lack beside a mode's Gaussian
-# that fits as well as that.
+# that below which a warp found before the warm-up is not used; the nats of mass it may lack
+# beside a mode's Gaussian that fits as well as that.
 LAPLACE_WEIGHTS = (0.5, 0.5)
 FIT_DRAWS = 256
 GOOD_FIT = 0.5
 POOR_FIT = 0.2
 LOST_MASS = 1.0
-# A warp whose fit is not good is not used where most pairs of the kernel without one meet in
-# this many steps and gradient evaluations of each chain.
-SOON = 200
-# With more leapfrog steps to a whole trajectory, they would pay for fewer than 20 steps, so
+# A warp found after the warm-up is not used where a settled chain accepts its proposals less
+# often than this: it then waits for 100 of them or more on average.
+RARELY = 0.01
+# A warp whose fit is not good is not used where this share of the pairs of the kernel without
+# one meet in so many gradient evaluations of each chain. On an item response model and an
+# occupancy model 95% do, and the variance at equal cost is a half of that through the warp or
+# less; on a model of correlated effects half do, and the rest take far longer (#294).
+SOON = 1000
+SOON_SHARE = 0.875
+# With more leapfrog steps to a whole trajectory, they would pay for fewer than 100 steps, so
 # the kernel is tuned for that test only while it takes no more.
 SOON_LEAPFROGS = 20
+# A wait for an accepted proposal counts as at most so many steps: other moves have freed a
+# chain by then.
+LONGEST_WAIT = 200
 # The share of steps without the warp where its fit is not good, and the leapfrog steps of each.
 BESIDE_WEIGHT = 0.1
 BESIDE_LEAPFROGS = 32
@@ -360,19 +369,24 @@ class _Choice:
         # log-densities, or None. careful gives a kernel without one.
         late = -len(states) // 4
         typical = np.median(log_probs[late:], axis=0)
-        # Some chains may still be on their way: the fit uses the higher half.
-        points = np.concatenate(states[[late, -1]][:, typical >= np.median(typical)])
+        # Some chains may still be on their way: the checks, and a later fit of the mean and the
+        # variances, use the higher half.
+        ends = states[[late, -1]]
+        points = np.concatenate(ends[:, typical >= np.median(typical)])
+        soon = functools.cache(lambda: self.meets_soon(careful, states[-1]))
         try:
+            seen = np.concatenate([points, states[-1]])
             warp, reason, fit = _laplace_block_from_draws(
-                self.target, points, states[-1], generator
+                self.target, np.concatenate(ends), seen, generator, soon
             )
-            if warp is not None and fit.acceptance < POOR_FIT:
-                warp, reason = None, f"its fit is poor: {reason}"
-            elif (
-                warp is not None
-                and fit.effective < GOOD_FIT
-                and self.meets_soon(careful, states[-1])
+            if warp is not None and self._misses(
+                warp, fit, np.concatenate(ends), log_probs[[late, -1]].ravel()
             ):
+                fit = fit._replace(effective=0.0)
+                reason = f"it leaves out a place where the warm-up's chains were: {reason}"
+            if warp is not None and fit.acceptance < RARELY:
+                warp, reason = None, f"its fit is poor: {reason}"
+            elif warp is not None and fit.effective < GOOD_FIT and soon():
                 why = "its fit is not close, and pairs meet soon without it"
                 warp, reason = None, f"{why}: {reason}"
             plan = None if warp is None else self._through(warp, fit, points, generator)
@@ -380,10 +394,24 @@ class _Choice:
             plan, warp, reason = None, None, f"the search raised {type(error).__name__}: {error}"
         return self._noted(plan, warp, f"after a warm-up, {reason}")
 
+    def _misses(self, warp: Warp, fit: _Fit, states: FloatArray, log_probs: FloatArray) -> bool:
+        # Whether a warp that fits its own draws leaves out a place where a state of a warm-up
+        # is, as the rest of a density around a narrow peak: its draws cannot show that. A chain
+        # there would wait for more than SOON proposals on average, were their mean weight the
+        # one that the draws show. With an effective share s, a draw of the target has more than
+        # t times the mean weight with a probability of at most 1 / (s t), by Markov's
+        # inequality, so here of 0.002.
+        if fit.effective < GOOD_FIT:
+            return False
+        u = warp.x_to_u(states)
+        normal = MultivariateT(np.zeros(u.shape[1]), np.eye(u.shape[1]), df=None)
+        log_w = log_probs + warp.log_det_jacobian(u) - normal.log_density(u)
+        return bool((log_w - fit.log_mass > math.log(SOON)).any())
+
     def meets_soon(
         self, careful: Callable[[], tuple[Kernel, str, TuningReport]], x: FloatArray
     ) -> bool:
-        # Whether most pairs of chains of the kernel that careful gives, or where its steps
+        # Whether nearly all pairs of chains of the kernel that careful gives, or where its steps
         # would be too small of MALA and an independence proposal, meet soon from each two
         # neighboring rows of x: not where there is one row, or where neither can be tuned.
         n = len(x)
@@ -406,7 +434,7 @@ class _Choice:
                 break
             first, second = kernel.coupled_step(self.target, first, second, draws)
             met |= (first.x == second.x).all(axis=1)
-            if met.sum() > n / 2:
+            if met.mean() >= SOON_SHARE:
                 return True
         return False
 
@@ -435,7 +463,7 @@ class _Choice:
             proposal = MultivariateT(np.zeros(d), np.eye(d), df=df)
             u = _draws(proposal, FIT_DRAWS, generator)
             log_w = pulled.log_prob(u) - proposal.log_density(u)
-            tried.append((_weigh(log_w).acceptance, proposal, u, log_w))
+            tried.append((_weigh(log_w).log_overlap, proposal, u, log_w))
         _, proposal, u, log_w = max(tried, key=lambda each: each[0])
         starts, center, cov = self._settle(u, log_w, generator), np.zeros(d), np.eye(d)
         beside = None
@@ -453,7 +481,7 @@ class _Choice:
             if caught:
                 settled, log_p = np.concatenate([starts, u]), pulled.log_prob(starts)
                 inside = np.isfinite(log_p)
-                caught = _wait(log_f, fitted, starts[inside], log_p[inside]) > SOON / 2
+                caught = _wait(log_f, fitted, starts[inside], log_p[inside]) > LONGEST_WAIT / 2
             if caught:
                 refit = False
                 typical = settled[np.concatenate([inside, np.isfinite(log_w)])]
@@ -761,11 +789,11 @@ def _wait(
     log_w: FloatArray, proposal: MultivariateT, states: FloatArray, log_probs: FloatArray
 ) -> float:
     # The mean over states of the target, with their log-densities, of the steps until the
-    # independence kernel leaves them, each at most SOON: other moves have by then. The log
-    # weights are those of draws of its proposal.
+    # independence kernel leaves them, each at most LONGEST_WAIT. The log weights are those of
+    # draws of its proposal.
     change = _finite(log_w)[:, None] - (log_probs - proposal.log_density(states))
     accepted = np.exp(np.minimum(change, 0.0)).mean(axis=0)
-    return float(np.minimum(1 / np.maximum(accepted, 1 / SOON), SOON).mean())
+    return float((1 / np.maximum(accepted, 1 / LONGEST_WAIT)).mean())
 
 
 def _finite(log_w: FloatArray) -> FloatArray:

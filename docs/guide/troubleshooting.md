@@ -261,7 +261,7 @@ the regions, such as a warp for a hierarchical scale. When every parameter other
 than the scale is jointly Gaussian given it, the automatic mode, given the gradient,
 runs through a {class}`~telescopic.warps.GaussianBlockWarp` (the strategy
 `warped_block`). When the other parameters are only close to Gaussian given the scale, as
-in a logistic regression with random effects, or given two to four scales, it runs
+in a logistic regression with random effects, or given several scales, it runs
 through a {class}`~telescopic.warps.LaplaceBlockWarp` (the strategy `warped_laplace`).
 When it does neither, its notes say why it found no such block
 ([Warps](kernels.md#warps), [The automatic mode](kernels.md#the-automatic-mode)): "the

@@ -10,7 +10,7 @@ import numpy as np
 
 from telescopic._types import BoolArray, FloatArray, IndexArray
 from telescopic.warps._laplace_grid import _DROP, _RISE, _Built
-from telescopic.warps._laplace_marginal import _Modes, _Surface
+from telescopic.warps._laplace_marginal import _Conditional, _Modes, _Surface
 
 # Why a warp may miss mass, beside _RISES of the grid.
 _OTHER = "the drivers' marginal has another maximum past the end of its grid"
@@ -44,15 +44,43 @@ def _missed(
     # maxima of the drivers' marginal count where the log of their mass is at most rival below
     # that of the first.
     surface, axes, nodes = built.surface, built.warp.axes, built.warp._nodes
-    k = len(axes)
     ends = _distinct(surface, ends)
-    missed = _other_mode(surface, points, ends, axes[:, 0])
-    if not missed:
-        missed = _other_drivers(surface, np.concatenate([points, ends]), axes, nodes, rival)
-    if not missed and k > 1:
-        t = np.stack(np.meshgrid(*nodes, indexing="ij"), axis=-1).reshape(-1, k)
-        missed = _ridge(surface, built.grid, surface.theta + t @ axes.T, astray)
-    return missed
+    missed = _other_mode(surface, points, ends, axes[:, 0]) or _other_drivers(
+        surface, np.concatenate([points, ends]), axes, nodes, rival
+    )
+    if missed:
+        return missed
+    groups = built.warp.groups
+    for group, grid in zip(groups, built.grids, strict=True):
+        if len(group) == 1:
+            continue
+        t = np.stack(np.meshgrid(*(nodes[i] for i in group), indexing="ij"), axis=-1)
+        t = t.reshape(-1, len(group))
+        # One grid is checked along each driver. An axis of a group can move several drivers,
+        # so a group is checked along its axes.
+        if len(groups) == 1:
+            missed = _ridge(surface, grid, surface.theta + t @ axes.T, astray)
+        else:
+            missed = _ridge(_within(surface, axes[:, group]), grid, t, astray)
+        if missed:
+            return missed
+    return ""
+
+
+class _Along(_Conditional):
+    # The target given steps along some directions from a place of the drivers, and the block.
+    def __init__(self, inner: _Conditional, origin: FloatArray, axes: FloatArray) -> None:
+        self._inner, self._origin, self._axes = inner, origin, axes
+
+    def follow(self, theta: FloatArray, near: _Modes) -> _Modes:
+        return self._inner.follow(self._origin + theta @ self._axes.T, near)
+
+
+def _within(surface: _Surface, axes: FloatArray) -> _Surface:
+    # The marginal in steps along some of the grid's directions, the others at the maximum.
+    k = axes.shape[1]
+    along = _Along(surface.conditional, surface.theta, axes)
+    return _Surface(along, np.zeros(k), surface.best, surface.fit, np.ones(k))
 
 
 def _ridge(surface: _Surface, grid: _Modes, theta: FloatArray, astray: float) -> str:
@@ -131,7 +159,7 @@ def _other_mode(surface: _Surface, points: FloatArray, ends: FloatArray, axis: F
     ):
         theta = surface.theta + t * axis
         main = surface(theta[None])
-        if not main.found[0]:
+        if not main.found[0] or not len(starts):
             continue
         many = main.at(np.zeros(len(starts), dtype=np.intp))
         found = surface.conditional.follow(
