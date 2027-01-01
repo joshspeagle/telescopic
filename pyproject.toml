@@ -58,6 +58,9 @@ test = [
     "pandas>=2.1",
     # The export's tests skip on Python 3.11.
     "arviz>=1.0; python_version >= '3.12'",
+    # Automatic gradients. Their torch tests skip where torch, a large package, is missing,
+    # and those of JAX on Python 3.15.
+    "jax>=0.4.34; python_version < '3.15'",
 ]
 dev = [
     { include-group = "test" },

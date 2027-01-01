@@ -15,9 +15,16 @@ import threading
 import time
 import traceback
 from collections.abc import Callable, Iterator
-from concurrent.futures import BrokenExecutor, Executor, Future, ProcessPoolExecutor
+from concurrent.futures import (
+    BrokenExecutor,
+    Executor,
+    Future,
+    ProcessPoolExecutor,
+    ThreadPoolExecutor,
+)
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import replace
+from multiprocessing.pool import ThreadPool
 from typing import Any
 
 import numpy as np
@@ -114,6 +121,15 @@ def check_pool(pool: Any) -> Any:
     if count > MAX_PROCESSES:
         raise ValueError(f"pool must be from 1 to {MAX_PROCESSES} processes, not {count}")
     return count
+
+
+def forks(pool: Any) -> bool:
+    # Whether a checked pool's workers may be forks of this process: those of the standard
+    # library's process pools say how they start, and of another library's nothing is known.
+    if pool is None or isinstance(pool, int | ThreadPoolExecutor | ThreadPool):
+        return False
+    context = getattr(pool, "_mp_context", None) or getattr(pool, "_ctx", None)
+    return context is None or context.get_start_method() == "fork"
 
 
 def check_workers(n_workers: Any, pool: Any) -> int | None:

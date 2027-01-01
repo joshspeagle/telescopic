@@ -28,7 +28,8 @@ short list of decisions follows.
 - **Give the settings yourself** when the log-density is slow: a tuned kernel and `k`
   from an earlier run skip the pilots
   ([A slow log-density](../guide/settings.md#a-slow-log-density)).
-- **Use a gradient** when you have one and the dimension is large, and check the step
+- **Use a gradient** when you have one, passed or
+  [from JAX or torch](../guide/log-density.md#automatic-gradients), and the dimension is large, and check the step
   size ([Check and set a step size](../guide/step-size.md)).
 - **Fix the number of replicates before looking at the results.** A run can be extended
   or continued ([Continuing a run](../guide/save-load-merge.md#continuing-a-run)), but

@@ -59,7 +59,7 @@ result = telescopic.sample(
 result.summary()
 ```
 
-With no gradient given, the automatic mode chose a random-walk kernel
+With no gradient, the automatic mode chose a random-walk kernel
 ([The automatic mode](../guide/kernels.md#the-automatic-mode)). Before the replicates,
 `sample` ran two short pilots: four adaptive chains, which tuned its proposal, and 100
 pairs, whose {term}`meeting times <meeting time>` chose `k`, the
@@ -76,7 +76,8 @@ The table has one row per parameter: the estimate of the posterior mean, which i
 unbiased, with its standard error, and the standard deviation and the 16th, 50th and
 84th percentiles, which are **{term}`consistent`**: they converge to the posterior's values as
 the number of replicates grows, but are not unbiased at a fixed number. Below it are the
-run's diagnostics and the warnings that apply: [The summary](../reference/result-fields.md#the-summary)
+[configuration](../reference/result-fields.md#the-configuration), which says what the run used
+and who chose it, the run's diagnostics and the warnings that apply: [The summary](../reference/result-fields.md#the-summary)
 defines each entry, and [Warnings and errors](../reference/warnings.md) says what each
 warning means.
 

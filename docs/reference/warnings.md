@@ -42,7 +42,7 @@ elsewhere.
 
 **Trigger:** a pair reached `max_iter` without meeting. Without a cap, the default, every
 pair runs until it meets. With `max_iter`, a pair still unmet when $t$ reaches it is
-censored. Its {term}`meeting time` is `inf`, and its estimate stops there: the pair stays in
+censored. Its {term}`meeting time` is `inf`, and its estimate stops there. The pair stays in
 $R$ and in the {term}`signed measure` with the bias correction that it recorded up to the
 cap. `result.n_censored` counts these pairs. **Meaning:** the estimates have the bias of one
 chain after more than `max_iter - lag` steps
@@ -115,13 +115,13 @@ over more than one scale, by a power tail or by a slow second group of pairs, as
 modes, whose variance is large and can be finite.
 **Meaning:** unbiasedness needs moments of the meeting time, and valid error bars need a
 finite variance of the estimates ([Theory](../theory.md#guarantees-and-their-limits)).
-Meeting times with a polynomial tail can break both: a true tail index below 2 means an
+Meeting times with a polynomial tail can break both. A true tail index below 2 means an
 infinite variance of the meeting times, the estimates may have one too, and then their
 error bars are not reliable at any number of replicates. The threshold 2 is that of a
 bounded function. The estimate of an $h$ whose moments of every order below $p$ are bounded
 along the chain, for $p > 2$, has a finite variance if the index is above $2p/(p - 2)$. If
 the chain has the tails of Student's t with 5 degrees of freedom, this is $10/3$ for the mean
-and 10 for the second moment. These thresholds are for the true index: an estimate of 3.1
+and 10 for the second moment. These thresholds are for the true index. An estimate of 3.1
 is what geometric meeting times give, and does not fall short of $10/3$. An index between 2
 and its threshold gives no warning. **Remedy:** look at
 the survival function of `plot_meeting_times`, whose tail is straight on its log scale for
@@ -207,7 +207,7 @@ that the estimates' intervals use: 4.38 standard errors at $R = 50$. When the $R
 replicates' estimates are all 0, whose standard error is 0, it fires when $(1 - p_k)^R$ is
 below that tail; when they are all 1, when $p_k^R$ is. These are upper bounds on the
 chance of that outcome for a correct run whose replicates' estimates lie in $[0, 1]$, as they
-do when every pair meets by `k + lag`: an estimate in $[0, 1]$ of mean $p_k$ is positive with
+do when every pair meets by `k + lag`. An estimate in $[0, 1]$ of mean $p_k$ is positive with
 probability at least $p_k$. Rare replicates with large corrections make the outcome more
 likely, and a run without them has missed the region all the same. A run
 of all-0 replicates can therefore fire at $p_k = 0.5$ only from $R = 14$, at 0.25 from
@@ -371,7 +371,8 @@ distribution, differs from the result's
 falling back from a strategy that failed
 ([The automatic mode](../guide/kernels.md#the-automatic-mode)), and control variates
 that cannot be used by {func}`~telescopic.control_variates.control_variate_estimate`,
-which returns the plain estimate, that meet a gradient that is not finite at an atom,
+which returns the plain estimate, that it takes although the check of the gradient failed,
+that meet a gradient that is not finite at an atom,
 or that leave some replicates unadjusted
 ([Control variates](../guide/estimates.md#control-variates)).
 Each warning points at the line of your code that called telescopic.

@@ -546,7 +546,7 @@ def test_control_variates_take_the_scale_of_a_mixtures_first_component(nested):
     terms = np.hstack([grad, u * grad + 1])
     z = np.zeros((result.measure.n_replicates, terms.shape[1]))
     np.add.at(z, result.measure.replicate, result.measure.weights[:, None] * terms)
-    np.testing.assert_allclose(result._stein, z, rtol=1e-9, atol=1e-9)
+    np.testing.assert_allclose(result._stein[0], z, rtol=1e-9, atol=1e-9)
     estimate = result.estimate(h_sech)
     assert not np.array_equal(estimate.replicates, result.measure.per_replicate(h_sech))
 
@@ -582,7 +582,7 @@ def test_a_merged_result_keeps_the_target_for_its_control_variates():
         )
         return sampler.run(n, start=start)
 
-    merged = part(20).merge(part(20, start=20))
+    merged = part(20, start=0).merge(part(20, start=20))
     assert merged._target is not None
     assert not np.array_equal(
         merged.estimate(lambda x: x).replicates, merged.measure.per_replicate(lambda x: x)
@@ -816,7 +816,7 @@ def default_group_estimates(n_replicates, n_groups, seed):
     estimates, covered = [], []
     for group in range(n_groups):
         rows = slice(n_replicates * group, n_replicates * (group + 1))
-        estimate = _adjusted(z[rows], _estimate(values[rows], 0.95), 0.95)
+        estimate = _adjusted(z[rows], _estimate(values[rows], 0.95), 0.95, 0)
         estimates.append(estimate.value)
         covered.append((estimate.interval[0] <= SECH_MEANS) & (estimate.interval[1] >= SECH_MEANS))
     return np.array(estimates), np.array(covered)

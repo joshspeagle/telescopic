@@ -13,9 +13,10 @@ In one dimension, for a density $\pi$ on an interval $(a, b)$,
 
 $$\mathbb E_\pi\bigl[(\log\pi)'(x)\bigr] = \int_a^b \pi'(x)\,dx = \pi(b) - \pi(a),$$
 
-which is 0 exactly when the density is 0 at both ends of its support. Integrating by
-parts in the same way gives, for a density that is smooth on its support and vanishes
-at its edge, two such functions for each coordinate $j$:
+where the second step needs a density without a jump. It is 0 exactly when the density goes
+to the same value at both ends, as one that goes to 0 at both does. Integrating by
+parts in the same way gives, for a density that has no jump and goes to 0 at the edge of its
+support, two such functions for each coordinate $j$:
 
 $$\mathbb E_\pi\bigl[\partial_j \log\pi(x)\bigr] = 0, \qquad
 \mathbb E_\pi\bigl[x_j\,\partial_j \log\pi(x) + 1\bigr] = 0.$$
@@ -74,16 +75,37 @@ from that span, such as a probability of a small region. Where the error comes f
 few replicates with heavy tails, which the `variance` and `tail` warnings report, no
 linear adjustment removes it, and the plain estimate is the safer choice.
 
-The Stein terms have expectation 0 only when the density vanishes at the edge of its
+The Stein terms have expectation 0 only when the density goes to 0 at the edge of its
 support. A density that does not, such as a uniform prior, or a gamma density with
 shape at most 1, breaks that identity. Declaring the bounds with `lower` and `upper`
 ([Declared bounds](../guide/log-density.md#declared-bounds)) runs the kernel on an
 unbounded variable $u$, whose density includes the Jacobian of the map to $x$ and goes
 to 0 at the ends: a uniform density on $(0, 1)$ becomes $e^u / (1 + e^u)^2$ for
-$u = \log(x / (1 - x))$. The Stein terms are then taken in $u$. The identity also
-needs the density to be continuous where it is positive: at a jump, the gradient misses
-the jump's share, and the Stein terms do not average to 0.
+$u = \log(x / (1 - x))$. The Stein terms are then taken in $u$.
+
+The identity also needs a density without a jump, and the right gradient. At a jump the
+gradient misses the jump's share, and the Stein terms do not average to 0. A kink, as at the
+center of a Laplace density, is allowed. An error in the gradient acts as a jump does. The
+kernels correct for it, so the chains and the plain estimates keep the right target, but
+the control variates do not. For a standard normal density whose gradient is that of
+$\mathcal N(0.01, 1)$, they move every replicate's mean to 0.01, with an error bar of 0.
+
+So a run with enough replicates for control variates first checks the gradient. It draws 128
+lines, each between states of two chains that it runs for `k` steps and more, and compares
+the change of the log-density along each with the integral of the gradient
+({class}`~telescopic.diagnostics.LineCheck`). Without a jump and with the right gradient the
+two agree on every line. Where they do not, the estimates are plain. They are also plain
+where the check cannot tell, as with so many kinks that the integral does not settle. A
+passed check shows that no jump and no error was found along these lines. It can miss a jump
+far out. One that cuts off 2% of the target's mass shows with probability 0.994, one that
+cuts off 1% with probability 0.92, and one that cuts off 0.1% with probability 0.23. A jump
+that it missed moves the estimate by a small amount, which the smaller error bar does not
+show. `control_variates=False` gives the plain estimate, whose error bar does not rest on
+the condition. The choice comes before the replicates and does not depend on them, which
+keeps the estimate unbiased where the density is positive everywhere
+([When the Stein terms have mean 0](../theory.md#when-the-stein-terms-have-mean-0)).
+
 [Control variates](../guide/estimates.md#control-variates) in the estimates guide shows
-when the estimates of a result take them, which is by default where the gradient is at
-hand and the replicates are enough, their warnings and the cases where the estimates are
+when the estimates of a result take them, which is by default where this check passed and
+the replicates are enough, their warnings and the cases where the estimates are
 plain.

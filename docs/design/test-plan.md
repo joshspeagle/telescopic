@@ -229,6 +229,29 @@ Kernel-specific tests:
 - **Default unbiased and covering (slow):** groups of $R = 64$ and $R = 1024$ replicates of one MALA run on the hyperbolic secant law through $x = u + 1$ give unbiased estimates of $\mathbb E(x-1)^2$ and $\mathbb P(x < 2)$, and cover at least $0.95 - 3.5$ binomial standard errors (at $R = 64$ for the indicator only).
 - **Coverage (slow):** 4,000 groups of $R = 12$ replicates of one run on Gamma(1.5) through $x = e^u$, with $h = x^2$, cover 3.75 at least $0.95 - 3.5\sqrt{0.95 \cdot 0.05/4000}$ of the time; Student's t on the adjusted replicates alone covers 0.917 there.
 
+### 2.7b `tests/test_line_check.py` (R-OUT-CV, §4.4a)
+
+- **Passes:** a Gaussian, a Laplace and a Student-$t$ density with their gradients, for a kernel with and without gradients; float32 values and a log-density near $-10^{10}$, by their rounding; a density truncated by `lower`, on the scale of the box.
+- **Fails, and the default estimates are the plain ones:** a gradient off by 0.01, a step of 5%, a relative error of $10^{-6}$, with `grad` and with `log_prob_and_grad`, and a `log_prob` that is not that of `log_prob_and_grad` for a kernel that uses `log_prob`. The gaps are those of the lines, 32 of which decide. `control_variate_estimate` warns and adjusts.
+- **Lines:** the ends are states of 64 chains at the four times from $k$ on, each used once, and the first 32 lines share no chain; a jump that a narrow start does not reach is found with a given $k$.
+- **Other reasons:** a density of 0, a penalty or NaN between two states, a gradient that is not finite, lines that do not settle at the cap, chains that do not move, `check_grad=False`, no gradient, one in a part of the run alone, and too few replicates.
+- **When:** a run too short for control variates does no check, and the first that reaches the number does the one of a run of that length; with `start` it runs at once. A resumed short run takes the Stein terms of the gradient that was checked. A check of an adopted result or plan that raises runs at the next call.
+- **Quadrature:** its tolerance covers the exact integral of piecewise constant slopes with 1 to 200 jumps, from 1 and from 16 pieces; a line whose slope has a structure hidden at the points of the first pieces fails from 1 piece and passes from 16.
+- **Storage:** the outcome survives saving, checkpoints, resuming and pools, a run that began without it stays without it, and a merged result needs every part to have passed. A stored pass does not cover another gradient, for a resumed run, a run that joins a checkpoint, the loaded directory and a run that reads its parts. No replicate depends on it.
+
+### 2.7c `tests/test_configuration.py` (R-OUT-1, §7.1)
+
+- **Words:** each entry for an automatic, a tuned and a given kernel, with settings given, tuned, derived and default; an error that the control variates increase.
+- **Storage:** saving, checkpoints, resuming and merging keep the choices and the versions of the run that began it; a result without them names no chooser.
+- **When:** a sampler has it once its settings are fixed; a run with progress prints it once, and a line before each check of the gradient along lines, one without prints nothing; the summary shows it before the diagnostics.
+
+### 2.7d `tests/test_autodiff.py` (R-INPUT-1, §4.1)
+
+- **Gradient:** a log-density in JAX and one in torch, point by point and in batches, get gradients that make the means of a Gaussian exact; each row of a padded batch gets its own.
+- **None:** NumPy code in a process with JAX, a value converted to a float, a branch on values, a gradient that is not finite at a draw, a value that changes when traced, a detached tensor, a gradient that is not finite at a later one of the 64 draws, a pool whose workers may be forks, and `grad=False`; torch code that returns a number outside the support gets a gradient, and a finite number in place of a tensor has a gradient of NaN.
+- **Checks:** `stop_gradient` is caught by both; an error about a start names the library and `grad=False`.
+- **Pools and modes:** the function is pickled after its compilation, a pool gives the same replicates in the 64-bit mode of this process, and JAX's 64-bit mode can be turned on between two runs, also for a function compiled before. With `progress=True` one line announces the compilation.
+
 ### 2.8 `tests/test_diagnostics.py` (R-DIAG-1, R-DIAG-2)
 
 - **TV bound:**

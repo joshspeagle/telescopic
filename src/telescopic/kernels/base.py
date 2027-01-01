@@ -202,7 +202,8 @@ class Kernel(ABC):
             raise ValueError(f"{self!r} needs a log-density; log_prob=None is for Gibbs kernels")
         if self.needs_grad and not target.has_grad:
             raise ValueError(
-                f"{self!r} needs the gradient of log_prob: pass grad= or log_prob_and_grad="
+                f"{self!r} needs the gradient of log_prob: pass grad= or log_prob_and_grad=, "
+                "or write log_prob in JAX or torch"
             )
 
     def check_ndim(self, ndim: int) -> None:

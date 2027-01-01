@@ -16,6 +16,26 @@ All notable changes to this project are documented here. The format follows
 - `telescopic.testing.check_warp` compares a warp of your own with finite differences and
   returns a `WarpReport` that names what is wrong; the guide *Choose a kernel* has a
   section on writing one (#93).
+- Before its replicates, a run with a gradient compares the change of the log-density
+  along 128 lines with the integral of the gradient, which shows a jump of the
+  density or a wrong gradient and allows kinks. The lines join states of 64 chains that the
+  check runs for `k` steps and more. `line_check` of the sampler and the result
+  holds what it found, a `telescopic.diagnostics.LineCheck`. A run that is continued checks its
+  gradient again along the same lines. A run of fewer than `max(10 d, 40)` replicates, whose
+  estimates are plain, skips the check, which costs evaluations of the log-density and its
+  gradient (*Checking the gradient*, in the guide *Write the log-density*). `check_grad=False`
+  skips it for any run.
+- A `log_prob` that returns a JAX or torch array gets its gradient from that library when
+  neither `grad` nor `log_prob_and_grad` is passed. telescopic imports neither library
+  itself. `grad=False` runs without a gradient (*Automatic gradients*, in the guide *Write
+  the log-density*). JAX code gets none on a pool whose workers may be forked processes, in
+  which JAX can crash.
+- `configuration`, of a result, or of a sampler once its settings are fixed, says in words
+  what the run used and who chose it: the settings, the gradient and what its checks covered,
+  the kernel, the initial distribution, and whether the default estimates take control
+  variates and by how much these change the standard errors, or why not. The summary
+  prints it, a run with `progress=True` prints it before its first replicate, and files keep
+  it. It is a dictionary, `telescopic.Configuration`.
 - Checkpoints and saved results record the log-density at 8 draws of the initial
   distribution, which `n_log_prob` does not count.
 - Tuning warns when a step size collapses, as HMC's does at an undeclared edge of the
@@ -39,6 +59,19 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- A model in JAX or torch that ran without a gradient now runs with one, so its replicates
+  change. `kernel="auto"` chooses among the kernels with gradients, and the estimates can take
+  control variates. Pass `grad=False` for the earlier behavior, also to continue such a run
+  from a file of an earlier version.
+- The text of the summary begins with that configuration. The line `R = ..., k = ...` is gone,
+  and the replicates and the settings have lines of their own.
+- `estimate`, `mean` and `summary` take control variates only where that check passed. Their
+  intervals missed the truth in 39 of 40 runs of a random walk with a gradient off by 0.01
+  standard deviations, and in 39 of 40 on a density with a step of 5%. Such estimates are now
+  plain. So are those of a gradient that is approximate by design, those with
+  `check_grad=False`, and those of a file saved by an earlier version.
+  `control_variate_estimate` still computes the adjusted estimate, and warns after a failed
+  check. No replicate changes.
 - A pair that reaches `max_iter` without meeting stays in the estimates with what it
   recorded up to the cap; it was left out. The estimates of such a run now have the bias of
   one chain after about `max_iter - lag` steps, which vanishes as the chain converges, where
@@ -100,13 +133,14 @@ All notable changes to this project are documented here. The format follows
   that the estimates are consistent although the replicates in progress, selected for long
   meeting times, may be missing. They now count as `abandoned`, and the load warns.
 - The check that a run continues with the same log-density let changes of $10^{-6}$ of its
-  size pass in silence, several nats at $3 \times 10^6$. It now warns above 0.01 nats, and no
+  size pass without a warning, several nats at $3 \times 10^6$. It now warns above 0.01 nats, and no
   longer raises where the difference is within 10 times the measured rounding of the
   log-density.
-- The automatic mode left out, without a word, a mode that its search had found when the
+- The automatic mode left out, without a warning, a mode that its search had found when the
   Laplace mass was below $e^{-10}$ of the largest. That mass can be far too low for a skewed
   or heavy-tailed mode, and the run then gave a wrong estimate with a small error bar. The
-  cut is now at $e^{-(10 + d)}$, and a note says where the modes left out are.
+  cut is now at $e^{-(10 + d)}$, and a note says where the modes left out are. Another
+  says when modes of a small mass keep the warps from being looked for.
 - The draws that check the dimension and the bounds no longer come from the stream of
   replicate 0. No result changes.
 - With a `max_iter` below `k + lag`, `late_fraction` and the `late` warning counted
@@ -159,7 +193,7 @@ All notable changes to this project are documented here. The format follows
   `check_coupling` does not test, and that a log-density must return `-inf` outside its
   support.
 - Correct the statement that intervals stay valid when a run is extended after a look at
-  the results: they do for a rule that reads the error bar alone, with many replicates.
+  the results. They do for a rule that reads the error bar alone, with many replicates.
 - State which kernels converge from every start, and what makes the meeting times of each
   kernel heavy-tailed, with the remedies.
 - State that a kernel must be able to reach the whole target, for `Gibbs`, custom kernels

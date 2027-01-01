@@ -54,6 +54,8 @@ __all__ = ["Auto"]
 # least 1 degree of freedom, or with coordinates of a log-gamma density of shape 0.1, by about
 # half a nat per dimension. It is far too large for a mode of little curvature, so the largest
 # is that of the smaller of it and the mean importance weight of MASS_DRAWS draws.
+# Where every mode kept but one has a Laplace mass below e^-10 times the largest, a note says
+# that the others keep the warps from being looked for.
 SMALL_MASS = 10.0
 MASS_DRAWS = 500
 # A mode found where the variance of the draws exceeds 1e7 times the Laplace variance
@@ -535,6 +537,15 @@ class Auto(Kernel):
             f"{n_found} found by L-BFGS-B from {n_starts} draws of the initial distribution; "
             "a mode whose basin holds none of them is missed, often without a warning"
         )
+        # The warps that take one mode at most, or none.
+        skips_warps = self.detect_warps and self.modes is None and d >= 2 and len(order) > 1
+        if skips_warps and log_mass[order[1]] < log_mass[order[0]] - SMALL_MASS:
+            notes.append(
+                "with several modes no shear and no Laplace block warp is looked for, which can "
+                "cost efficiency; all kept but the first have a Laplace mass below "
+                f"e^-{SMALL_MASS:g} of its mass, and where they hold no more than that, "
+                "Auto(max_modes=1) keeps the first alone and looks for these warps"
+            )
         return mode_array[order], cov_array[order]
 
     def step(self, target: Target, state: State, draws: Draws) -> tuple[State, FloatArray]:

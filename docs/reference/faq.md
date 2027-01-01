@@ -53,7 +53,7 @@ that an interrupted run never started
 ([Merging runs](../guide/save-load-merge.md#merging-runs)). A run with `checkpoint`
 writes its replicates to a directory as they finish, and the same call completes it after
 its process was killed ([Checkpoints](../guide/save-load-merge.md#checkpoints)). Extending a run until its
-error bar is small enough leaves the estimates consistent, not exactly unbiased, and
+error bar is small enough leaves the estimates consistent and no longer exactly unbiased, and
 extending it until an interval excludes some value makes the intervals invalid
 ([Theory](../theory.md#guarantees-and-their-limits)).
 
@@ -84,11 +84,11 @@ of the two at the same number of log-density evaluations on one target, and
 [A slow log-density](../guide/settings.md#a-slow-log-density) shows how to skip the
 pilots.
 
-### Does it work with JAX?
+### Does it work with JAX or torch?
 
-Yes, through a log-density, a gradient or `log_prob_and_grad` that JAX computes, such as
-`jax.value_and_grad`, with `jax_enable_x64` set, since telescopic computes in float64
-([The value and the gradient in one call](../guide/log-density.md#the-value-and-the-gradient-in-one-call)).
+Yes, and with torch. A log-density written in either gets its gradient automatically
+([Automatic gradients](../guide/log-density.md#automatic-gradients)). Set `jax_enable_x64`, since
+telescopic computes in float64. The run itself is NumPy code, so it does not move to a GPU.
 
 ### Why does HMC vary its step from one trajectory to the next?
 

@@ -60,7 +60,10 @@ whose `merge` was called, and its kernel, initial distribution, tuning report an
 [control variates](estimates.md#control-variates) take gradients, each taken from the
 first of the others that has one where this result has none. It keeps the Stein terms
 that a kernel with gradients summed for each replicate only where every result holds
-them.
+them, and its estimates take control variates only where the `line_check` of every result
+passed. A run of fewer than $\max(10d, 40)$ replicates skips that check, except where `run` gets
+`start`. So give `start` to every part of a run that you split, the first with `start=0`
+included.
 
 ## Saving and loading
 
@@ -69,10 +72,12 @@ pickle, and {meth}`telescopic.Result.load` reads it back. Both append `.npz` to 
 that lacks it. The kernel and the initial distribution are saved as their descriptions,
 `str(kernel)` and `str(initial)`, which a loaded result holds in their place; the paths
 that the engine keeps for teaching are not saved, nor is the target. The Stein terms that
-a kernel with gradients summed for each replicate are saved, so a loaded result's
+a kernel with gradients summed for each replicate are saved, and so is the outcome of the
+[check of the gradient](log-density.md#checking-the-gradient), with the rest of the
+[configuration](../reference/result-fields.md#the-configuration), so a loaded result's
 estimates take control variates as the original's do; those of a run whose kernel did
 not evaluate gradients are plain once loaded, since their gradients would need the
-target. Loading a file whose schema is newer
+target, and so are those of a file written before the check was. Loading a file whose schema is newer
 than the installed telescopic's raises `ValueError`. The file names the estimator family
 of the result, and a file of a family the installed telescopic does not know raises
 `ValueError` naming it. A file saved by version 0.5.0 or earlier holds no estimate of its
@@ -131,7 +136,11 @@ another machine. The two may therefore differ by $10^{-6}$ of their size, $10^{-
 or by 10 times the rounding that the run measured at 12 points on a short line, where that is
 more. `resume` warns with the size of a difference that it lets pass above 0.01 nats, since a
 change of the model of that size cannot be told from rounding. One of less than 0.01 nats
-goes unnoticed, and so does one that acts away from these points. Here a target moved by half
+goes unnoticed, and so does one that acts away from these points. Where the run had checked its
+gradient along lines and found nothing, the next `run` checks the gradient of the sampler along
+the same lines, and the estimates are plain where that check fails. Where the run held too few
+replicates for the check, the first `run` that reaches $\max(10d, 40)$ in all does it
+([Checking the gradient](log-density.md#checking-the-gradient)). Here a target moved by half
 a standard deviation raises:
 
 ```{code-cell} python
@@ -268,7 +277,7 @@ assert np.array_equal(rerun.mean().value, first.mean().value)
 each `part-<first>-<last>.npz` a set of finished replicates, which
 {meth}`telescopic.Result.load` also reads alone; `Result.load` of the directory returns
 the result of every replicate it holds, `interrupted` until every requested replicate
-has finished. The requested ones that have not are listed in `abandoned`, with a warning: a
+has finished. The requested ones that have not are listed in `abandoned`, with a warning. A
 killed process leaves out the replicates that it was running, which tend to be those with
 long meeting times, and leaving them out biases the estimates. The files do not tell a killed
 process from one that a Ctrl-C stopped, which finished the replicates that it was running, so

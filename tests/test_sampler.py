@@ -745,17 +745,16 @@ def test_a_run_warns_of_a_missed_reference_marginal_without_evaluating_the_targe
     # The automatic estimate would take control variates, whose gradients this kernel
     # did not keep; the check estimates without them.
     grad = Counted(lambda x: -x)
-    sampler = CoupledSampler(
-        log_prob, INIT, grad=grad, vectorize=True, kernel=KERNEL, check_grad=False, rng=0
-    )
+    sampler = CoupledSampler(log_prob, INIT, grad=grad, vectorize=True, kernel=KERNEL, rng=0)
     p = np.array([0.1, 0.5, 0.9])
     # Coordinate 1 is standard normal; the reference puts it about 3.
     sampler.tuning = tuning.TuningReport(np.zeros(2), np.eye(2), marginal=(1, 3 + p, p))
     with pytest.warns(ConvergenceWarning, match="reference marginal of coordinate 1 \\(x1\\)"):
         result = sampler.run(50, k=20, m=100, lag=20)
-    assert grad.points == 0
+    before = grad.points
+    assert before == 128 * 11  # the line check's
     result.estimate(lambda x: x[:, 1])
-    assert grad.points > 0
+    assert grad.points > before
 
 
 def tuned_sampler(kernel):
@@ -1019,7 +1018,7 @@ def test_a_sampler_with_a_gradient_kernel_checks_grad_unless_told_not_to():
     [MALA(), HMC(0.3, cov=np.eye(2))],
     ids=["MALA", "HMC given"],
 )
-def test_the_gradient_check_changes_no_result(kernel):
+def test_the_gradient_checks_change_no_result(kernel):
     runs, counts = [], []
     for check_grad in (True, False):
         counted = Counted(log_prob), Counted(lambda x: -x)
@@ -1027,7 +1026,7 @@ def test_the_gradient_check_changes_no_result(kernel):
             sample(
                 counted[0],
                 INIT,
-                10,
+                40,
                 grad=counted[1],
                 vectorize=True,
                 kernel=kernel,
@@ -1040,7 +1039,15 @@ def test_the_gradient_check_changes_no_result(kernel):
     np.testing.assert_array_equal(runs[0].meeting_times, runs[1].meeting_times)
     np.testing.assert_array_equal(runs[0].measure.atoms, runs[1].measure.atoms)
     np.testing.assert_array_equal(runs[0].measure.weights, runs[1].measure.weights)
-    np.testing.assert_array_equal(counts[0] - counts[1], [40, 8])  # the check, once
+    lines = runs[0].line_check.n_evaluations
+    assert runs[1].line_check is None
+    # Each check evaluates once. Each of the 64 chains of the line check has 2 starts, takes 101
+    # steps to the last of its states and one to its lag, and ends with a coupled step, which
+    # evaluates once or twice.
+    chains = counts[0] - counts[1] - [40 + lines, 8 + lines]
+    assert chains[0] == chains[1]
+    if isinstance(kernel, MALA):
+        assert 64 * 105 <= chains[0] <= 64 * 106
 
 
 def test_the_gradient_check_passes_args_and_kwargs():
@@ -1853,6 +1860,22 @@ def test_merge_refuses_results_of_two_targets():
     ]
     with pytest.raises(ValueError, match="differs from that of another of the results"):
         Result.merge(*parts)
+
+
+@pytest.mark.parametrize("order", [(0, 1, 2), (1, 0, 2), (2, 1, 0)])
+def test_merge_compares_the_targets_of_the_results_that_share_their_points(order):
+    # The first of these results was started elsewhere, so its values cannot be compared.
+    elsewhere = Normal(np.zeros(2), 5 * np.eye(2))
+    parts = [
+        CoupledSampler(density, init, kernel=KERNEL, rng=3).run(5, k=40, start=start)
+        for density, init, start in (
+            (log_prob, elsewhere, 0),
+            (log_prob, INIT, 5),
+            (shifted_log_prob, INIT, 10),
+        )
+    ]
+    with pytest.raises(ValueError, match="differs from that of another of the results"):
+        Result.merge(*(parts[i] for i in order))
 
 
 def test_merge_reads_the_rounding_from_whichever_result_holds_it():

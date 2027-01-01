@@ -93,12 +93,18 @@ Other members have defaults that a kernel can override:
    `check_coupling`. Its pairs can meet fast, and the estimates then describe only what the
    chains reach, without a warning.
 
-   <!-- check against proofs/Telescopic/Convergence -->
+   A kernel that leaves $\pi$ invariant converges, and its pairs meet with probability 1, from
+   every start with a density relative to $\pi$, when two chains that are both in the bulk of the
+   target always have some chance to meet at the next step. In exact terms, for every share below
+   1, some set holds that share of $\pi$, and one coupled step makes any two points of the set
+   meet with a probability of at least some $\varepsilon > 0$. A
+   {class}`~telescopic.kernels.Mixture` meets this condition when one of its components does.
 
-   This condition is enough: for every share below 1, some set holds that share of $\pi$,
-   and one coupled step makes any two points of the set meet with a probability of at least
-   some $\varepsilon > 0$. A {class}`~telescopic.kernels.Mixture` meets it when one of its
-   components does.
+   A start such as a single point has no density relative to $\pi$. Under the same condition, the
+   law of the chain converges exactly when the mass of its singular part, the part without such
+   a density, goes to 0. The repository proves both statements in Lean, in
+   `proofs/Telescopic/Convergence` (`tendsto_variation_chainLaw_iff`). The mass goes to 0 when
+   each chain makes, with probability 1, a move that has a density relative to $\pi$ at some time.
 
 A coupled step need not keep equal states equal: the engine never applies it to a pair
 that has met. To run on a pool of processes, the kernel must be picklable
@@ -133,7 +139,7 @@ another kernel moved the chain.
 A {class}`telescopic.kernels.MetropolisHastings` names no Markov field, so the fields that its
 proposal keeps in `extra` must be functions of the position. A proposal that stores a random
 number and reads it later, such as a noisy estimate of the log-density, needs a kernel of its
-own that names the field: otherwise two chains at one position with different values count
+own that names the field. Otherwise two chains at one position with different values count
 as met.
 
 A kernel carries unchanged the fields it does not know: it acts as the identity on
@@ -332,7 +338,7 @@ deviation passes most checks, and one that shifts it by 0.15 fails almost all. T
 shows falls as $1/\sqrt n$.
 
 The check does not test the first and the last rule, that `step` leaves the target invariant
-and reaches all of it: a kernel whose two steps follow the same wrong law passes. A
+and reaches all of it. A kernel whose two steps follow the same wrong law passes. A
 derivation settles those rules, and a run on a target with known expectations, as below,
 tests them.
 

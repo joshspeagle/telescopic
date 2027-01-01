@@ -18,6 +18,7 @@ if TYPE_CHECKING:
 __all__ = [
     "GradientCheck",
     "Issue",
+    "LineCheck",
     "hill",
     "issues",
     "slow_pair_threshold",
@@ -356,6 +357,16 @@ class GradientCheck:
     n_unusable: int
 
     @property
+    def n_failed(self) -> int:
+        """The lines whose two rates differ by more than the tolerance.
+
+        Returns
+        -------
+        int
+        """
+        return int((self.gap > self.tolerance).sum())
+
+    @property
     def ratio(self) -> FloatArray:
         """The gap of each line over its tolerance, which sizes each line's disagreement.
 
@@ -374,6 +385,93 @@ class GradientCheck:
             where=self.tolerance > 0,
         )
         return ratio
+
+
+UNSETTLED = 0.01  # nats
+
+
+def _unsettled(gap: FloatArray, tolerance: FloatArray) -> npt.NDArray[np.bool_]:
+    # Whether each line of the check leaves open that the density has a jump: its tolerance is
+    # above UNSETTLED, or 10 times that where its two sides still agree to UNSETTLED.
+    left_open: npt.NDArray[np.bool_] = tolerance > np.where(
+        gap <= UNSETTLED, 10 * UNSETTLED, UNSETTLED
+    )
+    return left_open
+
+
+# Spec section 4.4a.
+@dataclass(frozen=True, eq=False)
+class LineCheck:
+    r"""What the check of a gradient along lines found before a run.
+
+    On the scale :math:`u` that the kernel runs on, the check draws 128 lines, each between
+    states of two chains that it runs from the initial distribution for ``k`` steps and more.
+    Along each it compares the change of the log-density with the integral of the gradient,
+
+    .. math:: \log\tilde\pi(y) - \log\tilde\pi(x) = \int_0^1
+              \nabla\log\tilde\pi\bigl(x + s(y - x)\bigr) \cdot (y - x)\,ds,
+
+    which holds for almost every pair of points exactly where the density has no jump and
+    the gradient is right. A kink satisfies it. The estimates of a result take control
+    variates by default only when the check found nothing against them
+    (:doc:`/concepts/control-variates`). It compares 32 lines at a time, and stops after a
+    group that decides against them. A run of fewer than :math:`\max(10d, 40)` replicates,
+    whose estimates are plain, does not do it, unless it has ``start`` or ``checkpoint``.
+
+    Attributes
+    ----------
+    ends : ndarray, shape (n, 2, d)
+        The ends of the lines, in the coordinates of the target: 128 lines, or fewer where the
+        ends of some coincide.
+    gap : ndarray, shape (n_lines,)
+        The difference of the two sides, in nats, on each line compared, the first of ``ends``.
+        None is given where the check met a density of 0 or a gradient that is not finite.
+    tolerance : ndarray, shape (n_lines,)
+        The tolerance of each line: that of the integral, plus 10 times the rounding.
+    n_evaluations : int
+        The points on the lines at which the check evaluated the log-density.
+    reason : str
+        Why the estimates take no control variates, or ``""`` where the check passed.
+    """
+
+    ends: FloatArray
+    gap: FloatArray
+    tolerance: FloatArray
+    n_evaluations: int
+    reason: str
+
+    @property
+    def n_lines(self) -> int:
+        """The lines compared.
+
+        Returns
+        -------
+        int
+        """
+        return len(self.gap)
+
+    @property
+    def n_failed(self) -> int:
+        """The lines whose two sides differ by more than the tolerance.
+
+        Returns
+        -------
+        int
+        """
+        return int((self.gap > self.tolerance).sum())
+
+    @property
+    def n_unsettled(self) -> int:
+        """The lines that do not settle, as with many kinks or rounding.
+
+        Their tolerance stayed above 0.1 nats, or above 0.01 where the two sides also differ
+        by more than 0.01.
+
+        Returns
+        -------
+        int
+        """
+        return int(_unsettled(self.gap, self.tolerance).sum())
 
 
 # Spec section 7.4.

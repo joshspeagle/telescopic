@@ -147,15 +147,15 @@ signed measure
   ([Signed measures, not samples](../concepts/signed-measures.md)).
 
 Stein term
-  A function of the state whose expectation under the target is 0, built from the
-  gradient of the log-density
+  A function of the state built from the gradient of the log-density, whose expectation under
+  the target is 0 where the density has no jump and the gradient is right
   ([Stein terms](../concepts/control-variates.md#stein-terms-functions-whose-expectation-is-0)).
 
 tail index
   The power $\alpha$ at which the probability that $\tau - L + 1$ exceeds $t$ falls as
   $t^{-\alpha}$. Below 2 the meeting times have an infinite variance.
   `result.diagnostics()["tail_index"]` holds Hill's estimate from the largest meeting
-  times. It is the power only for a tail that follows one: geometric meeting times, which
+  times. It is the power only for a tail that follows one. Geometric meeting times, which
   have no power, read about 3 or more. The `tail` warning gives when the estimate is
   computed and when the warning fires ([Heavy-tailed meeting
   times](warnings.md#heavy-tailed-meeting-times-tail)).

@@ -10,12 +10,14 @@ import re
 import textwrap
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import IO, Any
+from itertools import groupby
+from typing import IO, Any, cast
 
 import numpy as np
 import numpy.typing as npt
 
 from telescopic import diagnostics, engine
+from telescopic._line_check import CHAINS, join_checks
 from telescopic._target_check import TargetCheck, compare
 from telescopic._types import (
     FloatArray,
@@ -38,7 +40,7 @@ from telescopic.target import Target
 from telescopic.tuning import TuningReport
 from telescopic.warnings import ConvergenceWarning, warn
 
-__all__ = ["Estimate", "Result", "Summary"]
+__all__ = ["Configuration", "Estimate", "Result", "Summary"]
 
 # The summary's footer wraps at the width of a terminal, which a code output of the
 # documentation also holds at 1440 px (83 characters).
@@ -65,6 +67,174 @@ def _to_error(value: float, error: float) -> str:
     if value and np.isfinite(value) and 0 < error < np.inf:
         digits = 2 + math.floor(math.log10(abs(value))) - math.floor(math.log10(error))
     return f"{value:.{min(max(digits, 6), 15)}g}"
+
+
+@dataclass(frozen=True)
+class Choices:
+    # How a run's options were chosen, where neither its settings nor its reports say it.
+    gradient: str  # its source: an argument's name, a library, or "" without a gradient
+    no_gradient: str  # why there is none, or ""
+    checked: bool  # check_grad
+    draws: Sequence[int] | None  # the draws that the gradient check compared, and that failed
+    given: Sequence[str]  # the names of the options that the user gave
+    versions: str  # those that began the run
+
+    @property
+    def checks_lines(self) -> bool:
+        # Whether the run checks its gradient along lines once it holds enough replicates.
+        return self.checked and bool(self.gradient)
+
+
+# Spec section 7.1.
+class Configuration(dict[str, str]):
+    """What a run used, option by option, and who chose it, in words.
+
+    A dictionary whose text has a line per entry, wrapped at 80 characters. In brackets
+    stands how an option was chosen: given by the caller, by default, tuned on
+    pilot chains, or automatically, by :class:`~telescopic.auto.Auto`. The attributes of the
+    result hold the same options as numbers and objects.
+
+    ``run``
+        The replicates, the dimension, the seed, and the versions that began the run.
+    ``settings``
+        ``k``, ``m``, ``lag``, ``thin``, ``max_iter``, and ``keep`` where it is given.
+    ``gradient``
+        Where the gradient came from, and what its checks covered and found.
+    ``kernel``
+        The kernel as run, with its warp, its floats to 4 significant figures.
+    ``auto``
+        For a kernel of the automatic mode, its strategy and its notes, one per line.
+    ``initial``
+        The class of the initial distribution.
+    ``estimates``
+        Whether the default estimates take control variates, by how much these divide or
+        increase the standard errors of the means, and why not where they are plain.
+    """
+
+    def _lines(self) -> list[str]:
+        return [f"{name}: {line}" for name, text in self.items() for line in text.split("\n")]
+
+    def __repr__(self) -> str:
+        return "\n".join(wrapped for line in self._lines() for wrapped in _WRAP.wrap(line))
+
+
+def _gradient(choices: Choices | None, lines: diagnostics.LineCheck | None) -> str:
+    # Where the gradient came from, and what its checks covered and found.
+    if choices is None:
+        words = ["not recorded"]
+    elif not choices.gradient:
+        words = [f"none, because {choices.no_gradient}"]
+    else:
+        library = choices.gradient in ("JAX", "torch")
+        words = [f"{'from' if library else 'passed as'} {choices.gradient}"]
+        if not choices.checked:
+            words[0] += ", not checked"
+        if choices.draws is not None:
+            n, wrong = choices.draws
+            words.append(
+                f"an error found at {wrong} of {n} draws"
+                if wrong
+                else f"no error found at {n} draws"
+                if n
+                else "no draw could be checked"
+            )
+    if lines is not None and not lines.n_lines:
+        words.append(lines.reason)
+    elif lines is not None:
+        n, wrong, unsettled = lines.n_lines, lines.n_failed, lines.n_unsettled
+        found = (
+            f"a jump or an error found on {wrong} of {n}"
+            if wrong
+            else f"the check did not settle on {unsettled} of {n}"
+            if unsettled
+            else f"no jump and no error found along {n}"
+        )
+        words.append(f"{found} lines between states of {CHAINS} chains after k steps")
+    elif choices is not None and choices.checks_lines:
+        words.append("not checked along lines, for lack of replicates")
+    return "; ".join(words)
+
+
+def _estimates(run: Any, settings: engine.Settings, reason: str) -> str:
+    # Whether the default estimates of a result or a sampler take control variates, by how
+    # much these change the errors of the means, and why not where reason says it.
+    words = f"plain averages of the replicates, because {reason}"
+    if not reason:
+        words = "adjusted by control variates"
+        if isinstance(run, Result):
+            least, most = run._cut
+            low, high = _factor(least), _factor(most)
+            if 1 / least >= 1.005:  # else the percentage would round to 0
+                words += f", which make the standard error of some mean {1 / least - 1:.0%} larger"
+                if most >= 1.05:
+                    words += f" and that of another {high} times smaller"
+            else:
+                words += (
+                    ", which divide the standard errors of the means by "
+                    f"{low if low == high else f'{low} to {high}'}"
+                )
+        words += "; this rests on the density having no jump"
+    if settings.keep is None:
+        return words
+    return (
+        "the means come from the moments of every replicate, without control variates; "
+        f"estimate() uses the kept replicates, {words}"
+    )
+
+
+def _factor(value: float) -> str:
+    # To two figures. An error of the size of rounding gives factors that mean nothing more.
+    return "over 1,000" if value > 1000 else f"{float(f'{value:.2g}'):g}"
+
+
+def _configuration(
+    run: Any, settings: engine.Settings, n: int | None, reason: str
+) -> Configuration:
+    # The configuration of a result or a sampler, with n replicates where that is known;
+    # reason says why its estimates are plain, or "".
+    choices, tuning = run._choices, run.tuning
+    replicates = "" if n is None else f"{n} replicates, "
+    spawned = f" with spawn key {run.seed.spawn_key}" if run.seed.spawn_key else ""
+    versions = "" if choices is None else f", {choices.versions}"
+    words = {
+        "run": f"{replicates}dimension {run.ndim}, seed {run.seed.entropy}{spawned}{versions}"
+    }
+
+    def source(name: str, otherwise: str = "") -> str:
+        # Who chose an option: the user, else as otherwise says.
+        if choices is None:
+            return ""
+        otherwise = otherwise or sources.get(name, "default")
+        return f" ({'given' if name in choices.given else otherwise})"
+
+    sources = {"k": "tuned on pilot pairs", "m": "from k", "lag": "from k"}
+    cap = "no max_iter" if settings.max_iter is None else f"max_iter = {settings.max_iter}"
+    shown = {
+        "k": f"averages from step k = {settings.k}",
+        "m": f"to step m = {settings.m}",
+        "lag": f"with lag = {settings.lag} between the chains",
+        "thin": f"thin = {settings.thin}",
+        "max_iter": cap,
+    } | ({} if settings.keep is None else {"keep": f"keep = {settings.keep}"})
+    words["settings"] = "; ".join(
+        ", ".join(shown[name] for name in group) + how for how, group in groupby(shown, source)
+    )
+    words["gradient"] = _gradient(choices, run.line_check)
+    # The kernel's own repr keeps every digit.
+    kernel = _FLOAT.sub(_four_figures, str(run.kernel))
+    if tuning is None:
+        words["kernel"] = kernel + source("kernel", "given")
+    elif tuning.strategy is None:
+        words["kernel"] = f"{kernel} (given, its unset parameters tuned)"
+    else:
+        words["kernel"] = f"{kernel} (chosen and tuned automatically)"
+        words["auto"] = "\n".join([f"the {tuning.strategy} strategy", *tuning.notes])
+    # The class, or the function's name: a covariance would fill the lines.
+    name = re.search(r"\w+(?=\(| object at )", str(run.initial))
+    initial = name[0] if name else str(run.initial)
+    words["initial"] = initial + source("init", "fitted automatically")
+    words["estimates"] = _estimates(run, settings, reason)
+    return Configuration(words)
 
 
 # Spec R-OUT-2.
@@ -153,6 +323,10 @@ class Result:
     keep : int or None
         The replicates of index below ``keep`` stored their signed measures; ``None`` when
         every replicate did.
+    line_check : telescopic.diagnostics.LineCheck or None
+        What the check of the gradient along lines, which decides before the run whether the
+        estimates can take control variates, found; ``None`` where it did not run, as with
+        too few replicates for them.
     seed : numpy.random.SeedSequence
         The root seed, whose ``entropy`` and ``spawn_key`` reproduce the run.
     index : ndarray of int, shape (R_total,)
@@ -255,6 +429,10 @@ class Result:
         self._target: Target | None = None
         # The record against which resume checks a sampler's target. The sampler sets it.
         self._check: TargetCheck | None = None
+        # The check of the gradient along lines, made before the run. The sampler sets it.
+        self.line_check: diagnostics.LineCheck | None = None
+        # How the run's options were chosen. The sampler sets it.
+        self._choices: Choices | None = None
         # The engine runs only requested indices, so missing ones make index shorter.
         self.interrupted = len(replicates.index) < len(replicates.requested)
         self.abandoned = np.setdiff1d(replicates.abandoned, replicates.index)
@@ -289,20 +467,25 @@ class Result:
         freedom. By default with the cross-fitted Stein control variates
         of :func:`~telescopic.control_variates.control_variate_estimate`, which keep the
         estimate unbiased and shrink its error most where :math:`h` is close to a
-        quadratic in the kernel's coordinates. They apply when the gradient of the
-        log-density is at hand, summed by a kernel that evaluates it as the run went or
-        evaluated with the run's target, and there are at least :math:`\max(10d, 40)`
+        quadratic in the kernel's coordinates. They need a density without a jump and the
+        right gradient, which a run long enough for them checks along 128 lines beforehand
+        (``line_check``). The smaller error rests on this condition. A jump that cuts off a
+        share :math:`p` of the target's mass shows with probability
+        :math:`1 - (1 - 2p(1 - p))^{128}`, 0.92 at :math:`p = 0.01`. One further out can
+        bias the estimate by a small amount that the smaller error does not show, and
+        ``control_variates=False`` gives an interval that does not rest on the condition.
+        They apply when that check passed, the gradient is at hand,
+        summed by a kernel that evaluates it as the run went or evaluated with the run's
+        target, and there are at least :math:`\max(10d, 40)`
         kept replicates, below which fitting the :math:`2d + 1` coefficients costs more
         accuracy than it gains. Otherwise the estimate is plain, without a warning, as it
         is where the run evaluated a log-density of ``-inf``, or a finite penalty in its
-        place (``n_outside_support``) or took a gradient as 0. A quarter of the replicates is left
+        place (``n_outside_support``) or took a gradient as 0; ``configuration`` and the
+        summary give the reason. A quarter of the replicates is left
         unadjusted where one of the others, on which its weights are fitted, holds more
         than half the sample variance of a Stein term, a mark of heavy tails. A result
         loaded from a file has no target: its estimates take
-        control variates only where its kernel summed them. They assume a density that
-        is continuously differentiable where it is positive and vanishes at the edge of
-        its support: a density with a jump, whose gradient misses the jump, biases them
-        unless the test of the folds catches it, which warns. For an :math:`h` with
+        control variates only where its kernel summed them. For an :math:`h` with
         heavy tails, their interval can cover less than the plain one. A merged or
         resumed result keeps each part's Stein terms on the scale of the kernel that ran
         it; they are unbiased on any scale, but fit best when every part ran the same
@@ -316,8 +499,9 @@ class Result:
         level : float
             Confidence level of the interval, in (0, 1).
         control_variates : bool
-            Whether to take the control variates where they apply; ``False`` gives the
-            plain estimate, the mean of the independent :math:`\hat\pi_r(h)`.
+            Whether to take the control variates where they apply; ``True`` does not force
+            them, and ``False`` gives the plain estimate, the mean of the independent
+            :math:`\hat\pi_r(h)`.
 
         Returns
         -------
@@ -356,13 +540,33 @@ class Result:
         control_variates = flag("control_variates", control_variates)
         self._require_kept(2)
         plain = _estimate(self.measure.per_replicate(h), level)
-        z = self._stein if control_variates else None
+        z = self._stein[0] if control_variates else None
         if z is None:
             return plain
         # Imported here: telescopic.control_variates imports this module.
         from telescopic.control_variates import _adjusted
 
-        return _adjusted(z, plain, level)
+        return _adjusted(z, plain, level, self.n_censored)
+
+    @property
+    def configuration(self) -> Configuration:
+        """What the run used and who chose it: the settings, kernel, gradient and estimates.
+
+        A resumed or merged run keeps the choices of the run that began it. The entry
+        ``estimates`` says why the default estimates are plain, where they are, and else how
+        much smaller their standard errors are, computed once for the result. Where the
+        kernel kept no gradients, reading it evaluates them at the atoms, once for the
+        result, as :meth:`estimate` does.
+
+        Returns
+        -------
+        Configuration
+        """
+        return self._configured()
+
+    def _configured(self, control_variates: bool = True) -> Configuration:
+        reason = self._stein[1] if control_variates else "control_variates=False"
+        return _configuration(self, self._replicates.settings, self.n_replicates, reason)
 
     def mean(self, control_variates: bool = True) -> Estimate:
         r"""The estimate of the mean of each coordinate.
@@ -780,6 +984,7 @@ class Result:
             "kernel": str(self.kernel),
             "strategy": None if self.tuning is None else self.tuning.strategy,
             "auto_notes": [] if self.tuning is None else list(self.tuning.notes),
+            "configuration": self._configured(control_variates),
             **self.diagnostics(),
             "interrupted": self.interrupted,
             "abandoned": len(self.abandoned),
@@ -801,7 +1006,8 @@ class Result:
         and its kernel, initial distribution, tuning report, pilot meeting times and
         target, from which the control variates of :meth:`estimate` take gradients, each
         from the first of ``others`` that has one where this result has none. It keeps
-        the Stein terms of its replicates only where every result holds them. When one of
+        the Stein terms of its replicates only where every result holds them, and takes
+        control variates only where the ``line_check`` of every result passed. When one of
         the results leaves out its censored pairs, as one loaded from a file of version
         0.5.0 or earlier does, the merged result leaves out those of all. Its
         replicates, run on one machine, are bitwise those of one run of all of them for
@@ -832,22 +1038,20 @@ class Result:
             return next((value for r in results if (value := getattr(r, name)) is not None), None)
 
         joined = engine.merge([result._replicates for result in results])
-        check = first("_check")
-        if check is not None and len(check.points):
-            # The values are of the same points where the runs share the seed and the start.
-            same = [
-                each._check
-                for each in results
-                if each._check is not None and np.array_equal(each._check.points, check.points)
-            ]
+        # The values are of the same points where the runs share the seed and the start.
+        groups: dict[bytes, list[TargetCheck]] = {}
+        for each in results:
+            if each._check is not None and len(each._check.points):
+                groups.setdefault(each._check.points.tobytes(), []).append(each._check)
+        for same in groups.values():
             # The largest rounding that is known, so that the order does not matter.
-            check = check._replace(
-                rounding=max((c.rounding for c in same if c.rounding is not None), default=None)
-            )
+            rounding = max((c.rounding for c in same if c.rounding is not None), default=None)
+            same[0] = same[0]._replace(rounding=rounding)
             for mine in same:
-                changed = compare(mine.log_prob, check, "another of the results")
+                changed = compare(mine.log_prob, same[0], "another of the results")
                 if changed:
                     raise ValueError(changed)
+        check = next(iter(groups.values()))[0] if groups else first("_check")
         merged = type(self)(
             joined,
             names=self.names,
@@ -861,6 +1065,8 @@ class Result:
         rules = [result._k_rule for result in results if result._k_rule is not None]
         merged._k_rule = max(rules, default=None)
         merged._target, merged._check = first("_target"), check
+        merged._choices = first("_choices")
+        merged.line_check = join_checks([result.line_check for result in results])
         return merged
 
     # Spec R-OUT-1.
@@ -1097,12 +1303,25 @@ class Result:
         return centered, self.measure.per_replicate(lambda _: centered)
 
     @functools.cached_property
-    def _stein(self) -> FloatArray | None:
+    def _stein(self) -> tuple[FloatArray | None, str]:
         # The Stein terms of the kept replicates, for the control variates of
-        # estimate, or None where it takes the plain estimate; computed once.
+        # estimate, or None and why where it takes the plain estimate; computed once.
         from telescopic.control_variates import _default_terms
 
         return _default_terms(self)
+
+    @functools.cached_property
+    def _cut(self) -> tuple[float, float]:
+        # The least and the largest factor by which the control variates divide the plain
+        # standard errors of the means.
+        from telescopic.control_variates import _with_errors
+
+        plain = self.estimate(lambda x: x, control_variates=False)
+        _, error, _ = _with_errors(cast(FloatArray, self._stein[0]), plain.replicates)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            cut = plain.standard_error / error
+        cut = np.where(np.isnan(cut), 1.0, cut)  # 0 / 0, a coordinate that never moves
+        return float(cut.min()), float(cut.max())
 
     @functools.cached_property
     def _first(self) -> FloatArray:
@@ -1177,11 +1396,10 @@ def _estimate(values: FloatArray, level: float, error: FloatArray | None = None)
 class Summary:
     """Estimates per parameter and the diagnostics of a run, printable as a table.
 
-    ``repr`` gives the table, then the footer as lines of at most 80 characters (a word
-    longer than that keeps its line), with the kernel on a line of its own and its
-    floats to 4 significant figures, followed for a kernel that
-    :class:`~telescopic.auto.Auto` chose by its strategy and notes. A notebook shows
-    the summary as an HTML table and the footer as a list, one warning per item.
+    ``repr`` gives the table, then the configuration of the run
+    (:class:`~telescopic.Configuration`), then its diagnostics and warnings, as lines of
+    at most 80 characters (a word longer than that keeps its line). A notebook shows
+    the summary as an HTML table and the other lines as a list, one warning per item.
 
     Attributes
     ----------
@@ -1190,8 +1408,9 @@ class Summary:
         The columns ``mean``, ``standard_error``, ``std``, ``q16``, ``q50`` and ``q84``,
         each with one entry per parameter.
     footer : dict
-        The configuration and diagnostics of the run, and the warnings that apply;
-        ``strategy`` and ``auto_notes`` hold the automatic mode's strategy and notes,
+        The settings and diagnostics of the run, and the warnings that apply;
+        ``configuration`` holds the configuration in words, and
+        ``strategy`` and ``auto_notes`` the automatic mode's strategy and notes,
         ``None`` and empty for a kernel it did not choose.
     """
 
@@ -1237,8 +1456,8 @@ class Summary:
             "  ".join([row[0].ljust(widths[0]), *map(str.rjust, row[1:], widths[1:])])
             for row in rows
         ]
-        footer = [wrapped for line in self._footer_lines() for wrapped in _WRAP.wrap(line)]
-        return "\n".join([*table, "", *footer])
+        run = [wrapped for line in self._run_lines() for wrapped in _WRAP.wrap(line)]
+        return "\n".join([*table, "", repr(self.footer["configuration"]), "", *run])
 
     def _repr_html_(self) -> str:
         (_, *columns), *rows = [[html.escape(cell) for cell in row] for row in self._rows()]
@@ -1272,20 +1491,17 @@ class Summary:
         ]
 
     def _footer_lines(self) -> list[str]:
+        return [*self.footer["configuration"]._lines(), *self._run_lines()]
+
+    def _run_lines(self) -> list[str]:
+        # What the run did: its diagnostics and warnings.
         footer = self.footer
         # A quantile that falls on a censored pair is inf: beyond the cap.
         times = [
             f"> {footer['max_iter']}" if value == np.inf else f"{value:.0f}"
             for value in (footer[f"meeting_time_{q}"] for q in ("50", "90", "99", "max"))
         ]
-        # The kernel's own repr keeps every digit; the summary rounds its floats.
-        kernel = _FLOAT.sub(_four_figures, footer["kernel"])
-        lines = [
-            (
-                f"R = {footer['n_replicates']}, k = {footer['k']}, m = {footer['m']}, "
-                f"lag = {footer['lag']}, thin = {footer['thin']}"
-            ),
-        ]
+        lines = []
         if footer["keep"] is not None:
             kept = (
                 f"quantiles from the R = {footer['n_kept']} kept replicates (indices below "
@@ -1296,10 +1512,6 @@ class Summary:
             lines.append(
                 f"mean, standard error and std from all R = {footer['n_replicates']}; {kept}"
             )
-        lines.append(f"kernel: {kernel}")
-        if footer["strategy"] is not None:
-            lines.append(f"auto: the {footer['strategy']} strategy")
-            lines += [f"auto: {note}" for note in footer["auto_notes"]]
         lines.append(
             f"meeting times: median {times[0]}, 90% {times[1]}, 99% {times[2]}, max "
             f"{times[3]}; censored {footer['censored']}"

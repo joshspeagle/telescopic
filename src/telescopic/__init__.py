@@ -17,7 +17,7 @@ from telescopic import (
     warps,
 )
 from telescopic.measure import SignedMeasure
-from telescopic.results import Estimate, Result, Summary
+from telescopic.results import Configuration, Estimate, Result, Summary
 from telescopic.sampler import CoupledSampler, sample
 from telescopic.target import Target
 from telescopic.warnings import ConvergenceWarning, InputWarning, TelescopicWarning
@@ -25,6 +25,7 @@ from telescopic.warnings import ConvergenceWarning, InputWarning, TelescopicWarn
 __version__ = "0.5.0"
 
 __all__ = [
+    "Configuration",
     "ConvergenceWarning",
     "CoupledSampler",
     "Estimate",

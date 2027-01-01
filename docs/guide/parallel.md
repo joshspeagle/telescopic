@@ -234,6 +234,17 @@ here = telescopic.sample(gaussian.log_prob, gaussian.initial, rng=3)
 )
 ```
 
+## What runs in this process
+
+Tuning runs in this process, on your functions as you passed them. So does the last part of the
+[check of the gradient](log-density.md#checking-the-gradient) that decides about the
+control variates. It runs 64 chains on the pool, then evaluates the log-density and its gradient
+along 128 lines here, one group of lines after another. That is 1,664 evaluations on a Gaussian
+target, and 1,664 to 107,000 on the synthetic problems of the [test suite](test-suite.md). With a slow
+log-density and many workers, the lines can take longer than the replicates. `check_grad=False`
+skips them, and the estimates are then plain
+([Control variates](estimates.md#control-variates)).
+
 ## Pickling and the main guard
 
 Every pool, a thread pool included, runs the pilot pairs and the replicates on pickled
@@ -253,9 +264,21 @@ lambda raises `TypeError`, and a function that a worker cannot import, such as o
 defined in a notebook, raises `RuntimeError`, each with that advice.
 
 Under the spawn and forkserver start methods, the worker processes import the main
-script, and telescopic's own workers always use spawn. A script that runs on such a pool
+script, and telescopic's own workers always use spawn. A setting made in a notebook or under the
+main guard does not reach them. For JAX's 64-bit mode, an
+[automatic gradient](log-density.md#automatic-gradients) takes the mode of this process with it,
+but functions that you pass yourself run in float32 there unless the environment has
+`JAX_ENABLE_X64=1` or a module that the workers import sets the mode. A script that runs on such a pool
 must keep its work under the `if __name__ == "__main__":` guard; without it, each worker
 runs the script again, and the run fails. A notebook needs no guard.
+
+JAX runs threads, and can crash or hang in a process forked from one that has used it. So a
+`log_prob` in JAX gets no automatic gradient on a pool whose workers may be forks: a
+`ProcessPoolExecutor` or a `multiprocessing.Pool` with the fork start method, the default on
+Linux before Python 3.14, or a pool of another library, whose start method telescopic cannot
+read. The configuration of the run says so. `pool=4`, a pool made with
+`multiprocessing.get_context("spawn")` and a pool of threads get the gradient. A gradient that
+you pass yourself runs on any pool, with the same risk.
 
 ```python
 import numpy as np
@@ -339,7 +362,10 @@ or to one call of `run`, shows the progress of tuning, in steps of its chains, a
 meeting-time pilot and each run, in replicates finished: a tqdm text bar on stderr with
 the `progress` extra, and otherwise a line on stderr every 10 seconds and when each phase
 ends. Tuning runs in this process, as two phases for MALA and HMC: the adaptive pilot
-chains, then the step size. On a pool, the count of replicates moves as chunks finish.
+chains, then the step size. Before its first replicate, the first run prints its
+[configuration](../reference/result-fields.md#the-configuration) on stderr, and a run that
+checks the gradient along lines says so there before it starts to. On a pool, the count of
+replicates moves as chunks finish.
 
 ## Memory
 

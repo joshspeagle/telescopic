@@ -99,6 +99,8 @@ class Target:
                 "gradient with the log-density"
             )
         self._gradient = "grad" if log_prob_and_grad is None else "log_prob_and_grad"
+        # The library that differentiates log_prob, for the errors, where no gradient was passed.
+        self._library = getattr(log_prob_and_grad, "library", None)
         if log_prob is None and functions[self._gradient] is not None:
             raise ValueError(
                 f"{self._gradient} needs log_prob; log_prob=None is for Gibbs kernels"
@@ -293,12 +295,15 @@ class Target:
                 # A MALA chain that starts there cannot leave: its moves back need the
                 # reverse proposal, which carries the full drift, to return (DECISIONS #67).
                 row = int(np.argmax(bad))
-                name = self._gradient
+                name, remedy = self._gradient, ""
+                if self._library:
+                    name = f"the gradient of log_prob from {self._library}"
+                    remedy = "pass grad=False to run without a gradient, "
                 raise ValueError(
                     f"{name} returned {gradients[row].tolist()} at x = {x[row].tolist()}, "
-                    f"where the log-density is finite: chains cannot start there; compute "
-                    f"{name} in log space, as with scipy.special.logsumexp, or start them "
-                    "elsewhere"
+                    f"where the log-density is finite: chains cannot start there; {remedy}"
+                    f"compute {name} in log space, as with scipy.special.logsumexp, or start "
+                    "them elsewhere"
                 )
             gradients[bad] = 0.0
             self.n_grad_zeroed += int(bad.sum())
@@ -326,8 +331,9 @@ class Target:
         # with JAX both functions are often named f.
         outputs = self._outputs(function, x)
         name = getattr(function, "__name__", "log_prob_and_grad")
-        if name != "log_prob_and_grad":
-            name = f"log_prob_and_grad ({name})"
+        argument = "log_prob" if self._library else "log_prob_and_grad"
+        if name != argument:
+            name = f"{argument} ({name})"
         for row, pair in enumerate([outputs] if self.vectorize else outputs):
             if not (isinstance(pair, tuple | list) and len(pair) == 2):
                 where = f"for {len(x)} points" if self.vectorize else f"at x = {x[row].tolist()}"
@@ -338,7 +344,7 @@ class Target:
         values, gradients = (
             outputs if self.vectorize else ([v for v, _ in outputs], [g for _, g in outputs])
         )
-        values = self._log_densities(f"the log-density of {name}", "log_prob_and_grad", values, x)
+        values = self._log_densities(f"the log-density of {name}", argument, values, x)
         return values, self._checked(f"the gradient of {name}", gradients, x, (x.shape[1],))
 
     def _log_densities(self, name: str, argument: str, values: Any, x: FloatArray) -> FloatArray:
