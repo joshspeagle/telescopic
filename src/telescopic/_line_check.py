@@ -8,7 +8,7 @@ import numpy as np
 
 from telescopic._gradient_check import EPS64, SAFETY, ULPS, _Recorder
 from telescopic._types import FloatArray, IntArray
-from telescopic.diagnostics import UNSETTLED, LineCheck
+from telescopic.diagnostics import UNSETTLED, LineCheck, _unsettled
 from telescopic.kernels.base import Kernel
 from telescopic.target import Target
 from telescopic.warps.pullback import _PullbackTarget, _scale
@@ -40,9 +40,12 @@ SPREAD = 5
 PIECES = 16
 # A line is refined while this tolerance exceeds the rounding and PER_POINT nats for each
 # point evaluated on it, or UNSETTLED / 2, and at most to CAP points. A line whose tolerance
-# stays above UNSETTLED is not settled, which counts against the control variates. A jump
-# that the tolerance hides then changes the density by at most 1%, which moves the mean of a
-# normal target by at most 0.004 standard deviations.
+# stays above UNSETTLED is settled only where it is at most 10 times that and the two sides
+# still agree to UNSETTLED; a line that is not settled counts against the control variates. A
+# jump of at most 1% can then stay hidden, which moves the mean of a normal target by at most
+# 0.004 standard deviations. A larger one needs an error of the quadrature that cancels it,
+# and that error is far below its tolerance: at most 0.17 of it on the 58 of 128 lines of a
+# Laplace density in 50 dimensions whose tolerance stayed above UNSETTLED.
 PER_POINT = 3e-5
 CAP = 2048
 BATCH = 256  # points evaluated together, as many as a run's lanes
@@ -225,10 +228,10 @@ def _reason(slopes: _Slopes, gap: FloatArray, tolerance: FloatArray) -> str:
             f"of its gradient, by {gap[np.argmax(gap / tolerance)]:.2g} nats on one, so the "
             "density has a jump or the gradient is wrong"
         )
-    unsettled = int((tolerance > UNSETTLED).sum())
-    if unsettled:
+    left_open = int(_unsettled(gap, tolerance).sum())
+    if left_open:
         return (
-            f"the integral of the gradient is not known to {UNSETTLED:g} nats on {unsettled} of "
-            f"{n} lines, as with many kinks or values that round"
+            f"the integral of the gradient does not settle on {left_open} of {n} lines, as with "
+            "many kinks or values that round"
         )
     return ""

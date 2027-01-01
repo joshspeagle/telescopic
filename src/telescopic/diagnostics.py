@@ -387,8 +387,16 @@ class GradientCheck:
         return ratio
 
 
-# The tolerance, in nats, above which a line does not settle.
-UNSETTLED = 0.01
+UNSETTLED = 0.01  # nats
+
+
+def _unsettled(gap: FloatArray, tolerance: FloatArray) -> npt.NDArray[np.bool_]:
+    # Whether each line of the check leaves open that the density has a jump: its tolerance is
+    # above UNSETTLED, or 10 times that where its two sides still agree to UNSETTLED.
+    left_open: npt.NDArray[np.bool_] = tolerance > np.where(
+        gap <= UNSETTLED, 10 * UNSETTLED, UNSETTLED
+    )
+    return left_open
 
 
 # Spec section 4.4a.
@@ -454,13 +462,16 @@ class LineCheck:
 
     @property
     def n_unsettled(self) -> int:
-        """The lines whose tolerance stayed above 0.01 nats, as with many kinks or rounding.
+        """The lines that do not settle, as with many kinks or rounding.
+
+        Their tolerance stayed above 0.1 nats, or above 0.01 where the two sides also differ
+        by more than 0.01.
 
         Returns
         -------
         int
         """
-        return int((self.tolerance > UNSETTLED).sum())
+        return int(_unsettled(self.gap, self.tolerance).sum())
 
 
 # Spec section 7.4.

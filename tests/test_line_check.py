@@ -150,7 +150,19 @@ def test_a_line_that_does_not_settle_at_the_cap_turns_control_variates_off(monke
     check = run(laplace, lambda x: -np.sign(x), ndim=5, n=50).line_check
     assert (check.n_failed, check.n_lines, check.n_evaluations <= 32 * 42) == (0, 32, True)
     assert check.n_unsettled > 20
-    assert "is not known to 0.01 nats" in check.reason
+    assert "the integral of the gradient does not settle" in check.reason
+
+
+@pytest.mark.parametrize("step", [0, 0.05])
+def test_many_kinks_pass_and_do_not_hide_a_jump(step):
+    # The tolerance of many lines stays above 0.01 nats, and the gap shows the jump.
+    target = Target(
+        lambda x: laplace(x) + step * (x[:, 0] > 0), grad=lambda x: -np.sign(x), vectorize=True
+    )
+    ends = np.random.default_rng(0).laplace(size=(128, 2, 50))
+    check = _line_check.check_lines(target, MALA(0.3, cov=np.eye(50)), ends, 0.0)
+    assert (check.tolerance > 0.01).sum() > 10
+    assert (check.reason == "") == (check.n_failed == 0) == (step == 0)
 
 
 def test_chains_that_do_not_move_give_no_line():
