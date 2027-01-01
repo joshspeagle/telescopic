@@ -82,7 +82,7 @@ estimates agree within their error bars ([Parallel runs](parallel.md#reproducibi
 
 A `log_prob` written in JAX or torch needs no `grad`. When neither `grad` nor
 `log_prob_and_grad` is passed, the sampler calls `log_prob` at draws of the
-{term}`initial distribution`. If it returns an array of JAX or torch, that library
+[initial distribution](initial-distribution.md). If it returns an array of JAX or torch, that library
 differentiates it, and the run goes on as if the result had been passed as
 `log_prob_and_grad`. The automatic mode then chooses among the kernels with gradients, and the
 estimates can take [control variates](estimates.md#control-variates):
