@@ -499,13 +499,16 @@ later.
   and keeps that order if the factors stay in its pattern over the whole grid. A step
   then costs in proportion to the entries of $L$ rather than to $r^2$.
 - {class}`telescopic.warps.LaplaceBlockWarp` is for a target whose other coordinates are
-  close to Gaussian given one to four drivers $\theta$, as the effects of a logistic
+  close to Gaussian given a few drivers $\theta$, as the effects of a logistic
   regression are given their scales. It sets $\theta = G(u_D)$ and
   $x_R = m(\theta) + L(\theta)^{-\top} u_R$, with the same $m$ and $L$ as above: the mode
   of the block and the factor of its precision there, which is the Laplace approximation
   of the block at $\theta$. $G$ maps one driver at a time through the quantiles of its
   fitted distribution given those before it (the Rosenblatt transform). The warp
-  interpolates $m$, $L$ and the marginal of $\theta$ between the nodes of a small grid.
+  interpolates $m$, $L$ and the marginal of $\theta$ between the nodes of a small grid. One grid
+  serves up to four drivers. With `groups`, drivers that interact share a grid, the others
+  have one each, and $m$, $\log L_{ii}$ and $L_{ij}/L_{jj}$ add up the changes along all of them, so the number of
+  nodes grows in proportion to the number of drivers.
   The target in $u$ is close to the standard Gaussian where the block is close to Gaussian.
   A poor fit leaves the target of the kernel unchanged and makes pairs meet later. A fit that
   misses part of the mass, such as a second mode, can make pairs meet fast while the chains
@@ -747,7 +750,7 @@ Auto first considers the applicable warp and mode-based strategies.
 |---|---|---|---|
 | `random_walk` | the target has no gradient | `RandomWalk` | the one given |
 | `warped_block` | in 2 or more dimensions, with no modes given, {func}`~telescopic.warps.detect_gaussian_block_warp` finds every coordinate but one jointly Gaussian given that one | `Pullback` of 0.85 MALA and 0.15 `Independence` | up to 640 warmup states of the tuned kernel |
-| `warped_laplace` | otherwise in 2 or more dimensions, with no modes given, the search finds no mode, or one whose Gaussian fits poorly, and {func}`~telescopic.warps.detect_laplace_block_warp` finds the others close to Gaussian given one to three coordinates; or, after a warm-up, a second search finds them close to Gaussian given one to four | `Pullback` of 0.5 MALA and 0.5 `Independence`, with a tenth of `HMC` without the warp where the fit is not close | up to 640 warmup states of the tuned kernel |
+| `warped_laplace` | otherwise in 2 or more dimensions, with no modes given, the search finds no mode, or one whose Gaussian fits poorly, and {func}`~telescopic.warps.detect_laplace_block_warp` finds the others close to Gaussian given one to three coordinates; or, after a warm-up, a second search finds them close to Gaussian given as many as it takes | `Pullback` of 0.5 MALA and 0.5 `Independence`, with a tenth of `HMC` without the warp where the fit is not close | up to 640 warmup states of the tuned kernel |
 | `warped_exponential` | otherwise in 2 or more dimensions, with no modes given, the search finds no mode, or one whose Gaussian fits poorly, and {func}`~telescopic.warps.detect_exponential_warp` finds one funnel and no scale beside it | `Pullback` of 0.85 MALA and 0.15 `Independence`, through the exponential warp | up to 640 warmup states of the tuned kernel |
 | `warped_shear` | otherwise in 2 or more dimensions, one mode, and {func}`~telescopic.warps.detect_polynomial_shear` finds a ridge there | `Pullback` of 0.85 MALA and 0.15 `Independence`, through the shear | up to 640 warmup states of the tuned kernel |
 | `multimodal` | several modes, or one beside a funnel (below) | 0.55 MALA with the Laplace covariance of the largest mode, 0.45 `Independence` with a `MixtureStudentT` over the modes; beside a funnel, half of the steps through its exponential warp | a Gaussian mixture over the modes, at 1.25 times their Laplace covariances; beside a funnel, up to 640 warmup states |
@@ -755,7 +758,7 @@ Auto first considers the applicable warp and mode-based strategies.
 | `pilot` | no warp, and no mode whose Gaussian is the target's shape | 0.68 `HMC`, in trajectories of two lengths, 0.17 MALA and 0.15 `Independence`, tuned from the end of a warm-up of Hamiltonian chains | up to 640 warmup states of the tuned kernel |
 
 The strategy `warped_laplace` is for hierarchical models whose likelihood is not Gaussian,
-such as a logistic regression with random effects, and for models with two to four
+such as a logistic regression with random effects, and for models with several
 scales. It decides by the fit it measures: from independent draws of a fit, with importance
 weights $w$, the effective share is $(\sum w)^2 / (n \sum w^2)$, which is 1 for an exact
 fit. Auto looks for a Laplace block when the share of the one mode's Gaussian is below 0.5,
@@ -785,14 +788,16 @@ warm-up of 16 uncoupled Hamiltonian Monte Carlo chains from these draws, of 320 
 with 1 to 32 leapfrog steps each. It costs about 84,000 gradient evaluations. While most of
 the chains still climb in log-density at the end, as where the scales of a target differ
 much, the number of iterations is doubled, up to 2,560 and 680,000 evaluations. Auto then
-looks for a Laplace block again, now from the states of the warm-up and with one to four
-drivers. It uses the block's warp (`warped_laplace`) when at least half of 1,024 independent
-draws of its fit are effective. With fewer, it uses the warp if the target accepts at least
-0.2 of them and most of 16 pairs of the kernel of `pilot` do not meet within 200 gradient
-evaluations of each chain (of 0.85 MALA and 0.15 `Independence`, where the trajectories of
-that kernel would be longer than 20 leapfrog steps).
-Where fewer than half of the draws of a Laplace block's warp are effective, in this search
-or the first, adaptive Metropolis chains in $u$ also fit the mean and variance of each
+looks for a Laplace block again, now from the states of the warm-up and with as many
+drivers as make its warp fit better. It uses the block's warp (`warped_laplace`) when at least
+half of 1,024 independent draws of its fit are effective and the warp leaves out no place where
+the chains of the warm-up were. A warp can fit a narrow peak exactly and leave out the rest of
+the mass around it, which its own draws cannot show. Such a warp is then treated as one
+whose fit is not close. With a fit that is not close, Auto uses the warp if a settled
+chain accepts at least 0.01 of such draws and fewer than 7 in 8 of 16 pairs of the kernel of
+`pilot` meet within 1,000 gradient evaluations of each chain (of 0.85 MALA and 0.15
+`Independence`, where the trajectories of that kernel would be longer than 20 leapfrog steps).
+Where the fit of a Laplace block's warp is not close, in this search or the first, adaptive Metropolis chains in $u$ also fit the mean and variance of each
 coordinate, and the kernel takes them if its proposals are then accepted sooner, unless the
 chains were caught in a place of little mass. A tenth of
 the steps are then Hamiltonian ones without the warp, which move a chain where the warp fits

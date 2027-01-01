@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import functools
 import math
+from itertools import chain, combinations, product
 from typing import NamedTuple
 
 import numpy as np
@@ -18,16 +20,20 @@ from telescopic.warps.pullback import _PullbackTarget
 _WARP_DRAWS = 1024
 # The grid: a side ends this many nats below the maximum of the marginal, and a corner about
 # that many; the most nodes of a side; the first step, by the number of drivers, in standard
-# deviations, and its growth in a long tail; the most mass that may lie past an end. The grid
-# of four drivers was refined on the motorcycle model of telescopic.testsuite: from first steps
-# of 1.5 that grow by 1.4, its warp's independent draws were accepted half as often, and again
-# where its corners ended at 12 nats.
+# deviations, and its growth in a long tail; the most mass that may lie past an end. On the
+# motorcycle model of telescopic.testsuite, independent draws of a warp of four drivers were
+# accepted half as often where the corners ended at 12 nats.
 _DROP = 12.0
 _CORNER = 18.0
 _SIDE_NODES = 14
-_FIRST_STEP = {1: 1.0, 2: 1.0, 3: 1.2, 4: 1.2}
-_STEP_GROWTH = {1: 1.4, 2: 1.4, 3: 1.4, 4: 1.15}
+_FIRST_STEP = {1: 1.0, 2: 1.0, 3: 1.2}
+_STEP_GROWTH = 1.4
 _BEYOND = 5e-4
+# The drivers' directions split into groups, each with a grid of its own: two are in one group
+# where, at this many standard deviations along both, the mean square of what the sum of their
+# own changes leaves out is more than this, in nats.
+_CORNERS = 1.5
+_INTERACT = 0.05
 # The most numbers in the factors of a grid, 1 GB of them.
 _MOST = 2**27
 # The looks past an end, each 1.25 times as far out, and the rise that shows other mass.
@@ -44,9 +50,7 @@ class _Side(NamedTuple):
     unsure: str
 
 
-def _axis(
-    surface: _Surface, direction: FloatArray, first: float, growth: float, allowed: float
-) -> _Side:
+def _axis(surface: _Surface, direction: FloatArray, first: float, allowed: float) -> _Side:
     top = float(surface.best.log_marginal[0])
     nodes, values, unsure = [0.0], [0.0], ""
 
@@ -74,9 +78,9 @@ def _axis(
             if value < -_DROP and ends(value, slope):
                 break
             if last - value < 1:
-                step *= growth
+                step *= _STEP_GROWTH
             elif last - value > 4:
-                step = max(step / growth, 0.5)
+                step = max(step / _STEP_GROWTH, 0.5)
             last = value
         value = values[-1]
         if not ends(value, slope, allowed):
@@ -100,9 +104,9 @@ def _axis(
 
 
 def _grid(surface: _Surface, sides: list[_Side], axes: FloatArray) -> tuple[_Modes, BoolArray]:
-    # The block at the nodes of the tensor grid, each from its neighbor toward the center;
-    # where a node is not computed or has no mode, that neighbor's fields.
-    k = len(surface.theta)
+    # The block at the nodes of the tensor grid of some of the axes, each from its neighbor
+    # toward the center; where a node is not computed or has no mode, that neighbor's fields.
+    k = len(sides)
     nodes = [side.nodes for side in sides]
     shape = tuple(len(v) for v in nodes)
     index = np.indices(shape).reshape(k, -1).T
@@ -151,84 +155,208 @@ def _grid(surface: _Surface, sides: list[_Side], axes: FloatArray) -> tuple[_Mod
 
 
 class _Built(NamedTuple):
-    # The warp of one set of drivers and its fit, with the grid it interpolates and which nodes
-    # of it were tried.
+    # The warp of one set of drivers and its fit, with the grid of each group that it
+    # interpolates and how many of its nodes were tried.
     surface: _Surface
-    grid: _Modes
-    wanted: BoolArray
+    grids: list[_Modes]
+    wanted: int
     warp: LaplaceBlockWarp
     fit: _Fit
 
     def __str__(self) -> str:
         drivers = ", ".join(str(int(i)) for i in self.warp.drivers)
-        missing = int((self.wanted & ~self.grid.found).sum())
+        missing = self.wanted - sum(int(grid.found.sum()) for grid in self.grids)
         return (
             f"{len(self.warp.block)} coordinates close to Gaussian given "
             f"coordinate{'s' if len(self.warp.drivers) > 1 else ''} {drivers}; "
             f"{self.fit.effective:.0%} of {_WARP_DRAWS} independent draws of the fit are "
             f"effective and {self.fit.acceptance:.0%} accepted; {missing} of "
-            f"{int(self.wanted.sum())} grid nodes without a mode"
+            f"{self.wanted} grid nodes without a mode"
         )
 
 
-def _build(surface: _Surface, rng: np.random.Generator, allowed: float = _BEYOND) -> _Built | str:
-    # The warp of one set of drivers, or why there is none. At most about the mass allowed may lie
-    # past an end of the grid that comes early.
+def _axes(surface: _Surface) -> FloatArray:
+    # The directions of the grid, in columns of one standard deviation each.
     # Along the first axis every driver follows the first one; along the next, the first
-    # stays and the others follow the second, and so on. The driver found first, whose tail
-    # is the longest in a hierarchical model, keeps an axis of its own.
+    # stays and the others follow the second, and so on. In the search from a mode the first is
+    # the driver found first, whose tail is the longest in a hierarchical model.
     unit = surface.unit
     size, vectors = np.linalg.eigh(surface.curvature * np.outer(unit, unit))
     # A direction in which the marginal hardly bends, or beside one in which it bends 1e12 times
     # as much, gets a finite step all the same.
     size = np.maximum(size, max(0.02, 1e-12 * float(size[-1])))
-    axes = unit[:, None] * np.linalg.cholesky((vectors / size) @ vectors.T)
+    out: FloatArray = unit[:, None] * np.linalg.cholesky((vectors / size) @ vectors.T)
+    return out
+
+
+class _Grids:
+    # The grids of one set of drivers, from the maximum of their marginal, each computed once:
+    # warps of the same drivers with other groups of their axes share most of them.
+    def __init__(self, surface: _Surface, allowed: float = _BEYOND) -> None:
+        # At most about the mass allowed may lie past an end of a side that comes early.
+        self.surface, self.axes, self._allowed = surface, _axes(surface), allowed
+        self._sides: dict[tuple[int, float], _Side] = {}
+        self._grids: dict[tuple[int, ...], tuple[_Modes, int]] = {}
+
+    @functools.cached_property
+    def apart(self) -> FloatArray:
+        """How much each two axes interact."""
+        return _interactions(self)
+
+    def sides(self, group: list[int]) -> list[_Side]:
+        """The nodes along each axis of a group."""
+        first = _FIRST_STEP[len(group)]
+        for i in group:
+            if (i, first) not in self._sides:
+                self._sides[i, first] = _axis(self.surface, self.axes[:, i], first, self._allowed)
+        return [self._sides[i, first] for i in group]
+
+    def grid(self, group: list[int]) -> tuple[_Modes, int]:
+        """The block at the nodes of a group's grid, and how many of them were tried."""
+        key = tuple(group)
+        if key not in self._grids:
+            grid, tried = _grid(self.surface, self.sides(group), self.axes[:, group])
+            self._grids[key] = grid, int(tried.sum())
+        return self._grids[key]
+
+
+def _groups(apart: FloatArray, most: int) -> list[list[int]]:
+    # The axes in groups of at most so many: the pairs that interact most first.
+    groups = [[i] for i in range(len(apart))]
+    while True:
+        joined = [
+            (float(apart[np.ix_(a, b)].max()), a, b)
+            for a, b in combinations(groups, 2)
+            if len(a) + len(b) <= most
+        ]
+        strongest, a, b = max(joined, key=lambda each: each[0], default=(0.0, [], []))
+        if strongest <= _INTERACT:
+            return sorted(groups)
+        groups = [each for each in groups if each not in (a, b)] + [sorted(a + b)]
+
+
+def _interactions(grids: _Grids) -> FloatArray:
+    # For each two axes, how far the block and the log marginal at the corners between them are
+    # from the sums of their changes along either axis: the mean over the four corners of the
+    # squared error of the log marginal and twice the Kullback-Leibler divergence of the block's
+    # Gaussian from that of the sums, about the variance of the log weights that they cost. A
+    # corner, or an axis, without a mode says nothing of the error and counts as 1, which puts
+    # the two on one grid; one corner counts as at most 25, so that it cannot hide the rest.
+    surface, axes = grids.surface, grids.axes
     k = len(axes)
-    sides = [
-        _axis(surface, axes[:, i], _FIRST_STEP[k], _STEP_GROWTH[k], allowed) for i in range(k)
-    ]
-    unsure = [side.unsure for side in sides if side.unsure]
+    out = np.zeros((k, k))
+    # The two ways along each axis, as far as there is a mode.
+    ways = np.concatenate([-axes.T, axes.T])
+    steps = np.zeros(2 * k)
+    along = surface.best.at(np.zeros(2 * k, dtype=np.intp))
+    for step in (_CORNERS, _CORNERS / 1.5, _CORNERS / 2.25):
+        left = np.flatnonzero(steps == 0)
+        if not len(left):
+            break
+        modes = surface(surface.theta + step * ways[left])
+        steps[left[modes.found]] = step
+        for field, value in zip(along, modes, strict=True):
+            field[left[modes.found]] = value[modes.found]
+    for i, j in combinations(range(k), 2):
+        total = 0.0
+        for one, two in product((i, i + k), (j, j + k)):
+            lost = 1.0
+            if steps[one] and steps[two]:
+                theta = surface.theta + steps[one] * ways[one] + steps[two] * ways[two]
+                first, second = (along.at(slice(at, at + 1)) for at in (one, two))
+                corner = surface.conditional.follow(theta[None], first)
+                if corner.found[0]:
+                    lost = _additive_error(surface.best, first, second, corner)
+            total += min(lost, 25.0)
+        out[i, j] = out[j, i] = total / 4
+    return out
+
+
+def _additive_error(center: _Modes, one: _Modes, two: _Modes, corner: _Modes) -> float:
+    # The error at a corner of the sum of the changes from the center to two places.
+    def fields(modes: _Modes) -> tuple[FloatArray, FloatArray, FloatArray]:
+        diagonal = np.diagonal(modes.factor[0])
+        return modes.mode[0], np.log(diagonal), modes.factor[0] / diagonal
+
+    mode, log_diagonal, entries = (
+        a + b - c for a, b, c in zip(fields(one), fields(two), fields(center), strict=True)
+    )
+    summed = entries * np.exp(log_diagonal)
+    turned = np.linalg.solve(corner.factor[0], summed)
+    shift = (corner.mode[0] - mode) @ summed
+    log_ratio = log_diagonal - np.log(np.diagonal(corner.factor[0]))
+    divergence = 0.5 * (np.sum(turned**2) - len(mode) + shift @ shift) - log_ratio.sum()
+    height = one.log_marginal + two.log_marginal - center.log_marginal - corner.log_marginal
+    return float(height[0] ** 2 + 2 * divergence)
+
+
+def _build(
+    grids: _Grids, rng: np.random.Generator, groups: list[list[int]] | None = None
+) -> _Built | str:
+    # The warp of one set of drivers, or why there is none. groups splits the axes into groups
+    # with a grid of their own each; by default one grid holds them all.
+    surface = grids.surface
+    split = [list(range(len(grids.axes)))] if groups is None else groups
+    sides = [grids.sides(group) for group in split]
+    every = list(chain.from_iterable(sides))
+    unsure = [side.unsure for side in every if side.unsure]
     if _RISES in unsure:
         return _RISES
     # The curvature at a flat maximum, as of exp(-x^4), gives steps past all the mass.
-    if any(np.sum(side.values > -_DROP) < 3 for side in sides):
+    if any(np.sum(side.values > -_DROP) < 3 for side in every):
         return "the drivers' marginal has mass at fewer than 3 nodes along a direction"
     if unsure:
         return unsure[0]
-    if math.prod(len(side.nodes) for side in sides) * len(surface.conditional.block) ** 2 > _MOST:
+    size = sum(math.prod(len(side.nodes) for side in each) for each in sides)
+    if size * len(surface.conditional.block) ** 2 > _MOST:
         return "the drivers' marginal has tails so long that its grid would not fit in memory"
-    grid, wanted = _grid(surface, sides, axes)
-    nodes = [side.nodes for side in sides]
-    warp = _warp(surface, axes, nodes, grid)
+    found = [grids.grid(group) for group in split]
+    warp = _warp(grids, split, [grid for grid, _ in found])
     u = rng.standard_normal((_WARP_DRAWS, warp.ndim))
     pulled = _PullbackTarget(surface.conditional.target, warp, cache=False)
     normal = MultivariateT(np.zeros(warp.ndim), np.eye(warp.ndim), df=None)
     fit = _measure(pulled, normal, u)
-    return _Built(surface, grid, wanted, warp, fit)
+    return _Built(surface, [grid for grid, _ in found], sum(n for _, n in found), warp, fit)
 
 
-def _warp(
-    surface: _Surface, axes: FloatArray, nodes: list[FloatArray], grid: _Modes
-) -> LaplaceBlockWarp:
-    # The warp through the grid, its block in the order that leaves the factors sparsest.
+def _warp(grids: _Grids, groups: list[list[int]], modes: list[_Modes]) -> LaplaceBlockWarp:
+    # The warp through the modes at each group's nodes, its block in the order that leaves the
+    # factors sparsest.
+    surface = grids.surface
     r = len(surface.conditional.block)
-    order, factors = np.arange(r), grid.factor
+    order, factors = np.arange(r), np.concatenate([grid.factor for grid in modes])
     sparse = _sparse_order(factors)
     if sparse is not None:
         order = sparse[0]
         precision = factors @ factors.transpose(0, 2, 1)
         factors = np.linalg.cholesky(precision[:, order][:, :, order])
-    shape = tuple(len(v) for v in nodes)
-    return LaplaceBlockWarp(
+    ends = np.cumsum([len(grid.found) for grid in modes])
+    nodes: dict[int, FloatArray] = {}
+    values: list[tuple[FloatArray, FloatArray, FloatArray]] = []
+    for group, grid, factor in zip(
+        groups, modes, np.split(_drop_noise(factors), ends[:-1]), strict=True
+    ):
+        sides = grids.sides(group)
+        nodes.update((i, side.nodes) for i, side in zip(group, sides, strict=True))
+        shape = tuple(len(side.nodes) for side in sides)
+        values.append(
+            (
+                grid.mode[:, order].reshape(*shape, r),
+                factor.reshape(*shape, r, r),
+                grid.log_marginal.reshape(shape),
+            )
+        )
+    args = (
         surface.conditional.drivers,
         surface.theta,
-        axes,
-        nodes,
-        grid.mode[:, order].reshape(*shape, r),
-        _drop_noise(factors).reshape(*shape, r, r),
-        grid.log_marginal.reshape(shape),
-        surface.conditional.block[order],
+        grids.axes,
+        [nodes[i] for i in sorted(nodes)],
     )
+    block = surface.conditional.block[order]
+    if len(groups) == 1:
+        return LaplaceBlockWarp(*args, *values[0], block)
+    mode, chol, height = ([each[i] for each in values] for i in range(3))
+    return LaplaceBlockWarp(*args, mode, chol, height, block, groups)
 
 
 def _drop_noise(factors: FloatArray) -> FloatArray:

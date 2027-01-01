@@ -357,8 +357,8 @@ class _PullbackTarget(Target):
         return self._base._is_narrow
 
     @contextmanager
-    def _nan_outside(self) -> Iterator[None]:
-        with self._base._nan_outside():
+    def _nan_outside(self, outside: bool = True) -> Iterator[None]:
+        with self._base._nan_outside(outside):
             yield
 
     def log_prob(self, x: FloatArray) -> FloatArray:

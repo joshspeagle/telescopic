@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from typing import NamedTuple
 
 import numpy as np
@@ -34,8 +34,18 @@ class _Fit(NamedTuple):
     """How close a proposal is to the target, from independent draws of it."""
 
     effective: float  # (sum w)^2 / (n sum w^2) of the importance weights
-    acceptance: float  # of independence Metropolis-Hastings between two draws
+    acceptance: float  # of independence Metropolis-Hastings from it, once the chain has settled
     log_mass: float  # the log of the mean weight: the target's mass where the draws land
+
+    @property
+    def log_overlap(self) -> float:
+        """The log of the mean of min(w, w') over two draws.
+
+        A settled chain accepts a proposal at the rate E[min(w, w')] / E[w], and E[w], the
+        target's mass, is the same for every proposal. So this compares proposals by that rate,
+        also where the draws of a poor one show a small part of the mass.
+        """
+        return math.log(self.acceptance) + self.log_mass if self.acceptance > 0 else -math.inf
 
 
 _NO_FIT = _Fit(0.0, 0.0, -math.inf)
@@ -46,12 +56,12 @@ def _weigh(log_weights: FloatArray) -> _Fit:
     finite = np.where(np.isnan(log_weights), -np.inf, log_weights)
     if not np.isfinite(finite.max()):
         return _NO_FIT
-    log_w = finite - logsumexp(finite)
-    effective = math.exp(-logsumexp(2 * log_w)) / len(log_w)
-    with np.errstate(invalid="ignore"):
-        change = np.exp(np.minimum(0.0, finite[1:] - finite[:-1]))
-    log_mass = float(logsumexp(finite)) - math.log(len(finite))
-    return _Fit(effective, float(np.nan_to_num(change, nan=0.0).mean()), log_mass)
+    n = len(finite)
+    w = np.exp(np.sort(finite) - logsumexp(finite))
+    # The i-th smallest weight is the smaller one of n - 1 - i pairs.
+    acceptance = 2 * float(w @ np.arange(n - 1, -1, -1)) / max(n - 1, 1)
+    log_mass = float(logsumexp(finite)) - math.log(n)
+    return _Fit(1 / float(w @ w) / n, acceptance, log_mass)
 
 
 def _measure(target: Target | _PullbackTarget, proposal: MultivariateT, x: FloatArray) -> _Fit:
@@ -86,6 +96,10 @@ class _Modes(NamedTuple):
         )
 
 
+def _concatenated(parts: Iterable[_Modes]) -> _Modes:
+    return _Modes(*(np.concatenate(field) for field in zip(*parts, strict=True)))
+
+
 class _Conditional:
     # The target as a function of the drivers and the block.
     def __init__(self, target: Target, drivers: IndexArray, d: int) -> None:
@@ -98,9 +112,20 @@ class _Conditional:
         x[..., self.drivers], x[..., self.block] = theta, block
         return x
 
+    def _most_rows(self) -> int:
+        # How many values of the drivers are taken at once, for the memory of their probes.
+        r = len(self.block)
+        return max(1, _BATCH_NUMBERS // ((r + 1) * (r + len(self.drivers))))
+
     def follow(self, theta: FloatArray, near: _Modes) -> _Modes:
         # The modes at theta from those at nearby values: steps with the nearby factor, of one
         # gradient each, for as long as each is at most half as long as the last; then Newton's.
+        limit = self._most_rows()
+        if len(theta) > limit:
+            return _concatenated(
+                self.follow(theta[i : i + limit], near.at(slice(i, i + limit)))
+                for i in range(0, len(theta), limit)
+            )
         m, best = near.mode.copy(), near.mode.copy()
         last = np.full(len(m), np.inf)
         live = np.arange(len(m))
@@ -124,13 +149,12 @@ class _Conditional:
         # Newton's method for the block at every row of theta at once, from the points mode;
         # scale gives the steps of the first differences. r + 1 gradients per row and step.
         r = len(self.block)
-        limit = max(1, _BATCH_NUMBERS // ((r + 1) * (r + len(self.drivers))))
+        limit = self._most_rows()
         if len(theta) > limit:
-            parts = [
+            return _concatenated(
                 self.modes(theta[i : i + limit], mode[i : i + limit], scale[i : i + limit])
                 for i in range(0, len(theta), limit)
-            ]
-            return _Modes(*(np.concatenate(field) for field in zip(*parts, strict=True)))
+            )
         n = len(theta)
         m, s = mode.copy(), scale.copy()
         out = _Modes(m, np.tile(np.eye(r), (n, 1, 1)), np.full(n, -np.inf), np.zeros(n, bool))
@@ -144,10 +168,10 @@ class _Conditional:
                 hessian = hessian / root[:, :, None] / root[:, None]
                 slope = grad / root
             # Outside the support, or where the density hardly depends on a coordinate or
-            # meets a wall, there is nothing to solve.
+            # meets a wall, there is nothing to solve. Far past 1e100, eigh raises.
             usable = (
                 (log_prob > -np.inf)
-                & np.isfinite(hessian).all(axis=(1, 2))
+                & (np.abs(hessian) < 1e100).all(axis=(1, 2))
                 & np.isfinite(slope).all(axis=1)
             )
             live, log_prob, slope = live[usable], log_prob[usable], slope[usable]

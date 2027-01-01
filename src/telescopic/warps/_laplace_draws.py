@@ -3,239 +3,249 @@
 from __future__ import annotations
 
 import math
-from collections import Counter
-from collections.abc import Iterator
-from itertools import combinations
+from collections.abc import Callable
 
 import numpy as np
 
-from telescopic._types import FloatArray
+from telescopic._types import FloatArray, IndexArray
 from telescopic.target import Target
-from telescopic.warps._laplace_detect import _FIT_DRAWS, _GOOD, _WELL, _curvature_change
-from telescopic.warps._laplace_grid import _build, _Built
-from telescopic.warps._laplace_marginal import _NO_FIT, _Conditional, _Fit, _regressions, _Surface
-from telescopic.warps._laplace_missed import _missed
-from telescopic.warps.laplace import MAX_DRIVERS, LaplaceBlockWarp
+from telescopic.warps._laplace_grid import (
+    _MOST,
+    _RISES,
+    _build,
+    _Built,
+    _Grids,
+    _groups,
+)
+from telescopic.warps._laplace_marginal import (
+    _NO_FIT,
+    _Conditional,
+    _Fit,
+    _Surface,
+)
+from telescopic.warps._laplace_missed import _OTHER, _missed
+from telescopic.warps.laplace import LaplaceBlockWarp
 
-# The share of the draws' spread over which the Hessian at a draw is a difference of gradients.
-_SHARE = 1e-4
-# The first set is one of so many coordinates of the most votes, by the sum of theirs. Its
-# maximum is climbed to from the draws of highest density: at most this many are tried, for at
-# most this many maxima. At most so many sets are tried after it.
-_POOL = 6
+# The differences of the gradients that give the curvatures and their slopes, as a share of the
+# draws' spread: the second ones of a float32 gradient are rounding with a tenth of it.
+_NUDGE = 1e-2
+# A coordinate can be a driver if fixing it takes at least this much, on average over the draws,
+# off the variances of the log curvatures of the others, in all. An effect of independent groups
+# takes off nothing given their scales. The variance of one log curvature counts as at most the
+# second of these at a draw, where the curvature may lie near 0.
+_LEAST = 0.05
+_LARGE = 4.0
+# Draws of two warps that are accepted at rates closer than this factor count as equal: where
+# the number of drivers is chosen, and where a larger group is worth its grid.
+_NEAR = 1.05
+# The rate at which a larger group can gain too little for its grid, and the most axes that the
+# search puts on one. A grid of four took 830,000 gradients on the motorcycle model of
+# telescopic.testsuite and did not raise the rate of two grids of two.
+_CLOSE = 0.8
+_MOST_JOINED = 3
+# The climb to the maximum of the drivers' marginal starts at one of so many draws, those of
+# highest density, and the warps of so many sets are checked for mass that they miss.
 _TRIED = 8
-_MAXIMA = 3
-_PASSES = 4
+_CHECKED = 3
+# The drivers that are tried without a warp before a kernel that serves without one is taken. On
+# the item response model of telescopic.testsuite no set of up to 23 of its many weak scales
+# gives one, and the search for it took more gradients than all the rest of the run.
+_FEW = 4
 # The most mass that may lie on curves off the grid. The kernel's own steps follow such a
 # curve, so this mass costs time.
-_ASTRAY = 0.1
-# The mass that may lie past an end of the grid that comes early, as where rounding hides the
-# block's mode at a small scale of a centered model. Refusing the right drivers there left a
-# warp of one more, and so did refusing them for second maxima off the grid's axes with
-# less than this share of the first's mass.
+_CURVED = 0.1
+# The most mass, relative to that of the maximum, that may lie past an end of a side that comes
+# early, or at other maxima off the grid. A side ends early where rounding hides the block's
+# mode, as at a small scale of a centered model. Without this allowance the right drivers were
+# refused there, and a worse warp of one driver more took their place.
 _ALLOWED = 1e-2
-# The draws of each set where none is good: of 256, the noise of the acceptance is as large as
-# the difference between the right drivers and others.
-_COMPARED = 4096
 
 
 def _laplace_block_from_draws(
-    target: Target, draws: FloatArray, others: FloatArray, rng: np.random.Generator
+    target: Target,
+    draws: FloatArray,
+    seen: FloatArray,
+    rng: np.random.Generator,
+    soon: Callable[[], bool] = lambda: False,
 ) -> tuple[LaplaceBlockWarp | None, str, _Fit]:
-    # The warp of 1 to MAX_DRIVERS drivers, or None, with the reason and its fit. The draws
-    # are near the bulk of the target, as after a warm-up; others are where the target may
-    # have more mass, which the checks look at too.
-    if not np.all(draws.std(axis=0) > 0):
-        return None, "a coordinate of the draws has no spread", _NO_FIT
-    d = draws.shape[1]
-    most = min(MAX_DRIVERS, d - 1)
+    # The warp of as many drivers as it takes, or None, with the reason and its fit. The draws
+    # are near the bulk of the target, as after a warm-up; the checks look for mass that the warp
+    # misses from the points seen. soon says whether pairs meet soon without a warp: where 1, 2
+    # and 4 drivers give none, the search then ends. Its gradients are not counted in the reason.
     spread = draws.std(axis=0)
-    seen = np.concatenate([draws, others])
+    if not np.all(spread > 0):
+        return None, "a coordinate of the draws has no spread", _NO_FIT
     with target._nan_outside():
         grads = target.n_grad
-        picks = [_greedy(target, x, *_local_moves(target, x, spread), most, rng) for x in draws]
+        order = _drivers(target, draws, spread)
+        if not order:
+            return None, "no coordinate is seen to change the curvature of the others", _NO_FIT
         highest = draws[np.argsort(-target.log_prob(draws), kind="stable")[:_TRIED]]
-        tried: dict[int, _Built | str] = {}
+        seed = int(rng.integers(2**63))
+        grids: dict[int, _Grids] = {}
+        rate: dict[int, float] = {}
 
-        def usable(surface: _Surface) -> _Built | None:
-            if id(surface) not in tried:
-                built = _build(surface, rng, _ALLOWED)
-                if isinstance(built, str):
-                    why = built
-                else:
-                    why = _missed(built, seen, seen[:0], _ASTRAY, -math.log(_ALLOWED))
-                tried[id(surface)] = why or built
-            found = tried[id(surface)]
-            return None if isinstance(found, str) else found
-
-        def result(built: _Built) -> tuple[LaplaceBlockWarp, str, _Fit]:
-            cost = target.n_grad - grads
-            return built.warp, f"{built}; {cost:,} gradient evaluations", built.fit
-
-        # The warp with the most effective draws, once one is good; no more drivers are tried
-        # after one that is close. Where none is good, their share is too noisy to compare: the
-        # one of all sets that leaves the block closest to Gaussian at the maximum of the
-        # drivers' marginal.
-        sets: list[_Surface] = []
-        best: _Built | None = None
-        for k in range(1, most + 1):
-            for surface in _sets(target, picks, highest, spread, k, rng):
-                sets.append(surface)
-                built = usable(surface) if surface.fit.effective >= _GOOD else None
-                if built is not None and built.fit.effective >= max(
-                    _GOOD, best.fit.effective if best is not None else 0.0
-                ):
-                    best = built
-            if best is not None and best.fit.effective >= _WELL:
-                break
-        if best is not None:
-            return result(best)
-        sets = _compared(target, sets, most, d, rng)
-        for surface in sets:
-            built = usable(surface)
-            if built is not None:
-                return result(built)
-    none = f"no 1 to {most} coordinates leave the others a mode"
-    return None, str(tried[id(sets[0])]) if sets else none, _NO_FIT
-
-
-def _compared(
-    target: Target, sets: list[_Surface], most: int, d: int, rng: np.random.Generator
-) -> list[_Surface]:
-    # The sets by falling acceptance of their fits. The closest set of each size below the most
-    # is first tried with the coordinate that then changes the curvature of the rest most: the
-    # picks at the draws can miss that one, which stands out beside the right others. Its probes
-    # have a stream of their own, so that those of the grid do not depend on how many there are.
-    (own,) = rng.spawn(1)
-    z = rng.standard_normal((_COMPARED, d - 1))
-    known = {tuple(each.conditional.drivers) for each in sets}
-    out: list[_Surface] = []
-    closest: _Surface | None = None
-    for k in range(1, most + 1):
-        some = [each for each in sets if len(each.theta) == k]
-        if closest is not None:
-            center, scales, moves = _ridge_moves(closest)
-            drivers = closest.conditional.drivers.tolist()
-            change = _curvature_change(target, center, scales, moves, drivers, own)
-            wider = np.array(sorted([*drivers, int(np.argmax(change))]), dtype=np.intp)
-            if tuple(wider) not in known:
-                added = _surface(_Conditional(target, wider, d), center, scales)
-                if added is not None:
-                    added.climb()
-                    some.append(added)
-        for each in some:
-            each.fit = each.conditional.fit(each.theta, each.best, z[:, : d - k])
-        closest = max(some, key=lambda each: each.fit.acceptance, default=None)
-        out += some
-    return sorted(out, key=lambda each: -each.fit.acceptance)
-
-
-def _sets(
-    target: Target,
-    picks: list[list[int]],
-    highest: FloatArray,
-    spread: FloatArray,
-    k: int,
-    rng: np.random.Generator,
-) -> Iterator[_Surface]:
-    # Sets of k drivers at the maximum of their marginal, each with the fit of the block there.
-    # The first holds coordinates that are among the first k picks at many draws; each
-    # next one those picked at the last maximum, where every coordinate's move takes the
-    # drivers along their marginal's ridge and the block along its mode.
-    d = len(spread)
-    votes = Counter(i for each in picks for i in each[:k])
-    pool = [i for i, _ in votes.most_common(_POOL)]
-    maxima: list[_Surface] = []
-    for some in sorted(combinations(pool, k), key=lambda each: -sum(votes[i] for i in each)):
-        conditional = _Conditional(target, np.array(sorted(some), dtype=np.intp), d)
-        for x in highest:
-            surface = _surface(conditional, x, spread)
+        def measure(k: int) -> None:
+            # How often, in logs and up to a constant, a settled chain accepts independent draws
+            # of the warp of the first k drivers, with grids for one axis or two, which cost
+            # little. The draws are the same for every k.
+            some = np.sort(np.array(order[:k], dtype=np.intp))
+            surface = _highest(target, some, highest, spread)
+            rate[k] = -math.inf
             if surface is not None:
-                surface.climb()
-                maxima.append(surface)
-            if len(maxima) == _MAXIMA:
+                grids[k] = _Grids(surface, _ALLOWED)
+                built = _joined(grids[k], seed, 2)
+                if not isinstance(built, str):
+                    rate[k] = built.fit.log_overlap
+
+        def pairs_meet() -> bool:
+            # Runs kernels, for which a NaN is an error as elsewhere.
+            nonlocal grads
+            before = target.n_grad
+            with target._nan_outside(False):
+                meet = soon()
+            grads += target.n_grad - before
+            return meet
+
+        # Twice as many drivers each time, for as long as the rate rises.
+        k, top = 1, -math.inf
+        measure(k)
+        while k < len(order) and (top == -math.inf or rate[k] > top + math.log(_NEAR)):
+            if top == rate[k] == -math.inf and k >= _FEW and pairs_meet():
+                why = f"up to {k} drivers give no warp, and pairs meet soon without one"
+                return None, why, _NO_FIT
+            top, k = rate[k], min(2 * k, len(order))
+            measure(k)
+        # The fewest whose rate is as good as the best, by bisection.
+        enough = max(rate.values()) - math.log(_NEAR)
+        high = min(k for k in rate if rate[k] >= enough)
+        low = max((k for k in rate if k < high), default=0)
+        while high - low > 1:
+            middle = (low + high) // 2
+            measure(middle)
+            if rate[middle] >= max(rate.values()) - math.log(_NEAR):
+                high = middle
+            else:
+                low = middle
+        why = "the drivers leave the others no mode"
+        # The set chosen first, then the others by that rate.
+        for k in sorted(grids, key=lambda k: (k != high, -rate[k]))[:_CHECKED]:
+            built = _joined(grids[k], seed, _MOST_JOINED)
+            if isinstance(built, str):
+                found = built
+            else:
+                found = _missed(built, seen, seen[:0], _CURVED, -math.log(_ALLOWED))
+                if not found:
+                    cost = target.n_grad - grads
+                    return built.warp, f"{built}; {cost:,} gradient evaluations", built.fit
+            if k == high or high not in grids:
+                why = found
+            if found in (_RISES, _OTHER):
+                # The mass is far from here, and a warp of other drivers misses it too.
                 break
-        if maxima:
+    return None, why, _NO_FIT
+
+
+def _joined(grids: _Grids, seed: int, largest: int) -> _Built | str:
+    # The warp whose grids hold the axes that interact: in groups of two and so on up to the
+    # largest, for as long as its draws are not accepted most of the time and larger groups
+    # raise their rate. The draws are the same for every grouping.
+    groups = [[i] for i in range(len(grids.axes))]
+    built = _build(grids, np.random.default_rng(seed), groups)
+    for most in range(2, largest + 1):
+        if isinstance(built, str) or built.fit.acceptance >= _CLOSE:
             break
-    if not maxima:
-        return
-    surface = max(maxima, key=lambda each: float(each.best.log_marginal[0]))
-    z = rng.standard_normal((_FIT_DRAWS, d - k))  # the same draws for every set
-    seen = [sorted(surface.conditional.drivers.tolist())]
-    while True:
-        surface.fit = surface.conditional.fit(surface.theta, surface.best, z)
-        yield surface
-        if len(seen) > _PASSES:
-            return
-        center, scales, moves = _ridge_moves(surface)
-        drivers = sorted(_greedy(target, center, scales, moves, k, rng))
-        if drivers in seen:
-            return
-        seen.append(drivers)
-        conditional = _Conditional(target, np.array(drivers, dtype=np.intp), d)
-        after = _surface(conditional, center, scales)
-        if after is None:
-            return
-        surface = after
-        surface.climb()
+        wider = _groups(grids.apart, most)
+        if wider == groups:
+            continue
+        other = _build(grids, np.random.default_rng(seed), wider)
+        least = built.fit.log_overlap + math.log(_NEAR)
+        if isinstance(other, str) or other.fit.log_overlap < least:
+            break
+        built, groups = other, wider
+    return built
 
 
-def _surface(conditional: _Conditional, x: FloatArray, scales: FloatArray) -> _Surface | None:
-    # The marginal of the drivers from x, or None where the block has no mode there.
-    drivers, block = conditional.drivers, conditional.block
-    modes = conditional.modes(x[None, drivers], x[None, block], scales[None, block])
-    if not modes.found[0]:
-        return None
-    return _Surface(conditional, x[drivers], modes, _NO_FIT, scales[drivers])
-
-
-def _greedy(
-    target: Target,
-    center: FloatArray,
-    scales: FloatArray,
-    moves: FloatArray,
-    k: int,
-    rng: np.random.Generator,
-) -> list[int]:
-    # k coordinates, each the one that changes the curvature of the rest most.
+def _drivers(target: Target, draws: FloatArray, spread: FloatArray) -> list[int]:
+    # The coordinates that set the scales of the others, in the order of how much each adds. The
+    # measure is what varies of the log curvatures of the coordinates that are not drivers, given
+    # the drivers: the sum of their variances, each to first order under the Gaussian with the
+    # Hessian at a draw, over the draws. Each next driver is the one whose value takes the most
+    # off it. They are at most half of the coordinates, and as many as the climb to their
+    # marginal's maximum can hold in memory.
+    d = draws.shape[1]
+    hessian, slopes = _curvatures(target, draws[:: 1 + 7 * draws.size * d // _MOST], spread)
+    size = np.maximum(np.abs(np.diagonal(hessian, axis1=1, axis2=2)), 1e-3)
+    slopes /= size[:, :, None]
+    # The covariance of the coordinates at each draw, and of the log curvatures with them. A
+    # direction in which the density hardly bends, or bends up as along the ridge on which a
+    # scale and its effects grow together, counts as wide as the draws are.
+    values, vectors = np.linalg.eigh(hessian)
+    cov = (vectors / np.maximum(values, 1.0)[:, None, :]) @ vectors.transpose(0, 2, 1)
+    cross = slopes @ cov
+    variance = (cross * slopes).sum(axis=2)
     drivers: list[int] = []
-    for _ in range(k):
-        change = _curvature_change(target, center, scales, moves, drivers, rng)
-        drivers.append(int(np.argmax(change)))
+    every = np.arange(d)
+    while len(drivers) < d // 2 and len(size):
+        k = len(drivers) + 1
+        if (k * (k + 1) + 1) * (d - k) ** 2 > _MOST:
+            break
+        # Given a coordinate, its own log curvature no longer counts.
+        width = np.maximum(np.diagonal(cov, axis1=1, axis2=2), 1e-300)
+        given = np.minimum(cross**2 / width[:, None, :], _LARGE)
+        own = np.minimum(variance, _LARGE)
+        given[:, every, every] = 0.0
+        off = given.sum(axis=1).mean(axis=0)
+        off[drivers] = 0.0
+        gains = np.where(off >= _LEAST, off + own.mean(axis=0), 0.0)
+        best = int(np.argmax(gains))
+        if gains[best] == 0:
+            break
+        drivers.append(best)
+        along, slope = cov[:, best] / width[:, best, None], cross[:, :, best].copy()
+        variance -= slope**2 / width[:, best, None]
+        cross -= slope[:, :, None] * along[:, None, :]
+        cov -= cov[:, :, best, None] * along[:, None, :]
+        variance[:, best] = cross[:, best] = 0.0
     return drivers
 
 
-def _local_moves(
-    target: Target, x: FloatArray, spread: FloatArray
+def _curvatures(
+    target: Target, draws: FloatArray, spread: FloatArray
 ) -> tuple[FloatArray, FloatArray]:
-    # The standard deviations and, a row for each coordinate, the move of all by regression on
-    # it, in the Gaussian with the curvature at x, of either sign, and at most the spread.
-    steps = np.diag(_SHARE * spread)
-    _, grad = target.log_prob_and_grad(np.concatenate([x + steps, x - steps]))
-    up, down = np.nan_to_num(grad.reshape(2, len(x), len(x)))
-    hessian = (down - up) / (2 * _SHARE) * spread  # in units of the spread
-    size, vectors = np.linalg.eigh(0.5 * (hessian + hessian.T))
-    covariance = (vectors / np.maximum(np.abs(size), 1.0)) @ vectors.T
-    scales, moves = _regressions(covariance)
-    return scales * spread, moves * spread
+    # The negative Hessian at each draw, in units of the spread, and the derivatives of each
+    # entry of its diagonal, in rows, along every coordinate: the first and second differences
+    # of the same gradients. Draws at which they are not finite, and those next to an edge of
+    # the support, are left out.
+    d = len(spread)
+    steps = np.diag(_NUDGE * spread)
+    hessian, slopes = np.empty((2, len(draws), d, d))
+    with np.errstate(over="ignore", invalid="ignore"):
+        for i, x in enumerate(draws):
+            points = np.concatenate([x + steps, x - steps, x[None]])
+            zeroed = target.n_grad_zeroed
+            log_prob, grad = target.log_prob_and_grad(points)
+            if np.any(log_prob == -math.inf) or target.n_grad_zeroed > zeroed:
+                grad = np.full_like(grad, np.nan)  # the target gives 0 there
+            up, down, here = np.split(grad * spread, [d, 2 * d])
+            first = (down - up) / (2 * _NUDGE)
+            hessian[i] = (first + first.T) / 2
+            slopes[i] = (2 * here - up - down) / _NUDGE**2
+    usable = (np.isfinite(hessian) & np.isfinite(slopes)).all(axis=(1, 2))
+    return hessian[usable], slopes[usable]
 
 
-def _ridge_moves(surface: _Surface) -> tuple[FloatArray, FloatArray, FloatArray]:
-    # The maximum, the standard deviations there and the moves: a driver's takes the other
-    # drivers along by regression and the block to its mode; one of the block's, the block.
-    drivers, block = surface.conditional.drivers, surface.conditional.block
-    join, unit = surface.conditional.join, surface.unit
-    size, vectors = np.linalg.eigh(surface.curvature * np.outer(unit, unit))
-    marginal = (vectors / np.maximum(size, 0.05)) @ vectors.T * np.outer(unit, unit)
-    d = len(drivers) + len(block)
-    scales, moves = np.empty(d), np.zeros((d, d))
-    scales[block], moves[np.ix_(block, block)] = _regressions(surface.best.covariance)
-    scales[drivers], along = _regressions(marginal)
-    for i, step in zip(drivers, along, strict=True):
-        moves[i] = join(step, np.zeros(len(block)))
-        for share in (0.5, 0.25, 0.1):
-            sides = surface(surface.theta + share * np.array([step, -step]))
-            if sides.found.all():
-                moves[i] = join(step, (sides.mode[0] - sides.mode[1]) / (2 * share))
-                break
-    return join(surface.theta, surface.best.mode[0]), scales, moves
+def _highest(
+    target: Target, drivers: IndexArray, starts: FloatArray, spread: FloatArray
+) -> _Surface | None:
+    # The maximum of the drivers' marginal, climbed to from the first of the starts at which the
+    # block has a mode, or None where it has none at any.
+    conditional = _Conditional(target, drivers, len(spread))
+    block = conditional.block
+    for x in starts:
+        modes = conditional.modes(x[None, drivers], x[None, block], spread[None, block])
+        if modes.found[0]:
+            surface = _Surface(conditional, x[drivers], modes, _NO_FIT, spread[drivers])
+            surface.climb()
+            return surface
+    return None
