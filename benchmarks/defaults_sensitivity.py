@@ -1,7 +1,7 @@
 """Sensitivity of the cost to the defaults, as JSON; run by hand.
 
 Run from the repository: OMP_NUM_THREADS=1 python benchmarks/defaults_sensitivity.py. It takes
-about 6 minutes. Names of parts run those alone, as in "acceptance hmc". The output holds the
+about 8 minutes. Names of parts run those alone, as in "acceptance hmc". The output holds the
 commit, machine and versions (setup() of run.py). docs/design/defaults.md quotes it.
 
 Each row is one setting of a kernel whose other parameters have their defaults. Those with a
@@ -16,7 +16,8 @@ name in the package are read from it, and the degrees of freedom are written her
   indicator of one mode, which has an entry of its own.
 
 Both count steps, or gradients of one chain where the steps of a kernel differ in cost. All
-settings of one table share their random numbers.
+settings of one table share their random numbers. The part "relaxation" has no random numbers:
+it computes the spectral gap of each kernel on a grid.
 """
 
 import argparse
@@ -27,9 +28,10 @@ from typing import Any, NamedTuple, cast
 
 import numpy as np
 from run import setup
-from scipy import special
+from scipy import linalg, optimize, special, stats
 
 from telescopic import _strategies as defaults
+from telescopic import testsuite
 from telescopic._random import root_seed, tuning_draws
 from telescopic._types import FloatArray
 from telescopic.auto import Auto
@@ -46,7 +48,7 @@ from telescopic.kernels import (
     RandomWalk,
 )
 from telescopic.target import Target
-from telescopic.tuning import OPTIMAL_SCALE
+from telescopic.tuning import OPTIMAL_SCALE, laplace_covariance
 
 SEED = 20270101
 PAIRS, CHAINS, STEPS, CAP = 2000, 512, 400, 5000
@@ -168,27 +170,32 @@ def chains(case: Case, kernel: Kernel, steps: int) -> tuple[FloatArray, float, f
     return inefficiency, moved / steps, (case.target.n_grad - before) / (CHAINS * steps)
 
 
+def waits(target: Target, kernel: Kernel, start: Any, unit: float = 1.0) -> dict[str, float]:
+    """The meeting times of PAIRS lag-1 pairs, in units of a step."""
+    pairs = run(
+        target, kernel, start, np.arange(PAIRS),
+        k=0, m=0, lag=1, max_iter=CAP, store=False, rng=SEED,
+    )  # fmt: skip
+    wait = np.minimum(pairs.meeting_time, CAP) - 1
+    row = {
+        "mean": round(float(wait.mean() * unit), 2),
+        "error": round(float(wait.std(ddof=1) * unit / np.sqrt(PAIRS)), 2),
+        "k": round(float(np.quantile(wait, 0.99, method="inverted_cdf")) * unit, 1),
+    }
+    unmet = int(np.isinf(pairs.meeting_time).sum())
+    return row | ({"unmet": unmet} if unmet else {})
+
+
 def measure(
     case: Case, kernel: Kernel, start: Any, *, per_gradient: bool = False, steps: int = STEPS
 ) -> dict:
     """The row of one kernel, in steps or in gradients of one chain."""
-    pairs = run(
-        case.target, kernel, start, np.arange(PAIRS),
-        k=0, m=0, lag=1, max_iter=CAP, store=False, rng=SEED,
-    )  # fmt: skip
-    wait = np.minimum(pairs.meeting_time, CAP) - 1
     inefficiency, acceptance, gradients = chains(case, kernel, steps)
     unit = gradients if per_gradient else 1.0
-    row: dict[str, float] = {
-        "mean": round(float(wait.mean() * unit), 2),
-        "error": round(float(wait.std(ddof=1) * unit / np.sqrt(PAIRS)), 2),
-        "k": round(float(np.quantile(wait, 0.99, method="inverted_cdf")) * unit, 1),
+    row = waits(case.target, kernel, start, unit) | {
         "inefficiency": round(float(inefficiency[case.n_global :].mean()) * unit, 2),
         "moves": round(acceptance, 3),
     }
-    unmet = int(np.isinf(pairs.meeting_time).sum())
-    if unmet:
-        row["unmet"] = unmet
     if case.n_global:
         row["inefficiency of a mode"] = round(
             float(inefficiency[: case.n_global].mean()) * unit, 2
@@ -260,7 +267,7 @@ def one_mode() -> dict:
     """MALA and an independence proposal at one mode, as three strategies mix them."""
     out: dict[str, Any] = {}
     for name, make in (("normal", normal), ("skewed", skewed)):
-        for d in (4, 8, 10):
+        for d in (4, 10):
             case = make(d)
             center = case.draw(np.random.default_rng(1), 100).mean(axis=0)
             tuned, report = Auto(detect_warps=False).tune(
@@ -268,7 +275,7 @@ def one_mode() -> dict:
             )
             assert report is not None
             assert report.strategy == "unimodal"
-            mala: Any = tuned if isinstance(tuned, MALA) else cast(Mixture, tuned).kernels[0]
+            mala: Any = cast(Mixture, tuned).kernels[0]
             mode, cov = report.mean, report.cov
 
             def cost(s: dict, case=case, mala=mala, mode=mode, cov=cov) -> dict:
@@ -282,25 +289,19 @@ def one_mode() -> dict:
                 weights = [1 - s["weight"], s["weight"]]
                 return measure(case, Mixture([mala, proposal], weights), start)
 
-            weight = next((w for most, w in defaults.UNIMODAL_INDEPENDENCE if d <= most), 0.0)
             base = {
-                "weight": weight,
+                "weight": defaults.UNIMODAL_WEIGHTS[1],
                 "scale": defaults.UNIMODAL_PROPOSAL_SCALE,
                 "df": 4,
                 "start": defaults.UNIMODAL_START_SCALE,
             }
             sweep: dict[str, list] = {
-                "weight": [0.0, 0.025, 0.05, 0.1, 0.2],
+                "weight": [0.0, 0.05, 0.1, 0.2],
+                "scale": [0.7, 1.4, 2.8],
+                "df": [2, 4, 8],
                 "start": [0.65, 1.3, 2.6],
             }
-            if weight:
-                sweep |= {"scale": [0.7, 1.4, 2.8], "df": [2, 4, 8]}
             out[f"unimodal, {name}, d = {d}"] = _vary(base, sweep, cost)
-            if not weight:
-                rows = out[f"unimodal, {name}, d = {d}"]
-                rows["start 2.6, weight 0.05"] = cost({**base, "start": 2.6, "weight": 0.05})
-            if d == 8:
-                continue
             base = {"weight": defaults.WARPED_WEIGHTS[1], "scale": 1.0, "df": 5}
             sweep = {"weight": [0.075, 0.15, 0.3], "scale": [0.5, 1.0, 2.0], "df": [3, 5, 10]}
             out[f"warped, {name}, d = {d}"] = _vary(base, sweep, cost)
@@ -313,9 +314,11 @@ def one_mode() -> dict:
 def _vary(base: dict, sweep: dict, cost: Callable[[dict], dict]) -> dict:
     # The cost at the base and where one setting at a time has each value of the sweep.
     out = {"default": base}
+    at_base = cost(base)
     for key, values in sweep.items():
         for value in values:
-            out[f"{key} {value}"] = cost({**base, key: value})
+            same = value == base[key]
+            out[f"{key} {value}"] = at_base if same else cost({**base, key: value})
     return out
 
 
@@ -408,12 +411,118 @@ def without_warp() -> dict:
     return out
 
 
+def light_tails() -> dict:
+    """Pairs of the unimodal strategy at several weights, where tails are lighter than normal."""
+    d = 30
+    walls = Target(
+        lambda x: -(0.5 * x**2 + 0.25 * x**4).sum(axis=1), grad=lambda x: -x - x**3, vectorize=True
+    )
+    parallax = testsuite.load("parallax", d=51)
+    sky = Target(parallax.log_prob, grad=parallax.grad, vectorize=True)
+    out: dict[str, Any] = {}
+    for name, target, wide in (
+        ("exp(-x^2/2 - x^4/4), d = 30", walls, Normal(np.zeros(d), np.eye(d))),
+        ("parallax, d = 51", sky, parallax.initial),
+    ):
+        tuned, report = Auto(detect_warps=False).tune(target, wide, SEED)
+        assert report is not None
+        assert report.strategy == "unimodal"
+        rows = {}
+        for weight in (0.0, 0.05, 0.1, 0.2):
+            kernel = Mixture(cast(Mixture, tuned).kernels, [1 - weight, weight])
+            rows[f"weight {weight}"] = waits(target, kernel, report.initial)
+        out[name] = rows
+    return out
+
+
+def relaxation() -> dict:
+    """1 / (spectral gap) in one dimension, computed on a grid, for several weights.
+
+    It is the time in which the slowest function forgets its start: the largest inefficiency
+    of a function is at most 2 / gap - 1. MALA has the step that accepts 0.574 of its
+    proposals, and the independence proposals are those of the strategies.
+    """
+
+    def normal(x: FloatArray) -> FloatArray:
+        return stats.norm.logpdf(x)
+
+    def walls(x: FloatArray) -> FloatArray:  # 1.935 is the integral of exp(-x^2/2 - x^4/4)
+        return -0.5 * x**2 - 0.25 * x**4 - np.log(1.935)
+
+    def peak(x: FloatArray) -> FloatArray:
+        narrow, wide = stats.norm.logpdf(x, scale=0.3), stats.norm.logpdf(x, scale=2.0)
+        return np.logaddexp(narrow, wide) - np.log(2)
+
+    shapes = {"normal": normal, "walls": walls, "narrow peak": peak}
+    out: dict[str, Any] = {}
+    for name, shape in shapes.items():
+        out[f"one mode, {name}"] = _relaxation(shape, [0.0], [0.0, 0.05, 0.1, 0.2])
+        joined = _two(shape, normal)
+        out[f"two modes, {name} and normal"] = _relaxation(joined, [0.0, 10.0], [0.45, 0.675, 0.9])
+    return out
+
+
+def _relaxation(log_prob: Callable, modes: list[float], weights: list[float]) -> dict:
+    # Each kernel is a matrix of accepted moves between the points of a grid, reversible for the
+    # target there. I - P, made symmetric, has the gap as its second eigenvalue.
+    wide = np.linspace(-30.0, 40.0, 70_001)
+    height = log_prob(wide)
+    inside = wide[height > height.max() - 150.0]
+    x = np.linspace(inside[0], inside[-1], 2400)
+    log_pi = log_prob(x)
+    root = np.exp(0.5 * (log_pi - special.logsumexp(log_pi)))
+
+    def gradient(y: FloatArray, step: float = 1e-4) -> FloatArray:
+        return (log_prob(y + step) - log_prob(y - step)) / (2 * step)
+
+    def generator(log_q: FloatArray) -> FloatArray:  # I - P, proposals from rows to columns
+        log_flow = log_q + 0.5 * (log_pi[:, None] - log_pi)
+        out: FloatArray = -np.exp(np.minimum(log_flow, log_flow.T)) * (x[1] - x[0])
+        np.fill_diagonal(out, 0.0)
+        np.fill_diagonal(out, -(out @ root) / root)
+        return out
+
+    target = Target(lambda y: log_prob(y[:, 0]), grad=gradient, vectorize=True)
+    at = np.array(modes)[:, None]
+    covs = np.stack([laplace_covariance(target, mode) for mode in at])
+    largest = np.argmax(log_prob(at[:, 0]) + 0.5 * np.log(covs[:, 0, 0]))
+
+    def mala(size: float) -> FloatArray:
+        var = size**2 * covs[largest, 0, 0]
+        mean = x + 0.5 * var * gradient(x)
+        return generator(stats.norm.logpdf(x, mean[:, None], np.sqrt(var)))
+
+    size = optimize.brentq(lambda e: root**2 @ mala(e).diagonal() - 0.574, 0.5, 8.0)
+    local = mala(size)
+    proposal: Any = (
+        MultivariateT(at[0], defaults.UNIMODAL_PROPOSAL_SCALE * covs[0], df=4)
+        if len(modes) == 1
+        else MixtureStudentT.from_modes(
+            target, at, covs=covs, scale=defaults.MODE_SCALE, weight_floor=defaults.WEIGHT_FLOOR
+        )
+    )
+    fitted = generator(proposal.log_density(x[:, None]))
+    out = {}
+    for weight in weights:
+        flow = (1 - weight) * local + weight * fitted
+        gap = linalg.eigvalsh(flow, subset_by_index=[1, 1])[0]
+        out[f"weight {weight}"] = round(float(1 / gap), 1) if gap > 1e-10 else None
+    return out
+
+
+def _two(first: Callable, second: Callable) -> Callable:
+    # 0.4 of the mass in the first shape at 0, the rest in the second at 10.
+    return lambda x: np.logaddexp(np.log(0.4) + first(x), np.log(0.6) + second(x - 10.0))
+
+
 PARTS = {
     "acceptance": acceptance,
     "hmc": hmc,
     "one_mode": one_mode,
     "several_modes": several_modes,
     "without_warp": without_warp,
+    "light_tails": light_tails,
+    "relaxation": relaxation,
 }
 
 

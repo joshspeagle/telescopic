@@ -754,7 +754,7 @@ Auto first considers the applicable warp and mode-based strategies.
 | `warped_exponential` | otherwise in 2 or more dimensions, with no modes given, the search finds no mode, or one whose Gaussian fits poorly, and {func}`~telescopic.warps.detect_exponential_warp` finds one funnel and no scale beside it | `Pullback` of 0.85 MALA and 0.15 `Independence`, through the exponential warp | up to 640 warmup states of the tuned kernel |
 | `warped_shear` | otherwise in 2 or more dimensions, one mode, and {func}`~telescopic.warps.detect_polynomial_shear` finds a ridge there | `Pullback` of 0.85 MALA and 0.15 `Independence`, through the shear | up to 640 warmup states of the tuned kernel |
 | `multimodal` | several modes, or one beside a funnel (below) | 0.55 MALA with the Laplace covariance of the largest mode, 0.45 `Independence` with a `MixtureStudentT` over the modes; beside a funnel, half of the steps through its exponential warp | a Gaussian mixture over the modes, at 1.25 times their Laplace covariances; beside a funnel, up to 640 warmup states |
-| `unimodal` | one mode, from whose Gaussian every warmup chain moves | MALA with its Laplace covariance, mixed up to 8 dimensions with a Student-$t_4$ `Independence` at the mode | a Gaussian at the mode, at 1.3 times its Laplace covariance |
+| `unimodal` | one mode whose Gaussian fits: every warmup chain moves from it, or the Student-$t_4$ proposal fits well | 0.9 MALA with its Laplace covariance, 0.1 `Independence` with a Student-$t_4$ at the mode | a Gaussian at the mode, at 1.3 times its Laplace covariance |
 | `pilot` | no warp, and no mode whose Gaussian is the target's shape | 0.68 `HMC`, in trajectories of two lengths, 0.17 MALA and 0.15 `Independence`, tuned from the end of a warm-up of Hamiltonian chains | up to 640 warmup states of the tuned kernel |
 
 The strategy `warped_laplace` is for hierarchical models whose likelihood is not Gaussian,
@@ -827,13 +827,14 @@ Hamiltonian chains, with no `initial_width`. The other strategies tune on the
 {term}`tuning pilot`, as a named kernel does.
 
 Every strategy but `random_walk` then runs 32 warmup chains of the tuned kernel for 25
-steps. A chain that does not move in the last 19 steps shows that the start reaches places
-where the kernel's steps are not accepted, such as an edge of the support. `unimodal` then
-gives way to the warm-up of `pilot`, and `result.tuning.notes` say so. That costs more where the
-one mode has a flat top or heavy tails, 3 to 12 times as many evaluations on most such targets
-tried, and far less where the target has several funnels. The other strategies leave such chains out of the start,
-with a note, and with a warning where the density at one of them is as high as at a chain
-that moved; `multimodal` then starts from the last 20 states of the others ([Warnings of
+steps, or of its MALA component alone for `unimodal`. A chain that does not move in the last 19
+steps shows that the start reaches places where the kernel's steps are not accepted, such as an
+edge of the support. Unless its Student-$t_4$ proposal fits well, `unimodal` then gives way to
+the warm-up of `pilot`, and `result.tuning.notes` say so. That costs more where the one mode
+has a flat top or heavy tails, 3 to 12 times as many evaluations on most such targets tried,
+and far less where the target has several funnels. The other strategies leave such chains out
+of the start, with a note, and with a warning where the density at one of them is as high as
+at a chain that moved; `multimodal` then starts from the last 20 states of the others ([Warnings of
 tuning alone](../reference/warnings.md#warnings-of-tuning-alone)).
 
 The pilot and production pairs start from the fitted initial distribution when Auto fits
