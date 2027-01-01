@@ -16,12 +16,9 @@ import numpy as np
 import numpy.typing as npt
 
 from telescopic import _autodiff, _io, _target_check, diagnostics, engine
-from telescopic._gradient_check import check_gradient
-from telescopic._line_check import CHAINS, SPACING, STATES, check_lines, join_checks
 from telescopic._parallel import Interrupt, check_pool, check_workers, execute, forks, opened
 from telescopic._progress import Progress, tuning
 from telescopic._random import (
-    LINE_CHECK,
     MAIN,
     PILOT,
     TARGET_CHECK,
@@ -39,7 +36,7 @@ from telescopic._types import (
     real_array,
 )
 from telescopic.auto import Auto
-from telescopic.control_variates import _enough, _stein_terms, _why_plain
+from telescopic.control_variates import _why_plain
 from telescopic.initial import Empirical, _Inside, as_initial, draw
 from telescopic.kernels import HMC, MALA, Independence, Kernel, RandomWalk
 from telescopic.results import Choices, Configuration, Result, _configuration
@@ -59,8 +56,6 @@ KERNELS: dict[str, Callable[[], Kernel]] = {
     "independence": Independence,
 }
 PILOT_REPLICATES = 100
-# The default of check_grad on CoupledSampler and sample (DECISIONS #159).
-CHECK_GRAD = True
 PILOT_MAX_ITER = 100_000
 # The meeting-time pilot: lag 1, with nothing stored (spec R-TUNE-2).
 PILOT_SETTINGS = engine.Settings(0, 0, 1, max_iter=PILOT_MAX_ITER, store=False)
@@ -177,32 +172,8 @@ class CoupledSampler:
     progress : bool
         Show the progress of tuning, of the pilot and of each run: a tqdm bar when
         tqdm is installed, lines on stderr otherwise. Before its first replicate, the first
-        run also prints the ``configuration`` on stderr, and lines there say when JAX
-        compiles an automatic gradient and when a run checks the gradient along lines.
-    check_grad : bool
-        Compare the gradient with differences of the log-density at 8 draws of the
-        initial distribution when the sampler is built, if the kernel evaluates a
-        gradient, and warn where they disagree (Checking the gradient, in
-        :doc:`/guide/log-density`): ``grad`` with differences of ``log_prob``, or the
-        gradient of ``log_prob_and_grad`` with differences of its own values. With
-        ``grad`` it costs 40 evaluations of ``log_prob`` and 8 of ``grad`` for float64
-        values, 8 more of each for a float32 ``grad`` and again for a float32
-        ``log_prob``, and a second sweep for a ``log_prob`` whose values narrow after the
-        first draw; with ``log_prob_and_grad``, 40 evaluations of it for float64 values,
-        and for narrower ones at most as many as of ``log_prob`` with the same dtypes,
-        unless its gradient is narrower only where its value is ``-inf``.
-        It draws 48 points of the initial distribution and changes no replicate. Before the
-        replicates of the first run that can hold the :math:`\max(10d, 40)` replicates that
-        control variates need, with any kernel, compare also the change of the log-density
-        along 128 lines with the integral of its gradient, which decides whether the
-        estimates take control variates by default
-        (:class:`~telescopic.diagnostics.LineCheck`). The lines join states of 64 chains
-        that the check runs for about :math:`2k` steps. That costs 1,664 evaluations of the
-        log-density and its gradient on a Gaussian target beside those of the chains, and
-        more where the gradient curves or jumps, one group of lines after another in this
-        process, with a pool too (Checking the gradient, in :doc:`/guide/log-density`).
-        ``False`` skips both checks, which saves time where the log-density is slow, and the
-        estimates are then plain by default.
+        run also prints the ``configuration`` on stderr, and a line there says when JAX
+        compiles an automatic gradient.
     rng : None, int, numpy.random.SeedSequence or numpy.random.Generator
         The root of every random stream.
 
@@ -216,13 +187,6 @@ class CoupledSampler:
         The initial distribution, with ``rvs(random_state=generator)``: ``init``, restricted
         to the bounds with ``lower`` or ``upper``, or the one the automatic mode fitted once
         the kernel is tuned.
-    gradient_check : telescopic.diagnostics.GradientCheck or None
-        What the gradient check compared; ``None`` when it did not run.
-    line_check : telescopic.diagnostics.LineCheck or None
-        What the check of the gradient along lines found, from :meth:`plan` or from the
-        first run that can hold the :math:`\max(10d, 40)` replicates that control variates
-        need. A resumed run keeps that of the run it continues, and after a pass
-        checks its own gradient along the same lines. ``None`` when it did not run.
     tuning : TuningReport or None
         The report of the tuning pilot, on the unbounded scale with ``lower`` or
         ``upper``; ``None`` before tuning or with nothing to tune.
@@ -251,12 +215,10 @@ class CoupledSampler:
         pool: Any = None,
         n_workers: int | None = None,
         progress: bool = False,
-        check_grad: bool = CHECK_GRAD,
         rng: Seed = None,
     ) -> None:
         self.pool, self.progress = check_pool(pool), flag("progress", progress)
         self.n_workers = check_workers(n_workers, self.pool)
-        self._check_grad = flag("check_grad", check_grad)
         make = functools.partial(Target, log_prob, args=args, kwargs=kwargs, vectorize=vectorize)
         if grad is False and log_prob_and_grad is not None:
             raise ValueError("grad=False runs without a gradient, so leave out log_prob_and_grad")
@@ -331,25 +293,8 @@ class CoupledSampler:
         self._check_record: _target_check.TargetCheck | None = None
         self._settings: engine.Settings | None = None
         self._replicates: engine.Replicates | None = None
-        # From its own stream, before any tuning, so that it changes no result.
-        self.gradient_check: diagnostics.GradientCheck | None = None
-        self.line_check: diagnostics.LineCheck | None = None
         self._choices: Choices | None = None  # fixed with the settings
-        # Whether the check, or the lack of one, is that of a run whose gradient can be another.
-        self._adopted = False
         self._declared = False  # whether a run has printed the configuration
-        uses_grad = self.kernel.needs_grad or (_is_auto(self.kernel) and self.target.has_grad)
-        if self._check_grad and uses_grad:
-            self.gradient_check = check_gradient(
-                cast(Callable[..., Any], log_prob),
-                self.target._grad,
-                self.initial,
-                self.seed,
-                args=self.target.args,
-                kwargs=self.target.kwargs,
-                vectorize=self.target.vectorize,
-                log_prob_and_grad=self.target._log_prob_and_grad,
-            )
 
     @property
     def settings(self) -> engine.Settings | None:
@@ -398,11 +343,8 @@ class CoupledSampler:
         warns where the difference is above 0.01 nats but no larger than rounding can be in
         values of that size. A Gibbs kernel's conditionals are not compared, nor is a
         file written before runs recorded these values: other ones go unnoticed and mix
-        replicates of two runs. Where that run checked its gradient along lines and
-        passed, the next :meth:`run` or :meth:`plan` checks this sampler's along the same lines,
-        and the estimates are plain where it fails. Where that run held too few replicates
-        for the check, the first :meth:`run` that reaches :math:`\max(10d, 40)` in all does
-        it, and takes the Stein terms of the adopted replicates from this sampler's gradient.
+        replicates of two runs. Where its kernel
+        summed the Stein terms of its replicates, these stay those of its own gradient.
 
         Pass ``result.kernel`` when it is a kernel. A loaded result holds only the kernel's
         description: pass the kernel as it was built, untuned, and ``resume`` tunes it again
@@ -494,7 +436,7 @@ class CoupledSampler:
         self.seed, self.kernel, self.tuning, self.initial = seed, kernel, report, initial
         self.names, self.pilot = record.names, record.pilot
         self._k_rule, self._check_record = record.k_rule, record.check
-        self.line_check, self._choices, self._adopted = record.lines, record.choices, True
+        self._choices = record.choices
         self._settings = replicates.settings
         self._replicates = replicates if len(replicates.index) else None
         differs = record.check is not None and (
@@ -776,8 +718,6 @@ class CoupledSampler:
                 sink = None
                 if directory is not None:
                     parts = _io.stored(directory, cast(_io.Record, plan), indices)
-                    failed = [part.lines for part in parts if part.lines is not None]
-                    self.line_check = join_checks([self.line_check, *failed])
                     sink = functools.partial(self._write_part, directory)
                 running, stored = indices, [part.replicates for part in parts]
                 if stored:
@@ -841,7 +781,12 @@ class CoupledSampler:
         )
         result._k_rule = self._k_rule
         result._target, result._check = self.target, self._check_record
-        result.line_check, result._choices = self.line_check, self._choices
+        result._choices = self._choices
+        if result._choices is not None and result._choices.gradient and not self.target.has_grad:
+            # Resumed from a run with a gradient.
+            from telescopic.control_variates import _PART_WITHOUT
+
+            result._choices = replace(result._choices, gradient="", no_gradient=_PART_WITHOUT)
         return result
 
     def _fix(
@@ -911,20 +856,11 @@ class CoupledSampler:
             )
         if fixed is None:
             fitted = self.tuning is not None and self.tuning.initial is not None
-            checked = self.gradient_check
             self._choices = Choices(
                 *self._gradient,
-                self._check_grad,
-                None if checked is None else (len(checked.gap), checked.n_failed),
                 (*given, *([] if fitted else ["init"])),
                 f"telescopic {_io.version()}, NumPy {np.__version__}",
             )
-        # Before the replicates of this call, which then have no say in it. The total is not
-        # known for a plan, a range of indices or a checkpoint, which other calls can extend.
-        total = None
-        if n is not None and start is None and directory is None:
-            total = n + (0 if self._replicates is None else len(self._replicates.index))
-        self._settle_lines(settings, pool, total, progress)
         if directory is not None:
             if plan is None:
                 nothing = engine._empty(
@@ -937,7 +873,6 @@ class CoupledSampler:
                     tuning=self.tuning,
                     pilot=self.pilot,
                     check=self._check_record,
-                    lines=self.line_check,
                     choices=self._choices,
                 )
                 plan = _io.write_plan(directory, mine)
@@ -961,80 +896,6 @@ class CoupledSampler:
                 _io.write_request(directory, cast(_io.Record, plan), indices)
         return settings, indices, plan
 
-    def _line_ends(self, settings: engine.Settings, pool: Any) -> FloatArray:
-        # The ends of the lines of the line check, (n, 2, d): the states at step k and at
-        # STATES - 1 later steps of chains run alone, as long as their lag, from the initial
-        # distribution, on streams of their own. Each line joins chains of its own.
-        gap = -(-settings.k // SPACING) or 1
-        last = settings.k + (STATES - 1) * gap
-        job = functools.partial(
-            engine._run,
-            self.target,
-            self.kernel,
-            self.initial,
-            rng=namespace_seed(self.seed, LINE_CHECK),
-            **engine.Settings(settings.k, last, last + 1, gap, last + 2)._asdict(),
-        )
-        chains, error, _ = execute(
-            job, np.arange(CHAINS), pool, lambda status: False, self.n_workers
-        )
-        if error is not None:
-            error.add_note(
-                f"raised in {CHAINS} chains run before the replicates for the check of the "
-                "gradient along lines; check_grad=False turns it off"
-            )
-            try:
-                raise error
-            finally:
-                del error  # the traceback keeps this frame
-        chains = cast(engine.Replicates, chains)
-        states = chains.atoms[chains.time <= last].reshape(CHAINS, STATES, self.ndim)
-        pairs = np.stack(np.split(states, 2), axis=2)  # (CHAINS / 2, STATES, 2, d)
-        # The first lines, which can decide alone, are of different chains.
-        return pairs.swapaxes(0, 1).reshape(-1, 2, self.ndim)
-
-    def _settle_lines(
-        self, settings: engine.Settings, pool: Any, total: int | None, progress: bool
-    ) -> None:
-        # The line check, once the run can hold the replicates that control variates need;
-        # total is None where that is not known. An error in it leaves it to the next call.
-        lines, mine = self.line_check, self._check_grad and self.target.has_grad
-        if lines is None:
-            kept = _kept(settings, total)
-            due = mine and self._choices is not None and self._choices.checks_lines
-            due &= kept is None or kept >= _enough(self.ndim)
-        else:
-            # The gradient can be another than the one that the adopted run checked.
-            due = self._adopted and not lines.reason and self.target.has_grad
-        if not due:
-            return
-        if progress and mine:
-            print("telescopic: checking the gradient along lines", file=sys.stderr)
-        if lines is None:
-            lines = self._check_lines(self._line_ends(settings, pool))
-            if self._adopted and not lines.reason:
-                self._renew_stein_terms()
-            self.line_check = lines
-        else:
-            again = self._check_lines(lines.ends) if mine else None
-            self.line_check = join_checks([again, lines])
-        self._adopted = False
-
-    def _renew_stein_terms(self) -> None:
-        # The Stein terms that an adopted run's kernel kept hold its own gradient, which
-        # nothing checked: they are summed again from this sampler's, which passed.
-        held = self._replicates
-        if held is None or not held.stein.shape[1]:
-            return
-        result, stein = self._result(), held.stein.copy()
-        kept = np.searchsorted(result.index, result._kept_index)
-        stein[kept] = _stein_terms(result, self.target)
-        self._replicates = replace(held, stein=stein)
-
-    def _check_lines(self, ends: FloatArray) -> diagnostics.LineCheck:
-        rounding = cast(_target_check.TargetCheck, self._check_record).rounding or 0.0
-        return check_lines(self.target, self.kernel, ends, rounding)
-
     def _write_part(self, directory: Path, part: engine.Replicates) -> None:
         # The sink of a checkpointed run.
         _io.write_record(directory, self._record(part))
@@ -1052,7 +913,6 @@ class CoupledSampler:
             self._k_rule,
             _io.version(),
             _io.digest(self.tuning, self.kernel),
-            lines=self.line_check if self.line_check and self.line_check.reason else None,
         )
 
     def _stopped(self, finished: int, abandoned: IntArray, n: int, others: int) -> str:
@@ -1311,7 +1171,6 @@ def sample(
     pool: Any = None,
     n_workers: int | None = None,
     progress: bool = False,
-    check_grad: bool = CHECK_GRAD,
     rng: Seed = None,
 ) -> Result:
     r"""Unbiased estimates of expectations under a target, in one call.
@@ -1392,11 +1251,6 @@ def sample(
     progress : bool
         Show the progress of the pilot and of the run: a tqdm bar when tqdm is installed,
         lines on stderr otherwise.
-    check_grad : bool
-        Compare the gradient with differences of the log-density before tuning, if the
-        kernel evaluates a gradient, and warn where they disagree; and before the first
-        replicate, to decide whether the estimates take control variates by default. See
-        :class:`CoupledSampler`.
     rng : None, int, numpy.random.SeedSequence or numpy.random.Generator
         The root of every random stream.
 
@@ -1442,7 +1296,6 @@ def sample(
         pool=pool,
         n_workers=n_workers,
         progress=progress,
-        check_grad=check_grad,
         rng=rng,
     )
     return sampler.run(

@@ -19,8 +19,7 @@ POINTS = 8
 # Two values of one log-density agree within this share of their size, on another CPU too:
 # above the rounding of long sums in float64, and in float32, where every value of a
 # function that returns it is a float32. An ill-conditioned solve can round by more, so they
-# may also differ by SAFETY times the rounding measured in the values, as in the gradient
-# check.
+# may also differ by SAFETY times the rounding measured in the values.
 AGREE, AGREE_SINGLE, SAFETY = 1e-6, 1e-3, 10.0
 # That share of a large log-density can hide a change of the target that matters, so a
 # difference of more nats than this warns.

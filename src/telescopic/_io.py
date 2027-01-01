@@ -7,7 +7,7 @@ import hashlib
 import json
 import os
 import tempfile
-from dataclasses import replace
+from dataclasses import fields, replace
 from pathlib import Path
 from typing import IO, Any, NamedTuple, cast
 
@@ -15,10 +15,8 @@ import numpy as np
 import numpy.typing as npt
 from numpy.random import SeedSequence
 
-from telescopic._line_check import join_checks
 from telescopic._target_check import TargetCheck
 from telescopic._types import FloatArray, IntArray
-from telescopic.diagnostics import LineCheck
 from telescopic.engine import COUNTS, Replicates, Settings, _empty, _seed_key, merge
 from telescopic.estimators import averaging_times, correction_coefficients
 from telescopic.results import Choices, Result
@@ -31,8 +29,7 @@ from telescopic.warnings import ConvergenceWarning, InputWarning, warn
 # "excludes_censored". The array "replicates.stein" is optional: a file without it loads
 # with no Stein terms, and a version that does not know it ignores it, so it needs no
 # schema of its own. So are the arrays "check.points" and "check.log_prob" and the metadata
-# "covariances" and "rounding" of the target check, the arrays "lines.<name>" and the
-# metadata "lines" of the line check, and "choices" of the configuration.
+# "covariances" and "rounding" of the target check and "choices" of the configuration.
 SCHEMA = 4
 
 # The estimator family of this package's results, which a file names (spec section 7.1).
@@ -68,7 +65,6 @@ SCHEMA_1_ARRAYS = (
     "requested",
 )
 TUNING_ARRAYS = ("mean", "cov", "acceptance", "rhat")
-LINES_ARRAYS = ("ends", "gap", "tolerance")
 
 # The plan of a checkpoint directory (spec section 6.7, DECISIONS #269).
 PLAN = "plan.npz"
@@ -76,12 +72,10 @@ PLAN = "plan.npz"
 
 class Record(NamedTuple):
     # What a file holds: replicates of a run, none or more, and what a result holds beside
-    # them, the kernel and the initial distribution as their descriptions, the checks
-    # of its target and of its gradient along lines, and how its options were chosen. A
-    # checkpoint's parts and requests leave out the last three, but for a check along lines
-    # that failed, which can be of another gradient than the plan's. A checkpoint's
-    # records also hold the version of telescopic that wrote them and the digest of the
-    # tuning report under which their replicates ran.
+    # them, the kernel and the initial distribution as their descriptions, the check
+    # of its target, and how its options were chosen. A checkpoint's parts and requests leave
+    # out the last two. A checkpoint's records also hold the version of telescopic that wrote
+    # them and the digest of the tuning report under which their replicates ran.
     replicates: Replicates
     names: list[str] | None
     kernel: Any  # an object, or its description as read
@@ -92,7 +86,6 @@ class Record(NamedTuple):
     version: str | None = None
     tuned: str | None = None
     check: TargetCheck | None = None
-    lines: LineCheck | None = None
     choices: Choices | None = None
 
 
@@ -107,7 +100,6 @@ def record_of(result: Result) -> Record:
         result.pilot,
         result._k_rule,
         check=result._check,
-        lines=result.line_check,
         choices=result._choices,
     )
 
@@ -134,9 +126,6 @@ def write(path: str | os.PathLike[str] | IO[bytes], record: Record) -> None:
     check = record.check
     if check is not None:
         arrays |= {"check.points": check.points, "check.log_prob": check.log_prob}
-    lines = record.lines
-    if lines is not None:
-        arrays |= {f"lines.{name}": getattr(lines, name) for name in LINES_ARRAYS}
     metadata = {
         "schema": SCHEMA,
         "family": FAMILY,
@@ -165,11 +154,6 @@ def write(path: str | os.PathLike[str] | IO[bytes], record: Record) -> None:
         **(
             {} if check is None else {"covariances": check.covariances, "rounding": check.rounding}
         ),
-        **(
-            {}
-            if lines is None
-            else {"lines": {"n_evaluations": lines.n_evaluations, "reason": lines.reason}}
-        ),
         **({} if record.choices is None else {"choices": vars(record.choices)}),
     }
     # NumPy numbers and arrays in the metadata become Python ones, which JSON writes;
@@ -197,7 +181,7 @@ def result_of(record: Record, cls: type[Result]) -> Result:
         pilot=record.pilot,
     )
     result._k_rule, result._check = record.k_rule, record.check
-    result.line_check, result._choices = record.lines, record.choices
+    result._choices = record.choices
     return result
 
 
@@ -242,12 +226,10 @@ def read(path: str | os.PathLike[str] | IO[bytes]) -> Record:
                 "excludes_censored", bool(np.isinf(arrays["meeting_time"]).any())
             ),
         )
-        lines = metadata.get("lines")
-        if lines is not None:
-            lines = LineCheck(**{name: data[f"lines.{name}"] for name in LINES_ARRAYS}, **lines)
         choices = metadata.get("choices")
         if choices is not None:
-            choices = Choices(**choices)
+            # An unreleased version also saved the outcome of checks that are gone.
+            choices = Choices(**{field.name: choices[field.name] for field in fields(Choices)})
         tuning = metadata["tuning"]
         if tuning is not None:
             # Files written before the notes were saved lack them, and the strategy.
@@ -277,7 +259,6 @@ def read(path: str | os.PathLike[str] | IO[bytes]) -> Record:
                 metadata["covariances"],
                 metadata.get("rounding"),
             ),
-            lines,
             choices,
         )
 
@@ -457,8 +438,7 @@ def load_checkpoint(directory: Path, cls: type[Result]) -> Result:
             "biased: run the same calls again, then load the directory",
             ConvergenceWarning,
         )
-    lines = join_checks([plan.lines, *(record.lines for record in records if record.lines)])
-    result = result_of(plan._replace(replicates=replicates, lines=lines), cls)
+    result = result_of(plan._replace(replicates=replicates), cls)
     # Parts whose replicates ran under another tuning than the plan's (DECISIONS #267).
     tuned_apart = [
         record for record in records if len(record.replicates.index) and record.tuned != plan.tuned

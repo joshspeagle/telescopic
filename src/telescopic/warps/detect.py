@@ -56,7 +56,10 @@ def detect_exponential_warp(
        estimates of :math:`\gamma_j` from the two halves agree to 35% and their mean
        has :math:`\lvert \gamma_j \rvert \sigma_c` between ``min_gamma`` and ``max_gamma``.
 
-    The candidate with the most couplings, and on a tie the strongest, is the driver. The
+    The candidate with the most couplings, and on a tie the strongest, is the driver. No warp
+    is given where some coordinate that it would leave out is scaled too, by step 2 with
+    ``min_gamma`` in full, as by the driver of a second funnel: a kernel through the warp
+    would rarely reach the second funnel's neck. The
     detected warp changes how fast a :class:`Pullback` kernel mixes, never the law that it
     leaves invariant. Mass that it makes hard to reach can still be missing from a run whose
     pairs meet fast. The warp must be fixed before the run: ``points`` come from initial or
@@ -87,7 +90,8 @@ def detect_exponential_warp(
     Returns
     -------
     ExponentialScaleWarp or None
-        The detected warp, or ``None`` if no consistent exponential scaling is found.
+        The detected warp, or ``None`` if no consistent exponential scaling is found or it
+        leaves out a coordinate that is scaled too.
 
     Notes
     -----
@@ -125,10 +129,31 @@ def detect_exponential_warp(
     min_gamma = real("min_gamma", min_gamma, 0, np.inf)
     max_gamma = real("max_gamma", max_gamma, min_gamma, np.inf)
     min_fraction = real("min_fraction", min_fraction, 0, 1, closed_high=True)
+    warp, whole = _find_exponential_warp(
+        target,
+        pts,
+        delta=delta,
+        min_gamma=min_gamma,
+        max_gamma=max_gamma,
+        min_fraction=min_fraction,
+    )
+    return warp if whole else None
 
+
+def _find_exponential_warp(
+    target: Target,
+    pts: FloatArray,
+    *,
+    delta: float = 1e-4,
+    min_gamma: float = 0.15,
+    max_gamma: float = 10.0,
+    min_fraction: float = 0.4,
+) -> tuple[ExponentialScaleWarp | None, bool]:
+    # The strongest warp that detect_exponential_warp finds, and whether no coordinate that it
+    # leaves out is scaled too.
     d = pts.shape[1]
     if d < 2:
-        return None
+        return None, True
 
     mean, scale = pts.mean(axis=0), pts.std(axis=0)
     scale[scale == 0] = 1.0
@@ -137,7 +162,7 @@ def detect_exponential_warp(
     with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
         mode = _conditional_mode(target, mean, scale, delta)
         if mode is None:
-            return None
+            return None, True
         # Row c is the center of the candidate c, in standard deviations from the mean.
         centers = np.where(unit, 0.0, mode)
         lp, g = _scaled_gradients(target, mean, scale, np.stack([centers, centers + delta * unit]))
@@ -192,7 +217,11 @@ def detect_exponential_warp(
             shifts[active] = mean[active] + scale[active] * center
             shifts[c] = mean[c]
             best, best_score = ExponentialScaleWarp(int(c), gammas, shifts), score
-    return best
+        if best is None:
+            return None, True
+        left = best.gamma == 0
+        left[best.driver] = False
+        return best, not np.any(np.abs(gamma[left]) * spread >= min_gamma)
 
 
 # detect_exponential_warp: the rounds of its search for the conditional modes, how far its

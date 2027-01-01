@@ -752,15 +752,13 @@ def test_a_run_warns_of_a_missed_reference_marginal_without_evaluating_the_targe
     with pytest.warns(ConvergenceWarning, match="reference marginal of coordinate 1 \\(x1\\)"):
         result = sampler.run(50, k=20, m=100, lag=20)
     before = grad.points
-    assert before == 128 * 11  # the line check's
+    assert before == 0
     result.estimate(lambda x: x[:, 1])
     assert grad.points > before
 
 
 def tuned_sampler(kernel):
-    sampler = CoupledSampler(
-        log_prob, INIT, grad=lambda x: -x, kernel=kernel, check_grad=False, rng=0
-    )
+    sampler = CoupledSampler(log_prob, INIT, grad=lambda x: -x, kernel=kernel, rng=0)
     sampler.tune()
     return sampler
 
@@ -959,11 +957,7 @@ def test_chains_cannot_start_where_the_gradient_is_not_finite():
     def grad(x):
         return np.where(x > 1, np.nan, -x)
 
-    # The gradient check, which skips such points, says first that it compared nothing.
-    with (
-        pytest.raises(ValueError, match="where the log-density is finite: chains cannot start"),
-        pytest.warns(InputWarning, match="compared no line"),
-    ):
+    with pytest.raises(ValueError, match="where the log-density is finite: chains cannot start"):
         sample(
             log_prob, Normal([3.0], [0.01]), 10, grad=grad, kernel=MALA(1.0, cov=np.eye(1)), k=5
         )
@@ -983,104 +977,6 @@ def test_a_run_warns_when_it_first_takes_a_gradient_as_zero():
     evaluated = int(re.search(pattern, message).group(1))
     assert 0 < evaluated < result.n_grad
     assert result.n_grad_zeroed > 0
-
-
-def test_a_sampler_with_a_gradient_kernel_checks_grad_unless_told_not_to():
-    def wrong(x):
-        return np.asarray(x)  # the sign of the standard normal's gradient flipped
-
-    kernel = MALA(0.5, cov=np.eye(2))
-    counted = Counted(log_prob), Counted(wrong)
-    with pytest.warns(InputWarning, match="grad disagrees"):
-        sampler = CoupledSampler(
-            counted[0], INIT, grad=counted[1], vectorize=True, kernel=kernel, rng=7
-        )
-    assert sampler.gradient_check.ratio.max() > 1
-    assert (counted[0].points, counted[1].points) == (40, 8)
-    counted = Counted(log_prob), Counted(wrong)
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
-        sampler = CoupledSampler(
-            counted[0],
-            INIT,
-            grad=counted[1],
-            vectorize=True,
-            kernel=kernel,
-            check_grad=False,
-            rng=7,
-        )
-    assert sampler.gradient_check is None
-    assert (counted[0].points, counted[1].points) == (0, 0)
-
-
-@pytest.mark.parametrize(
-    "kernel",
-    [MALA(), HMC(0.3, cov=np.eye(2))],
-    ids=["MALA", "HMC given"],
-)
-def test_the_gradient_checks_change_no_result(kernel):
-    runs, counts = [], []
-    for check_grad in (True, False):
-        counted = Counted(log_prob), Counted(lambda x: -x)
-        runs.append(
-            sample(
-                counted[0],
-                INIT,
-                40,
-                grad=counted[1],
-                vectorize=True,
-                kernel=kernel,
-                k=50,
-                check_grad=check_grad,
-                rng=np.random.default_rng(3),
-            )
-        )
-        counts.append(np.array([counted[0].points, counted[1].points]))
-    np.testing.assert_array_equal(runs[0].meeting_times, runs[1].meeting_times)
-    np.testing.assert_array_equal(runs[0].measure.atoms, runs[1].measure.atoms)
-    np.testing.assert_array_equal(runs[0].measure.weights, runs[1].measure.weights)
-    lines = runs[0].line_check.n_evaluations
-    assert runs[1].line_check is None
-    # Each check evaluates once. Each of the 64 chains of the line check has 2 starts, takes 101
-    # steps to the last of its states and one to its lag, and ends with a coupled step, which
-    # evaluates once or twice.
-    chains = counts[0] - counts[1] - [40 + lines, 8 + lines]
-    assert chains[0] == chains[1]
-    if isinstance(kernel, MALA):
-        assert 64 * 105 <= chains[0] <= 64 * 106
-
-
-def test_the_gradient_check_passes_args_and_kwargs():
-    def shifted(x, shift, *, scale):
-        return -0.5 * np.sum(((x - shift) / scale) ** 2, axis=-1)
-
-    def shifted_grad(x, shift, *, scale):
-        return -(x - shift) / scale**2
-
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
-        sampler = CoupledSampler(
-            shifted,
-            INIT,
-            grad=shifted_grad,
-            args=(np.array([1.0, 2.0]),),
-            kwargs={"scale": 3.0},
-            vectorize=True,
-            kernel=MALA(0.5, cov=np.eye(2)),
-            rng=9,
-        )
-    assert len(sampler.gradient_check.gap) == 8
-
-
-def test_the_gradient_check_runs_when_the_kernel_evaluates_grad():
-    given = MALA(0.5, cov=np.eye(2))
-    kernels = ((Mixture([KERNEL, given], [0.5, 0.5]), True), (given, False), ("auto", True))
-    for kernel, vectorize in kernels:
-        sampler = CoupledSampler(
-            log_prob, INIT, grad=lambda x: -x, vectorize=vectorize, kernel=kernel, rng=8
-        )
-        assert len(sampler.gradient_check.gap) == 8
-    assert CoupledSampler(log_prob, INIT, grad=lambda x: -x, kernel=KERNEL).gradient_check is None
 
 
 def test_meeting_times_refuses_max_iter_none():
@@ -1130,8 +1026,6 @@ def test_combined_callable_matches_separate_log_prob_and_grad(kernel, vectorize)
             {"log_prob_and_grad": truncated_log_prob_and_grad},
         )
     ]
-    for name, value in vars(runs[0].gradient_check).items():
-        np.testing.assert_array_equal(getattr(runs[1].gradient_check, name), value, err_msg=name)
     separate, combined = (sampler.run(10, k=3, m=10, lag=3) for sampler in runs)
     assert str(combined.kernel) == str(separate.kernel)
     assert_same_replicates(combined._replicates, separate._replicates)
@@ -1142,7 +1036,6 @@ def test_combined_callable_matches_separate_log_prob_and_grad(kernel, vectorize)
 
 # Pairs this short may meet late, which warns.
 @pytest.mark.filterwarnings("ignore::telescopic.warnings.ConvergenceWarning")
-@pytest.mark.parametrize("check_grad", [False, True], ids=["unchecked", "checked"])
 @pytest.mark.parametrize(
     "kernel",
     [
@@ -1152,10 +1045,10 @@ def test_combined_callable_matches_separate_log_prob_and_grad(kernel, vectorize)
     ],
     ids=["mala", "hmc", "mixture"],
 )
-def test_a_run_with_log_prob_and_grad_takes_its_values_from_it_alone(kernel, check_grad):
+def test_a_run_with_log_prob_and_grad_takes_its_values_from_it_alone(kernel):
     # Kernels given with their parameters, and k, m and lag, so that nothing is tuned:
     # tuning's pilot chains are the one part of a run that calls log_prob. Every other
-    # evaluation, the gradient check's included, comes from log_prob_and_grad.
+    # evaluation comes from log_prob_and_grad.
     result = sample(
         never_called,
         Normal([0.0, 0.0], [1.0, 1.0]),
@@ -1165,7 +1058,6 @@ def test_a_run_with_log_prob_and_grad_takes_its_values_from_it_alone(kernel, che
         k=2,
         m=4,
         lag=2,
-        check_grad=check_grad,
         rng=0,
     )
     assert result.n_log_prob == result.n_grad > 0
@@ -1704,7 +1596,7 @@ def test_a_start_at_one_point_warns_of_another_value_there(tmp_path):
 )
 def test_a_checkpoint_warns_of_another_covariance_of_a_given_kernel(tmp_path, kernel):
     # The covariance is not in the description that a plan holds of its kernel.
-    options = {"grad": lambda x: -x, "check_grad": False}
+    options = {"grad": lambda x: -x}
     CoupledSampler(log_prob, INIT, kernel=kernel(1.0), rng=3, **options).plan(
         k=40, checkpoint=tmp_path
     )
@@ -1931,7 +1823,7 @@ def test_an_init_that_rounds_differently_from_call_to_call_is_accepted():
 
 
 def test_a_resumed_run_whose_log_density_lost_a_constant_counts_no_penalty():
-    options = {"grad": lambda x: -x, "kernel": KERNEL, "check_grad": False}
+    options = {"grad": lambda x: -x, "kernel": KERNEL}
     result = CoupledSampler(gaussian_log_prob, INIT, rng=3, **options).run(5, k=40)
     sampler = CoupledSampler(lambda x: gaussian_log_prob(x) - 1e6, INIT, **options)
     sampler.resume(result)

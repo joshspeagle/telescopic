@@ -11,7 +11,6 @@ from telescopic._autodiff import Differentiated, differentiated
 from telescopic.initial import Normal, Uniform
 from telescopic.kernels import MALA
 from telescopic.target import Target
-from telescopic.warnings import InputWarning
 
 INIT = Normal(np.zeros(2), 4 * np.eye(2))
 SCALES = np.array([1.0, 2.0])
@@ -51,10 +50,7 @@ def test_a_log_density_in_jax_or_torch_gets_its_gradient_unasked(log_prob, vecto
     options = {"args": (SCALES,), "vectorize": vectorize, "rng": 0}
     result = sample(log_prob, INIT, 60, **options)
     words = result.configuration
-    assert words["gradient"] == (
-        f"from {library}; no error found at 8 draws; no jump and no error found along 128 lines "
-        "between states of 64 chains after k steps"
-    )
+    assert words["gradient"] == f"from {library}"
     # The means of a Gaussian target are then exact.
     assert words["estimates"].startswith(f"{ADJUSTED}over 1,000;")
     assert result.n_grad > 0  # a kernel with gradients
@@ -219,27 +215,13 @@ def test_a_finite_number_from_a_torch_function_has_no_gradient():
     assert np.isnan(gradient).all()
 
 
-def test_the_checks_catch_a_gradient_that_the_code_changes(jax):
-    def stopped(x):
-        return -jax.numpy.sum(x**2) / 2 - jax.lax.stop_gradient(jax.numpy.sum(x**2)) / 100
-
-    with pytest.warns(InputWarning, match="the gradient from JAX disagrees .* grad=False runs"):
-        result = sample(stopped, INIT, 40, kernel=MADE, k=10, rng=0)
-    words = result.configuration
-    assert words["gradient"].startswith("from JAX; an error found at 8 of 8 draws; a jump or")
-    assert words["estimates"].startswith("plain averages")
-    np.testing.assert_array_equal(
-        result.mean().replicates, result.mean(control_variates=False).replicates
-    )
-
-
 def test_a_passed_gradient_is_used_as_it_is(jax):
     # In a process that has JAX, for a function that it could differentiate.
     def grad(x, scales):
         return -np.asarray(x) / scales**2
 
     result = sample(in_jax, INIT, 5, grad=grad, args=(SCALES,), kernel=MADE, k=40, rng=0)
-    assert result.configuration["gradient"].startswith("passed as grad;")
+    assert result.configuration["gradient"] == "passed as grad"
     with pytest.raises(ValueError, match="leave out log_prob_and_grad"):
         CoupledSampler(in_jax, INIT, grad=False, log_prob_and_grad=grad)
     with pytest.raises(TypeError, match="grad must be callable or None, not bool"):
@@ -275,7 +257,7 @@ def test_a_gradient_that_is_not_finite_at_a_start_names_the_way_out(jax):
 def test_the_workers_of_a_pool_compile_the_gradient_again_in_the_mode_of_this_process(jax):
     options = {"args": (SCALES,), "kernel": MADE, "k": 40, "rng": 0}
     alone, pooled = (sample(in_jax, INIT, 8, pool=pool, **options) for pool in (None, 2))
-    assert pooled.configuration["gradient"].startswith("from JAX;")
+    assert pooled.configuration["gradient"] == "from JAX"
     np.testing.assert_array_equal(pooled.meeting_times, alone.meeting_times)
     # The proposals follow the gradient, which float32 would round.
     np.testing.assert_array_equal(pooled.measure.atoms, alone.measure.atoms)

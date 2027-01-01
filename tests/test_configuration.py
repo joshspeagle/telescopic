@@ -29,13 +29,11 @@ def test_the_configuration_says_what_was_chosen_and_by_whom():
         r"between the chains \(from k\); thin = 1, no max_iter \(default\)",
         automatic["settings"],
     )
-    assert automatic["gradient"] == (
-        "passed as grad; no error found at 8 draws; no jump and no error found along 128 lines "
-        "between states of 64 chains after k steps"
-    )
+    assert automatic["gradient"] == "passed as grad"
     assert automatic["estimates"] == (
         "adjusted by control variates, which divide the standard errors of the means by over "
-        "1,000; this rests on the density having no jump"
+        "1,000; this assumes a density without a jump and a right gradient, which the run does not "
+        "check, and the standard errors can be far too small where one fails"
     )
     assert automatic["kernel"].endswith(" (chosen and tuned automatically)")
     assert automatic["auto"].splitlines()[0] == "the unimodal strategy"
@@ -56,9 +54,9 @@ def test_the_configuration_says_what_was_chosen_and_by_whom():
         "run has no gradient"
     )
 
-    tuned = sampler(kernel="rwmh", check_grad=False).run(2, k=20).configuration
+    tuned = sampler(kernel="rwmh").run(2, k=20).configuration
     assert tuned["kernel"].endswith(" (given, its unset parameters tuned)")
-    assert tuned["gradient"] == "passed as grad, not checked"
+    assert tuned["gradient"] == "passed as grad"
 
 
 def test_the_configuration_survives_saving_loading_resuming_and_merging(tmp_path):
@@ -84,7 +82,7 @@ def test_a_result_without_recorded_choices_names_no_chooser():
     words = result.configuration
     assert "(" not in words["settings"]
     assert (words["gradient"], words["initial"]) == ("not recorded", "Normal")
-    assert words["estimates"].endswith("the run had no gradient, or did not check it")
+    assert words["estimates"].endswith("2 replicates are fewer than max(10 d, 40) = 40")
 
 
 def test_the_sampler_knows_its_configuration_once_the_settings_are_fixed():
@@ -94,7 +92,9 @@ def test_the_sampler_knows_its_configuration_once_the_settings_are_fixed():
     before = planned.configuration
     assert before["run"].startswith("dimension 2, seed 7")
     assert before["estimates"] == (
-        "adjusted by control variates; this rests on the density having no jump"
+        "adjusted by control variates; this assumes a density without a jump and a right "
+        "gradient, which the run does not check, and the standard errors can be far too small "
+        "where one fails"
     )
     result = planned.run(10)
     assert planned.configuration == result.configuration
@@ -111,19 +111,6 @@ def test_a_run_with_progress_prints_its_configuration_once(capsys, progress):
     printed = capsys.readouterr().err
     assert printed.count(repr(result.configuration)) == progress
     assert "estimates:" in printed or not progress
-
-
-def test_a_run_with_progress_says_when_it_checks_the_gradient(capsys):
-    line = "telescopic: checking the gradient along lines\n"
-    shown = sampler(kernel=WALK, progress=True)
-    shown.run(5, k=20)
-    assert line not in capsys.readouterr().err
-    result = shown.run(35)
-    assert capsys.readouterr().err.count(line) == 1
-    resumed = sampler(kernel=WALK, rng=None)
-    resumed.resume(result)
-    resumed.run(5, progress=True)
-    assert capsys.readouterr().err.count(line) == 1
 
 
 def test_the_summary_shows_the_configuration_before_the_diagnostics():
@@ -151,7 +138,7 @@ def test_the_configuration_gives_what_the_control_variates_cut(keep):
     adjusted = result.estimate(lambda x: x).standard_error
     cut = result.estimate(lambda x: x, control_variates=False).standard_error / adjusted
     words = result.configuration["estimates"]
-    assert f"means by {cut.min():.2g} to {cut.max():.2g}; this rests on the density" in words
+    assert f"means by {cut.min():.2g} to {cut.max():.2g}; this assumes a density" in words
     assert words.startswith("the means come from the moments") == (keep is not None)
 
 
@@ -175,5 +162,5 @@ def test_the_configuration_says_where_the_control_variates_increase_an_error():
     assert smaller < 1
     assert (
         f", which make the standard error of some mean {larger - 1:.0%} larger and that of "
-        f"another {1 / smaller:.2g} times smaller; this rests"
+        f"another {1 / smaller:.2g} times smaller; this assumes"
     ) in result.configuration["estimates"]

@@ -1,9 +1,8 @@
-"""Diagnostics: bounds on the distance to stationarity, tail indices, warnings, gradient checks."""
+"""Diagnostics: bounds on the distance to stationarity, tail indices and warnings."""
 
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
 from typing import TYPE_CHECKING, NamedTuple, cast
 
 import numpy as np
@@ -16,9 +15,7 @@ if TYPE_CHECKING:
     from telescopic.tuning import TuningReport
 
 __all__ = [
-    "GradientCheck",
     "Issue",
-    "LineCheck",
     "hill",
     "issues",
     "slow_pair_threshold",
@@ -308,170 +305,6 @@ def variance_share(values: npt.ArrayLike) -> FloatArray:
         squares.max(axis=0), total, out=np.zeros_like(total), where=total > rounding
     )
     return share
-
-
-# Spec section 4.4.
-@dataclass(frozen=True, eq=False)
-class GradientCheck:
-    r"""What the gradient check of a sampler built with a gradient compared.
-
-    At each of 8 draws :math:`x` of :math:`\pi_0` the check compares, along the
-    direction :math:`u` between two further draws, the change of :math:`\log\pi` that
-    the gradient predicts with central differences of the log-density at steps
-    :math:`h u`, :math:`h = \epsilon^{1/3}` for the epsilon :math:`\epsilon` of the
-    dtype of the log-density's values:
-
-    .. math:: \Delta = \big|\nabla\log\pi(x)\cdot u - D_u\big|,
-       \qquad D_u = \frac{\log\pi(x + hu) - \log\pi(x - hu)}{2h},
-
-    and a line disagrees when :math:`\Delta` exceeds its tolerance, 10 times the
-    estimated error of the comparison: the truncation of the differences, from a second
-    difference at :math:`2hu`, and the rounding of the log-density and of the gradient.
-    All the figures are in nats along :math:`u`, across the spread of :math:`\pi_0`. The
-    gradient and the log-density are ``grad`` and ``log_prob``, or the two parts of
-    ``log_prob_and_grad``.
-
-    Attributes
-    ----------
-    draw : ndarray of int, shape (n,)
-        Which of the 8 draws, numbered from 1, each compared line starts from.
-    gap : ndarray, shape (n,)
-        :math:`\Delta` of each line.
-    tolerance : ndarray, shape (n,)
-        The tolerance of each line.
-    predicted : ndarray, shape (n,)
-        The change :math:`\nabla\log\pi(x)\cdot u` that the gradient predicts on each line.
-    n_skipped : int
-        Draws skipped because the density is zero or the gradient is not finite there.
-    n_unusable : int
-        Lines not compared because they reach zero density, or because their steps round
-        away in the dtype of ``log_prob``, as with a float32 ``log_prob`` and a start whose
-        spread is tiny beside its distance from 0.
-    """
-
-    draw: IntArray
-    gap: FloatArray
-    tolerance: FloatArray
-    predicted: FloatArray
-    n_skipped: int
-    n_unusable: int
-
-    @property
-    def n_failed(self) -> int:
-        """The lines whose two rates differ by more than the tolerance.
-
-        Returns
-        -------
-        int
-        """
-        return int((self.gap > self.tolerance).sum())
-
-    @property
-    def ratio(self) -> FloatArray:
-        """The gap of each line over its tolerance, which sizes each line's disagreement.
-
-        ``inf`` for a gap above a tolerance of 0, and 0 for a gap of 0. The check decides
-        on ``gap > tolerance`` itself, and uses the ratio only to choose the line that its
-        warning describes.
-
-        Returns
-        -------
-        ndarray, shape (n,)
-        """
-        ratio: FloatArray = np.divide(
-            self.gap,
-            self.tolerance,
-            out=np.where(self.gap > 0, np.inf, 0.0),
-            where=self.tolerance > 0,
-        )
-        return ratio
-
-
-UNSETTLED = 0.01  # nats
-
-
-def _unsettled(gap: FloatArray, tolerance: FloatArray) -> npt.NDArray[np.bool_]:
-    # Whether each line of the check leaves open that the density has a jump: its tolerance is
-    # above UNSETTLED, or 10 times that where its two sides still agree to UNSETTLED.
-    left_open: npt.NDArray[np.bool_] = tolerance > np.where(
-        gap <= UNSETTLED, 10 * UNSETTLED, UNSETTLED
-    )
-    return left_open
-
-
-# Spec section 4.4a.
-@dataclass(frozen=True, eq=False)
-class LineCheck:
-    r"""What the check of a gradient along lines found before a run.
-
-    On the scale :math:`u` that the kernel runs on, the check draws 128 lines, each between
-    states of two chains that it runs from the initial distribution for ``k`` steps and more.
-    Along each it compares the change of the log-density with the integral of the gradient,
-
-    .. math:: \log\tilde\pi(y) - \log\tilde\pi(x) = \int_0^1
-              \nabla\log\tilde\pi\bigl(x + s(y - x)\bigr) \cdot (y - x)\,ds,
-
-    which holds for almost every pair of points exactly where the density has no jump and
-    the gradient is right. A kink satisfies it. The estimates of a result take control
-    variates by default only when the check found nothing against them
-    (:doc:`/concepts/control-variates`). It compares 32 lines at a time, and stops after a
-    group that decides against them. A run of fewer than :math:`\max(10d, 40)` replicates,
-    whose estimates are plain, does not do it, unless it has ``start`` or ``checkpoint``.
-
-    Attributes
-    ----------
-    ends : ndarray, shape (n, 2, d)
-        The ends of the lines, in the coordinates of the target: 128 lines, or fewer where the
-        ends of some coincide.
-    gap : ndarray, shape (n_lines,)
-        The difference of the two sides, in nats, on each line compared, the first of ``ends``.
-        None is given where the check met a density of 0 or a gradient that is not finite.
-    tolerance : ndarray, shape (n_lines,)
-        The tolerance of each line: that of the integral, plus 10 times the rounding.
-    n_evaluations : int
-        The points on the lines at which the check evaluated the log-density.
-    reason : str
-        Why the estimates take no control variates, or ``""`` where the check passed.
-    """
-
-    ends: FloatArray
-    gap: FloatArray
-    tolerance: FloatArray
-    n_evaluations: int
-    reason: str
-
-    @property
-    def n_lines(self) -> int:
-        """The lines compared.
-
-        Returns
-        -------
-        int
-        """
-        return len(self.gap)
-
-    @property
-    def n_failed(self) -> int:
-        """The lines whose two sides differ by more than the tolerance.
-
-        Returns
-        -------
-        int
-        """
-        return int((self.gap > self.tolerance).sum())
-
-    @property
-    def n_unsettled(self) -> int:
-        """The lines that do not settle, as with many kinks or rounding.
-
-        Their tolerance stayed above 0.1 nats, or above 0.01 where the two sides also differ
-        by more than 0.01.
-
-        Returns
-        -------
-        int
-        """
-        return int(_unsettled(self.gap, self.tolerance).sum())
 
 
 # Spec section 7.4.

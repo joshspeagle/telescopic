@@ -402,32 +402,18 @@ $|a_s|$ there. The repository proves these statements in Lean, in
 `proofs/Telescopic/Control`. The interval also needs the Stein terms to have a finite
 variance.
 
-The condition speaks of pairs of points, so a program can test it. Before the replicates of
-a run with a gradient and $R \ge \max(10d, 40)$, a sampler runs 64 chains alone from the
-initial distribution, on random streams of their own, and joins the states of each at four
-times from $k$ on, $k/3$ apart, to those of another chain. On each of these 128 lines, on
-the scale $u$, it compares the two sides ({class}`~telescopic.diagnostics.LineCheck`). The
-right side is an adaptive quadrature that does not use the left one. A line disagrees where
-the two differ by more than the errors of the quadrature and of rounding explain. A surface
-of jumps that splits the mass of the target into shares $p$ and $1 - p$ separates two
-independent draws with probability $2p(1 - p)$, so 128 lines meet it with probability
-
-$$1 - \bigl(1 - 2p(1 - p)\bigr)^{128},$$
-
-which is 0.994 for $p = 0.02$, 0.92 for $p = 0.01$ and 0.23 for $p = 0.001$.
-
-The smaller error bar rests on what the check cannot show. The condition must also hold
-beyond the 128 lines, and the Stein terms must have the moments. A jump far out in the
-tail, which no line crossed, biases the adjusted estimate by a small amount, and the error
-bar does not show it, since it can be smaller by orders of magnitude than the plain one. For
-a standard normal density that halves above 3, where 0.1% of the mass lies, the mean moves by
+The package does not test the condition, and trusts the density and the gradient that it is given.
+No finite set of evaluations can show that it holds everywhere. Where it fails, the error bar does not
+show the bias, and it can be smaller by orders of magnitude than the plain one. For a standard normal
+density whose gradient is that of $\mathcal N(0.01, 1)$, the adjusted mean is 0.01 with an error
+bar at rounding. For one that halves above 3, where 0.1% of the mass lies, the mean moves by
 $-0.002$, and the interval of the adjusted mean lies within rounding of 0.
 `control_variates=False` gives the interval of the plain estimate, which does not rest on the
 condition.
 
-The choice between the plain and the adjusted estimate is made from the pilot and from
-these chains, so the replicates are independent of it and either choice keeps
-the estimate unbiased. A choice made from the replicates themselves could bias it. The
+The choice between the plain and the adjusted estimate is made from the settings, the number of the
+replicates and whether there is a gradient, so the replicates are independent of it and either
+choice keeps the estimate unbiased. A choice made from the replicates themselves could bias it. The
 estimates also turn plain when a run evaluates a log-density of $-\infty$ or a gradient that
 is not finite. Where the density is positive everywhere on the scale $u$, a run meets neither
 and this rule never acts. Where the density falls to 0 at an edge of that scale, the choice
@@ -436,7 +422,7 @@ reads the run and can bias the estimate. Declared bounds move such an edge to in
 
 ### When the estimates take them
 
-The estimates of a result take these control variates by default when the check passed, the
+The estimates of a result take these control variates by default when the
 gradient of the log-density is known at every atom and $R \ge \max(10d, 40)$, except where
 the control variates cannot be used
 ([Control variates](guide/estimates.md#control-variates)); a fold is left unadjusted

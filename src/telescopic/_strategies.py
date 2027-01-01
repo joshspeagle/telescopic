@@ -42,9 +42,11 @@ from telescopic.tuning import (
 from telescopic.warnings import ConvergenceWarning, warn
 from telescopic.warps import (
     _NO_FIT,
+    ExponentialScaleWarp,
     Pullback,
     Warp,
     _detect_laplace_block,
+    _find_exponential_warp,
     _Fit,
     _laplace_block_from_draws,
     _measure,
@@ -60,6 +62,8 @@ from telescopic.warps import (
 MULTIMODAL_WEIGHTS = (0.55, 0.45)
 MODE_SCALE = 1.25
 WEIGHT_FLOOR = 0.1
+# The shares of the steps of that kernel and of one through a funnel's warp beside it.
+BESIDE_MODES = (0.5, 0.5)
 # Unimodal: MALA with the Laplace covariance, mixed with a Student-t_4 independence
 # proposal at 1.4 times it up to 8 dimensions; the start is a Gaussian at 1.3 times it.
 UNIMODAL_INDEPENDENCE = ((4, 0.10), (8, 0.05))
@@ -120,6 +124,11 @@ BLOCK_STREAM = 2 + WARMUP_CHAINS
 MASS_STREAM = BLOCK_STREAM + 3 + WARM_CHAINS + WARMUP_CHAINS
 
 
+# A tuned kernel, its report and its start; and the same with the name of the strategy.
+_Tuned = tuple[Kernel, TuningReport | None, Distribution]
+_Plan = tuple[Kernel, TuningReport | None, Distribution, str]
+
+
 @dataclass
 class _Choice:
     # One choice: the target; the seed of the chosen kernel's tuning, and that of the
@@ -130,23 +139,34 @@ class _Choice:
     plan_root: Any
     notes: list[str] = field(default_factory=list)
     fallbacks: list[str] = field(default_factory=list)
-    modeless: list[str] = field(default_factory=list)  # the fallbacks of a density with no mode
     marginal: tuple[int, FloatArray, FloatArray] | None = None
     ends: FloatArray | None = None  # where the mode search's optimizations ended
+    missed: str = ""  # says so where most of them ended at no mode
+    neck: str = ""  # says so where a mode found was a funnel's neck
+    # A funnel's warp that leaves out another scale, where the one mode's Gaussian hardly
+    # overlaps the target.
+    partial: ExponentialScaleWarp | None = None
 
     def laplace(
-        self, modes: FloatArray, covs: FloatArray
-    ) -> tuple[Kernel, TuningReport | None, Distribution, str]:
+        self,
+        modes: FloatArray,
+        covs: FloatArray,
+        points: FloatArray,
+        funnel: _Tuned | None = None,
+    ) -> _Plan | None:
         # The tuned kernel, its report, the start and the strategy of the multimodal or the
         # unimodal strategy, from the modes in decreasing order of mass and their Laplace
-        # covariances. The Laplace fit gives MALA's covariance, so no adaptive Metropolis
-        # pilot runs: dual averaging starts from the draws of the start that the pilot chains
-        # would have started from (#235, #257: the same variance and meeting times at a
-        # lower cost).
+        # covariances; None where the one mode's Gaussian is not the target's shape. Beside a
+        # funnel, given by the kernel, the report and the start through its warp, half of the
+        # steps and of the start are the funnel's, and one mode is as one of several. The Laplace
+        # fit gives MALA's covariance, so no adaptive Metropolis pilot runs: dual averaging starts
+        # from the draws of the start that the pilot chains would have started from (#235, #257:
+        # the same variance and meeting times at a lower cost).
         target, d = self.target, modes.shape[1]
         others: list[Kernel] = []
         weights: Any = None
-        if len(modes) > 1:
+        alone = len(modes) == 1 and funnel is None
+        if len(modes) > 1 or funnel is not None:
             proposal = MixtureStudentT.from_modes(
                 target, modes, covs=covs, scale=MODE_SCALE, weight_floor=WEIGHT_FLOOR
             )
@@ -168,43 +188,73 @@ class _Choice:
         generator = replicate_generator(self.plan_root, TUNING, 1)
         x = np.array([draw(start, generator, d) for _ in range(WARMUP_CHAINS)])
         x[outside_support(target, x, modes[0])] = modes[0]
-        one = len(modes) == 1
+        kernel: Kernel | None = None
         try:
-            mala = MALA(cov=covs[0])._with_tuned_step_size(target, starts, self.root, strict=one)
-            kernel: Kernel = Mixture([mala, *others], weights) if others else mala
+            mala = MALA(cov=covs[0])._with_tuned_step_size(target, starts, self.root, strict=alone)
+            kernel = Mixture([mala, *others], weights) if others else mala
+        except _StepSizeError:
+            if len(modes) > 1 and funnel is None:
+                raise
+            if funnel is not None:  # the proposal over the modes still reaches them
+                self.notes.append("no step size fits at the modes, which a proposal alone visits")
+                kernel = others[0]
+        misfit = kernel is None
+        if kernel is not None:
+            if funnel is not None:
+                kernel = Mixture([kernel, funnel[0]], BESIDE_MODES)
+                x[1::2] = [draw(funnel[2], generator, d) for _ in x[1::2]]
             states, stuck = self.warmup(kernel, x)
             misfit = bool(stuck.any())
-        except _StepSizeError:
-            if not one:
-                raise
-            misfit = True
-        if misfit and one:
-            # The Laplace fit reaches places that its own steps never leave, so it is not the
-            # target's shape: a pilot fits the kernel, as through a warp.
-            self.notes.append(
-                "the Laplace fit is not the target's shape: a pilot fitted the kernel"
-            )
-            kernel, report = self._piloted(x)
-            return kernel, report, self.start(*self.warmup(kernel, x)), strategy
-        if misfit:
+        if kernel is None or (misfit and alone):
+            # The Laplace fit reaches places that its own steps never leave.
+            self.notes.append("the Gaussian at the mode is not the target's shape")
+            return None
+        if alone and self.partial is not None:
+            # Chains that all move can still hardly visit the funnel's neck.
+            funnel = self._companion(self.partial, points)
+            if funnel is not None:
+                return self.laplace(modes, covs, points, funnel)
+        if misfit or funnel is not None:
             start = self.start(states, stuck)
         return kernel, TuningReport(modes[0], covs[0]), start, strategy
 
-    def laplace_block(
+    def scales(
         self, found: tuple[FloatArray, FloatArray] | None, points: FloatArray
-    ) -> tuple[Kernel, TuningReport | None, Distribution, str] | None:
-        # The strategy of a block close to Gaussian given a few drivers, where no mode was
-        # found or one whose Gaussian fits the target poorly; None when that Gaussian fits, or
-        # the block's warp fits no better.
-        if found is not None and len(found[0]) > 1:
-            return None
+    ) -> tuple[_Plan | None, _Tuned | None]:
+        # The strategy of a warp for the scales of other coordinates, where no mode was found
+        # or one whose Gaussian fits the target poorly: a Laplace block, then one funnel's
+        # exponential scaling; None where the Gaussian fits, or neither serves. Then, with
+        # several modes, or one beside a funnel's neck, the kernel, the report and the start
+        # through a funnel's warp to use beside the modes, or None.
+        if found is not None and (len(found[0]) > 1 or self.neck):
+            warp, whole = _find_exponential_warp(self.target, points)
+            funnel = None if warp is None else self._companion(warp, points)
+            if funnel is not None and whole:
+                self.neck = ""  # the warp reaches it
+            return None, funnel
         generator = replicate_generator(self.plan_root, TUNING, BLOCK_STREAM + 1)
         plain = _NO_FIT
         if found is not None:
             normal = MultivariateT(found[0][0], found[1][0], df=None)
             plain = _measure(self.target, normal, _draws(normal, FIT_DRAWS, generator))
             if plain.effective >= GOOD_FIT:
-                return None
+                return None, None
+        plan = self._laplace_block(plain, points, generator)
+        if plan is not None:
+            return plan, None
+        warp, whole = _find_exponential_warp(self.target, points)
+        if warp is not None and whole:
+            funnel = self._funnel(warp, points)
+            return None if funnel is None else (*funnel, "warped_exponential"), None
+        if plain.effective < POOR_FIT:
+            self.partial = warp
+        return None, None
+
+    def _laplace_block(
+        self, plain: _Fit, points: FloatArray, generator: np.random.Generator
+    ) -> _Plan | None:
+        # The strategy of a block close to Gaussian given a few drivers; None where its warp
+        # fits no better than the Gaussian at the mode, whose fit is plain.
         try:
             warp, reason, fit = _detect_laplace_block(self.target, points, generator, self.ends)
             # A fit can be close where it lies and lie in the wrong place: one that holds less
@@ -223,28 +273,38 @@ class _Choice:
             plan, warp, reason = None, None, f"the search raised {type(error).__name__}: {error}"
         return self._noted(plan, warp, reason)
 
+    def _funnel(self, warp: ExponentialScaleWarp, points: FloatArray) -> _Tuned | None:
+        # The kernel, the report and the start through the warp of a funnel, or None.
+        warped = self.warped(warp, warp.shifts, points)
+        if warped is not None:
+            self.notes.append(f"found {warp!r} from gradient probes at {len(points)} draws")
+        return warped
+
+    def _companion(self, warp: ExponentialScaleWarp, points: FloatArray) -> _Tuned | None:
+        # The same for use beside the modes, which serve without it: the user's function can
+        # raise, or return NaN, where the warp's chains go.
+        try:
+            return self._funnel(warp, points)
+        except (ValueError, ArithmeticError) as error:
+            self.fallbacks.append(f"found {warp!r}, through which {type(error).__name__}: {error}")
+            return None
+
     def _noted(
         self,
-        plan: tuple[Kernel, TuningReport | None, Distribution, str] | None,
+        plan: _Plan | None,
         warp: Warp | None,
         reason: str,
-    ) -> tuple[Kernel, TuningReport | None, Distribution, str] | None:
+    ) -> _Plan | None:
         # The plan through a Laplace block warp, or None, after a note of which.
         if plan is None:
             unusable = "" if warp is None else "it cannot be used: "
             self.notes.append(f"no Laplace block warp: {unusable}{reason}")
             return None
         self.notes.append(f"found {warp!r}: {reason}")
-        # The warp needs no mode, so its search's not finding one is no cause for a warning.
-        for found_none in self.modeless:
-            self.fallbacks.remove(found_none)
-            self.notes.append(found_none)
         return plan
 
-    def after_warm_up(
-        self, starts: FloatArray, detect_warps: bool
-    ) -> tuple[Kernel, TuningReport | None, Distribution, str] | None:
-        # The strategy where the starts showed neither a warp nor a mode: a warm-up of
+    def after_warm_up(self, starts: FloatArray, detect_warps: bool) -> _Plan | None:
+        # The strategy where no warp was found and no mode whose Gaussian fits: a warm-up of
         # Hamiltonian chains goes toward the target's bulk, and a Laplace block warp is looked
         # for there. Without one, more such chains fit a kernel from its last states. A warp that
         # fits well is used even if that kernel's pairs meet soon: they can where it hardly visits
@@ -295,7 +355,7 @@ class _Choice:
         log_probs: FloatArray,
         generator: np.random.Generator,
         careful: Callable[[], tuple[Kernel, str, TuningReport]],
-    ) -> tuple[Kernel, TuningReport | None, Distribution, str] | None:
+    ) -> _Plan | None:
         # The strategy of a Laplace block found from the states of a warm-up and their
         # log-densities, or None. careful gives a kernel without one.
         late = -len(states) // 4
@@ -356,7 +416,7 @@ class _Choice:
         fit: _Fit,
         points: FloatArray,
         generator: np.random.Generator,
-    ) -> tuple[Kernel, TuningReport | None, Distribution, str] | None:
+    ) -> _Plan | None:
         # The strategy through a Laplace block warp. Of N(0, I), which a good fit pulls the
         # target back to, and a wider Student-t, the independence proposal is the one that the
         # target accepts more often: in many dimensions the t is far off. Where the block is not
@@ -570,7 +630,7 @@ class _Choice:
         weights: tuple[float, float] = WARPED_WEIGHTS,
         starts: FloatArray | None = None,
         beside: Kernel | None = None,
-    ) -> tuple[Kernel, TuningReport | None, Distribution] | None:
+    ) -> _Tuned | None:
         # The warped strategy: the kernel through the warp, tuned from a Gaussian in u about
         # center mapped to x, its report, and the start of warmup draws; None, with the
         # fallback recorded, when the warp cannot be used. With cov, the pullback's

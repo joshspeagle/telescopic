@@ -33,11 +33,10 @@ censored pair as meeting at `max_iter` + 1.
 | `names`, `ndim` | the parameter names and the dimension $d$ |
 | `measure` | the replicates' {term}`signed measures <signed measure>` |
 | `index`, `meeting_times`, `costs` | for every replicate, censored ones included: its index, its {term}`meeting time` (`inf` if censored) and its kernel applications |
-| `n_log_prob`, `n_grad`, `wall_time` | the evaluations of the log-density and of its gradient, and the seconds, of the replicates, without tuning, the {term}`meeting-time pilot`, the [checks of the gradient](../guide/log-density.md#checking-the-gradient), the 20 evaluations by which a [continued run](../guide/save-load-merge.md#continuing-a-run) recognizes its target, and the evaluations of the control variates at the atoms |
+| `n_log_prob`, `n_grad`, `wall_time` | the evaluations of the log-density and of its gradient, and the seconds, of the replicates, without tuning, the {term}`meeting-time pilot`, the 20 evaluations by which a [continued run](../guide/save-load-merge.md#continuing-a-run) recognizes its target, and the evaluations of the control variates at the atoms |
 | `n_grad_zeroed` | the gradients of the replicates taken as 0 because they were not finite where the log-density is; where it is positive, the estimates take no control variates |
 | `n_outside_support` | the log-densities of the replicates that were `-inf`, at the starts and the proposals, or [a finite penalty in its place](../guide/log-density.md#special-values); where it is positive, the estimates take no control variates |
 | `configuration` | what the run used and who chose it, in words, a {class}`telescopic.Configuration` ([The configuration](#the-configuration)) |
-| `line_check` | what the check of the gradient along lines found before the run, a {class}`telescopic.diagnostics.LineCheck`, `None` where it did not run, as with too few replicates for control variates ([Control variates](../guide/estimates.md#control-variates)) |
 | `kernel`, `initial` | the frozen kernel and the initial distribution |
 | `tuning`, `pilot` | the report of the tuning chains, and the meeting times of the lag-1 pilot pairs that chose `k`; `None` when not run. The report's `marginal`, when set, is the reference marginal of one coordinate that the [`marginal` warning](warnings.md#a-missed-reference-marginal-marginal) checks the run against |
 | `seed` | the root `numpy.random.SeedSequence`, which reproduces the run |
@@ -129,11 +128,9 @@ result.configuration
   ([Settings](../guide/settings.md)). In brackets stands whether each was given, tuned on
   pilot pairs, derived from `k`, or left at its default.
 - `gradient`: where the gradient came from, passed or
-  [from JAX or torch](../guide/log-density.md#automatic-gradients), or why there is none, and what each of
-  [its checks](../guide/log-density.md#checking-the-gradient) covered and found. "No jump and no
-  error found along 128 lines" is a statement about those lines. A jump elsewhere is possible.
-  The ends of the lines are states of 64 chains that the check runs for `k` steps and more.
-  With too few replicates for control variates it says that the lines were not checked.
+  [from JAX or torch](../guide/log-density.md#automatic-gradients), or why there is none. telescopic
+  does not check that it is right
+  ([Checking the gradient](../guide/log-density.md#checking-the-gradient)).
 - `kernel`: the kernel as run, with its {term}`warp` if it has one. Floats show to 4
   significant figures, and `result.kernel` keeps every digit.
 - `auto`: for a kernel that the automatic mode chose, its strategy and its notes, which name
@@ -145,14 +142,12 @@ result.configuration
   With control variates it gives the factors by which they divide the plain standard errors of
   the means, from the smallest over the coordinates to the largest. Where they increase one, it
   gives the largest increase, in percent, and the largest factor. The smaller standard errors
-  rest on the density having no jump, which the check supports and cannot prove. With `keep`
+  assume a density without a jump and a right gradient, which nothing checks. With `keep`
   it says that `mean` and `summary` take none, and what `estimate` does.
 
 `sampler.configuration` gives the same before the first replicate, once
 {meth}`~telescopic.CoupledSampler.plan` or a run has fixed the settings, and `None` until then.
-A resumed or merged run keeps the choices and the versions of the run that began it. Its
-gradient and estimates entries follow the check of the part that found a jump or an error,
-or say that one part checked no gradient. After `resume` with `grad=False`, the estimates
+A resumed or merged run keeps the choices and the versions of the run that began it. After `resume` with `grad=False`, the estimates
 entry says that one part had no gradient. A file of version 0.5.0 or earlier does not hold
 them. Its gradient is "not recorded", and nothing stands in brackets after the settings.
 

@@ -100,8 +100,7 @@ def log_prob(x):
 init = telescopic.initial.Normal(np.zeros(2), np.eye(2))
 result = telescopic.sample(log_prob, init)
 print(result.configuration["gradient"])
-# from JAX; no error found at 8 draws; no jump and no error found along 128 lines between
-# states of 64 chains after k steps
+# from JAX
 ```
 
 - **What `log_prob` must do.** It must return the library's array itself. A `float(...)`,
@@ -119,9 +118,9 @@ print(result.configuration["gradient"])
 - **Pools.** JAX can crash or hang in a forked process, so no gradient is taken for JAX code on
   a pool whose workers may be forks ([Parallel runs](parallel.md#pickling-and-the-main-guard)).
 - **What is checked.** The differentiated function must give the values of `log_prob` at 8 draws
-  of the initial distribution and a finite gradient at 64. Then the
-  [checks of the gradient](#checking-the-gradient) run as for a gradient of your own, since
-  `stop_gradient`, `detach` or a rule of your own can make it wrong.
+  of the initial distribution and a finite gradient at 64. Nothing
+  checks that the gradient is right. `stop_gradient`, `detach` or a rule of your own can make it
+  wrong ([Checking the gradient](#checking-the-gradient)).
 - **When there is none.** Where any of this fails, the run has no gradient, without a warning.
   [`result.configuration`](../reference/result-fields.md#the-configuration) and the summary say so
   and why.
@@ -284,200 +283,85 @@ the {term}`couplings <coupling>`.
 
 ## Checking the gradient
 
-The chains of MALA and HMC keep the right target with a wrong gradient, since their
-Metropolis tests correct any drift. Their pairs can take hundreds of times longer to meet,
-and the [control variates](estimates.md#control-variates) that the estimates take by default
-would be biased. Two checks look for a wrong gradient.
+telescopic takes the log-density and the gradient as you give them, and does not test them
+before a run. A test at a few points would cost evaluations in every run, and could not show
+that they are right elsewhere.
 
-The first is about the chains. When {class}`telescopic.CoupledSampler` or {func}`telescopic.sample`
-is built with a gradient, passed or [automatic](#automatic-gradients), and a kernel that evaluates it, MALA, HMC, a mixture with one of
-them or the automatic mode, it compares the gradient with differences of `log_prob` before tuning. At each of 8 draws
-$x$ of the initial distribution, along the direction $u$ between two further draws, it
-compares the change of $\log\pi$ that `grad` predicts, $\nabla\log\pi(x)\cdot u$, with
-central differences of `log_prob` at steps $hu$, where $h = \epsilon^{1/3}$ for the
-epsilon $\epsilon$ of the values `log_prob` returns. A line disagrees when the gap
-between the two exceeds 10 times the estimated error of the comparison: the truncation
-of the differences, from a second difference at steps $2hu$, and the rounding of
-`log_prob` and of `grad`. It costs 40 evaluations of `log_prob` and 8 of `grad` at any
-dimension, and 8 more of each when `grad` returns float32 values, and again when
-`log_prob` does; a `log_prob` whose values narrow to float32 only after the first draw
-costs a second sweep at float32. It draws 48 points of the initial distribution, in two
-passes of 24, from a random stream of its own. A sampler built with `log_prob_and_grad` compares its
-gradient with differences of its own values, which are those the chains use, and does
-not call `log_prob`; its warnings then name the gradient and the log-density of
-`log_prob_and_grad`. An automatic gradient is checked in the same way, and its warnings name the
-library. The check evaluates `log_prob_and_grad` at most at the points where a
-check of `log_prob` and `grad` returning the same dtypes evaluates `log_prob`: 40 for
-float64 values, and for narrower ones sometimes fewer, since it reads the gradient's
-dtype at draws of zero density too. The exception is a gradient narrower than float64
-only where the value is `-inf`, which the check of two functions never sees: the
-combined check then evaluates a few more points and compares with a wider tolerance.
+:::{warning}
+**A wrong gradient or a jump in the density can give a wrong estimate with a tiny error bar, and
+without a warning.** With a gradient and enough replicates, the estimates take
+[control variates](estimates.md#control-variates) by default, which assume both a right gradient
+and a density without a jump. On a standard normal density whose gradient is off by 0.01, they
+give a mean of 0.01 with an error bar of 0. `control_variates=False` gives the plain
+estimate, which needs neither.
+:::
 
-The second decides about the control variates, and runs with any kernel once tuning and the
-pilot have finished, before the replicates. It runs 64 chains alone from the initial
-distribution, on random streams of their own, and joins the states of each at four times from
-step `k` on to those of another chain. By step `k` the chains have reached the target, whether
-the pilot chose `k` or you gave it. Along each of these 128 lines it
-compares the change of the log-density with the integral of the gradient. It sees the jumps
-of the density as well as errors of the gradient, and allows kinks. Where a line disagrees,
-the estimates of the result are plain, and the summary says why. It does not warn, since
-the plain estimates are unbiased all the same. `sampler.line_check` and `result.line_check`
-hold what it found, as a {class}`telescopic.diagnostics.LineCheck`:
+The chains themselves do not rest on the gradient. MALA and HMC keep the right target with a wrong
+one, since their Metropolis tests correct any drift, but their pairs can take hundreds of times
+longer to meet.
+
+Common causes of a wrong gradient are a wrong sign, a factor left out, a term that only one of
+`log_prob` and `grad` holds, such as the prior, and a `stop_gradient` or `detach` in code that
+JAX or torch differentiates. With a `log_prob_and_grad` whose
+value is not that of `log_prob`, MALA and HMC target the density of that value, and the random walk
+that of `log_prob`. A jump comes from a hard cut, a table without
+interpolation, or a prior that ends at a positive value. Declare such an end
+with `lower` and `upper` ([Declared bounds](#declared-bounds)). A kink, as at the center of a
+Laplace density, is allowed.
+
+Compare a gradient that you wrote by hand with differences of the log-density before the first
+run, at points spread as the target is:
 
 ```{code-cell} python
-target = telescopic.examples.gaussian(2)
-right = telescopic.sample(target.log_prob, target.initial, grad=target.grad, vectorize=True, rng=0)
-shifted = telescopic.sample(
-    target.log_prob,
-    target.initial,
-    grad=lambda x: target.grad(x) + 0.01,
-    kernel="rwmh",
-    vectorize=True,
-    rng=0,
-)
-for result in (right, shifted):
-    check = result.line_check
-    print(check.n_lines, check.n_failed, check.n_evaluations, result.configuration["estimates"])
-```
-
-```{code-cell} python
-:tags: [remove-cell]
-
-# The claims of the text around: the figures of the first line, and that the second fails.
-assert (right.line_check.n_evaluations, right.line_check.reason) == (1664, "")
-assert shifted.line_check.n_failed == 32
-```
-
-The check costs evaluations of the log-density and its gradient, which no run counts, in two
-parts:
-
-- **The chains** take about $2k$ steps each. With the default settings that is 13% to 21% of
-  the evaluations of a run of 100 replicates, on the 14 synthetic problems of the
-  [test suite](test-suite.md) at four seeds, and a smaller share of a longer run. It can be as
-  much as the whole run where you give a large `k` and an `m` close to it. The chains run on
-  the `pool`.
-- **The lines** take 1,664 evaluations on a Gaussian target, where the gradient is linear along
-  a line. They take more where the gradient curves, and most where it jumps. The range was
-  1,664 to 15,000 on 12 of these problems, which is 5% to 190% of the evaluations of the run of
-  100 replicates. It was 23,000 to 27,000 on the banana and 4,000 to 107,000 on the supernova
-  model, up to 8 and 20 times those of the run. The check compares 32 lines at a time, one
-  group after another, and stops after a group that decides against the control variates. It
-  evaluates them in the calling process, with a `pool` too.
-
-Where one evaluation of the log-density and its gradient takes 10 ms, 1,664 of them one at a
-time take 17 seconds. `check_grad=False` skips the check of a slow density, and its estimates
-are then plain.
-
-A run is the same with and without the checks. A run that holds fewer than the
-$\max(10d, 40)$ replicates that control variates need skips the check along lines, since its
-estimates are plain in any case. The first later call of `run` that reaches this number does the
-check before its new replicates, also after `resume`. A call with `start` or `checkpoint`, and
-{meth}`~telescopic.CoupledSampler.plan`, do it at once, since other calls can add replicates. A
-run that is continued checks its gradient again along the same lines, since the gradient can have
-changed, and its estimates take control variates only where both checks passed.
-
-A gradient with its sign wrong warns before any pair runs, with the size of the
-disagreement:
-
-```{code-cell} python
-:tags: [wrap-output]
-
-import warnings
+from scipy.optimize import approx_fprime
 
 
 def log_prob_gaussian(x):
-    return -0.5 * np.sum((x - 1.0) ** 2, axis=-1)
+    return -0.5 * np.sum((x - 1.0) ** 2)
 
 
 def grad_wrong_sign(x):
     return x - 1.0
 
 
-init = telescopic.initial.Normal(np.zeros(5), 4 * np.eye(5))
-with warnings.catch_warnings(record=True) as caught:
-    warnings.simplefilter("always")
-    sampler = telescopic.CoupledSampler(
-        log_prob_gaussian, init, grad=grad_wrong_sign, vectorize=True, kernel="mala", rng=0
-    )
-print(caught[0].message)
+for x in np.random.default_rng(0).normal(1.0, 1.0, size=(3, 2)):
+    print(grad_wrong_sign(x), approx_fprime(x, log_prob_gaussian, 1e-6))
 ```
 
-The warning is an `InputWarning`. The sizes are in nats along $u$, which spans the
-spread of the initial distribution. The sampler keeps what the check compared, as a
-{class}`telescopic.diagnostics.GradientCheck`, in `sampler.gradient_check`: the gap,
-the tolerance and the predicted change of each line, the draw it starts from, and the
-ratio of gap to tolerance. The check warns when a gap exceeds its tolerance, and here
-each of the 8 lines does:
+The estimates of a run do not show a small error. Here the gradient is off by 0.01 in each
+coordinate:
 
 ```{code-cell} python
-check = sampler.gradient_check
-print(f"{len(check.gap)} lines, the smallest ratio {check.ratio.min():.3g}")
+target = telescopic.examples.gaussian(2)
+shifted = telescopic.sample(
+    target.log_prob,
+    target.initial,
+    grad=lambda x: target.grad(x) + 0.01,
+    vectorize=True,
+    rng=0,
+)
+print("default:", shifted.mean())
+print("plain:  ", shifted.mean(control_variates=False))
 ```
 
-`check_grad=False` turns both checks off. `gradient_check` and `line_check` are then `None`,
-and the estimates are plain by default. A check
-that could compare no line warns too, since it leaves the gradient unchecked: every draw has
-zero density or a gradient that is not finite, or every line reaches zero density, as
-from a start on a boundary of the support, or takes steps that round away in the dtype
-of `log_prob`, as from a float32 `log_prob` and a start whose spread is tiny beside its
-distance from 0. An error raised inside the check, by the functions it evaluates or
-about what they return, is raised as it is, with a note that it was raised in the
-gradient check, which evaluates them at draws of the initial distribution when the
-sampler is built.
+```{code-cell} python
+:tags: [remove-cell]
 
-A warning means that the gradient is not the derivative of the log-density as computed, along the
-spread of the initial distribution, by more than the check can attribute to rounding:
-at least $10 \times 64\,\epsilon\,|\log\pi| / h = 640\,\epsilon^{2/3}|\log\pi|$ nats,
-which is $2\times10^{-8}\,|\log\pi|$ with float64 values and
-$1.5\times10^{-2}\,|\log\pi|$ with float32 ones. It does not mean that the gradient
-slows the chains. The rates below come from a test whose criteria were fixed before it
-ran, with MALA pairs measuring how much a wrong gradient slows meeting, and from an
-independent attempt to refute it:
+# The claim of the next paragraph, whose gradient shifts the mean.
+adjusted, plain = shifted.mean(), shifted.mean(control_variates=False)
+assert np.all(adjusted.standard_error < 1e-10) and np.all(np.abs(adjusted.value) > 1e-3)
+assert np.all(np.abs(plain.value) < 4 * plain.standard_error)
+```
 
-- **Exact gradients of smooth code stay quiet.** On 109 targets whose `grad` is the exact
-  derivative of `log_prob`, 300 draws of the check each, it never warned: Gaussians
-  with scales from $10^{-8}$ to $10^{8}$ and conditioning to $10^{12}$, heavy tails,
-  kinks such as a Laplace density in 10,000 dimensions, tables, and float32 values. The
-  largest ratio was 0.39.
-- **Wrong gradients warn.** Of 49 wrong gradients that slowed the meeting of MALA pairs
-  by a factor of 2 or more, it warned in every check on 46: wrong signs, factors of 2,
-  terms left out, and one wrong coordinate among 10,000. The other 3 started much
-  tighter than the target in the wrong coordinate (below).
-- **Gradients that are approximate by design warn too:** the exact gradient of a
-  log-density computed by an iterative solver at a relative tolerance of $10^{-3}$ or
-  $10^{-5}$, a gradient 1.005 times too large, a logistic regression's gradient without
-  its prior (300 of 300 each); a gradient computed in float32 and returned as float64
-  (195 to 200 of 200 on seven of ten targets, 30 of 200 on one more, none on the other
-  two); forward differences as `grad` (194 to 200 of 200 on three of four targets, none
-  of 50 on the fourth); a log-density from an adaptive ODE solver at a tolerance of
-  $10^{-6}$ with the gradient of the exact solution (100 of 100). The solver, the factor
-  1.005, the missing prior and the float32 gradient, on the two targets where it was
-  measured, slowed the meeting of MALA pairs by no measurable amount; for forward
-  differences and the ODE solver that was not measured. Such a gradient warns once per
-  sampler; pass `check_grad=False` once its accuracy is known to be enough for the chains.
-  The estimates are then plain by default, as they are after the second check, which such
-  a gradient fails.
-- **A correct gradient can warn on a strongly periodic or finely tabulated
-  log-density** from a wide start: with $10^5$ periods per unit across a start of
-  standard deviation 1, 48 of 200 checks warned, with $10^6$, all 200; a
-  piecewise-linear table with knots $10^{-5}$ apart, from a start of standard deviation
-  2, warned 143 times in 200.
-- **Silence is weak evidence.** The check compares at 8 draws where the chains start. It
-  saw nothing in 200 checks each of a wrong-sign gradient from a start at the mode, of a
-  gradient wrong only away from a small ball of starts, of a `log_prob` offset by
-  $-10^{10}$, and, with float32 values of `log_prob` and one coordinate's sign wrong, it
-  warned in 196 of 200 checks in 200 dimensions, 37 of 200 in 1,000 and none of 100 in
-  10,000. A start much tighter than the target in the wrong coordinate also weakens it:
-  100 times tighter in 10,000 dimensions, it warned in 518 of 1,000 checks.
+The true mean is 0. The default estimate is off by 0.019, which is 0.01 times the sum of a row of the
+covariance, with an error bar at rounding. The plain estimate covers 0, and its error bar is as large
+as that shift, so comparing the two would not show it either. Only the differences above do.
 
-The rates of the first two items, of the solver, the factor 1.005 and the missing prior,
-and of the start 100 times tighter come from the test fixed in advance, run with its own
-code, which the package's check reproduces line for line; the others were measured with
-the package's check.
-
-Setup of these runs: telescopic at commit 3029130 (7b2c992 for the test fixed in
-advance), Python 3.13.18, NumPy 2.5.4 and SciPy 1.18.1, `OMP_NUM_THREADS=1`, on an Intel
-Xeon processor at 2.10 GHz with 4 logical cores.
+A run does report what it meets. It takes a gradient that is not finite as 0, with a warning, and its
+estimates are then plain. They are also plain after a log-density of `-inf`, since the density may
+then end at a positive value. Where the control variates do not average to 0 within their noise, as
+with a large error of the gradient or a large jump, the estimates warn and leave out the
+adjustment that failed. An error small beside that noise passes unseen, as the one above does.
 
 ## Constrained parameters
 

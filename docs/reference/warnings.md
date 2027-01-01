@@ -236,6 +236,16 @@ Tuning also emits these, a `ConvergenceWarning` each, which
   $\exp(-x^4)$ with a small quadratic term. The proposals there are almost never accepted,
   so the run can miss the mass of that mode. **Remedy:** a kernel and an initial distribution
   that cover it, such as `Independence` with a mixture of your own.
+- **A funnel's neck was found and no warp is used.** The automatic mode dropped a mode of
+  extreme curvature in a funnel's neck and runs without a warp, as with
+  `Auto(detect_warps=False)`, with modes given, or where the warp
+  cannot be used. Its chains can miss the neck's mass. **Remedy:** let it look for warps, or
+  give a {class}`~telescopic.warps.Pullback` of your own.
+- **Most optimizations ended at no mode.** The automatic mode relies on the modes that it found,
+  and more than half of the optimizations that looked for them ended at a point that is not a mode,
+  away from all of them, as in the neck of a funnel. A part of the target may be missing. Where a warp
+  or a warm-up serves in place of the modes, or fewer ended so, a note says it. **Remedy:** the
+  modes that you know, as `Auto(modes=...)`, or the same estimate from another kernel.
 - **A step size that collapsed.** The step size of MALA or HMC ended below 0.05 of the one
   that its tuning started from. HMC rejects a whole trajectory that crosses the edge of
   the support, so at an undeclared edge its step falls until few trajectories reach it,
@@ -361,9 +371,7 @@ detector refusing a warp for the mass beyond its checked grid
 {class}`telescopic.InputWarning <telescopic.warnings.InputWarning>` says that an input is
 legal but questionable: replicates or pilot pairs whose initial draws have zero target
 density, gradients taken as 0 because they were not finite where the log-density is
-([Special values](../guide/log-density.md#special-values)), a gradient that disagrees with differences of
-the log-density when a sampler is built, or a check of it that could compare nothing
-([Checking the gradient](../guide/log-density.md#checking-the-gradient)), a run that, with its
+([Special values](../guide/log-density.md#special-values)), a run that, with its
 first estimates, would take more than 1 GB ([Settings](../guide/settings.md#memory-and-thinning)),
 a resumed result whose kernel, given or tuned again, or whose fitted initial
 distribution, differs from the result's
@@ -371,8 +379,7 @@ distribution, differs from the result's
 falling back from a strategy that failed
 ([The automatic mode](../guide/kernels.md#the-automatic-mode)), and control variates
 that cannot be used by {func}`~telescopic.control_variates.control_variate_estimate`,
-which returns the plain estimate, that it takes although the check of the gradient failed,
-that meet a gradient that is not finite at an atom,
+which returns the plain estimate, that meet a gradient that is not finite at an atom,
 or that leave some replicates unadjusted
 ([Control variates](../guide/estimates.md#control-variates)).
 Each warning points at the line of your code that called telescopic.

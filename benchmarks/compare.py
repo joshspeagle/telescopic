@@ -100,7 +100,6 @@ def compare_case(
                 vectorize=True,
                 kernel=HMC(cov=np.eye(case.ndim) if identity else None),
                 rng=tuning_seed,
-                check_grad=False,
             )
             with warnings.catch_warnings(record=True) as caught:
                 warnings.simplefilter("always", TelescopicWarning)

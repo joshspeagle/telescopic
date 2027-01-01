@@ -90,22 +90,17 @@ kernels correct for it, so the chains and the plain estimates keep the right tar
 the control variates do not. For a standard normal density whose gradient is that of
 $\mathcal N(0.01, 1)$, they move every replicate's mean to 0.01, with an error bar of 0.
 
-So a run with enough replicates for control variates first checks the gradient. It draws 128
-lines, each between states of two chains that it runs for `k` steps and more, and compares
-the change of the log-density along each with the integral of the gradient
-({class}`~telescopic.diagnostics.LineCheck`). Without a jump and with the right gradient the
-two agree on every line. Where they do not, the estimates are plain. They are also plain
-where the check cannot tell, as with so many kinks that the integral does not settle. A
-passed check shows that no jump and no error was found along these lines. It can miss a jump
-far out. One that cuts off 2% of the target's mass shows with probability 0.994, one that
-cuts off 1% with probability 0.92, and one that cuts off 0.1% with probability 0.23. A jump
-that it missed moves the estimate by a small amount, which the smaller error bar does not
-show. `control_variates=False` gives the plain estimate, whose error bar does not rest on
-the condition. The choice comes before the replicates and does not depend on them, which
-keeps the estimate unbiased where the density is positive everywhere
-([When the Stein terms have mean 0](../theory.md#when-the-stein-terms-have-mean-0)).
+:::{warning}
+telescopic does not check these conditions. It trusts the density and the gradient that it is
+given. Where one of them is wrong, the estimate can be off by far more than its error bar
+shows, and nothing may warn. `control_variates=False` gives the plain estimate, whose error bar
+does not rest on them ([Checking the gradient](../guide/log-density.md#checking-the-gradient)).
+:::
+
+The mathematics is in
+[When the Stein terms have mean 0](../theory.md#when-the-stein-terms-have-mean-0).
 
 [Control variates](../guide/estimates.md#control-variates) in the estimates guide shows
-when the estimates of a result take them, which is by default where this check passed and
-the replicates are enough, their warnings and the cases where the estimates are
+when the estimates of a result take them, which is by default where the run has a gradient
+and the replicates are enough, their warnings and the cases where the estimates are
 plain.
