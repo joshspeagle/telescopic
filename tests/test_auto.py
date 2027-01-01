@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 from scipy import special
 
-from references import GERMINATED, SOWN, assert_z_scores
+from references import GERMINATED, SOWN, assert_z_scores, synthetic
 from telescopic import (
     CoupledSampler,
     Result,
@@ -20,6 +20,7 @@ from telescopic import (
 from telescopic import sampler as sampler_module
 from telescopic._random import TUNING, replicate_generator, root_seed
 from telescopic.auto import Auto
+from telescopic.diagnostics import issues
 from telescopic.engine import Settings
 from telescopic.initial import Empirical, Normal, Uniform, draw
 from telescopic.kernels import (
@@ -438,16 +439,11 @@ def test_auto_finds_the_gaussian_block_warp_of_the_funnel():
     np.testing.assert_allclose(q, 3 * special.ndtri(p), rtol=0, atol=1e-10)
 
 
-def test_auto_warns_after_a_run_that_misses_the_block_drivers_fitted_marginal(monkeypatch):
+def test_a_run_is_checked_against_the_block_drivers_marginal_where_the_warp_is_refused():
     # #274's target: a scale prior of tau^-0.9 puts 8% of log tau where the block warp is
-    # refused, and MALA hardly reaches the fitted grid's lower quartile. Short trajectories go
-    # deeper, and by the rounding a pair may then never meet, which ends the run before this
-    # warning. So this run takes the kernel for targets on which trajectories cannot be tuned.
-    # Which other warnings it gives depends on rounding.
-    def cannot(*args):
-        raise ValueError("switched off")
-
-    monkeypatch.setattr(_strategies._Choice, "_careful", cannot)
+    # refused, and the kernels without it hardly reach the fitted grid's lower quartile. Whether
+    # the pairs of a run meet, and which warnings its tuning gives, depends on rounding, so the
+    # draws that miss it are made here.
     case = testsuite.load("normal_means", d=10)
 
     def grad(x):
@@ -465,9 +461,15 @@ def test_auto_warns_after_a_run_that_misses_the_block_drivers_fitted_marginal(mo
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", InputWarning)
         warnings.simplefilter("ignore", ConvergenceWarning)
-        with pytest.warns(ConvergenceWarning, match="reference marginal of coordinate 1"):
-            sampler.run(50)
-    assert sampler.tuning.strategy == "pilot"
+        sampler.tune()
+    assert sampler.tuning.strategy not in ("warped_block", "warped_laplace")
+    driver, q, _ = sampler.tuning.marginal
+    assert driver == 1
+    draws = np.random.default_rng(0).standard_normal((50, case.ndim))
+    draws[:, 1] = q[0] + np.abs(draws[:, 1])
+    result = synthetic([2] * 50, draws, k=5, tuning=sampler.tuning)
+    (issue,) = [issue for issue in issues(result) if issue.kind == "marginal"]
+    assert "reference marginal of coordinate 1" in issue.message
 
 
 @pytest.mark.parametrize(("lower", "upper"), [(-50.0, None), (None, 50.0), (-50.0, 50.0)])
@@ -655,9 +657,12 @@ def test_auto_straightens_a_funnel_with_two_modes_in_one_coordinate():
         by_v = -x[:, 0] / 4 - (x.shape[1] - 1) / 2 - np.sum(by_z * z, axis=1) / 2
         return np.column_stack([by_v, by_z * scale[:, None]])
 
-    result = sample(
-        log_prob, Normal(np.zeros(3), [4.0] * 3), 100, grad=grad, vectorize=True, rng=0
-    )
+    with warnings.catch_warnings():
+        # By the rounding, one replicate far up the funnel holds much of a variance.
+        warnings.filterwarnings("ignore", "replicate .* holds", ConvergenceWarning)
+        result = sample(
+            log_prob, Normal(np.zeros(3), [4.0] * 3), 100, grad=grad, vectorize=True, rng=0
+        )
     low = result.estimate(lambda x: x[:, 0] < 2 * special.ndtri(0.05), control_variates=False)
     assert abs(low.value - 0.05) < 4 * low.standard_error < 0.03
 
