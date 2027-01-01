@@ -4477,12 +4477,12 @@ Telescopic.IsReplicate.edist_integral_cappedEstimate_le.{u_1, u_2, u_3} {E : Typ
 Rests on: `Telescopic.IsCoupling`, `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.chainLaw`, `Telescopic.cappedEstimate`, `Telescopic.estimate`, `Telescopic.lagCount`, `Telescopic.lagDiff`, `Telescopic.meetingTime`, `Telescopic.pathX`, `Telescopic.pathY`
 
 ### `Telescopic.IsReplicate.abs_integral_dropped_sub_le`
-<!-- Telescopic.IsReplicate.abs_integral_dropped_sub_le | 5864023153163676339 | 17109474948837660814 -->
+<!-- Telescopic.IsReplicate.abs_integral_dropped_sub_le | 5864023153163676339 | 1838030397990637286 -->
 
-**The bias of the package's average with a cap.** Let the estimate have a finite variance, and
-let some pairs meet by the cap `c`. The mean of the estimate over the pairs that met by then differs
-from the mean over all pairs by at most the standard deviation of the estimate times the square root
-of `ℙ(τ > c) / ℙ(τ ≤ c)`.
+**The bias of the average over the pairs that met.** Let the estimate have a finite variance,
+and let some pairs meet by the cap `c`. The mean of the estimate over the pairs that met by then
+differs from the mean over all pairs by at most the standard deviation of the estimate times the
+square root of `ℙ(τ > c) / ℙ(τ ≤ c)`.
 
 ```lean
 Telescopic.IsReplicate.abs_integral_dropped_sub_le.{u_1, u_2} {E : Type u_1} {Ω : Type u_2} {L : ℕ} {W : ℕ → Ω → E × E}
@@ -4688,3 +4688,4390 @@ Telescopic.Example.exists_slow_chain (δ : ↑unitInterval) {Q : ProbabilityTheo
 ```
 
 Rests on: `Telescopic.IsCoupling`, `Telescopic.Example.flipChain`, `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.Example.coin`, `Telescopic.meetingTime`
+
+## Telescopic.Convergence.Meeting
+
+### `Telescopic.MeetsLocally`
+<!-- Telescopic.MeetsLocally | 17484180354818245482 | 4594430978824780984 -->
+
+**Chains can meet from most states.** For every `δ > 0` there are a measurable set `C` and an
+`ε > 0` such that `C` misses at most `δ` of the mass of `π`, and from any two different states in
+`C` one coupled step `Q` makes the chains equal with probability at least `ε`. Nothing is asked of
+equal states, of states outside `C`, or of how `ε` depends on `δ`.
+
+```lean
+Telescopic.MeetsLocally.{u_1} {E : Type u_1} [MeasurableSpace E] (Q : ProbabilityTheory.Kernel (E × E) (E × E))
+  (π : MeasureTheory.Measure E) : Prop :=
+  ∀ (δ : ENNReal),
+  δ ≠ (0 : ENNReal) →
+    ∃ C, MeasurableSet C ∧ π Cᶜ ≤ δ ∧ ∃ ε, ε ≠ (0 : ENNReal) ∧ ∀ x ∈ C, ∀ y ∈ C, x ≠ y → ε ≤ (Q (x, y)) {z | z.1 = z.2}
+```
+
+### `Telescopic.IsReplicate.tendsto_measure_lt_meetingTime`
+<!-- Telescopic.IsReplicate.tendsto_measure_lt_meetingTime | 3388357935046829389 | 11868116394925162272 -->
+
+**Pairs meet when the chain converges.** Suppose that the coupling moves each chain by `P`, that
+chains can meet from most states of `π` (`MeetsLocally`), and that the law of the chain from `π₀`
+converges to `π` in total variation. Then the probability that a pair has not met by time `t`
+converges to 0, for every lag, `L = 0` included. The two initial states may depend on each other.
+
+Proof: a pair is outside `C × C` with probability at most `2 δ` plus terms that vanish, so the
+probability `u` of not having met falls by at least `ε (u - 2 δ)` at each step in the limit. Its
+limit is therefore at most `2 δ`, for every `δ`.
+
+```lean
+Telescopic.IsReplicate.tendsto_measure_lt_meetingTime.{u_1, u_2} {E : Type u_1} [MeasurableSpace E] [MeasurableEq E]
+  {Ω : Type u_2} [MeasurableSpace Ω] {P : ProbabilityTheory.Kernel E E} {Q : ProbabilityTheory.Kernel (E × E) (E × E)}
+  {π₀ π : MeasureTheory.Measure E} {L : ℕ} {μ : MeasureTheory.Measure Ω} {W : ℕ → Ω → E × E}
+  [ProbabilityTheory.IsMarkovKernel P] [ProbabilityTheory.IsMarkovKernel Q] [MeasureTheory.IsProbabilityMeasure π₀]
+  (hQ : Telescopic.IsCoupling P Q) (hW : Telescopic.IsReplicate P Q π₀ L μ W) (hloc : Telescopic.MeetsLocally Q π)
+  (hlim :
+    Filter.Tendsto (fun t => Telescopic.variation (Telescopic.chainLaw π₀ P t) π) Filter.atTop (nhds (0 : ENNReal))) :
+  Filter.Tendsto (fun t => μ {ω | ↑t < Telescopic.meetingTime L W ω}) Filter.atTop (nhds (0 : ENNReal))
+```
+
+Rests on: `Telescopic.IsCoupling`, `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.MeetsLocally`, `Telescopic.variation`, `Telescopic.chainLaw`, `Telescopic.meetingTime`
+
+### `Telescopic.IsReplicate.ae_meetingTime_ne_top_of_variation`
+<!-- Telescopic.IsReplicate.ae_meetingTime_ne_top_of_variation | 2209799161751873656 | 11133593765839947898 -->
+
+**Pairs meet with probability 1** under the conditions of
+`IsReplicate.tendsto_measure_lt_meetingTime`.
+
+```lean
+Telescopic.IsReplicate.ae_meetingTime_ne_top_of_variation.{u_1, u_2} {E : Type u_1} [MeasurableSpace E] [MeasurableEq E]
+  {Ω : Type u_2} [MeasurableSpace Ω] {P : ProbabilityTheory.Kernel E E} {Q : ProbabilityTheory.Kernel (E × E) (E × E)}
+  {π₀ π : MeasureTheory.Measure E} {L : ℕ} {μ : MeasureTheory.Measure Ω} {W : ℕ → Ω → E × E}
+  [ProbabilityTheory.IsMarkovKernel P] [ProbabilityTheory.IsMarkovKernel Q] [MeasureTheory.IsProbabilityMeasure π₀]
+  (hQ : Telescopic.IsCoupling P Q) (hW : Telescopic.IsReplicate P Q π₀ L μ W) (hloc : Telescopic.MeetsLocally Q π)
+  (hlim :
+    Filter.Tendsto (fun t => Telescopic.variation (Telescopic.chainLaw π₀ P t) π) Filter.atTop (nhds (0 : ENNReal))) :
+  ∀ᵐ (ω : Ω) ∂μ, Telescopic.meetingTime L W ω ≠ ⊤
+```
+
+Rests on: `Telescopic.IsCoupling`, `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.MeetsLocally`, `Telescopic.variation`, `Telescopic.chainLaw`, `Telescopic.meetingTime`
+
+### `Telescopic.IsReplicate.tendsto_measure_lt_meetingTime_stationary`
+<!-- Telescopic.IsReplicate.tendsto_measure_lt_meetingTime_stationary | 8215698848582931375 | 8624878560617255102 -->
+
+**Two chains started from the target meet.** If `P` leaves the probability `π` invariant, the
+coupling moves each chain by `P` and chains can meet from most states of `π`, then two chains
+started from `π` and coupled without a lag meet with probability 1. The probability that they have
+not met by time `t` converges to 0, which is the hypothesis of
+`IsReplicate.tendsto_integral_chainLaw` and `IsReplicate.tendsto_chainLaw`.
+
+```lean
+Telescopic.IsReplicate.tendsto_measure_lt_meetingTime_stationary.{u_1, u_2} {E : Type u_1} [MeasurableSpace E]
+  [MeasurableEq E] {Ω : Type u_2} [MeasurableSpace Ω] {P : ProbabilityTheory.Kernel E E}
+  {Q : ProbabilityTheory.Kernel (E × E) (E × E)} {π : MeasureTheory.Measure E} {μ : MeasureTheory.Measure Ω}
+  {W : ℕ → Ω → E × E} [ProbabilityTheory.IsMarkovKernel P] [ProbabilityTheory.IsMarkovKernel Q]
+  [MeasureTheory.IsProbabilityMeasure π] (hQ : Telescopic.IsCoupling P Q)
+  (hW : Telescopic.IsReplicate P Q π (0 : ℕ) μ W) (hπ : π.bind ⇑P = π) (hloc : Telescopic.MeetsLocally Q π) :
+  Filter.Tendsto (fun t => μ {ω | ↑t < Telescopic.meetingTime (0 : ℕ) W ω}) Filter.atTop (nhds (0 : ENNReal))
+```
+
+Rests on: `Telescopic.IsCoupling`, `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.MeetsLocally`, `Telescopic.meetingTime`
+
+### `Telescopic.tendsto_variation_chainLaw`
+<!-- Telescopic.tendsto_variation_chainLaw | 348680228826980518 | 3719841190368275020 -->
+
+**The law of the chain converges in total variation.** Suppose that `P` leaves the probability
+`π` invariant, that a coupling that moves each chain by `P` can make chains meet from most states of
+`π` (`MeetsLocally`), and that the mass of the part of the law of the chain that is singular with
+respect to `π` converges to 0. Then the total variation distance from the law of the chain at time
+`t` to `π` converges to 0. No bound on the density of `π₀` is needed, and no rate is claimed.
+
+Proof: from some time on, the law of the chain is at most `K π` for a finite `K`, up to a part of
+mass at most `2 δ`. Start a second chain from `π`. The unmet pairs then have mass at most `2 δ` plus
+`K` times the probability that two chains started from `π` have not met, which vanishes.
+
+```lean
+Telescopic.tendsto_variation_chainLaw.{u_1} {E : Type u_1} [MeasurableSpace E] [MeasurableEq E]
+  {P : ProbabilityTheory.Kernel E E} {Q : ProbabilityTheory.Kernel (E × E) (E × E)} {π₀ π : MeasureTheory.Measure E}
+  [ProbabilityTheory.IsMarkovKernel P] [ProbabilityTheory.IsMarkovKernel Q] [MeasureTheory.IsProbabilityMeasure π₀]
+  [MeasureTheory.IsProbabilityMeasure π] (hQ : Telescopic.IsCoupling P Q) (hπ : π.bind ⇑P = π)
+  (hloc : Telescopic.MeetsLocally Q π)
+  (hsing :
+    Filter.Tendsto (fun t => ((Telescopic.chainLaw π₀ P t).singularPart π) Set.univ) Filter.atTop
+      (nhds (0 : ENNReal))) :
+  Filter.Tendsto (fun t => Telescopic.variation (Telescopic.chainLaw π₀ P t) π) Filter.atTop (nhds (0 : ENNReal))
+```
+
+Rests on: `Telescopic.IsCoupling`, `Telescopic.MeetsLocally`, `Telescopic.chainLaw`, `Telescopic.variation`
+
+### `Telescopic.tendsto_variation_chainLaw_iff`
+<!-- Telescopic.tendsto_variation_chainLaw_iff | 16830600658860416229 | 12969143760251383967 -->
+
+**Which starts converge.** Under the conditions of `tendsto_variation_chainLaw` on the kernel
+and the coupling, the law of the chain from `π₀` converges to `π` in total variation exactly when
+the mass of its part that is singular with respect to `π` converges to 0.
+
+```lean
+Telescopic.tendsto_variation_chainLaw_iff.{u_1} {E : Type u_1} [MeasurableSpace E] [MeasurableEq E]
+  {P : ProbabilityTheory.Kernel E E} {Q : ProbabilityTheory.Kernel (E × E) (E × E)} {π₀ π : MeasureTheory.Measure E}
+  [ProbabilityTheory.IsMarkovKernel P] [ProbabilityTheory.IsMarkovKernel Q] [MeasureTheory.IsProbabilityMeasure π₀]
+  [MeasureTheory.IsProbabilityMeasure π] (hQ : Telescopic.IsCoupling P Q) (hπ : π.bind ⇑P = π)
+  (hloc : Telescopic.MeetsLocally Q π) :
+  Filter.Tendsto (fun t => Telescopic.variation (Telescopic.chainLaw π₀ P t) π) Filter.atTop (nhds (0 : ENNReal)) ↔
+    Filter.Tendsto (fun t => ((Telescopic.chainLaw π₀ P t).singularPart π) Set.univ) Filter.atTop (nhds (0 : ENNReal))
+```
+
+Rests on: `Telescopic.IsCoupling`, `Telescopic.MeetsLocally`, `Telescopic.variation`, `Telescopic.chainLaw`
+
+### `Telescopic.tendsto_variation_chainLaw_of_ac`
+<!-- Telescopic.tendsto_variation_chainLaw_of_ac | 6657034243058220743 | 1815387903938367154 -->
+
+**Convergence from every start with a density.** Under the conditions of
+`tendsto_variation_chainLaw` on the kernel and the coupling, the law of the chain converges to `π`
+in total variation from every `π₀` that is absolutely continuous with respect to `π`. The density
+of `π₀` need not be bounded.
+
+```lean
+Telescopic.tendsto_variation_chainLaw_of_ac.{u_1} {E : Type u_1} [MeasurableSpace E] [MeasurableEq E]
+  {P : ProbabilityTheory.Kernel E E} {Q : ProbabilityTheory.Kernel (E × E) (E × E)} {π₀ π : MeasureTheory.Measure E}
+  [ProbabilityTheory.IsMarkovKernel P] [ProbabilityTheory.IsMarkovKernel Q] [MeasureTheory.IsProbabilityMeasure π₀]
+  [MeasureTheory.IsProbabilityMeasure π] (hQ : Telescopic.IsCoupling P Q) (hπ : π.bind ⇑P = π)
+  (hloc : Telescopic.MeetsLocally Q π) (hπ₀ : π₀.AbsolutelyContinuous π) :
+  Filter.Tendsto (fun t => Telescopic.variation (Telescopic.chainLaw π₀ P t) π) Filter.atTop (nhds (0 : ENNReal))
+```
+
+Rests on: `Telescopic.IsCoupling`, `Telescopic.MeetsLocally`, `Telescopic.variation`, `Telescopic.chainLaw`
+
+## Telescopic.Convergence.Start
+
+### `Telescopic.tendsto_singularPart_chainLaw`
+<!-- Telescopic.tendsto_singularPart_chainLaw | 6938447178086639734 | 4758878729125131744 -->
+
+**The part without a density vanishes.** Let `P` leave `π` invariant. Suppose that from `π₀`-
+almost every state, a step reaches a set of probability 0 under `π` only by staying in place, and
+that a state which has probability 0 under `π` is not absorbing. Then the mass of the part of the
+law of the chain that is singular with respect to `π` converges to 0. The conditions are only on the
+states where the chain starts.
+
+Proof: the singular part at time `t` is at most the law of the chains that have not moved in `t`
+steps, which has mass `∫ P(x, {x}) ^ t dπ₀(x)`.
+
+```lean
+Telescopic.tendsto_singularPart_chainLaw.{u_1} {E : Type u_1} [MeasurableSpace E] [MeasurableEq E]
+  {P : ProbabilityTheory.Kernel E E} [ProbabilityTheory.IsMarkovKernel P] {π₀ π : MeasureTheory.Measure E}
+  [MeasureTheory.IsFiniteMeasure π₀] (hπ : π.bind ⇑P = π)
+  (hac : ∀ (s : Set E), MeasurableSet s → π s = (0 : ENNReal) → ∀ᵐ (x : E) ∂π₀, (P x) (s \ {x}) = (0 : ENNReal))
+  (hmove : ∀ᵐ (x : E) ∂π₀, π {x} = (0 : ENNReal) → (P x) {x} ≠ (1 : ENNReal)) :
+  Filter.Tendsto (fun t => ((Telescopic.chainLaw π₀ P t).singularPart π) Set.univ) Filter.atTop (nhds (0 : ENNReal))
+```
+
+Rests on: `Telescopic.chainLaw`
+
+### `Telescopic.tendsto_singularPart_of_escape`
+<!-- Telescopic.tendsto_singularPart_of_escape | 18277299231509099905 | 11369399841173828906 -->
+
+**When every step can leave a set of probability 0.** Let `P` leave the probability `π`
+invariant. Suppose that the chain starts in a set `A` that it never leaves, and that there is an
+`a > 0` such that from every state in `A`, and for every set `s` of probability 0 under `π`, one
+step ends outside `s` with probability at least `a`. Then the mass of the part of the law of the
+chain that is singular with respect to `π` converges to 0.
+
+Proof: a step from the part with a density keeps a density, so the singular part loses at least the
+share `a` of its mass in each step.
+
+```lean
+Telescopic.tendsto_singularPart_of_escape.{u_1} {E : Type u_1} [MeasurableSpace E] {P : ProbabilityTheory.Kernel E E}
+  [ProbabilityTheory.IsMarkovKernel P] {π₀ π : MeasureTheory.Measure E} [MeasureTheory.IsProbabilityMeasure π₀]
+  [MeasureTheory.IsProbabilityMeasure π] (hπ : π.bind ⇑P = π) {A : Set E} (hstart : ∀ᵐ (x : E) ∂π₀, x ∈ A)
+  (hA : MeasurableSet A) (hstay : ∀ x ∈ A, (P x) Aᶜ = (0 : ENNReal)) {a : ENNReal} (ha : a ≠ (0 : ENNReal))
+  (hesc : ∀ x ∈ A, ∀ (s : Set E), MeasurableSet s → π s = (0 : ENNReal) → a ≤ (P x) sᶜ) :
+  Filter.Tendsto (fun t => ((Telescopic.chainLaw π₀ P t).singularPart π) Set.univ) Filter.atTop (nhds (0 : ENNReal))
+```
+
+Rests on: `Telescopic.chainLaw`
+
+### `Telescopic.metropolis_moves`
+<!-- Telescopic.metropolis_moves | 17776546381924652897 | 15390187859422268095 -->
+
+The two conditions of `tendsto_singularPart_chainLaw` for a Metropolis kernel that proposes the
+next state itself. The proposal law `κ x` and the reference measure `m` have the same sets of
+measure 0, and the ratio `r (x, y)` is positive exactly where the target density `f` is. Then a step
+from `x` reaches a set of probability 0 under the target only by staying in place. If `x` itself has
+probability 0 under the target, and the target is not zero, the step moves with positive
+probability.
+
+```lean
+Telescopic.metropolis_moves.{u_1} {X : Type u_1} [MeasurableSpace X] [MeasurableEq X] {κ : ProbabilityTheory.Kernel X X}
+  [ProbabilityTheory.IsMarkovKernel κ] {m : MeasureTheory.Measure X} [MeasureTheory.SFinite m] {f : X → ENNReal}
+  (hf : Measurable f) (hf0 : ∫⁻ (y : X), f y ∂m ≠ (0 : ENNReal)) {r : X × X → ENNReal} (hr : Measurable r) {x : X}
+  (h1 : (κ x).AbsolutelyContinuous m) (h2 : m.AbsolutelyContinuous (κ x))
+  (hrf : ∀ (y : X), r (x, y) ≠ (0 : ENNReal) ↔ f y ≠ (0 : ENNReal)) :
+  (∀ (s : Set X),
+      MeasurableSet s →
+        (m.withDensity f) s = (0 : ENNReal) → ((Telescopic.metropolis κ Prod.snd r) x) (s \ {x}) = (0 : ENNReal)) ∧
+    ((m.withDensity f) {x} = (0 : ENNReal) → ((Telescopic.metropolis κ Prod.snd r) x) {x} ≠ (1 : ENNReal))
+```
+
+Rests on: `Telescopic.metropolis`, `Telescopic.moved`, `Telescopic.settle`
+
+## Telescopic.Convergence.Local
+
+### `Telescopic.setLIntegral_min_le_of_isMaximal`
+<!-- Telescopic.setLIntegral_min_le_of_isMaximal | 5524206372611111185 | 17526862271435609885 -->
+
+**Where the equal draws of a maximal coupling fall.** Let `γ` be a maximal coupling of two laws
+with densities `p` and `q` with respect to `m`. The two draws are equal and fall in `t` with
+probability at least the integral of `min(p, q)` over `t`.
+
+```lean
+Telescopic.setLIntegral_min_le_of_isMaximal.{u_2} {B : Type u_2} [MeasurableSpace B] [MeasurableEq B]
+  {γ : MeasureTheory.Measure (B × B)} [MeasureTheory.IsFiniteMeasure γ] {m : MeasureTheory.Measure B}
+  {p q : B → ENNReal} (hp : Measurable p) (hq : Measurable q)
+  (h1 : MeasureTheory.Measure.map Prod.fst γ = m.withDensity p)
+  (h2 : MeasureTheory.Measure.map Prod.snd γ = m.withDensity q) (hγ : Telescopic.IsMaximal γ) {t : Set B}
+  (ht : MeasurableSet t) : ∫⁻ (z : B) in t, min (p z) (q z) ∂m ≤ γ {z | z.1 = z.2 ∧ z.1 ∈ t}
+```
+
+Rests on: `Telescopic.IsMaximal`, `Telescopic.overlap`
+
+### `Telescopic.meetsLocally_coupledMetropolis`
+<!-- Telescopic.meetsLocally_coupledMetropolis | 9297416864741687823 | 10873474990207782852 -->
+
+**Metropolis steps can meet from most states.** The target has the density `f` with respect to
+`m` and a finite, positive mass. Both chains propose the next state itself, from the coupling `Γ`,
+and accept by the ratio `r` with one uniform. Suppose that for every `δ > 0` there are a set `C`,
+which misses at most `δ` of the target, and an `a > 0` such that for all `x` and `y` in `C`
+
+* the two proposals from `x` and `y` are equal and fall in `t` with probability at least `a m(t)`,
+  for every measurable part `t` of `C`, and
+* the ratio at a proposal `z` in `C` is at least `a f(z) / f(x)`.
+
+Then chains can meet from most states of the target.
+
+```lean
+Telescopic.meetsLocally_coupledMetropolis.{u_1} {X : Type u_1} [MeasurableSpace X] [MeasurableEq X]
+  {m : MeasureTheory.Measure X} {f : X → ENNReal} (hf : Measurable f) (hf0 : ∫⁻ (x : X), f x ∂m ≠ (0 : ENNReal))
+  (hf1 : ∫⁻ (x : X), f x ∂m ≠ ⊤) {Γ : ProbabilityTheory.Kernel (X × X) (X × X)} [ProbabilityTheory.IsSFiniteKernel Γ]
+  {r : X × X → ENNReal} (hr : Measurable r)
+  (h :
+    ∀ (δ : ENNReal),
+      δ ≠ (0 : ENNReal) →
+        ∃ C,
+          MeasurableSet C ∧
+            (m.withDensity f) Cᶜ ≤ δ ∧
+              ∃ a,
+                a ≠ (0 : ENNReal) ∧
+                  ∀ x ∈ C,
+                    ∀ y ∈ C,
+                      (∀ t ⊆ C, MeasurableSet t → a * m t ≤ (Γ (x, y)) {z | z.1 = z.2 ∧ z.1 ∈ t}) ∧
+                        ∀ z ∈ C, a * (f z / f x) ≤ r (x, z)) :
+  Telescopic.MeetsLocally (Telescopic.coupledMetropolis Γ Prod.snd r) (m.withDensity f)
+```
+
+Rests on: `Telescopic.MeetsLocally`, `Telescopic.coupledMetropolis`, `Telescopic.moved`, `Telescopic.sharedUniform`, `Telescopic.both`, `Telescopic.settle`
+
+### `Telescopic.MeetsLocally.family`
+<!-- Telescopic.MeetsLocally.family | 7310849942284923678 | 9004352643299893714 -->
+
+**One component of a mixture is enough.** Let a mixture of finitely or countably many kernels
+give both chains the same component `i`, chosen by the weights `γ`. If chains can meet from most
+states of `π` under the coupled step of one component with positive weight, they can do so
+under the mixture, whatever the other components do.
+
+```lean
+Telescopic.MeetsLocally.family.{u_1, u_3} {X : Type u_1} [MeasurableSpace X] [MeasurableEq X] {ι : Type u_3}
+  [Countable ι] [MeasurableSpace ι] [MeasurableSingletonClass ι] {γ : MeasureTheory.Measure ι} [MeasureTheory.SFinite γ]
+  {Q : ι → ProbabilityTheory.Kernel (X × X) (X × X)} {π : MeasureTheory.Measure X} {i : ι} (hi : γ {i} ≠ (0 : ENNReal))
+  (h : Telescopic.MeetsLocally (Q i) π) : Telescopic.MeetsLocally (Telescopic.mixture γ (Telescopic.family Q)) π
+```
+
+Rests on: `Telescopic.MeetsLocally`, `Telescopic.mixture`, `Telescopic.family`
+
+### `Telescopic.langevinResidual`
+<!-- Telescopic.langevinResidual | 6444046731756572001 | 17513090943469186447 -->
+
+The residual `z` with which the Langevin proposal from the state `x` is `y`, from the pair
+`e = (x, y)`: `B⁻¹ (y - x) - h(x) / 2`.
+
+```lean
+Telescopic.langevinResidual.{u_1} {E : Type u_1} [NormedAddCommGroup E] [InnerProductSpace ℝ E] (B : E ≃L[ℝ] E)
+  (h : E → E) (e : E × E) : E :=
+  B.symm (e.2 - e.1) - (1 / 2 : ℝ) • h e.1
+```
+
+### `Telescopic.langevinDensity`
+<!-- Telescopic.langevinDensity | 11389704574702010526 | 7871983965040566540 -->
+
+The density at `y` of the Langevin proposal from `x`, for the pair `e = (x, y)`. It is the
+standard Gaussian density at the residual, divided by the absolute value of the determinant of
+`B`.
+
+```lean
+Telescopic.langevinDensity.{u_1} {E : Type u_1} [NormedAddCommGroup E] [InnerProductSpace ℝ E] (B : E ≃L[ℝ] E)
+  (h : E → E) (e : E × E) : NNReal :=
+  |(LinearMap.det ↑↑B)⁻¹|.toNNReal * Telescopic.gaussianWeight (Telescopic.langevinResidual B h e)
+```
+
+Rests on: `Telescopic.gaussianWeight`, `Telescopic.langevinResidual`
+
+### `Telescopic.langevinMoveRatio`
+<!-- Telescopic.langevinMoveRatio | 11890694879159765108 | 7991560650456000219 -->
+
+The acceptance ratio of the Langevin step as a function of the state `x` and the proposal `y`,
+for the pair `e = (x, y)`.
+
+```lean
+Telescopic.langevinMoveRatio.{u_1} {E : Type u_1} [NormedAddCommGroup E] [InnerProductSpace ℝ E] (B : E ≃L[ℝ] E)
+  (h : E → E) (f : E → ENNReal) (e : E × E) : ENNReal :=
+  Telescopic.langevinRatio (↑B) h f (e.1, Telescopic.langevinResidual B h e)
+```
+
+Rests on: `Telescopic.langevinRatio`, `Telescopic.langevinProposal`, `Telescopic.langevinResidual`
+
+### `Telescopic.langevinProposal_eq_withDensity`
+<!-- Telescopic.langevinProposal_eq_withDensity | 8657286937151104573 | 2846725073863851013 -->
+
+The Langevin proposal from `x` has the density `langevinDensity` with respect to Lebesgue
+measure.
+
+```lean
+Telescopic.langevinProposal_eq_withDensity.{u_1} {E : Type u_1} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+  [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E] (B : E ≃L[ℝ] E) {h : E → E} (hh : Measurable h) (x : E) :
+  (Telescopic.moved (ProbabilityTheory.Kernel.const E (ProbabilityTheory.stdGaussian E))
+        (Telescopic.langevinProposal (↑B) h))
+      x =
+    MeasureTheory.volume.withDensity fun y => ↑(Telescopic.langevinDensity B h (x, y))
+```
+
+Rests on: `Telescopic.moved`, `Telescopic.langevinProposal`, `Telescopic.langevinDensity`, `Telescopic.gaussianWeight`, `Telescopic.langevinResidual`
+
+### `Telescopic.rejectionLangevin`
+<!-- Telescopic.rejectionLangevin | 17457095948246790394 | 16932924981679579469 -->
+
+The coupled Langevin step with the rejection coupling of the two proposals, for a cap `η ≤ 1`.
+`RandomWalk(coupling="maximal")` runs it with `h = 0` and `η = 1`. Both chains use one uniform to
+accept.
+
+```lean
+Telescopic.rejectionLangevin.{u_1} {E : Type u_1} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDimensional ℝ E]
+  [MeasurableSpace E] [BorelSpace E] (B : E ≃L[ℝ] E) {h : E → E} (hh : Measurable h) {η : NNReal}
+  (hη : η ≤ (1 : NNReal)) (f : E → ENNReal) : ProbabilityTheory.Kernel (E × E) (E × E) :=
+  have this := ⋯;
+Telescopic.coupledMetropolis (Telescopic.rejectionKernel ⋯ ⋯ hη) Prod.snd (Telescopic.langevinMoveRatio B h f)
+```
+
+Rests on: `Telescopic.moved`, `Telescopic.langevinProposal`, `Telescopic.coupledMetropolis`, `Telescopic.sharedUniform`, `Telescopic.both`, `Telescopic.settle`, `Telescopic.rejectionKernel`, `Telescopic.rejectionCoupling`, `Telescopic.rowPair`, `Telescopic.meetSet`, `Telescopic.firstHit`, `Telescopic.acceptSet`, `Telescopic.rowLaw`, `Telescopic.iid`, `Telescopic.langevinDensity`, `Telescopic.gaussianWeight`, `Telescopic.langevinResidual`, `Telescopic.langevinMoveRatio`, `Telescopic.langevinRatio`
+
+### `Telescopic.couples_rejectionLangevin`
+<!-- Telescopic.couples_rejectionLangevin | 5250031465538946314 | 17346051227911055579 -->
+
+Each chain of the coupled Langevin step with the rejection coupling moves by the single step,
+for every `η ≤ 1`. At `h = 0` this is the random walk with the maximal coupling of the code.
+
+```lean
+Telescopic.couples_rejectionLangevin.{u_1} {E : Type u_1} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+  [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E] (B : E ≃L[ℝ] E) {h : E → E} {f : E → ENNReal}
+  (hf : Measurable f) (hh : Measurable h) {η : NNReal} (hη : η ≤ (1 : NNReal)) :
+  Telescopic.Couples (Telescopic.langevin (↑B) h f) (Telescopic.rejectionLangevin B hh hη f)
+```
+
+Rests on: `Telescopic.Couples`, `Telescopic.langevin`, `Telescopic.metropolis`, `Telescopic.moved`, `Telescopic.settle`, `Telescopic.langevinProposal`, `Telescopic.langevinRatio`, `Telescopic.rejectionLangevin`, `Telescopic.coupledMetropolis`, `Telescopic.sharedUniform`, `Telescopic.both`, `Telescopic.rejectionKernel`, `Telescopic.rejectionCoupling`, `Telescopic.rowPair`, `Telescopic.meetSet`, `Telescopic.firstHit`, `Telescopic.acceptSet`, `Telescopic.rowLaw`, `Telescopic.iid`, `Telescopic.langevinDensity`, `Telescopic.gaussianWeight`, `Telescopic.langevinResidual`, `Telescopic.langevinMoveRatio`
+
+### `Telescopic.meetsLocally_langevin`
+<!-- Telescopic.meetsLocally_langevin | 7879746768423978897 | 17503033133819923944 -->
+
+**MALA, tamed MALA and the random walk can meet from most states.** The target has a
+measurable density `f` with a finite and positive integral, normalized or not. The drift `h` is any
+measurable function and `B` is invertible. The coupled step uses the reflection coupling of the
+proposals and one uniform.
+
+```lean
+Telescopic.meetsLocally_langevin.{u_1} {E : Type u_1} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+  [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E] (B : E ≃L[ℝ] E) {h : E → E} {f : E → ENNReal}
+  (hf : Measurable f) (h0 : ∫⁻ (x : E), f x ≠ (0 : ENNReal)) (h1 : ∫⁻ (x : E), f x ≠ ⊤) (hh : Measurable h) :
+  Telescopic.MeetsLocally (Telescopic.coupledLangevin h B f) (MeasureTheory.volume.withDensity f)
+```
+
+Rests on: `Telescopic.MeetsLocally`, `Telescopic.coupledLangevin`, `Telescopic.coupledMetropolis`, `Telescopic.moved`, `Telescopic.sharedUniform`, `Telescopic.both`, `Telescopic.settle`, `Telescopic.reflectionNoise`, `Telescopic.residual`, `Telescopic.meets`, `Telescopic.reflect`, `Telescopic.whitened`, `Telescopic.langevinProposal`, `Telescopic.langevinRatio`
+
+### `Telescopic.meetsLocally_rejectionLangevin`
+<!-- Telescopic.meetsLocally_rejectionLangevin | 566438357605946084 | 7433508394782445395 -->
+
+**The same with the rejection coupling,** for every cap `0 < η ≤ 1`. With `h = 0` and `η = 1`
+this is `RandomWalk(coupling="maximal")`.
+
+```lean
+Telescopic.meetsLocally_rejectionLangevin.{u_1} {E : Type u_1} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+  [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E] (B : E ≃L[ℝ] E) {h : E → E} {f : E → ENNReal}
+  (hf : Measurable f) (h0 : ∫⁻ (x : E), f x ≠ (0 : ENNReal)) (h1 : ∫⁻ (x : E), f x ≠ ⊤) (hh : Measurable h) {η : NNReal}
+  (hη0 : η ≠ (0 : NNReal)) (hη : η ≤ (1 : NNReal)) :
+  Telescopic.MeetsLocally (Telescopic.rejectionLangevin B hh hη f) (MeasureTheory.volume.withDensity f)
+```
+
+Rests on: `Telescopic.MeetsLocally`, `Telescopic.rejectionLangevin`, `Telescopic.moved`, `Telescopic.langevinProposal`, `Telescopic.coupledMetropolis`, `Telescopic.sharedUniform`, `Telescopic.both`, `Telescopic.settle`, `Telescopic.rejectionKernel`, `Telescopic.rejectionCoupling`, `Telescopic.rowPair`, `Telescopic.meetSet`, `Telescopic.firstHit`, `Telescopic.acceptSet`, `Telescopic.rowLaw`, `Telescopic.iid`, `Telescopic.langevinDensity`, `Telescopic.gaussianWeight`, `Telescopic.langevinResidual`, `Telescopic.langevinMoveRatio`, `Telescopic.langevinRatio`
+
+### `Telescopic.meetsLocally_hmc`
+<!-- Telescopic.meetsLocally_hmc | 2567410964627618823 | 10407639101231696251 -->
+
+**HMC can meet from most states,** through its random-walk step, which it takes with positive
+probability. Nothing is asked of the trajectories beyond measurability of the drift `g`. The target
+has a measurable density `f` with a finite and positive integral.
+
+```lean
+Telescopic.meetsLocally_hmc.{u_1} {E : Type u_1} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDimensional ℝ E]
+  [MeasurableSpace E] [BorelSpace E] (B : E ≃L[ℝ] E) {f : E → ENNReal} (C : E →L[ℝ] E) (g : E → E) (n : ℕ)
+  (hf : Measurable f) (h0 : ∫⁻ (x : E), f x ≠ (0 : ENNReal)) (h1 : ∫⁻ (x : E), f x ≠ ⊤) (ν : MeasureTheory.Measure ℝ)
+  {γ : MeasureTheory.Measure Bool} [MeasureTheory.SFinite γ] (hγ : γ {false} ≠ (0 : ENNReal)) :
+  Telescopic.MeetsLocally (Telescopic.coupledHmc C g f n B ν γ) (MeasureTheory.volume.withDensity f)
+```
+
+Rests on: `Telescopic.MeetsLocally`, `Telescopic.coupledHmc`, `Telescopic.mixture`, `Telescopic.family`, `Telescopic.coupledTrajectories`, `Telescopic.moved`, `Telescopic.trajectoryMap`, `Telescopic.settle`, `Telescopic.leap`, `Telescopic.leapRatio`, `Telescopic.coupledLangevin`, `Telescopic.coupledMetropolis`, `Telescopic.sharedUniform`, `Telescopic.both`, `Telescopic.reflectionNoise`, `Telescopic.residual`, `Telescopic.meets`, `Telescopic.reflect`, `Telescopic.whitened`, `Telescopic.langevinProposal`, `Telescopic.langevinRatio`
+
+### `Telescopic.meetsLocally_independence`
+<!-- Telescopic.meetsLocally_independence | 12686102919386052683 | 5248095021507034255 -->
+
+**The independence kernel can meet from most states.** It proposes from the law `ν` and accepts
+with the ratio of the weights `w`, which are measurable and have a finite and positive mean under
+`ν`. They can be unbounded. The target is `ν` weighted by `w`. The two chains share the
+proposal and the uniform.
+
+```lean
+Telescopic.meetsLocally_independence.{u_1} {X : Type u_1} [MeasurableSpace X] [MeasurableEq X]
+  {ν : MeasureTheory.Measure X} [MeasureTheory.IsProbabilityMeasure ν] {w : X → ENNReal} (hw : Measurable w)
+  (h0 : ∫⁻ (x : X), w x ∂ν ≠ (0 : ENNReal)) (h1 : ∫⁻ (x : X), w x ∂ν ≠ ⊤) :
+  Telescopic.MeetsLocally (Telescopic.sharedIndependence ν fun e => w e.2 / w e.1) (ν.withDensity w)
+```
+
+Rests on: `Telescopic.MeetsLocally`, `Telescopic.sharedIndependence`, `Telescopic.coupledMetropolis`, `Telescopic.moved`, `Telescopic.sharedUniform`, `Telescopic.both`, `Telescopic.settle`, `Telescopic.common`
+
+## Telescopic.Convergence.Reach
+
+### `Telescopic.normalized`
+<!-- Telescopic.normalized | 152103944551768959 | 9381678008362797782 -->
+
+The probability measure whose density with respect to `m` is `f` divided by its integral. It is
+the target of a run on the density `f`. When the integral is 0 or infinite it is not a probability
+measure.
+
+```lean
+Telescopic.normalized.{u_1} {X : Type u_1} [MeasurableSpace X] (m : MeasureTheory.Measure X) (f : X → ENNReal) :
+  MeasureTheory.Measure X :=
+  (∫⁻ (x : X), f x ∂m)⁻¹ • m.withDensity f
+```
+
+### `Telescopic.normalized_eq`
+<!-- Telescopic.normalized_eq | 7815615640278248320 | 11679010919882137354 -->
+
+When `f` already has the integral 1, the target is the measure with the density `f`.
+
+```lean
+Telescopic.normalized_eq.{u_1} {X : Type u_1} [MeasurableSpace X] {m : MeasureTheory.Measure X} {f : X → ENNReal}
+  (h : ∫⁻ (x : X), f x ∂m = (1 : ENNReal)) : Telescopic.normalized m f = m.withDensity f
+```
+
+Rests on: `Telescopic.normalized`
+
+### `Telescopic.normalized_const_mul`
+<!-- Telescopic.normalized_const_mul | 13740152591298758436 | 16166693540059362798 -->
+
+The target does not depend on the constant that normalizes the density.
+
+```lean
+Telescopic.normalized_const_mul.{u_1} {X : Type u_1} [MeasurableSpace X] {m : MeasureTheory.Measure X} {f : X → ENNReal}
+  (hf : Measurable f) {c : ENNReal} (hc : c ≠ (0 : ENNReal)) (hc' : c ≠ ⊤) :
+  (Telescopic.normalized m fun x => c * f x) = Telescopic.normalized m f
+```
+
+Rests on: `Telescopic.normalized`
+
+### `Telescopic.tendsto_variation_langevin`
+<!-- Telescopic.tendsto_variation_langevin | 5221865965269879142 | 2668760098617786298 -->
+
+**MALA, tamed MALA and the random walk converge from every start.** The target has a measurable
+density `f` that is finite at every point and has a finite and positive integral, normalized or not.
+The drift `h` is any measurable function and `B` is invertible. From every initial distribution, a
+single point included, the law of the chain converges to the normalized target in total
+variation. The start can have density 0 under the target.
+
+```lean
+Telescopic.tendsto_variation_langevin.{u_1} {E : Type u_1} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+  [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E] (B : E ≃L[ℝ] E) {h : E → E} {f : E → ENNReal}
+  {π₀ : MeasureTheory.Measure E} [MeasureTheory.IsProbabilityMeasure π₀] (hf : Measurable f) (hf' : ∀ (x : E), f x ≠ ⊤)
+  (h0 : ∫⁻ (x : E), f x ≠ (0 : ENNReal)) (h1 : ∫⁻ (x : E), f x ≠ ⊤) (hh : Measurable h) :
+  Filter.Tendsto
+    (fun t =>
+      Telescopic.variation (Telescopic.chainLaw π₀ (Telescopic.langevin (↑B) h f) t)
+        (Telescopic.normalized MeasureTheory.volume f))
+    Filter.atTop (nhds (0 : ENNReal))
+```
+
+Rests on: `Telescopic.variation`, `Telescopic.chainLaw`, `Telescopic.langevin`, `Telescopic.metropolis`, `Telescopic.moved`, `Telescopic.settle`, `Telescopic.langevinProposal`, `Telescopic.langevinRatio`, `Telescopic.normalized`
+
+### `Telescopic.tendsto_variation_hmc`
+<!-- Telescopic.tendsto_variation_hmc | 3196905699622210904 | 8907495024852825757 -->
+
+**HMC converges when the first trajectory ends in a law with a density.** The target is as in
+`tendsto_variation_langevin`, the random-walk step is taken with positive probability, and `g` is
+any measurable function. Suppose that for every set `s` of volume 0, from almost every state of the
+start and for almost every step size, a trajectory ends in `s` with probability 0. Then the law of
+the chain converges to the normalized target in total variation. The condition is only on the states
+where the chain starts, a single point for example. The factor `B` of the random walk is invertible.
+
+```lean
+Telescopic.tendsto_variation_hmc.{u_1} {E : Type u_1} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+  [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E] (B : E ≃L[ℝ] E) {g : E → E} {f : E → ENNReal}
+  {π₀ : MeasureTheory.Measure E} [MeasureTheory.IsProbabilityMeasure π₀] (C : E →L[ℝ] E) (n : ℕ)
+  (ν : MeasureTheory.Measure ℝ) [MeasureTheory.IsProbabilityMeasure ν] (γ : MeasureTheory.Measure Bool)
+  [MeasureTheory.IsProbabilityMeasure γ] (hf : Measurable f) (hf' : ∀ (x : E), f x ≠ ⊤)
+  (h0 : ∫⁻ (x : E), f x ≠ (0 : ENNReal)) (h1 : ∫⁻ (x : E), f x ≠ ⊤) (hg : Measurable g) (hγ : γ {false} ≠ (0 : ENNReal))
+  (hend :
+    ∀ (s : Set E),
+      MeasurableSet s →
+        MeasureTheory.volume s = (0 : ENNReal) →
+          ∀ᵐ (x : E) ∂π₀,
+            ∀ᵐ (ε : ℝ) ∂ν,
+              (ProbabilityTheory.stdGaussian E) {p | ((Telescopic.leap (ε • C) (ε • g))^[n] (x, p)).1 ∈ s} =
+                (0 : ENNReal)) :
+  Filter.Tendsto
+    (fun t =>
+      Telescopic.variation (Telescopic.chainLaw π₀ (Telescopic.hmc C g f n (↑B) ν γ) t)
+        (Telescopic.normalized MeasureTheory.volume f))
+    Filter.atTop (nhds (0 : ENNReal))
+```
+
+Rests on: `Telescopic.leap`, `Telescopic.variation`, `Telescopic.chainLaw`, `Telescopic.hmc`, `Telescopic.mixture`, `Telescopic.family`, `Telescopic.trajectories`, `Telescopic.moved`, `Telescopic.trajectoryMap`, `Telescopic.settle`, `Telescopic.leapRatio`, `Telescopic.randomWalk`, `Telescopic.metropolis`, `Telescopic.normalized`
+
+### `Telescopic.hmc_end_one`
+<!-- Telescopic.hmc_end_one | 12874094056779387914 | 9982448692565077571 -->
+
+**One leapfrog step always ends in a law with a density,** when the factor `C` is invertible and
+the step size is 0 with probability 0. The condition of `tendsto_variation_hmc` on the first
+trajectory then holds for `n = 1` from every start, a single point included.
+
+```lean
+Telescopic.hmc_end_one.{u_1} {E : Type u_1} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDimensional ℝ E]
+  [MeasurableSpace E] [BorelSpace E] {g : E → E} {π₀ : MeasureTheory.Measure E} (ν : MeasureTheory.Measure ℝ)
+  (C : E ≃L[ℝ] E) (hg : Measurable g) (hν : ν {(0 : ℝ)} = (0 : ENNReal)) (s : Set E) (hs : MeasurableSet s)
+  (hs0 : MeasureTheory.volume s = (0 : ENNReal)) :
+  ∀ᵐ (x : E) ∂π₀,
+    ∀ᵐ (ε : ℝ) ∂ν,
+      (ProbabilityTheory.stdGaussian E) {p | ((Telescopic.leap (ε • ↑C) (ε • g))^[(1 : ℕ)] (x, p)).1 ∈ s} =
+        (0 : ENNReal)
+```
+
+Rests on: `Telescopic.leap`
+
+### `Telescopic.invariant_independence`
+<!-- Telescopic.invariant_independence | 5184248583219348826 | 5507561523884689835 -->
+
+The independence kernel that proposes from `ν` and accepts with the ratio of the weights `w`
+leaves `ν` weighted by `w` invariant, when `w` is measurable and has a finite mean under `ν`. The
+weights can be infinite on a set of probability 0.
+
+```lean
+Telescopic.invariant_independence.{u_1} {X : Type u_1} [MeasurableSpace X] {ν : MeasureTheory.Measure X}
+  [MeasureTheory.IsProbabilityMeasure ν] {w : X → ENNReal} (hw : Measurable w) (h1 : ∫⁻ (x : X), w x ∂ν ≠ ⊤) :
+  (Telescopic.independence ν fun e => w e.2 / w e.1).Invariant (ν.withDensity w)
+```
+
+Rests on: `Telescopic.independence`, `Telescopic.metropolis`, `Telescopic.moved`, `Telescopic.settle`
+
+### `Telescopic.withDensity_weight`
+<!-- Telescopic.withDensity_weight | 1976136076 | 2704178012231889772 -->
+
+**The weights give the target.** Let the proposal have the density `q` and the target the
+density `f` with respect to `m`, with `q` finite, and suppose that `q` is positive at almost every
+point where `f` is. Then the proposal law weighted by `f / q` is the target, with the same
+normalizing constant.
+
+```lean
+Telescopic.withDensity_weight.{u_1} {X : Type u_1} [MeasurableSpace X] {m : MeasureTheory.Measure X} {f q : X → ENNReal}
+  (hf : Measurable f) (hq : Measurable q) (hq' : ∀ (x : X), q x ≠ ⊤)
+  (hpos : ∀ᵐ (x : X) ∂m, f x ≠ (0 : ENNReal) → q x ≠ (0 : ENNReal)) :
+  ((m.withDensity q).withDensity fun x => f x / q x) = m.withDensity f
+```
+
+### `Telescopic.tendsto_variation_independence`
+<!-- Telescopic.tendsto_variation_independence | 10813643307041026845 | 12381506959936693241 -->
+
+**The independence kernel converges.** It proposes from `ν` and accepts with the ratio of the
+measurable weights `w`, which have a finite and positive mean under `ν`. The law of the chain
+converges to the normalized target, which is `ν` weighted by `w`, in total variation from every
+start that gives probability 0 to the states of infinite weight. A chain at such a state never
+moves. The weights can be unbounded.
+
+```lean
+Telescopic.tendsto_variation_independence.{u_1} {X : Type u_1} [MeasurableSpace X] [MeasurableEq X]
+  {ν π₀ : MeasureTheory.Measure X} [MeasureTheory.IsProbabilityMeasure ν] [MeasureTheory.IsProbabilityMeasure π₀]
+  {w : X → ENNReal} (hw : Measurable w) (h0 : ∫⁻ (x : X), w x ∂ν ≠ (0 : ENNReal)) (h1 : ∫⁻ (x : X), w x ∂ν ≠ ⊤)
+  (hstart : ∀ᵐ (x : X) ∂π₀, w x ≠ ⊤) :
+  Filter.Tendsto
+    (fun t =>
+      Telescopic.variation (Telescopic.chainLaw π₀ (Telescopic.independence ν fun e => w e.2 / w e.1) t)
+        (Telescopic.normalized ν w))
+    Filter.atTop (nhds (0 : ENNReal))
+```
+
+Rests on: `Telescopic.variation`, `Telescopic.chainLaw`, `Telescopic.independence`, `Telescopic.metropolis`, `Telescopic.moved`, `Telescopic.settle`, `Telescopic.normalized`
+
+## Telescopic.Convergence.Integral
+
+### `Telescopic.exists_maximal_coupling`
+<!-- Telescopic.exists_maximal_coupling | 16185347797370705774 | 9314702218567442585 -->
+
+**A maximal coupling of any two laws exists.** For two probability measures `P` and `Q` there is
+a joint law of two draws, the first with the law `P` and the second with the law `Q`, under which
+the draws differ with probability equal to the total variation distance between `P` and `Q`.
+
+```lean
+Telescopic.exists_maximal_coupling.{u_1} {B : Type u_1} [MeasurableSpace B] [MeasurableEq B]
+  (P Q : MeasureTheory.Measure B) [MeasureTheory.IsProbabilityMeasure P] [MeasureTheory.IsProbabilityMeasure Q] :
+  ∃ γ,
+    MeasureTheory.IsProbabilityMeasure γ ∧
+      MeasureTheory.Measure.map Prod.fst γ = P ∧
+        MeasureTheory.Measure.map Prod.snd γ = Q ∧ γ {z | z.1 ≠ z.2} = Telescopic.variation P Q
+```
+
+Rests on: `Telescopic.variation`
+
+### `Telescopic.enorm_integral_sub_le_variation`
+<!-- Telescopic.enorm_integral_sub_le_variation | 13155880137766392168 | 9123464947405507533 -->
+
+**Close laws give close means.** If `h` has `p > 1` moments under the probability measures `ρ`
+and `σ`, then its two means differ by at most the sum of its two `p`-norms times the total variation
+distance between `ρ` and `σ` to the power `1 - 1 / p`.
+
+```lean
+Telescopic.enorm_integral_sub_le_variation.{u_1, u_2} {B : Type u_1} [MeasurableSpace B] [MeasurableEq B] {F : Type u_2}
+  [NormedAddCommGroup F] [NormedSpace ℝ F] {ρ σ : MeasureTheory.Measure B} [MeasureTheory.IsProbabilityMeasure ρ]
+  [MeasureTheory.IsProbabilityMeasure σ] {h : B → F} {p : ENNReal} (hp : (1 : ENNReal) < p)
+  (hρ : MeasureTheory.MemLp h p ρ) (hσ : MeasureTheory.MemLp h p σ) :
+  ‖∫ (x : B), h x ∂ρ - ∫ (x : B), h x ∂σ‖ₑ ≤
+    (MeasureTheory.eLpNorm h p ρ + MeasureTheory.eLpNorm h p σ) *
+      Telescopic.variation ρ σ ^ ((1 : ℝ) - (1 : ℝ) / p.toReal)
+```
+
+Rests on: `Telescopic.variation`
+
+### `Telescopic.tendsto_integral_of_variation`
+<!-- Telescopic.tendsto_integral_of_variation | 191541967465209675 | 17884845741577434943 -->
+
+**The mean converges when the law does.** If the laws `ρ t` converge to `π` in total variation,
+and `h` has `p > 1` moments under `π` and `p`-norms under `ρ t` that are bounded in `t`, then the
+mean of `h` under `ρ t` converges to its mean under `π`.
+
+```lean
+Telescopic.tendsto_integral_of_variation.{u_1, u_2} {B : Type u_1} [MeasurableSpace B] [MeasurableEq B] {F : Type u_2}
+  [NormedAddCommGroup F] [NormedSpace ℝ F] {ρ : ℕ → MeasureTheory.Measure B} {π : MeasureTheory.Measure B}
+  [∀ (t : ℕ), MeasureTheory.IsProbabilityMeasure (ρ t)] [MeasureTheory.IsProbabilityMeasure π]
+  (hlim : Filter.Tendsto (fun t => Telescopic.variation (ρ t) π) Filter.atTop (nhds (0 : ENNReal))) {h : B → F}
+  {p : ENNReal} (hp : (1 : ENNReal) < p) (hh : MeasureTheory.MemLp h p π) {M : ENNReal} (hM : M ≠ ⊤)
+  (hmom : ∀ (t : ℕ), MeasureTheory.eLpNorm h p (ρ t) ≤ M) :
+  Filter.Tendsto (fun t => ∫ (x : B), h x ∂ρ t) Filter.atTop (nhds (∫ (x : B), h x ∂π))
+```
+
+Rests on: `Telescopic.variation`
+
+### `Telescopic.IsReplicate.memLp_and_integral_of_variation`
+<!-- Telescopic.IsReplicate.memLp_and_integral_of_variation | 14430356493098768761 | 3372457304100809721 -->
+
+**Unbiased, with the convergence of the law.** Suppose that the coupling moves each chain by
+`P`, that the law of the chain converges to `π` in total variation, that `h` has `p > q ≥ 1` moments
+under `π` and `p`-norms along the chain that are bounded in time, and that the sum over `t` of
+`ℙ(τ > t) ^ (1 / q - 1 / p)` is finite. Then the estimate has a finite `q`-th moment and its mean is
+the expectation of `h` under `π`, for every lag `L ≥ 1` and every nonempty averaging set.
+
+```lean
+Telescopic.IsReplicate.memLp_and_integral_of_variation.{u_1, u_2, u_3} {E : Type u_1} {Ω : Type u_2} {F : Type u_3}
+  [MeasurableSpace E] [MeasurableEq E] [MeasurableSpace Ω] [NormedAddCommGroup F] [NormedSpace ℝ F]
+  {P : ProbabilityTheory.Kernel E E} {Q : ProbabilityTheory.Kernel (E × E) (E × E)} {π₀ π : MeasureTheory.Measure E}
+  {L : ℕ} {μ : MeasureTheory.Measure Ω} {W : ℕ → Ω → E × E} [ProbabilityTheory.IsMarkovKernel P]
+  [ProbabilityTheory.IsMarkovKernel Q] [MeasureTheory.IsProbabilityMeasure π₀] [MeasureTheory.IsProbabilityMeasure π]
+  (hQ : Telescopic.IsCoupling P Q) (hW : Telescopic.IsReplicate P Q π₀ L μ W)
+  (hlim :
+    Filter.Tendsto (fun t => Telescopic.variation (Telescopic.chainLaw π₀ P t) π) Filter.atTop (nhds (0 : ENNReal)))
+  (hL : (1 : ℕ) ≤ L) {S : Finset ℕ} (hS : S.Nonempty) {h : E → F} {p q : ENNReal} (hq : (1 : ENNReal) ≤ q) (hqp : q < p)
+  (hh : MeasureTheory.MemLp h p π) {M : ENNReal} (hM : M ≠ ⊤)
+  (hmom : ∀ (t : ℕ), MeasureTheory.eLpNorm h p (Telescopic.chainLaw π₀ P t) ≤ M)
+  (htail : ∑' (t : ℕ), μ {ω | ↑t < Telescopic.meetingTime L W ω} ^ ((1 : ℝ) / q.toReal - (1 : ℝ) / p.toReal) ≠ ⊤) :
+  MeasureTheory.MemLp (Telescopic.replicateEstimate S L W h) q μ ∧
+    ∫ (ω : Ω), Telescopic.replicateEstimate S L W h ω ∂μ = ∫ (x : E), h x ∂π
+```
+
+Rests on: `Telescopic.IsCoupling`, `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.variation`, `Telescopic.chainLaw`, `Telescopic.meetingTime`, `Telescopic.replicateEstimate`, `Telescopic.estimate`, `Telescopic.lagCount`, `Telescopic.lagDiff`, `Telescopic.pathX`, `Telescopic.pathY`
+
+### `Telescopic.IsReplicate.memLp_and_integral_of_bounded`
+<!-- Telescopic.IsReplicate.memLp_and_integral_of_bounded | 12583962692210330772 | 17618331272304983260 -->
+
+**Unbiased for a bounded function.** Suppose that the coupling moves each chain by `P` and that
+the law of the chain converges to `π` in total variation. Let `h` be measurable and bounded, let
+`1 ≤ q < ∞`, and suppose that the sum over `t` of `ℙ(τ > t) ^ (1 / q)` is finite. Then the estimate
+has a finite `q`-th moment and its mean is the expectation of `h` under `π`. At `q = 1` the sum is
+the mean of the meeting time, and `q = 2` gives a finite variance.
+
+```lean
+Telescopic.IsReplicate.memLp_and_integral_of_bounded.{u_1, u_2, u_3} {E : Type u_1} {Ω : Type u_2} {F : Type u_3}
+  [MeasurableSpace E] [MeasurableEq E] [MeasurableSpace Ω] [NormedAddCommGroup F] [NormedSpace ℝ F]
+  {P : ProbabilityTheory.Kernel E E} {Q : ProbabilityTheory.Kernel (E × E) (E × E)} {π₀ π : MeasureTheory.Measure E}
+  {L : ℕ} {μ : MeasureTheory.Measure Ω} {W : ℕ → Ω → E × E} [ProbabilityTheory.IsMarkovKernel P]
+  [ProbabilityTheory.IsMarkovKernel Q] [MeasureTheory.IsProbabilityMeasure π₀] [MeasureTheory.IsProbabilityMeasure π]
+  (hQ : Telescopic.IsCoupling P Q) (hW : Telescopic.IsReplicate P Q π₀ L μ W)
+  (hlim :
+    Filter.Tendsto (fun t => Telescopic.variation (Telescopic.chainLaw π₀ P t) π) Filter.atTop (nhds (0 : ENNReal)))
+  (hL : (1 : ℕ) ≤ L) {S : Finset ℕ} (hS : S.Nonempty) {h : E → F} (hh : MeasureTheory.StronglyMeasurable h) {C : ℝ}
+  (hC : ∀ (x : E), ‖h x‖ ≤ C) {q : ENNReal} (hq : (1 : ENNReal) ≤ q) (hq' : q ≠ ⊤)
+  (htail : ∑' (t : ℕ), μ {ω | ↑t < Telescopic.meetingTime L W ω} ^ ((1 : ℝ) / q.toReal) ≠ ⊤) :
+  MeasureTheory.MemLp (Telescopic.replicateEstimate S L W h) q μ ∧
+    ∫ (ω : Ω), Telescopic.replicateEstimate S L W h ω ∂μ = ∫ (x : E), h x ∂π
+```
+
+Rests on: `Telescopic.IsCoupling`, `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.variation`, `Telescopic.chainLaw`, `Telescopic.meetingTime`, `Telescopic.replicateEstimate`, `Telescopic.estimate`, `Telescopic.lagCount`, `Telescopic.lagDiff`, `Telescopic.pathX`, `Telescopic.pathY`
+
+## Telescopic.Convergence.Density
+
+### `Telescopic.HolderBound`
+<!-- Telescopic.HolderBound | 2431211225458499129 | 17667519694077136112 -->
+
+The mean of every nonnegative measurable function `φ` under `ρ` is at most `M` times the
+`s`-norm of `φ` under `σ`, `(∫ φ ^ s dσ) ^ (1 / s)`. At `s = 1` this says that `ρ ≤ M σ`. For
+`s > 1` it holds with the `r`-norm of the density of `ρ` with respect to `σ` as `M`, where
+`1 / r + 1 / s = 1`.
+
+```lean
+Telescopic.HolderBound.{u_1} {A : Type u_1} [MeasurableSpace A] (s : ℝ) (M : ENNReal) (ρ σ : MeasureTheory.Measure A) :
+  Prop :=
+  ∀ (φ : A → ENNReal), Measurable φ → ∫⁻ (x : A), φ x ∂ρ ≤ M * (∫⁻ (x : A), φ x ^ s ∂σ) ^ ((1 : ℝ) / s)
+```
+
+### `Telescopic.holderBound_of_le_smul`
+<!-- Telescopic.holderBound_of_le_smul | 5450790928723648263 | 3305525062012893616 -->
+
+A start that is at most `M` times the target satisfies the bound with `s = 1`.
+
+```lean
+Telescopic.holderBound_of_le_smul.{u_1} {A : Type u_1} [MeasurableSpace A] {M : ENNReal} {ρ σ : MeasureTheory.Measure A}
+  (h : ρ ≤ M • σ) : Telescopic.HolderBound (1 : ℝ) M ρ σ
+```
+
+Rests on: `Telescopic.HolderBound`
+
+### `Telescopic.HolderBound.comp`
+<!-- Telescopic.HolderBound.comp | 4128599254416806746 | 17546528187856444730 -->
+
+One step by the same kernel from both laws keeps the bound.
+
+```lean
+Telescopic.HolderBound.comp.{u_1, u_2} {A : Type u_1} {B : Type u_2} [MeasurableSpace A] [MeasurableSpace B] {s : ℝ}
+  {M : ENNReal} {ρ σ : MeasureTheory.Measure A} (h : Telescopic.HolderBound s M ρ σ) (hs : (1 : ℝ) ≤ s)
+  (K : ProbabilityTheory.Kernel A B) [ProbabilityTheory.IsMarkovKernel K] :
+  Telescopic.HolderBound s M (ρ.bind ⇑K) (σ.bind ⇑K)
+```
+
+Rests on: `Telescopic.HolderBound`
+
+### `Telescopic.HolderBound.prod`
+<!-- Telescopic.HolderBound.prod | 11816186819013043625 | 17048057419912721495 -->
+
+Independent draws multiply the bounds.
+
+```lean
+Telescopic.HolderBound.prod.{u_1, u_2} {A : Type u_1} {B : Type u_2} [MeasurableSpace A] [MeasurableSpace B] {s : ℝ}
+  {M : ENNReal} {ρ σ : MeasureTheory.Measure A} {M' : ENNReal} {ρ' σ' : MeasureTheory.Measure B}
+  [MeasureTheory.SFinite ρ'] [MeasureTheory.SFinite σ'] (hs : (1 : ℝ) ≤ s) (h : Telescopic.HolderBound s M ρ σ)
+  (h' : Telescopic.HolderBound s M' ρ' σ') : Telescopic.HolderBound s (M * M') (ρ.prod ρ') (σ.prod σ')
+```
+
+Rests on: `Telescopic.HolderBound`
+
+### `Telescopic.HolderBound.eLpNorm_le`
+<!-- Telescopic.HolderBound.eLpNorm_le | 14685971817490154757 | 10863465764904528035 -->
+
+**Moments along the chain from those under the target.** The `p`-norm of `f` under `ρ` is at
+most `M ^ (1 / p)` times its `p s`-norm under `σ`. At `p = ∞` both are the essential supremum.
+
+```lean
+Telescopic.HolderBound.eLpNorm_le.{u_1, u_3} {A : Type u_1} [MeasurableSpace A] {s : ℝ} {M : ENNReal}
+  {ρ σ : MeasureTheory.Measure A} {F : Type u_3} [NormedAddCommGroup F] (h : Telescopic.HolderBound s M ρ σ)
+  (hs : (1 : ℝ) ≤ s) {f : A → F} {p : ENNReal} (hp : p ≠ (0 : ENNReal)) (hf : MeasureTheory.AEStronglyMeasurable f σ) :
+  MeasureTheory.eLpNorm f p ρ ≤ M ^ ((1 : ℝ) / p.toReal) * MeasureTheory.eLpNorm f (p * ENNReal.ofReal s) σ
+```
+
+Rests on: `Telescopic.HolderBound`
+
+### `Telescopic.HolderBound.chainLaw`
+<!-- Telescopic.HolderBound.chainLaw | 4325507213249579284 | 12889511248248123762 -->
+
+The bound at the start holds at every time, when the kernel leaves `π` invariant.
+
+```lean
+Telescopic.HolderBound.chainLaw.{u_1} {E : Type u_1} [MeasurableSpace E] {P : ProbabilityTheory.Kernel E E}
+  {π₀ π : MeasureTheory.Measure E} [ProbabilityTheory.IsMarkovKernel P] {s : ℝ} {M : ENNReal}
+  (h : Telescopic.HolderBound s M π₀ π) (hs : (1 : ℝ) ≤ s) (hπ : π.bind ⇑P = π) (t : ℕ) :
+  Telescopic.HolderBound s M (Telescopic.chainLaw π₀ P t) π
+```
+
+Rests on: `Telescopic.HolderBound`, `Telescopic.chainLaw`
+
+### `Telescopic.HolderBound.eLpNorm_chainLaw_le`
+<!-- Telescopic.HolderBound.eLpNorm_chainLaw_le | 15842133626994536783 | 7789229818702519819 -->
+
+**Moments along the chain.** Let `P` leave `π` invariant and let the start satisfy the bound of
+Hölder's inequality with exponent `s ≥ 1` and constant `M`. Then the `p`-norm of `h` under the law
+of the chain at every time is at most `M ^ (1 / p)` times its `p s`-norm under `π`.
+
+```lean
+Telescopic.HolderBound.eLpNorm_chainLaw_le.{u_1, u_4} {E : Type u_1} {F : Type u_4} [MeasurableSpace E]
+  [NormedAddCommGroup F] {P : ProbabilityTheory.Kernel E E} {π₀ π : MeasureTheory.Measure E}
+  [ProbabilityTheory.IsMarkovKernel P] {s : ℝ} {M : ENNReal} (hb : Telescopic.HolderBound s M π₀ π) (hs : (1 : ℝ) ≤ s)
+  (hπ : π.bind ⇑P = π) {h : E → F} {p : ENNReal} (hp : p ≠ (0 : ENNReal)) (hh : MeasureTheory.AEStronglyMeasurable h π)
+  (t : ℕ) :
+  MeasureTheory.eLpNorm h p (Telescopic.chainLaw π₀ P t) ≤
+    M ^ ((1 : ℝ) / p.toReal) * MeasureTheory.eLpNorm h (p * ENNReal.ofReal s) π
+```
+
+Rests on: `Telescopic.HolderBound`, `Telescopic.chainLaw`
+
+### `Telescopic.IsReplicate.variation_le_holder`
+<!-- Telescopic.IsReplicate.variation_le_holder | 2498677122799633053 | 16083687078299053548 -->
+
+**A rate from the meeting time under the target.** Let the coupling move each chain by `P`, let
+`P` leave `π` invariant and let the start satisfy the bound of Hölder's inequality with exponent `s`
+and constant `M`. Then the total variation distance from the law of the chain at time `t` to `π` is
+at most `M ℙ(τ' > t) ^ (1 / s)`, where `τ'` is the time at which two chains started independently
+from `π` and coupled without a lag meet.
+
+```lean
+Telescopic.IsReplicate.variation_le_holder.{u_1, u_3} {E : Type u_1} {Ω' : Type u_3} [MeasurableSpace E]
+  [MeasurableEq E] [MeasurableSpace Ω'] {P : ProbabilityTheory.Kernel E E}
+  {Q : ProbabilityTheory.Kernel (E × E) (E × E)} {π₀ π : MeasureTheory.Measure E} {μ' : MeasureTheory.Measure Ω'}
+  {W' : ℕ → Ω' → E × E} [ProbabilityTheory.IsMarkovKernel P] [ProbabilityTheory.IsMarkovKernel Q]
+  [MeasureTheory.IsProbabilityMeasure π] [MeasureTheory.IsProbabilityMeasure π₀] {s : ℝ} {M : ENNReal}
+  (hQ : Telescopic.IsCoupling P Q) (hW' : Telescopic.IsReplicate P Q π (0 : ℕ) μ' W')
+  (hind' : MeasureTheory.Measure.map (W' (0 : ℕ)) μ' = π.prod π) (hπ : π.bind ⇑P = π) (hs : (1 : ℝ) ≤ s)
+  (h : Telescopic.HolderBound s M π₀ π) (t : ℕ) :
+  Telescopic.variation (Telescopic.chainLaw π₀ P t) π ≤
+    M * μ' {ω | ↑t < Telescopic.meetingTime (0 : ℕ) W' ω} ^ ((1 : ℝ) / s)
+```
+
+Rests on: `Telescopic.IsCoupling`, `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.HolderBound`, `Telescopic.variation`, `Telescopic.chainLaw`, `Telescopic.meetingTime`
+
+### `Telescopic.IsReplicate.measure_lt_meetingTime_le_holder`
+<!-- Telescopic.IsReplicate.measure_lt_meetingTime_le_holder | 17897125564215985772 | 3898020376258401649 -->
+
+**The tail of the meeting time, from that under the target.** If the initial states are
+independent, `P` leaves `π` invariant and the start satisfies the bound of Hölder's inequality with
+exponent `s` and constant `M`, then `ℙ(τ > n + L) ≤ M ^ 2 ℙ(τ' > n) ^ (1 / s)`, where `τ'` is the
+time at which two chains started independently from `π` and coupled without a lag meet.
+
+```lean
+Telescopic.IsReplicate.measure_lt_meetingTime_le_holder.{u_1, u_2, u_3} {E : Type u_1} {Ω : Type u_2} {Ω' : Type u_3}
+  [MeasurableSpace E] [MeasurableEq E] [MeasurableSpace Ω] [MeasurableSpace Ω'] {P : ProbabilityTheory.Kernel E E}
+  {Q : ProbabilityTheory.Kernel (E × E) (E × E)} {π₀ π : MeasureTheory.Measure E} {L : ℕ} {μ : MeasureTheory.Measure Ω}
+  {W : ℕ → Ω → E × E} {μ' : MeasureTheory.Measure Ω'} {W' : ℕ → Ω' → E × E} [ProbabilityTheory.IsMarkovKernel P]
+  [ProbabilityTheory.IsMarkovKernel Q] [MeasureTheory.IsProbabilityMeasure π] [MeasureTheory.IsProbabilityMeasure π₀]
+  {s : ℝ} {M : ENNReal} (hW : Telescopic.IsReplicate P Q π₀ L μ W)
+  (hind : MeasureTheory.Measure.map (W (0 : ℕ)) μ = π₀.prod π₀) (hW' : Telescopic.IsReplicate P Q π (0 : ℕ) μ' W')
+  (hind' : MeasureTheory.Measure.map (W' (0 : ℕ)) μ' = π.prod π) (hπ : π.bind ⇑P = π) (hs : (1 : ℝ) ≤ s)
+  (h : Telescopic.HolderBound s M π₀ π) (n : ℕ) :
+  μ {ω | ↑(n + L) < Telescopic.meetingTime L W ω} ≤
+    M * M * μ' {ω | ↑n < Telescopic.meetingTime (0 : ℕ) W' ω} ^ ((1 : ℝ) / s)
+```
+
+Rests on: `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.HolderBound`, `Telescopic.meetingTime`
+
+### `Telescopic.IsReplicate.memLp_and_integral_of_start`
+<!-- Telescopic.IsReplicate.memLp_and_integral_of_start | 12355307771235675071 | 17601686218136776951 -->
+
+**Unbiased, from the meeting time under the target.** Suppose that
+
+* the coupling moves each chain by `P`, and `P` leaves `π` invariant,
+* the start satisfies the bound of Hölder's inequality with exponent `s ≥ 1` and a finite constant
+  `M`,
+* the two initial states of the replicate are independent,
+* `1 ≤ q < p` and `h` has moments of order `p s` under `π`, and
+* the sum over `t` of `ℙ(τ' > t) ^ ((1 / q - 1 / p) / s)` is finite, where `τ'` is the time at which
+  two chains started independently from `π` and coupled without a lag meet.
+
+Then the estimate has a finite `q`-th moment and its mean is the expectation of `h` under `π`, for
+every lag `L ≥ 1` and every nonempty averaging set. The convergence of the chain is a consequence
+and is not assumed. At `s = 1` the start is at most `M` times `π`, and this is
+`IsReplicate.memLp_and_integral_of_stationary`.
+
+Proof: Hölder's inequality bounds the moments of `h` along the chain and the tail of `τ`, and
+Jensen's inequality carries the bound from one step to the next.
+
+```lean
+Telescopic.IsReplicate.memLp_and_integral_of_start.{u_1, u_2, u_3, u_4} {E : Type u_1} {Ω : Type u_2} {Ω' : Type u_3}
+  {F : Type u_4} [MeasurableSpace E] [MeasurableEq E] [MeasurableSpace Ω] [MeasurableSpace Ω'] [NormedAddCommGroup F]
+  {P : ProbabilityTheory.Kernel E E} {Q : ProbabilityTheory.Kernel (E × E) (E × E)} {π₀ π : MeasureTheory.Measure E}
+  {L : ℕ} {μ : MeasureTheory.Measure Ω} {W : ℕ → Ω → E × E} {μ' : MeasureTheory.Measure Ω'} {W' : ℕ → Ω' → E × E}
+  [ProbabilityTheory.IsMarkovKernel P] [ProbabilityTheory.IsMarkovKernel Q] [MeasureTheory.IsProbabilityMeasure π]
+  [MeasureTheory.IsProbabilityMeasure π₀] {s : ℝ} {M : ENNReal} [NormedSpace ℝ F] (hQ : Telescopic.IsCoupling P Q)
+  (hW : Telescopic.IsReplicate P Q π₀ L μ W) (hind : MeasureTheory.Measure.map (W (0 : ℕ)) μ = π₀.prod π₀)
+  (hW' : Telescopic.IsReplicate P Q π (0 : ℕ) μ' W') (hind' : MeasureTheory.Measure.map (W' (0 : ℕ)) μ' = π.prod π)
+  (hπ : π.bind ⇑P = π) (hs : (1 : ℝ) ≤ s) (hM : M ≠ ⊤) (hb : Telescopic.HolderBound s M π₀ π) (hL : (1 : ℕ) ≤ L)
+  {S : Finset ℕ} (hS : S.Nonempty) {h : E → F} {p q : ENNReal} (hq : (1 : ENNReal) ≤ q) (hqp : q < p)
+  (hh : MeasureTheory.MemLp h (p * ENNReal.ofReal s) π)
+  (htail :
+    ∑' (t : ℕ), μ' {ω | ↑t < Telescopic.meetingTime (0 : ℕ) W' ω} ^ (((1 : ℝ) / q.toReal - (1 : ℝ) / p.toReal) / s) ≠
+      ⊤) :
+  MeasureTheory.MemLp (Telescopic.replicateEstimate S L W h) q μ ∧
+    ∫ (ω : Ω), Telescopic.replicateEstimate S L W h ω ∂μ = ∫ (x : E), h x ∂π
+```
+
+Rests on: `Telescopic.IsCoupling`, `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.HolderBound`, `Telescopic.meetingTime`, `Telescopic.replicateEstimate`, `Telescopic.estimate`, `Telescopic.lagCount`, `Telescopic.lagDiff`, `Telescopic.pathX`, `Telescopic.pathY`
+
+### `Telescopic.IsReplicate.memLp_and_integral_of_stationary_density`
+<!-- Telescopic.IsReplicate.memLp_and_integral_of_stationary_density | 33566664725214627 | 6511999348468612096 -->
+
+**Unbiased from a start with an unbounded density.** This is
+`IsReplicate.memLp_and_integral_of_start` for a start with the density `g` with respect to `π`,
+where `g` has a finite moment of order `r > 1` under `π` and `1 / r + 1 / s = 1`. The other
+conditions are the same: the coupling moves each chain by `P`, `P` leaves `π` invariant, the two
+initial states are independent, `1 ≤ q < p`, `h` has moments of order `p s` under `π`, and the sum
+over `t` of `ℙ(τ' > t) ^ ((1 / q - 1 / p) / s)` is finite, where `τ'` is the time at which two
+chains started independently from `π` and coupled without a lag meet. Then the estimate has a finite
+`q`-th moment and its mean is the expectation of `h` under `π`, for every lag `L ≥ 1` and every
+nonempty averaging set.
+
+```lean
+Telescopic.IsReplicate.memLp_and_integral_of_stationary_density.{u_1, u_2, u_3, u_4} {E : Type u_1} {Ω : Type u_2}
+  {Ω' : Type u_3} {F : Type u_4} [MeasurableSpace E] [MeasurableEq E] [MeasurableSpace Ω] [MeasurableSpace Ω']
+  [NormedAddCommGroup F] {P : ProbabilityTheory.Kernel E E} {Q : ProbabilityTheory.Kernel (E × E) (E × E)}
+  {π₀ π : MeasureTheory.Measure E} {L : ℕ} {μ : MeasureTheory.Measure Ω} {W : ℕ → Ω → E × E}
+  {μ' : MeasureTheory.Measure Ω'} {W' : ℕ → Ω' → E × E} [ProbabilityTheory.IsMarkovKernel P]
+  [ProbabilityTheory.IsMarkovKernel Q] [MeasureTheory.IsProbabilityMeasure π] [MeasureTheory.IsProbabilityMeasure π₀]
+  {s : ℝ} [NormedSpace ℝ F] (hQ : Telescopic.IsCoupling P Q) (hW : Telescopic.IsReplicate P Q π₀ L μ W)
+  (hind : MeasureTheory.Measure.map (W (0 : ℕ)) μ = π₀.prod π₀) (hW' : Telescopic.IsReplicate P Q π (0 : ℕ) μ' W')
+  (hind' : MeasureTheory.Measure.map (W' (0 : ℕ)) μ' = π.prod π) (hπ : π.bind ⇑P = π) {r : ℝ}
+  (hrs : r.HolderConjugate s) {g : E → ENNReal} (hg : Measurable g) (hπ₀ : π₀ = π.withDensity g)
+  (hgr : ∫⁻ (x : E), g x ^ r ∂π ≠ ⊤) (hL : (1 : ℕ) ≤ L) {S : Finset ℕ} (hS : S.Nonempty) {h : E → F} {p q : ENNReal}
+  (hq : (1 : ENNReal) ≤ q) (hqp : q < p) (hh : MeasureTheory.MemLp h (p * ENNReal.ofReal s) π)
+  (htail :
+    ∑' (t : ℕ), μ' {ω | ↑t < Telescopic.meetingTime (0 : ℕ) W' ω} ^ (((1 : ℝ) / q.toReal - (1 : ℝ) / p.toReal) / s) ≠
+      ⊤) :
+  MeasureTheory.MemLp (Telescopic.replicateEstimate S L W h) q μ ∧
+    ∫ (ω : Ω), Telescopic.replicateEstimate S L W h ω ∂μ = ∫ (x : E), h x ∂π
+```
+
+Rests on: `Telescopic.IsCoupling`, `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.meetingTime`, `Telescopic.replicateEstimate`, `Telescopic.estimate`, `Telescopic.lagCount`, `Telescopic.lagDiff`, `Telescopic.pathX`, `Telescopic.pathY`
+
+## Telescopic.Convergence.Mixture
+
+### `Telescopic.tendsto_variation_family`
+<!-- Telescopic.tendsto_variation_family | 17088461715120921138 | 11816103173972548438 -->
+
+**A mixture whose components reach a set of probability 0 only by staying.** The mixture has
+finitely or countably many components, and both chains of a pair take the same one. Suppose that
+every component leaves the probability `π` invariant and its coupled step couples it, and that, for
+every set `s` of probability 0 under `π`, a step of any component from almost every state of the
+start reaches `s` only by staying in place. Let one component `j` with positive weight let chains
+meet from most states, and let one component `i` with positive weight move with positive probability
+from almost every state of the start that has probability 0 under `π`. Then the law of the chain
+converges to `π` in total variation.
+
+```lean
+Telescopic.tendsto_variation_family.{u_1, u_2} {ι : Type u_1} {X : Type u_2} [Countable ι] [MeasurableSpace ι]
+  [MeasurableSingletonClass ι] [MeasurableSpace X] {γ : MeasureTheory.Measure ι} {K : ι → ProbabilityTheory.Kernel X X}
+  [MeasurableEq X] {Q : ι → ProbabilityTheory.Kernel (X × X) (X × X)} {π₀ π : MeasureTheory.Measure X}
+  [MeasureTheory.IsProbabilityMeasure γ] [MeasureTheory.IsProbabilityMeasure π₀] [MeasureTheory.IsProbabilityMeasure π]
+  (hK : ∀ (i : ι), ProbabilityTheory.IsMarkovKernel (K i)) (hπ : ∀ (i : ι), (K i).Invariant π)
+  (hQ : ∀ (i : ι), Telescopic.Couples (K i) (Q i))
+  (hac :
+    ∀ (i : ι) (s : Set X), MeasurableSet s → π s = (0 : ENNReal) → ∀ᵐ (x : X) ∂π₀, ((K i) x) (s \ {x}) = (0 : ENNReal))
+  {i : ι} (hi : γ {i} ≠ (0 : ENNReal)) (hmove : ∀ᵐ (x : X) ∂π₀, π {x} = (0 : ENNReal) → ((K i) x) {x} ≠ (1 : ENNReal))
+  {j : ι} (hj : γ {j} ≠ (0 : ENNReal)) (hloc : Telescopic.MeetsLocally (Q j) π) :
+  Filter.Tendsto
+    (fun t => Telescopic.variation (Telescopic.chainLaw π₀ (Telescopic.mixture γ (Telescopic.family K)) t) π)
+    Filter.atTop (nhds (0 : ENNReal))
+```
+
+Rests on: `Telescopic.Couples`, `Telescopic.MeetsLocally`, `Telescopic.variation`, `Telescopic.chainLaw`, `Telescopic.mixture`, `Telescopic.family`
+
+### `Telescopic.tendsto_variation_family_of_escape`
+<!-- Telescopic.tendsto_variation_family_of_escape | 4514696616074886809 | 10648111855153146229 -->
+
+**A mixture with one component that can leave every set of probability 0.** The mixture has
+finitely or countably many components, and both chains of a pair take the same one. Suppose that
+every component leaves the probability `π` invariant and its coupled step couples it, and that the
+chain starts in a set `A` that no component leaves. Let one component `j` with positive weight let
+chains meet from most states. Let one component `i` with positive weight have an `a > 0` such that,
+from every state in `A` and for every set `s` of probability 0 under `π`, one step ends outside `s`
+with probability at least `a`. Then the law of the chain converges to `π` in total variation. The
+other components can move from a point to a point.
+
+```lean
+Telescopic.tendsto_variation_family_of_escape.{u_1, u_2} {ι : Type u_1} {X : Type u_2} [Countable ι] [MeasurableSpace ι]
+  [MeasurableSingletonClass ι] [MeasurableSpace X] {γ : MeasureTheory.Measure ι} {K : ι → ProbabilityTheory.Kernel X X}
+  [MeasurableEq X] {Q : ι → ProbabilityTheory.Kernel (X × X) (X × X)} {π₀ π : MeasureTheory.Measure X}
+  [MeasureTheory.IsProbabilityMeasure γ] [MeasureTheory.IsProbabilityMeasure π₀] [MeasureTheory.IsProbabilityMeasure π]
+  (hK : ∀ (i : ι), ProbabilityTheory.IsMarkovKernel (K i)) (hπ : ∀ (i : ι), (K i).Invariant π)
+  (hQ : ∀ (i : ι), Telescopic.Couples (K i) (Q i)) {A : Set X} (hstart : ∀ᵐ (x : X) ∂π₀, x ∈ A) (hA : MeasurableSet A)
+  (hstay : ∀ (i : ι), ∀ x ∈ A, ((K i) x) Aᶜ = (0 : ENNReal)) {i : ι} (hi : γ {i} ≠ (0 : ENNReal)) {a : ENNReal}
+  (ha : a ≠ (0 : ENNReal)) (hesc : ∀ x ∈ A, ∀ (s : Set X), MeasurableSet s → π s = (0 : ENNReal) → a ≤ ((K i) x) sᶜ)
+  {j : ι} (hj : γ {j} ≠ (0 : ENNReal)) (hloc : Telescopic.MeetsLocally (Q j) π) :
+  Filter.Tendsto
+    (fun t => Telescopic.variation (Telescopic.chainLaw π₀ (Telescopic.mixture γ (Telescopic.family K)) t) π)
+    Filter.atTop (nhds (0 : ENNReal))
+```
+
+Rests on: `Telescopic.Couples`, `Telescopic.MeetsLocally`, `Telescopic.variation`, `Telescopic.chainLaw`, `Telescopic.mixture`, `Telescopic.family`
+
+### `Telescopic.blend`
+<!-- Telescopic.blend | 12217146985268099382 | 13836463532631179830 -->
+
+The components of a mixture of Langevin and independence kernels on the target of density `f`.
+The component `i : ι` is the Langevin kernel with the factor `B i` and the drift `h i`, which is
+MALA, tamed MALA or, for `h i = 0`, the random walk. The component `k : κ` proposes from the density
+`q k` and accepts with the ratio of the weights `f / q k`. The mixture of the automatic mode has one
+component of each kind.
+
+```lean
+Telescopic.blend.{u_1, u_2, u_3} {E : Type u_1} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDimensional ℝ E]
+  [MeasurableSpace E] [BorelSpace E] {ι : Type u_2} {κ : Type u_3} (B : ι → E ≃L[ℝ] E) (h : ι → E → E)
+  (q : κ → E → ENNReal) (f : E → ENNReal) : ι ⊕ κ → ProbabilityTheory.Kernel E E :=
+  Sum.elim (fun i => Telescopic.langevin (↑(B i)) (h i) f) fun k =>
+  Telescopic.independence (MeasureTheory.volume.withDensity (q k)) fun e => f e.2 / q k e.2 / (f e.1 / q k e.1)
+```
+
+Rests on: `Telescopic.langevin`, `Telescopic.metropolis`, `Telescopic.moved`, `Telescopic.settle`, `Telescopic.langevinProposal`, `Telescopic.langevinRatio`, `Telescopic.independence`
+
+### `Telescopic.coupledBlend`
+<!-- Telescopic.coupledBlend | 3998770139258827729 | 7693791231908073649 -->
+
+The coupled components of `blend`: the reflection coupling of the proposals for a Langevin
+component, one shared proposal for an independence component, and one uniform in both.
+
+```lean
+Telescopic.coupledBlend.{u_1, u_2, u_3} {E : Type u_1} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+  [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E] {ι : Type u_2} {κ : Type u_3} (B : ι → E ≃L[ℝ] E)
+  (h : ι → E → E) (q : κ → E → ENNReal) (f : E → ENNReal) : ι ⊕ κ → ProbabilityTheory.Kernel (E × E) (E × E) :=
+  Sum.elim (fun i => Telescopic.coupledLangevin (h i) (B i) f) fun k =>
+  Telescopic.sharedIndependence (MeasureTheory.volume.withDensity (q k)) fun e => f e.2 / q k e.2 / (f e.1 / q k e.1)
+```
+
+Rests on: `Telescopic.coupledLangevin`, `Telescopic.coupledMetropolis`, `Telescopic.moved`, `Telescopic.sharedUniform`, `Telescopic.both`, `Telescopic.settle`, `Telescopic.reflectionNoise`, `Telescopic.residual`, `Telescopic.meets`, `Telescopic.reflect`, `Telescopic.whitened`, `Telescopic.langevinProposal`, `Telescopic.langevinRatio`, `Telescopic.sharedIndependence`, `Telescopic.common`
+
+### `Telescopic.tendsto_variation_blend`
+<!-- Telescopic.tendsto_variation_blend | 129851079769845449 | 9751965383666980166 -->
+
+**A mixture of Langevin and independence kernels converges from every start.** The target has a
+measurable density `f` that is finite at every point and has a finite and positive integral. The
+components are those of `blend`, with invertible `B i`, measurable drifts `h i`, and proposal
+densities `q k` that are measurable, finite and have integral 1. At least one Langevin component has
+positive weight. Nothing is asked of the weights `f / q k`, and `q k` can vanish where `f` does not.
+From every initial distribution, a single point included, the law of the chain converges to the
+normalized target in total variation.
+
+```lean
+Telescopic.tendsto_variation_blend.{u_1, u_2, u_3} {E : Type u_1} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+  [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E] {ι : Type u_2} {κ : Type u_3} (B : ι → E ≃L[ℝ] E)
+  {h : ι → E → E} {q : κ → E → ENNReal} {f : E → ENNReal}
+  [hq1 : ∀ (k : κ), MeasureTheory.IsProbabilityMeasure (MeasureTheory.volume.withDensity (q k))] (hf : Measurable f)
+  (hh : ∀ (i : ι), Measurable (h i)) (hq : ∀ (k : κ), Measurable (q k)) [Countable ι] [Countable κ] [MeasurableSpace ι]
+  [MeasurableSpace κ] [MeasurableSingletonClass ι] [MeasurableSingletonClass κ] {γ : MeasureTheory.Measure (ι ⊕ κ)}
+  [MeasureTheory.IsProbabilityMeasure γ] {π₀ : MeasureTheory.Measure E} [MeasureTheory.IsProbabilityMeasure π₀]
+  (hf' : ∀ (x : E), f x ≠ ⊤) (h0 : ∫⁻ (x : E), f x ≠ (0 : ENNReal)) (h1 : ∫⁻ (x : E), f x ≠ ⊤)
+  (hq' : ∀ (k : κ) (x : E), q k x ≠ ⊤) {i : ι} (hi : γ {Sum.inl i} ≠ (0 : ENNReal)) :
+  Filter.Tendsto
+    (fun t =>
+      Telescopic.variation
+        (Telescopic.chainLaw π₀ (Telescopic.mixture γ (Telescopic.family (Telescopic.blend B h q f))) t)
+        (Telescopic.normalized MeasureTheory.volume f))
+    Filter.atTop (nhds (0 : ENNReal))
+```
+
+Rests on: `Telescopic.variation`, `Telescopic.chainLaw`, `Telescopic.mixture`, `Telescopic.family`, `Telescopic.blend`, `Telescopic.langevin`, `Telescopic.metropolis`, `Telescopic.moved`, `Telescopic.settle`, `Telescopic.langevinProposal`, `Telescopic.langevinRatio`, `Telescopic.independence`, `Telescopic.normalized`
+
+## Telescopic.Convergence.Walk
+
+### `Telescopic.walkAcceptance`
+<!-- Telescopic.walkAcceptance | 15760857399382631369 | 10989393308018406230 -->
+
+The probability that a random-walk step from `x` is accepted. The proposal is `x + B z`, with
+`z` standard Gaussian, and is accepted with probability `min(1, f(x + B z) / f(x))`.
+
+```lean
+Telescopic.walkAcceptance.{u_1} {E : Type u_1} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDimensional ℝ E]
+  [MeasurableSpace E] (B : E →L[ℝ] E) (f : E → ENNReal) (x : E) : ENNReal :=
+  ∫⁻ (z : E), min (1 : ENNReal) (f (x + B z) / f x) ∂ProbabilityTheory.stdGaussian E
+```
+
+### `Telescopic.half_le_walkAcceptance`
+<!-- Telescopic.half_le_walkAcceptance | 14001401079902736415 | 12645161711660994146 -->
+
+**A bound from the curvature.** The density is `exp(ℓ)`, normalized or not, and there are a
+function `g` and an `M ≥ 0` such that `ℓ(y) ≥ ℓ(x) + ⟪g(x), y - x⟫ - (M / 2) ‖y - x‖²` for all `x`
+and `y`. Then from every state the random walk is accepted with probability at least
+`(1 / 2) E exp(-(M / 2) ‖B z‖²)`, with `z` standard Gaussian. The bound does not depend on the
+state.
+
+Proof: half of the steps have `⟪g(x), B z⟫ ≥ 0`, and for those the ratio is at least
+`exp(-(M / 2) ‖B z‖²)`.
+
+```lean
+Telescopic.half_le_walkAcceptance.{u_1} {E : Type u_1} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+  [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E] (B : E →L[ℝ] E) {ℓ : E → ℝ} {g : E → E} {M : ℝ}
+  (hM : (0 : ℝ) ≤ M) (h : ∀ (x y : E), ℓ x + inner ℝ (g x) (y - x) - M / (2 : ℝ) * ‖y - x‖ ^ (2 : ℕ) ≤ ℓ y) (x : E) :
+  (2 : ENNReal)⁻¹ *
+      ∫⁻ (z : E), ENNReal.ofReal (Real.exp (-(M / (2 : ℝ)) * ‖B z‖ ^ (2 : ℕ))) ∂ProbabilityTheory.stdGaussian E ≤
+    Telescopic.walkAcceptance B (fun x => ENNReal.ofReal (Real.exp (ℓ x))) x
+```
+
+Rests on: `Telescopic.walkAcceptance`
+
+### `Telescopic.le_of_gradient`
+<!-- Telescopic.le_of_gradient | 203295221 | 5854295687812794573 -->
+
+**When the curvature is bounded.** Let `ℓ` have the gradient `g` at every point, and suppose
+that `⟪g(y) - g(x), y - x⟫ ≥ -M ‖y - x‖²` for all `x` and `y`. A Lipschitz gradient with the
+constant `M` has this property. Then `ℓ` meets the condition of `half_le_walkAcceptance`. The
+condition limits how fast `ℓ` bends down. It holds with `M = 0` for a convex `ℓ`, and with `M = 1`
+for the standard Gaussian.
+
+```lean
+Telescopic.le_of_gradient.{u_1} {E : Type u_1} [NormedAddCommGroup E] [InnerProductSpace ℝ E] {ℓ : E → ℝ} {g : E → E}
+  {M : ℝ} (hℓ : ∀ (x : E), HasFDerivAt ℓ ((innerSL ℝ) (g x)) x)
+  (hg : ∀ (x y : E), -M * ‖y - x‖ ^ (2 : ℕ) ≤ inner ℝ (g y - g x) (y - x)) (x y : E) :
+  ℓ x + inner ℝ (g x) (y - x) - M / (2 : ℝ) * ‖y - x‖ ^ (2 : ℕ) ≤ ℓ y
+```
+
+### `Telescopic.exists_le_walkAcceptance`
+<!-- Telescopic.exists_le_walkAcceptance | 2045717698691482294 | 4925889233284689519 -->
+
+**A bound from balls near every state.** Suppose that there are a radius `r > 0`, a distance `D`
+and a `κ > 0` such that every point `x` with `f(x) ≠ 0` lies within distance `D` of the center of
+some ball of radius `r` on which `f` is at least `κ f(x)`. Then the probability that the random walk
+is accepted from such a point is bounded below by a positive number that does not depend on the
+point. The density can vanish outside a box, for example.
+
+```lean
+Telescopic.exists_le_walkAcceptance.{u_1} {E : Type u_1} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+  [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E] (B : E ≃L[ℝ] E) {f : E → ENNReal}
+  (hf' : ∀ (x : E), f x ≠ ⊤) {r D : ℝ} (hr : (0 : ℝ) < r) {κ : ENNReal} (hκ : κ ≠ (0 : ENNReal))
+  (h : ∀ (x : E), f x ≠ (0 : ENNReal) → ∃ c, ‖c - x‖ ≤ D ∧ ∀ (y : E), ‖y - c‖ ≤ r → κ * f x ≤ f y) :
+  ∃ a, a ≠ (0 : ENNReal) ∧ ∀ (x : E), f x ≠ (0 : ENNReal) → a ≤ Telescopic.walkAcceptance (↑B) f x
+```
+
+Rests on: `Telescopic.walkAcceptance`
+
+### `Telescopic.tendsto_variation_hmc_of_acceptance`
+<!-- Telescopic.tendsto_variation_hmc_of_acceptance | 6703041472769662176 | 15145254257634672931 -->
+
+**HMC converges when its random walk is accepted often enough.** The target has a measurable
+density `f` that is finite at every point and has a finite and positive integral. The random-walk
+step is taken with positive probability. It is accepted with probability at least `a > 0` from every
+point where `f` is positive and from almost every state of the start. The number `n` of leapfrog
+steps, the law of the step size and the measurable function `g` are arbitrary. Then the law of the
+chain converges to the normalized target in total variation. The start can be a single point. The
+factor `B` of the random walk is invertible.
+
+```lean
+Telescopic.tendsto_variation_hmc_of_acceptance.{u_1} {E : Type u_1} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+  [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E] (B : E ≃L[ℝ] E) {f : E → ENNReal} {g : E → E}
+  {π₀ : MeasureTheory.Measure E} [MeasureTheory.IsProbabilityMeasure π₀] (C : E →L[ℝ] E) (n : ℕ)
+  (ν : MeasureTheory.Measure ℝ) [MeasureTheory.IsProbabilityMeasure ν] (γ : MeasureTheory.Measure Bool)
+  [MeasureTheory.IsProbabilityMeasure γ] (hf : Measurable f) (hf' : ∀ (x : E), f x ≠ ⊤)
+  (h0 : ∫⁻ (x : E), f x ≠ (0 : ENNReal)) (h1 : ∫⁻ (x : E), f x ≠ ⊤) (hg : Measurable g) (hγ : γ {false} ≠ (0 : ENNReal))
+  {a : ENNReal} (ha : a ≠ (0 : ENNReal))
+  (hacc : ∀ (x : E), f x ≠ (0 : ENNReal) → a ≤ Telescopic.walkAcceptance (↑B) f x)
+  (hstart : ∀ᵐ (x : E) ∂π₀, a ≤ Telescopic.walkAcceptance (↑B) f x) :
+  Filter.Tendsto
+    (fun t =>
+      Telescopic.variation (Telescopic.chainLaw π₀ (Telescopic.hmc C g f n (↑B) ν γ) t)
+        (Telescopic.normalized MeasureTheory.volume f))
+    Filter.atTop (nhds (0 : ENNReal))
+```
+
+Rests on: `Telescopic.walkAcceptance`, `Telescopic.variation`, `Telescopic.chainLaw`, `Telescopic.hmc`, `Telescopic.mixture`, `Telescopic.family`, `Telescopic.trajectories`, `Telescopic.moved`, `Telescopic.trajectoryMap`, `Telescopic.settle`, `Telescopic.leap`, `Telescopic.leapRatio`, `Telescopic.randomWalk`, `Telescopic.metropolis`, `Telescopic.normalized`
+
+## Telescopic.Convergence.Summary
+
+### `Telescopic.RunConverges`
+<!-- Telescopic.RunConverges | 7394790733497929436 | 5314546840095535102 -->
+
+**What holds for a replicate `W` of a run with the kernel `P`, the start `π₀`, the target `π`
+and the lag `L`.** The law of the chain converges, the pair meets, and estimates are unbiased under
+a condition on the moments of `h` along the chain and one on the tail of the meeting time of this
+pair. The estimate is the one that the engine records with `max_iter=None`. A cap on the number of
+steps is not part of this statement. `cappedEstimate` treats it.
+
+```lean
+Telescopic.RunConverges.{u_1, u_2} {Ω : Type u_1} [MeasurableSpace Ω] {E : Type u_2} [MeasurableSpace E]
+  (P : ProbabilityTheory.Kernel E E) (π₀ π : MeasureTheory.Measure E) (L : ℕ) (μ : MeasureTheory.Measure Ω)
+  (W : ℕ → Ω → E × E) : Prop
+Telescopic.RunConverges.mk.{u_1, u_2} {Ω : Type u_1} [MeasurableSpace Ω] {E : Type u_2} [MeasurableSpace E]
+  {P : ProbabilityTheory.Kernel E E} {π₀ π : MeasureTheory.Measure E} {L : ℕ} {μ : MeasureTheory.Measure Ω}
+  {W : ℕ → Ω → E × E}
+  (tendsto_variation :
+    Filter.Tendsto (fun t => Telescopic.variation (Telescopic.chainLaw π₀ P t) π) Filter.atTop (nhds (0 : ENNReal)))
+  (meets : ∀ᵐ (ω : Ω) ∂μ, Telescopic.meetingTime L W ω ≠ ⊤)
+  (estimate :
+    ∀ (S : Finset ℕ),
+      S.Nonempty →
+        ∀ (h : E → ℝ) (p q : ENNReal),
+          (1 : ENNReal) ≤ q →
+            q < p →
+              MeasureTheory.MemLp h p π →
+                ∀ (M : ENNReal),
+                  M ≠ ⊤ →
+                    (∀ (t : ℕ), MeasureTheory.eLpNorm h p (Telescopic.chainLaw π₀ P t) ≤ M) →
+                      ∑' (t : ℕ),
+                            μ {ω | ↑t < Telescopic.meetingTime L W ω} ^ ((1 : ℝ) / q.toReal - (1 : ℝ) / p.toReal) ≠
+                          ⊤ →
+                        MeasureTheory.MemLp (Telescopic.replicateEstimate S L W h) q μ ∧
+                          ∫ (ω : Ω), Telescopic.replicateEstimate S L W h ω ∂μ = ∫ (x : E), h x ∂π) :
+  Telescopic.RunConverges P π₀ π L μ W
+```
+
+Rests on: `Telescopic.variation`, `Telescopic.chainLaw`, `Telescopic.meetingTime`, `Telescopic.replicateEstimate`, `Telescopic.estimate`, `Telescopic.lagCount`, `Telescopic.lagDiff`, `Telescopic.pathX`, `Telescopic.pathY`
+
+### `Telescopic.RunConverges.estimate_bounded`
+<!-- Telescopic.RunConverges.estimate_bounded | 4527225808578535444 | 16142321029416002752 -->
+
+**Bounded functions.** For a run with `RunConverges`, every nonempty set `S` of averaged times,
+every bounded measurable `h` and every finite `q ≥ 1` for which the sum over `t` of
+`ℙ(τ > t) ^ (1 / q)` is finite, the estimate has a finite `q`-th moment and its mean is the
+expectation of `h` under the target.
+
+```lean
+Telescopic.RunConverges.estimate_bounded.{u_1, u_2} {Ω : Type u_1} [MeasurableSpace Ω] {L : ℕ}
+  {μ : MeasureTheory.Measure Ω} {E : Type u_2} [MeasurableSpace E] {P : ProbabilityTheory.Kernel E E}
+  [ProbabilityTheory.IsMarkovKernel P] {π₀ π : MeasureTheory.Measure E} [MeasureTheory.IsProbabilityMeasure π₀]
+  [MeasureTheory.IsProbabilityMeasure π] {W : ℕ → Ω → E × E} (hrun : Telescopic.RunConverges P π₀ π L μ W)
+  {S : Finset ℕ} (hS : S.Nonempty) {h : E → ℝ} (hh : Measurable h) {C : ℝ} (hC : ∀ (x : E), |h x| ≤ C) {q : ENNReal}
+  (hq : (1 : ENNReal) ≤ q) (hq' : q ≠ ⊤)
+  (htail : ∑' (t : ℕ), μ {ω | ↑t < Telescopic.meetingTime L W ω} ^ ((1 : ℝ) / q.toReal) ≠ ⊤) :
+  MeasureTheory.MemLp (Telescopic.replicateEstimate S L W h) q μ ∧
+    ∫ (ω : Ω), Telescopic.replicateEstimate S L W h ω ∂μ = ∫ (x : E), h x ∂π
+```
+
+Rests on: `Telescopic.RunConverges`, `Telescopic.variation`, `Telescopic.chainLaw`, `Telescopic.meetingTime`, `Telescopic.replicateEstimate`, `Telescopic.estimate`, `Telescopic.lagCount`, `Telescopic.lagDiff`, `Telescopic.pathX`, `Telescopic.pathY`
+
+### `Telescopic.RunConverges.estimate_of_start`
+<!-- Telescopic.RunConverges.estimate_of_start | 7550049769740993332 | 763659966746853276 -->
+
+**Unbounded functions, such as the coordinates and their squares.** For a run with
+`RunConverges`, let `P` leave the target `π` invariant and let the start satisfy the bound of
+Hölder's inequality with exponent `s ≥ 1` and a finite constant `M` (`HolderBound`). At `s = 1` the
+start is at most `M` times the target. For `s > 1` it is enough that the density of the start with
+respect to the target has a finite moment of order `s / (s - 1)` (`holderBound_withDensity`). Let
+`1 ≤ q < p`, let `h` have a finite moment of order `p s` under the target, and let the sum over `t`
+of `ℙ(τ > t) ^ (1 / q - 1 / p)` be finite. Then the estimate has a finite `q`-th moment and its mean
+is the expectation of `h` under the target.
+
+```lean
+Telescopic.RunConverges.estimate_of_start.{u_1, u_2} {Ω : Type u_1} [MeasurableSpace Ω] {L : ℕ}
+  {μ : MeasureTheory.Measure Ω} {E : Type u_2} [MeasurableSpace E] {P : ProbabilityTheory.Kernel E E}
+  [ProbabilityTheory.IsMarkovKernel P] {π₀ π : MeasureTheory.Measure E} [MeasureTheory.IsProbabilityMeasure π₀]
+  [MeasureTheory.IsProbabilityMeasure π] {W : ℕ → Ω → E × E} (hrun : Telescopic.RunConverges P π₀ π L μ W)
+  (hP : P.Invariant π) {s : ℝ} (hs : (1 : ℝ) ≤ s) {M : ENNReal} (hM : M ≠ ⊤) (hb : Telescopic.HolderBound s M π₀ π)
+  {S : Finset ℕ} (hS : S.Nonempty) {h : E → ℝ} {p q : ENNReal} (hq : (1 : ENNReal) ≤ q) (hqp : q < p)
+  (hh : MeasureTheory.MemLp h (p * ENNReal.ofReal s) π)
+  (htail : ∑' (t : ℕ), μ {ω | ↑t < Telescopic.meetingTime L W ω} ^ ((1 : ℝ) / q.toReal - (1 : ℝ) / p.toReal) ≠ ⊤) :
+  MeasureTheory.MemLp (Telescopic.replicateEstimate S L W h) q μ ∧
+    ∫ (ω : Ω), Telescopic.replicateEstimate S L W h ω ∂μ = ∫ (x : E), h x ∂π
+```
+
+Rests on: `Telescopic.RunConverges`, `Telescopic.variation`, `Telescopic.chainLaw`, `Telescopic.meetingTime`, `Telescopic.replicateEstimate`, `Telescopic.estimate`, `Telescopic.lagCount`, `Telescopic.lagDiff`, `Telescopic.pathX`, `Telescopic.pathY`, `Telescopic.HolderBound`
+
+### `Telescopic.runConverges_of_variation`
+<!-- Telescopic.runConverges_of_variation | 3395507179709435934 | 16315448648465163951 -->
+
+**From convergence to the run.** The coupling moves each chain by `P`, chains can meet from most
+states of `π`, the law of the chain converges to `π` in total variation, and the lag is at
+least 1.
+
+```lean
+Telescopic.runConverges_of_variation.{u_1, u_2} {Ω : Type u_1} [MeasurableSpace Ω] {L : ℕ} {μ : MeasureTheory.Measure Ω}
+  {E : Type u_2} [MeasurableSpace E] [MeasurableEq E] {P : ProbabilityTheory.Kernel E E}
+  {Q : ProbabilityTheory.Kernel (E × E) (E × E)} [ProbabilityTheory.IsMarkovKernel P]
+  [ProbabilityTheory.IsMarkovKernel Q] {π₀ π : MeasureTheory.Measure E} [MeasureTheory.IsProbabilityMeasure π₀]
+  [MeasureTheory.IsProbabilityMeasure π] {W : ℕ → Ω → E × E} (hQ : Telescopic.IsCoupling P Q)
+  (hW : Telescopic.IsReplicate P Q π₀ L μ W) (hL : (1 : ℕ) ≤ L) (hloc : Telescopic.MeetsLocally Q π)
+  (hlim :
+    Filter.Tendsto (fun t => Telescopic.variation (Telescopic.chainLaw π₀ P t) π) Filter.atTop (nhds (0 : ENNReal))) :
+  Telescopic.RunConverges P π₀ π L μ W
+```
+
+Rests on: `Telescopic.IsCoupling`, `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.MeetsLocally`, `Telescopic.variation`, `Telescopic.chainLaw`, `Telescopic.RunConverges`, `Telescopic.meetingTime`, `Telescopic.replicateEstimate`, `Telescopic.estimate`, `Telescopic.lagCount`, `Telescopic.lagDiff`, `Telescopic.pathX`, `Telescopic.pathY`
+
+### `Telescopic.runConverges_of_meetsLocally`
+<!-- Telescopic.runConverges_of_meetsLocally | 7871785152600415603 | 15343633405622279894 -->
+
+**Any kernel that leaves the target invariant and can meet from most states.** The start has a
+density with respect to the probability `π`, bounded or not, and the lag is at least 1. A mixture
+has the property `MeetsLocally` when one of its components does (`MeetsLocally.family`).
+
+```lean
+Telescopic.runConverges_of_meetsLocally.{u_1, u_2} {Ω : Type u_1} [MeasurableSpace Ω] {L : ℕ}
+  {μ : MeasureTheory.Measure Ω} {E : Type u_2} [MeasurableSpace E] [MeasurableEq E] {P : ProbabilityTheory.Kernel E E}
+  {Q : ProbabilityTheory.Kernel (E × E) (E × E)} [ProbabilityTheory.IsMarkovKernel P] {π₀ π : MeasureTheory.Measure E}
+  [MeasureTheory.IsProbabilityMeasure π₀] [MeasureTheory.IsProbabilityMeasure π] {W : ℕ → Ω → E × E}
+  (hP : P.Invariant π) (hQ : Telescopic.Couples P Q) (hloc : Telescopic.MeetsLocally Q π)
+  (hπ₀ : π₀.AbsolutelyContinuous π) (hW : Telescopic.IsReplicate P Q π₀ L μ W) (hL : (1 : ℕ) ≤ L) :
+  Telescopic.RunConverges P π₀ π L μ W
+```
+
+Rests on: `Telescopic.Couples`, `Telescopic.MeetsLocally`, `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.RunConverges`, `Telescopic.variation`, `Telescopic.chainLaw`, `Telescopic.meetingTime`, `Telescopic.replicateEstimate`, `Telescopic.estimate`, `Telescopic.lagCount`, `Telescopic.lagDiff`, `Telescopic.pathX`, `Telescopic.pathY`
+
+### `Telescopic.runConverges_langevin`
+<!-- Telescopic.runConverges_langevin | 1309751136250373623 | 11723088225672661287 -->
+
+**MALA and tamed MALA, from every start.** The density `f` of the target is measurable, finite
+at every point, and has a finite and positive integral. It need not be normalized, bounded or
+positive. The drift `h` is any measurable function, `B` is invertible, the coupled step uses the
+reflection coupling, and the lag is at least 1. The start can be a point, and can lie outside the
+support.
+
+```lean
+Telescopic.runConverges_langevin.{u_1, u_2} {Ω : Type u_1} [MeasurableSpace Ω] {L : ℕ} {μ : MeasureTheory.Measure Ω}
+  {E : Type u_2} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDimensional ℝ E] [MeasurableSpace E]
+  [BorelSpace E] (B : E ≃L[ℝ] E) {h : E → E} {f : E → ENNReal} {π₀ : MeasureTheory.Measure E}
+  [MeasureTheory.IsProbabilityMeasure π₀] {W : ℕ → Ω → E × E} (hf : Measurable f) (hf' : ∀ (x : E), f x ≠ ⊤)
+  (h0 : ∫⁻ (x : E), f x ≠ (0 : ENNReal)) (h1 : ∫⁻ (x : E), f x ≠ ⊤) (hh : Measurable h)
+  (hW : Telescopic.IsReplicate (Telescopic.langevin (↑B) h f) (Telescopic.coupledLangevin h B f) π₀ L μ W)
+  (hL : (1 : ℕ) ≤ L) :
+  Telescopic.RunConverges (Telescopic.langevin (↑B) h f) π₀ (Telescopic.normalized MeasureTheory.volume f) L μ W
+```
+
+Rests on: `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.langevin`, `Telescopic.metropolis`, `Telescopic.moved`, `Telescopic.settle`, `Telescopic.langevinProposal`, `Telescopic.langevinRatio`, `Telescopic.coupledLangevin`, `Telescopic.coupledMetropolis`, `Telescopic.sharedUniform`, `Telescopic.both`, `Telescopic.reflectionNoise`, `Telescopic.residual`, `Telescopic.meets`, `Telescopic.reflect`, `Telescopic.whitened`, `Telescopic.RunConverges`, `Telescopic.variation`, `Telescopic.chainLaw`, `Telescopic.meetingTime`, `Telescopic.replicateEstimate`, `Telescopic.estimate`, `Telescopic.lagCount`, `Telescopic.lagDiff`, `Telescopic.pathX`, `Telescopic.pathY`, `Telescopic.normalized`
+
+### `Telescopic.runConverges_randomWalk`
+<!-- Telescopic.runConverges_randomWalk | 15492716698001101700 | 13702011099869872330 -->
+
+**The random walk, from every start and with both couplings.** The density `f` of the target is
+measurable, finite at every point, and has a finite and positive integral. The factor `B` is
+invertible and the lag is at least 1. The coupled step `Q` uses the reflection coupling or the
+rejection coupling of the two proposals. The start can be a point, and can lie outside the
+support.
+
+```lean
+Telescopic.runConverges_randomWalk.{u_1, u_2} {Ω : Type u_1} [MeasurableSpace Ω] {L : ℕ} {μ : MeasureTheory.Measure Ω}
+  {E : Type u_2} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDimensional ℝ E] [MeasurableSpace E]
+  [BorelSpace E] (B : E ≃L[ℝ] E) {f : E → ENNReal} {π₀ : MeasureTheory.Measure E}
+  [MeasureTheory.IsProbabilityMeasure π₀] {W : ℕ → Ω → E × E} (hf : Measurable f) (hf' : ∀ (x : E), f x ≠ ⊤)
+  (h0 : ∫⁻ (x : E), f x ≠ (0 : ENNReal)) (h1 : ∫⁻ (x : E), f x ≠ ⊤) {Q : ProbabilityTheory.Kernel (E × E) (E × E)}
+  (hQ : Q = Telescopic.coupledLangevin (0 : E → E) B f ∨ Q = Telescopic.rejectionLangevin B ⋯ ⋯ f)
+  (hW : Telescopic.IsReplicate (Telescopic.randomWalk (↑B) f) Q π₀ L μ W) (hL : (1 : ℕ) ≤ L) :
+  Telescopic.RunConverges (Telescopic.randomWalk (↑B) f) π₀ (Telescopic.normalized MeasureTheory.volume f) L μ W
+```
+
+Rests on: `Telescopic.coupledLangevin`, `Telescopic.coupledMetropolis`, `Telescopic.moved`, `Telescopic.sharedUniform`, `Telescopic.both`, `Telescopic.settle`, `Telescopic.reflectionNoise`, `Telescopic.residual`, `Telescopic.meets`, `Telescopic.reflect`, `Telescopic.whitened`, `Telescopic.langevinProposal`, `Telescopic.langevinRatio`, `Telescopic.rejectionLangevin`, `Telescopic.rejectionKernel`, `Telescopic.rejectionCoupling`, `Telescopic.rowPair`, `Telescopic.meetSet`, `Telescopic.firstHit`, `Telescopic.acceptSet`, `Telescopic.rowLaw`, `Telescopic.iid`, `Telescopic.langevinDensity`, `Telescopic.gaussianWeight`, `Telescopic.langevinResidual`, `Telescopic.langevinMoveRatio`, `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.randomWalk`, `Telescopic.metropolis`, `Telescopic.RunConverges`, `Telescopic.variation`, `Telescopic.chainLaw`, `Telescopic.meetingTime`, `Telescopic.replicateEstimate`, `Telescopic.estimate`, `Telescopic.lagCount`, `Telescopic.lagDiff`, `Telescopic.pathX`, `Telescopic.pathY`, `Telescopic.normalized`
+
+### `Telescopic.runConverges_hmc_of_end`
+<!-- Telescopic.runConverges_hmc_of_end | 2201739176826445709 | 16679069939578272684 -->
+
+**HMC, when the first trajectory ends in a law with a density.** The target is as in
+`runConverges_langevin`, the random-walk step is taken with positive probability, `g` is any
+measurable function, and the lag is at least 1. For every set `s` of volume 0, from almost every
+state of the start and for almost every step size, a trajectory ends in `s` with probability 0. The
+factor `B` of the random walk is invertible.
+
+```lean
+Telescopic.runConverges_hmc_of_end.{u_1, u_2} {Ω : Type u_1} [MeasurableSpace Ω] {L : ℕ} {μ : MeasureTheory.Measure Ω}
+  {E : Type u_2} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDimensional ℝ E] [MeasurableSpace E]
+  [BorelSpace E] (B : E ≃L[ℝ] E) {g : E → E} {f : E → ENNReal} {π₀ : MeasureTheory.Measure E}
+  [MeasureTheory.IsProbabilityMeasure π₀] {W : ℕ → Ω → E × E} (C : E →L[ℝ] E) (n : ℕ) (ν : MeasureTheory.Measure ℝ)
+  [MeasureTheory.IsProbabilityMeasure ν] (γ : MeasureTheory.Measure Bool) [MeasureTheory.IsProbabilityMeasure γ]
+  (hf : Measurable f) (hf' : ∀ (x : E), f x ≠ ⊤) (h0 : ∫⁻ (x : E), f x ≠ (0 : ENNReal)) (h1 : ∫⁻ (x : E), f x ≠ ⊤)
+  (hg : Measurable g) (hγ : γ {false} ≠ (0 : ENNReal))
+  (hend :
+    ∀ (s : Set E),
+      MeasurableSet s →
+        MeasureTheory.volume s = (0 : ENNReal) →
+          ∀ᵐ (x : E) ∂π₀,
+            ∀ᵐ (ε : ℝ) ∂ν,
+              (ProbabilityTheory.stdGaussian E) {p | ((Telescopic.leap (ε • C) (ε • g))^[n] (x, p)).1 ∈ s} =
+                (0 : ENNReal))
+  (hW : Telescopic.IsReplicate (Telescopic.hmc C g f n (↑B) ν γ) (Telescopic.coupledHmc C g f n B ν γ) π₀ L μ W)
+  (hL : (1 : ℕ) ≤ L) :
+  Telescopic.RunConverges (Telescopic.hmc C g f n (↑B) ν γ) π₀ (Telescopic.normalized MeasureTheory.volume f) L μ W
+```
+
+Rests on: `Telescopic.leap`, `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.hmc`, `Telescopic.mixture`, `Telescopic.family`, `Telescopic.trajectories`, `Telescopic.moved`, `Telescopic.trajectoryMap`, `Telescopic.settle`, `Telescopic.leapRatio`, `Telescopic.randomWalk`, `Telescopic.metropolis`, `Telescopic.coupledHmc`, `Telescopic.coupledTrajectories`, `Telescopic.coupledLangevin`, `Telescopic.coupledMetropolis`, `Telescopic.sharedUniform`, `Telescopic.both`, `Telescopic.reflectionNoise`, `Telescopic.residual`, `Telescopic.meets`, `Telescopic.reflect`, `Telescopic.whitened`, `Telescopic.langevinProposal`, `Telescopic.langevinRatio`, `Telescopic.RunConverges`, `Telescopic.variation`, `Telescopic.chainLaw`, `Telescopic.meetingTime`, `Telescopic.replicateEstimate`, `Telescopic.estimate`, `Telescopic.lagCount`, `Telescopic.lagDiff`, `Telescopic.pathX`, `Telescopic.pathY`, `Telescopic.normalized`
+
+### `Telescopic.runConverges_hmc`
+<!-- Telescopic.runConverges_hmc | 18309676073549465294 | 4441828910590384450 -->
+
+**HMC, from every start with a density** with respect to Lebesgue measure. The target is as in
+`runConverges_langevin`, the random-walk step is taken with positive probability, `g` is any
+measurable function, and the lag is at least 1. The factor `B` of the random walk is invertible.
+
+```lean
+Telescopic.runConverges_hmc.{u_1, u_2} {Ω : Type u_1} [MeasurableSpace Ω] {L : ℕ} {μ : MeasureTheory.Measure Ω}
+  {E : Type u_2} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDimensional ℝ E] [MeasurableSpace E]
+  [BorelSpace E] (B : E ≃L[ℝ] E) {g : E → E} {f : E → ENNReal} {π₀ : MeasureTheory.Measure E}
+  [MeasureTheory.IsProbabilityMeasure π₀] {W : ℕ → Ω → E × E} (C : E →L[ℝ] E) (n : ℕ) (ν : MeasureTheory.Measure ℝ)
+  [MeasureTheory.IsProbabilityMeasure ν] (γ : MeasureTheory.Measure Bool) [MeasureTheory.IsProbabilityMeasure γ]
+  (hf : Measurable f) (hf' : ∀ (x : E), f x ≠ ⊤) (h0 : ∫⁻ (x : E), f x ≠ (0 : ENNReal)) (h1 : ∫⁻ (x : E), f x ≠ ⊤)
+  (hg : Measurable g) (hγ : γ {false} ≠ (0 : ENNReal)) (hπ₀ : π₀.AbsolutelyContinuous MeasureTheory.volume)
+  (hW : Telescopic.IsReplicate (Telescopic.hmc C g f n (↑B) ν γ) (Telescopic.coupledHmc C g f n B ν γ) π₀ L μ W)
+  (hL : (1 : ℕ) ≤ L) :
+  Telescopic.RunConverges (Telescopic.hmc C g f n (↑B) ν γ) π₀ (Telescopic.normalized MeasureTheory.volume f) L μ W
+```
+
+Rests on: `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.hmc`, `Telescopic.mixture`, `Telescopic.family`, `Telescopic.trajectories`, `Telescopic.moved`, `Telescopic.trajectoryMap`, `Telescopic.settle`, `Telescopic.leap`, `Telescopic.leapRatio`, `Telescopic.randomWalk`, `Telescopic.metropolis`, `Telescopic.coupledHmc`, `Telescopic.coupledTrajectories`, `Telescopic.coupledLangevin`, `Telescopic.coupledMetropolis`, `Telescopic.sharedUniform`, `Telescopic.both`, `Telescopic.reflectionNoise`, `Telescopic.residual`, `Telescopic.meets`, `Telescopic.reflect`, `Telescopic.whitened`, `Telescopic.langevinProposal`, `Telescopic.langevinRatio`, `Telescopic.RunConverges`, `Telescopic.variation`, `Telescopic.chainLaw`, `Telescopic.meetingTime`, `Telescopic.replicateEstimate`, `Telescopic.estimate`, `Telescopic.lagCount`, `Telescopic.lagDiff`, `Telescopic.pathX`, `Telescopic.pathY`, `Telescopic.normalized`
+
+### `Telescopic.runConverges_hmc_of_acceptance`
+<!-- Telescopic.runConverges_hmc_of_acceptance | 14324623721252061765 | 8841011398413082805 -->
+
+**HMC, when the random walk is accepted often enough.** The target is as in
+`runConverges_langevin`, the random-walk step is taken with positive probability, `g` is any
+measurable function, and the lag is at least 1. The random-walk step is accepted with probability at
+least `a > 0` from every point where `f` is positive and from almost every state of the start. The
+number of leapfrog steps is arbitrary, and the start can be a point. The factor `B` of the random
+walk is invertible.
+
+```lean
+Telescopic.runConverges_hmc_of_acceptance.{u_1, u_2} {Ω : Type u_1} [MeasurableSpace Ω] {L : ℕ}
+  {μ : MeasureTheory.Measure Ω} {E : Type u_2} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDimensional ℝ E]
+  [MeasurableSpace E] [BorelSpace E] (B : E ≃L[ℝ] E) {g : E → E} {f : E → ENNReal} {π₀ : MeasureTheory.Measure E}
+  [MeasureTheory.IsProbabilityMeasure π₀] {W : ℕ → Ω → E × E} (C : E →L[ℝ] E) (n : ℕ) (ν : MeasureTheory.Measure ℝ)
+  [MeasureTheory.IsProbabilityMeasure ν] (γ : MeasureTheory.Measure Bool) [MeasureTheory.IsProbabilityMeasure γ]
+  (hf : Measurable f) (hf' : ∀ (x : E), f x ≠ ⊤) (h0 : ∫⁻ (x : E), f x ≠ (0 : ENNReal)) (h1 : ∫⁻ (x : E), f x ≠ ⊤)
+  (hg : Measurable g) (hγ : γ {false} ≠ (0 : ENNReal)) {a : ENNReal} (ha : a ≠ (0 : ENNReal))
+  (hacc : ∀ (x : E), f x ≠ (0 : ENNReal) → a ≤ Telescopic.walkAcceptance (↑B) f x)
+  (hstart : ∀ᵐ (x : E) ∂π₀, a ≤ Telescopic.walkAcceptance (↑B) f x)
+  (hW : Telescopic.IsReplicate (Telescopic.hmc C g f n (↑B) ν γ) (Telescopic.coupledHmc C g f n B ν γ) π₀ L μ W)
+  (hL : (1 : ℕ) ≤ L) :
+  Telescopic.RunConverges (Telescopic.hmc C g f n (↑B) ν γ) π₀ (Telescopic.normalized MeasureTheory.volume f) L μ W
+```
+
+Rests on: `Telescopic.walkAcceptance`, `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.hmc`, `Telescopic.mixture`, `Telescopic.family`, `Telescopic.trajectories`, `Telescopic.moved`, `Telescopic.trajectoryMap`, `Telescopic.settle`, `Telescopic.leap`, `Telescopic.leapRatio`, `Telescopic.randomWalk`, `Telescopic.metropolis`, `Telescopic.coupledHmc`, `Telescopic.coupledTrajectories`, `Telescopic.coupledLangevin`, `Telescopic.coupledMetropolis`, `Telescopic.sharedUniform`, `Telescopic.both`, `Telescopic.reflectionNoise`, `Telescopic.residual`, `Telescopic.meets`, `Telescopic.reflect`, `Telescopic.whitened`, `Telescopic.langevinProposal`, `Telescopic.langevinRatio`, `Telescopic.RunConverges`, `Telescopic.variation`, `Telescopic.chainLaw`, `Telescopic.meetingTime`, `Telescopic.replicateEstimate`, `Telescopic.estimate`, `Telescopic.lagCount`, `Telescopic.lagDiff`, `Telescopic.pathX`, `Telescopic.pathY`, `Telescopic.normalized`
+
+### `Telescopic.runConverges_hmc_of_curvature`
+<!-- Telescopic.runConverges_hmc_of_curvature | 4491660066607089336 | 15193719397563573248 -->
+
+**HMC, from every start, when the curvature of the log-density is bounded.** The target has the
+density `exp(ℓ)` up to a constant, with `ℓ` measurable and `exp(ℓ)` integrable. There are a function
+`G` and an `M ≥ 0` such that `ℓ(y) ≥ ℓ(x) + ⟪G(x), y - x⟫ - (M / 2) ‖y - x‖²` for all `x` and `y`.
+This holds when `ℓ` has a Lipschitz gradient `G` with the constant `M` (`le_of_gradient`). The
+random-walk step is taken with positive probability, `g` is any measurable function, the number of
+leapfrog steps is arbitrary, and the lag is at least 1. The start is arbitrary, and can be a point.
+The factor `B` of the random walk is invertible.
+
+```lean
+Telescopic.runConverges_hmc_of_curvature.{u_1, u_2} {Ω : Type u_1} [MeasurableSpace Ω] {L : ℕ}
+  {μ : MeasureTheory.Measure Ω} {E : Type u_2} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDimensional ℝ E]
+  [MeasurableSpace E] [BorelSpace E] (B : E ≃L[ℝ] E) {g : E → E} {π₀ : MeasureTheory.Measure E}
+  [MeasureTheory.IsProbabilityMeasure π₀] {W : ℕ → Ω → E × E} (C : E →L[ℝ] E) (n : ℕ) (ν : MeasureTheory.Measure ℝ)
+  [MeasureTheory.IsProbabilityMeasure ν] (γ : MeasureTheory.Measure Bool) [MeasureTheory.IsProbabilityMeasure γ]
+  {ℓ : E → ℝ} (hℓ : Measurable ℓ) (h1 : ∫⁻ (x : E), ENNReal.ofReal (Real.exp (ℓ x)) ≠ ⊤) {G : E → E} {M : ℝ}
+  (hM : (0 : ℝ) ≤ M) (h : ∀ (x y : E), ℓ x + inner ℝ (G x) (y - x) - M / (2 : ℝ) * ‖y - x‖ ^ (2 : ℕ) ≤ ℓ y)
+  (hg : Measurable g) (hγ : γ {false} ≠ (0 : ENNReal))
+  (hW :
+    Telescopic.IsReplicate (Telescopic.hmc C g (fun x => ENNReal.ofReal (Real.exp (ℓ x))) n (↑B) ν γ)
+      (Telescopic.coupledHmc C g (fun x => ENNReal.ofReal (Real.exp (ℓ x))) n B ν γ) π₀ L μ W)
+  (hL : (1 : ℕ) ≤ L) :
+  Telescopic.RunConverges (Telescopic.hmc C g (fun x => ENNReal.ofReal (Real.exp (ℓ x))) n (↑B) ν γ) π₀
+    (Telescopic.normalized MeasureTheory.volume fun x => ENNReal.ofReal (Real.exp (ℓ x))) L μ W
+```
+
+Rests on: `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.hmc`, `Telescopic.mixture`, `Telescopic.family`, `Telescopic.trajectories`, `Telescopic.moved`, `Telescopic.trajectoryMap`, `Telescopic.settle`, `Telescopic.leap`, `Telescopic.leapRatio`, `Telescopic.randomWalk`, `Telescopic.metropolis`, `Telescopic.coupledHmc`, `Telescopic.coupledTrajectories`, `Telescopic.coupledLangevin`, `Telescopic.coupledMetropolis`, `Telescopic.sharedUniform`, `Telescopic.both`, `Telescopic.reflectionNoise`, `Telescopic.residual`, `Telescopic.meets`, `Telescopic.reflect`, `Telescopic.whitened`, `Telescopic.langevinProposal`, `Telescopic.langevinRatio`, `Telescopic.RunConverges`, `Telescopic.variation`, `Telescopic.chainLaw`, `Telescopic.meetingTime`, `Telescopic.replicateEstimate`, `Telescopic.estimate`, `Telescopic.lagCount`, `Telescopic.lagDiff`, `Telescopic.pathX`, `Telescopic.pathY`, `Telescopic.normalized`
+
+### `Telescopic.runConverges_hmc_of_balls`
+<!-- Telescopic.runConverges_hmc_of_balls | 2870826297758485252 | 3844956044871248966 -->
+
+**HMC, when the density is large in a ball near every state.** The target is as in
+`runConverges_langevin`. There are an `r > 0`, a `D` and a `κ > 0` such that every point `x` with
+`f(x) ≠ 0` lies within distance `D` of the center of some ball of radius `r` on which `f` is at
+least `κ f(x)`. The random-walk step is taken with positive probability, `g` is any measurable
+function, the number of leapfrog steps is arbitrary, and the lag is at least 1. The start gives
+probability 0 to the points where `f` is 0, and is otherwise arbitrary. The factor `B` of the random
+walk is invertible.
+
+```lean
+Telescopic.runConverges_hmc_of_balls.{u_1, u_2} {Ω : Type u_1} [MeasurableSpace Ω] {L : ℕ} {μ : MeasureTheory.Measure Ω}
+  {E : Type u_2} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDimensional ℝ E] [MeasurableSpace E]
+  [BorelSpace E] (B : E ≃L[ℝ] E) {g : E → E} {f : E → ENNReal} {π₀ : MeasureTheory.Measure E}
+  [MeasureTheory.IsProbabilityMeasure π₀] {W : ℕ → Ω → E × E} (C : E →L[ℝ] E) (n : ℕ) (ν : MeasureTheory.Measure ℝ)
+  [MeasureTheory.IsProbabilityMeasure ν] (γ : MeasureTheory.Measure Bool) [MeasureTheory.IsProbabilityMeasure γ]
+  (hf : Measurable f) (hf' : ∀ (x : E), f x ≠ ⊤) (h0 : ∫⁻ (x : E), f x ≠ (0 : ENNReal)) (h1 : ∫⁻ (x : E), f x ≠ ⊤)
+  (hg : Measurable g) (hγ : γ {false} ≠ (0 : ENNReal)) {r D : ℝ} (hr : (0 : ℝ) < r) {κ : ENNReal}
+  (hκ : κ ≠ (0 : ENNReal))
+  (h : ∀ (x : E), f x ≠ (0 : ENNReal) → ∃ c, ‖c - x‖ ≤ D ∧ ∀ (y : E), ‖y - c‖ ≤ r → κ * f x ≤ f y)
+  (hstart : ∀ᵐ (x : E) ∂π₀, f x ≠ (0 : ENNReal))
+  (hW : Telescopic.IsReplicate (Telescopic.hmc C g f n (↑B) ν γ) (Telescopic.coupledHmc C g f n B ν γ) π₀ L μ W)
+  (hL : (1 : ℕ) ≤ L) :
+  Telescopic.RunConverges (Telescopic.hmc C g f n (↑B) ν γ) π₀ (Telescopic.normalized MeasureTheory.volume f) L μ W
+```
+
+Rests on: `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.hmc`, `Telescopic.mixture`, `Telescopic.family`, `Telescopic.trajectories`, `Telescopic.moved`, `Telescopic.trajectoryMap`, `Telescopic.settle`, `Telescopic.leap`, `Telescopic.leapRatio`, `Telescopic.randomWalk`, `Telescopic.metropolis`, `Telescopic.coupledHmc`, `Telescopic.coupledTrajectories`, `Telescopic.coupledLangevin`, `Telescopic.coupledMetropolis`, `Telescopic.sharedUniform`, `Telescopic.both`, `Telescopic.reflectionNoise`, `Telescopic.residual`, `Telescopic.meets`, `Telescopic.reflect`, `Telescopic.whitened`, `Telescopic.langevinProposal`, `Telescopic.langevinRatio`, `Telescopic.RunConverges`, `Telescopic.variation`, `Telescopic.chainLaw`, `Telescopic.meetingTime`, `Telescopic.replicateEstimate`, `Telescopic.estimate`, `Telescopic.lagCount`, `Telescopic.lagDiff`, `Telescopic.pathX`, `Telescopic.pathY`, `Telescopic.normalized`
+
+### `Telescopic.runConverges_independence`
+<!-- Telescopic.runConverges_independence | 11485759751991056401 | 4753858791227385313 -->
+
+**The independence kernel with shared draws.** It proposes from the law `ν` and accepts with the
+ratio of the measurable weights `w`, whose mean under `ν` is finite and positive. The weights can be
+unbounded. The target is `ν` weighted by `w`, normalized. The start gives probability 0 to the
+states of infinite weight, and the lag is at least 1.
+
+```lean
+Telescopic.runConverges_independence.{u_1, u_2} {Ω : Type u_1} [MeasurableSpace Ω] {L : ℕ} {μ : MeasureTheory.Measure Ω}
+  {X : Type u_2} [MeasurableSpace X] [MeasurableEq X] {ν π₀ : MeasureTheory.Measure X}
+  [MeasureTheory.IsProbabilityMeasure ν] [MeasureTheory.IsProbabilityMeasure π₀] {w : X → ENNReal} (hw : Measurable w)
+  (h0 : ∫⁻ (x : X), w x ∂ν ≠ (0 : ENNReal)) (h1 : ∫⁻ (x : X), w x ∂ν ≠ ⊤) (hstart : ∀ᵐ (x : X) ∂π₀, w x ≠ ⊤)
+  {W : ℕ → Ω → X × X}
+  (hW :
+    Telescopic.IsReplicate (Telescopic.independence ν fun e => w e.2 / w e.1)
+      (Telescopic.sharedIndependence ν fun e => w e.2 / w e.1) π₀ L μ W)
+  (hL : (1 : ℕ) ≤ L) :
+  Telescopic.RunConverges (Telescopic.independence ν fun e => w e.2 / w e.1) π₀ (Telescopic.normalized ν w) L μ W
+```
+
+Rests on: `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.independence`, `Telescopic.metropolis`, `Telescopic.moved`, `Telescopic.settle`, `Telescopic.sharedIndependence`, `Telescopic.coupledMetropolis`, `Telescopic.sharedUniform`, `Telescopic.both`, `Telescopic.common`, `Telescopic.RunConverges`, `Telescopic.variation`, `Telescopic.chainLaw`, `Telescopic.meetingTime`, `Telescopic.replicateEstimate`, `Telescopic.estimate`, `Telescopic.lagCount`, `Telescopic.lagDiff`, `Telescopic.pathX`, `Telescopic.pathY`, `Telescopic.normalized`
+
+### `Telescopic.runConverges_independence_density`
+<!-- Telescopic.runConverges_independence_density | 14408528903959283439 | 12393885165774712419 -->
+
+**The independence kernel for two densities.** The proposal has the density `q` with respect to
+`m` and the target the density `f`, both measurable and finite at every point, and `f` has a finite
+and positive integral. The kernel accepts with the ratio of `f / q`. At almost every point where `f`
+is positive, `q` is positive. The start gives probability 0 to the points where `f` is positive and
+`q` is 0, from which the chain would never move, and the lag is at least 1.
+
+```lean
+Telescopic.runConverges_independence_density.{u_1, u_2} {Ω : Type u_1} [MeasurableSpace Ω] {L : ℕ}
+  {μ : MeasureTheory.Measure Ω} {X : Type u_2} [MeasurableSpace X] [MeasurableEq X] {m π₀ : MeasureTheory.Measure X}
+  {f q : X → ENNReal} [MeasureTheory.IsProbabilityMeasure (m.withDensity q)] [MeasureTheory.IsProbabilityMeasure π₀]
+  (hf : Measurable f) (hf' : ∀ (x : X), f x ≠ ⊤) (hq : Measurable q) (hq' : ∀ (x : X), q x ≠ ⊤)
+  (h0 : ∫⁻ (x : X), f x ∂m ≠ (0 : ENNReal)) (h1 : ∫⁻ (x : X), f x ∂m ≠ ⊤)
+  (hpos : ∀ᵐ (x : X) ∂m, f x ≠ (0 : ENNReal) → q x ≠ (0 : ENNReal))
+  (hstart : ∀ᵐ (x : X) ∂π₀, f x ≠ (0 : ENNReal) → q x ≠ (0 : ENNReal)) {W : ℕ → Ω → X × X}
+  (hW :
+    Telescopic.IsReplicate (Telescopic.independence (m.withDensity q) fun e => f e.2 / q e.2 / (f e.1 / q e.1))
+      (Telescopic.sharedIndependence (m.withDensity q) fun e => f e.2 / q e.2 / (f e.1 / q e.1)) π₀ L μ W)
+  (hL : (1 : ℕ) ≤ L) :
+  Telescopic.RunConverges (Telescopic.independence (m.withDensity q) fun e => f e.2 / q e.2 / (f e.1 / q e.1)) π₀
+    (Telescopic.normalized m f) L μ W
+```
+
+Rests on: `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.independence`, `Telescopic.metropolis`, `Telescopic.moved`, `Telescopic.settle`, `Telescopic.sharedIndependence`, `Telescopic.coupledMetropolis`, `Telescopic.sharedUniform`, `Telescopic.both`, `Telescopic.common`, `Telescopic.RunConverges`, `Telescopic.variation`, `Telescopic.chainLaw`, `Telescopic.meetingTime`, `Telescopic.replicateEstimate`, `Telescopic.estimate`, `Telescopic.lagCount`, `Telescopic.lagDiff`, `Telescopic.pathX`, `Telescopic.pathY`, `Telescopic.normalized`
+
+## Telescopic.Convergence.Moments
+
+### `Telescopic.lintegral_chainLaw_independence_le`
+<!-- Telescopic.lintegral_chainLaw_independence_le | 13985902900110942260 | 14300837008542627356 -->
+
+**Means along the chain are bounded.** Let the independence kernel propose from `ν` and accept
+with the ratio of measurable weights `w ≤ M`, with `M` finite, and let `m`, the mean of `w` under
+`ν`, be positive. Then for every nonnegative measurable `V` and every start `π₀`, the mean of `V`
+under the law of the chain at every time is at most `∫ V dπ₀ + (M / m) ∫ V dν`.
+
+Proof: one step takes the mean `a` of `V` to at most `(1 - m / M) a + ∫ V dν`.
+
+```lean
+Telescopic.lintegral_chainLaw_independence_le.{u_1} {X : Type u_1} [MeasurableSpace X] {ν π₀ : MeasureTheory.Measure X}
+  [MeasureTheory.IsProbabilityMeasure ν] [MeasureTheory.IsProbabilityMeasure π₀] {w : X → ENNReal} {M : ENNReal}
+  (hw : Measurable w) (hM : ∀ (x : X), w x ≤ M) (hM' : M ≠ ⊤) (h0 : ∫⁻ (x : X), w x ∂ν ≠ (0 : ENNReal))
+  {V : X → ENNReal} (hV : Measurable V) (t : ℕ) :
+  ∫⁻ (x : X), V x ∂Telescopic.chainLaw π₀ (Telescopic.independence ν fun e => w e.2 / w e.1) t ≤
+    ∫⁻ (x : X), V x ∂π₀ + (M / ∫⁻ (x : X), w x ∂ν) * ∫⁻ (x : X), V x ∂ν
+```
+
+Rests on: `Telescopic.chainLaw`, `Telescopic.independence`, `Telescopic.metropolis`, `Telescopic.moved`, `Telescopic.settle`
+
+### `Telescopic.estimate_independence_bounded`
+<!-- Telescopic.estimate_independence_bounded | 6235515255565829396 | 10203951636862613827 -->
+
+**No condition on the run is left.** The independence kernel proposes from `ν` and accepts with
+the ratio of measurable weights `w`, which are at most a finite `M` and have a positive mean under
+`ν`. The two chains of a pair share the proposal and the uniform. Let `1 ≤ q < p < ∞`, and let `h`
+have a finite `p`-th moment under the proposal and under the start, which can be a point. Then for
+every lag `L ≥ 1` and every nonempty set `S` of averaged times the estimate has a finite `q`-th
+moment, and its mean is the expectation of `h` under the normalized target, which is `ν` weighted
+by `w`.
+
+```lean
+Telescopic.estimate_independence_bounded.{u_1, u_2} {X : Type u_1} {Ω : Type u_2} [MeasurableSpace X]
+  [MeasurableSpace Ω] {ν π₀ : MeasureTheory.Measure X} [MeasureTheory.IsProbabilityMeasure ν]
+  [MeasureTheory.IsProbabilityMeasure π₀] {w : X → ENNReal} {M : ENNReal} [MeasurableEq X] {L : ℕ}
+  {μ : MeasureTheory.Measure Ω} {W : ℕ → Ω → X × X} (hw : Measurable w) (hM : ∀ (x : X), w x ≤ M) (hM' : M ≠ ⊤)
+  (h0 : ∫⁻ (x : X), w x ∂ν ≠ (0 : ENNReal))
+  (hW :
+    Telescopic.IsReplicate (Telescopic.independence ν fun e => w e.2 / w e.1)
+      (Telescopic.sharedIndependence ν fun e => w e.2 / w e.1) π₀ L μ W)
+  (hL : (1 : ℕ) ≤ L) {S : Finset ℕ} (hS : S.Nonempty) {h : X → ℝ} (hh : Measurable h) {p q : ENNReal}
+  (hq : (1 : ENNReal) ≤ q) (hqp : q < p) (hp : p ≠ ⊤) (hν : MeasureTheory.MemLp h p ν)
+  (hπ₀ : MeasureTheory.MemLp h p π₀) :
+  MeasureTheory.MemLp (Telescopic.replicateEstimate S L W h) q μ ∧
+    ∫ (ω : Ω), Telescopic.replicateEstimate S L W h ω ∂μ = ∫ (x : X), h x ∂Telescopic.normalized ν w
+```
+
+Rests on: `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.independence`, `Telescopic.metropolis`, `Telescopic.moved`, `Telescopic.settle`, `Telescopic.sharedIndependence`, `Telescopic.coupledMetropolis`, `Telescopic.sharedUniform`, `Telescopic.both`, `Telescopic.common`, `Telescopic.replicateEstimate`, `Telescopic.estimate`, `Telescopic.lagCount`, `Telescopic.lagDiff`, `Telescopic.meetingTime`, `Telescopic.pathX`, `Telescopic.pathY`, `Telescopic.normalized`
+
+## Telescopic.Convergence.Warp
+
+### `Telescopic.chainLaw_pullback`
+<!-- Telescopic.chainLaw_pullback | 2069544765158462004 | 11092438359842022121 -->
+
+The law of the chain of a pulled-back kernel is the image under `T` of the law of the chain in
+the coordinates `u`, when `S` inverts `T` and almost every state of the start lies in the image
+of `T`.
+
+```lean
+Telescopic.chainLaw_pullback.{u_1, u_2} {X : Type u_1} {U : Type u_2} [MeasurableSpace X] [MeasurableSpace U]
+  {T : U → X} {S : X → U} {K : ProbabilityTheory.Kernel U U} {π₀ : MeasureTheory.Measure X} (hT : Measurable T)
+  (hS : Measurable S) (hST : Function.LeftInverse S T) (hstart : ∀ᵐ (x : X) ∂π₀, T (S x) = x) (t : ℕ) :
+  Telescopic.chainLaw π₀ (Telescopic.pullback T hS K) t =
+    MeasureTheory.Measure.map T (Telescopic.chainLaw (MeasureTheory.Measure.map S π₀) K t)
+```
+
+Rests on: `Telescopic.chainLaw`, `Telescopic.pullback`
+
+### `Telescopic.IsReplicate.of_pullback`
+<!-- Telescopic.IsReplicate.of_pullback | 9865612143915996077 | 14467523280220794436 -->
+
+**The coordinates of a run through a warp are a run.** Let `T` be measurable with the measurable
+left inverse `S`. Take a replicate `W` of the kernel `K` and its coupling `Q` run through the warp,
+from a start that lies in the image of `T` with probability 1. Then the pairs `(S X, S Y)` are a
+replicate of `K` and `Q` themselves, from the image of the start under `S` and with the same
+lag.
+
+```lean
+Telescopic.IsReplicate.of_pullback.{u_1, u_2, u_3} {X : Type u_1} {U : Type u_2} {Ω : Type u_3} [MeasurableSpace X]
+  [MeasurableSpace U] [MeasurableSpace Ω] {T : U → X} {S : X → U} {K : ProbabilityTheory.Kernel U U}
+  {Q : ProbabilityTheory.Kernel (U × U) (U × U)} {π₀ : MeasureTheory.Measure X} [MeasurableEq X] [MeasurableEq U]
+  {L : ℕ} [ProbabilityTheory.IsMarkovKernel K] [ProbabilityTheory.IsMarkovKernel Q] {μ : MeasureTheory.Measure Ω}
+  {W : ℕ → Ω → X × X} [MeasureTheory.IsProbabilityMeasure π₀] (hT : Measurable T) (hS : Measurable S)
+  (hST : Function.LeftInverse S T) (hstart : ∀ᵐ (x : X) ∂π₀, T (S x) = x)
+  (hW : Telescopic.IsReplicate (Telescopic.pullback T hS K) (Telescopic.pullback (Prod.map T T) ⋯ Q) π₀ L μ W) :
+  Telescopic.IsReplicate K Q (MeasureTheory.Measure.map S π₀) L μ fun t ω => (S (W t ω).1, S (W t ω).2)
+```
+
+Rests on: `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.pullback`
+
+### `Telescopic.normalized_map_pullback`
+<!-- Telescopic.normalized_map_pullback | 4479606352008510377 | 563626932145616442 -->
+
+**The pulled-back density gives the target.** Let `T` satisfy the conditions of
+`map_pullback_density`: it is measurable and one-to-one, it has the derivative `T'` on a measurable
+set `D` that holds almost every point, and `f` is 0 at almost every point outside `T(D)`. Then the
+image under `T` of the normalized density `f(T u) |det T'(u)|` is the normalized density `f`, and
+the two densities have the same integral.
+
+```lean
+Telescopic.normalized_map_pullback.{u_4} {E : Type u_4} [NormedAddCommGroup E] [NormedSpace ℝ E] [FiniteDimensional ℝ E]
+  [MeasurableSpace E] [BorelSpace E] {T : E → E} {T' : E → E →L[ℝ] E} (hTm : Measurable T) (hT : Function.Injective T)
+  (m : MeasureTheory.Measure E) [m.IsAddHaarMeasure] {D : Set E} (hD : MeasurableSet D) (hD0 : m Dᶜ = (0 : ENNReal))
+  (hT' : ∀ u ∈ D, HasFDerivWithinAt T (T' u) D u) {f : E → ENNReal}
+  (hsupp : ∀ᵐ (x : E) ∂m, x ∉ T '' D → f x = (0 : ENNReal)) :
+  MeasureTheory.Measure.map T (Telescopic.normalized m fun u => f (T u) * ENNReal.ofReal |(T' u).det|) =
+      Telescopic.normalized m f ∧
+    ∫⁻ (u : E), f (T u) * ENNReal.ofReal |(T' u).det| ∂m = ∫⁻ (x : E), f x ∂m
+```
+
+Rests on: `Telescopic.normalized`
+
+## Telescopic.Convergence.Automatic
+
+### `Telescopic.RunConverges.pullback`
+<!-- Telescopic.RunConverges.pullback | 11643708921109592086 | 8347133614190203069 -->
+
+**What holds in the coordinates holds through the warp.** Let `T` be measurable with the
+measurable left inverse `S`, and let the start `π₀` lie in the image of `T` with probability 1. Let
+`W` be a replicate of the kernel `K` and its coupling `Q` run through the warp. If `RunConverges`
+holds in the coordinates `u = S x`, for the pairs `(S X, S Y)`, the start `S(π₀)` and the target
+`π'`, then it holds for `W`, with the start `π₀` and the target `T(π')`. By
+`IsReplicate.of_pullback` the pairs `(S X, S Y)` are a replicate of `K` and `Q`, so the results for
+runs without a warp give the assumption.
+
+```lean
+Telescopic.RunConverges.pullback.{u_1, u_2, u_3} {Ω : Type u_1} [MeasurableSpace Ω] {L : ℕ}
+  {μ : MeasureTheory.Measure Ω} {X : Type u_2} {U : Type u_3} [MeasurableSpace X] [MeasurableSpace U] [MeasurableEq X]
+  [MeasurableEq U] {T : U → X} {S : X → U} {K : ProbabilityTheory.Kernel U U} [ProbabilityTheory.IsMarkovKernel K]
+  {Q : ProbabilityTheory.Kernel (U × U) (U × U)} [ProbabilityTheory.IsMarkovKernel Q] {π₀ : MeasureTheory.Measure X}
+  [MeasureTheory.IsProbabilityMeasure π₀] {W : ℕ → Ω → X × X} (hT : Measurable T) (hS : Measurable S)
+  (hST : Function.LeftInverse S T) (hstart : ∀ᵐ (x : X) ∂π₀, T (S x) = x)
+  (hW : Telescopic.IsReplicate (Telescopic.pullback T hS K) (Telescopic.pullback (Prod.map T T) ⋯ Q) π₀ L μ W)
+  {π' : MeasureTheory.Measure U}
+  (hrun : Telescopic.RunConverges K (MeasureTheory.Measure.map S π₀) π' L μ fun t ω => (S (W t ω).1, S (W t ω).2)) :
+  Telescopic.RunConverges (Telescopic.pullback T hS K) π₀ (MeasureTheory.Measure.map T π') L μ W
+```
+
+Rests on: `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.pullback`, `Telescopic.RunConverges`, `Telescopic.variation`, `Telescopic.chainLaw`, `Telescopic.meetingTime`, `Telescopic.replicateEstimate`, `Telescopic.estimate`, `Telescopic.lagCount`, `Telescopic.lagDiff`, `Telescopic.pathX`, `Telescopic.pathY`
+
+### `Telescopic.runConverges_blend`
+<!-- Telescopic.runConverges_blend | 16594121663883566245 | 13125144267071769418 -->
+
+**A mixture of Langevin and independence kernels, from every start.** The density `f` of the
+target is measurable, finite at every point, and has a finite and positive integral. The components
+are those of `blend`: Langevin kernels with invertible factors `B i` and measurable drifts `h i`,
+and independence kernels with proposal densities `q k` that are measurable, finite and have
+integral 1. The two chains of a pair take the same component, and at least one Langevin component
+has positive weight. The lag is at least 1. The start is arbitrary, the weights `f / q k` can be
+unbounded, and `q k` can vanish where `f` does not. This covers the unwarped mixtures of the
+automatic mode, a Langevin kernel alone, and the random walk.
+
+```lean
+Telescopic.runConverges_blend.{u_1, u_2, u_3, u_4} {Ω : Type u_1} [MeasurableSpace Ω] {L : ℕ}
+  {μ : MeasureTheory.Measure Ω} {E : Type u_2} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDimensional ℝ E]
+  [MeasurableSpace E] [BorelSpace E] {ι : Type u_3} {κ : Type u_4} [Countable ι] [Countable κ] [MeasurableSpace ι]
+  [MeasurableSpace κ] [MeasurableSingletonClass ι] [MeasurableSingletonClass κ] (B : ι → E ≃L[ℝ] E) {h : ι → E → E}
+  {q : κ → E → ENNReal} {f : E → ENNReal}
+  [∀ (k : κ), MeasureTheory.IsProbabilityMeasure (MeasureTheory.volume.withDensity (q k))]
+  {γ : MeasureTheory.Measure (ι ⊕ κ)} [MeasureTheory.IsProbabilityMeasure γ] {π₀ : MeasureTheory.Measure E}
+  [MeasureTheory.IsProbabilityMeasure π₀] {W : ℕ → Ω → E × E} (hf : Measurable f) (hf' : ∀ (x : E), f x ≠ ⊤)
+  (h0 : ∫⁻ (x : E), f x ≠ (0 : ENNReal)) (h1 : ∫⁻ (x : E), f x ≠ ⊤) (hh : ∀ (i : ι), Measurable (h i))
+  (hq : ∀ (k : κ), Measurable (q k)) (hq' : ∀ (k : κ) (x : E), q k x ≠ ⊤) {i : ι} (hi : γ {Sum.inl i} ≠ (0 : ENNReal))
+  (hW :
+    Telescopic.IsReplicate (Telescopic.mixture γ (Telescopic.family (Telescopic.blend B h q f)))
+      (Telescopic.mixture γ (Telescopic.family (Telescopic.coupledBlend B h q f))) π₀ L μ W)
+  (hL : (1 : ℕ) ≤ L) :
+  Telescopic.RunConverges (Telescopic.mixture γ (Telescopic.family (Telescopic.blend B h q f))) π₀
+    (Telescopic.normalized MeasureTheory.volume f) L μ W
+```
+
+Rests on: `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.mixture`, `Telescopic.family`, `Telescopic.blend`, `Telescopic.langevin`, `Telescopic.metropolis`, `Telescopic.moved`, `Telescopic.settle`, `Telescopic.langevinProposal`, `Telescopic.langevinRatio`, `Telescopic.independence`, `Telescopic.coupledBlend`, `Telescopic.coupledLangevin`, `Telescopic.coupledMetropolis`, `Telescopic.sharedUniform`, `Telescopic.both`, `Telescopic.reflectionNoise`, `Telescopic.residual`, `Telescopic.meets`, `Telescopic.reflect`, `Telescopic.whitened`, `Telescopic.sharedIndependence`, `Telescopic.common`, `Telescopic.RunConverges`, `Telescopic.variation`, `Telescopic.chainLaw`, `Telescopic.meetingTime`, `Telescopic.replicateEstimate`, `Telescopic.estimate`, `Telescopic.lagCount`, `Telescopic.lagDiff`, `Telescopic.pathX`, `Telescopic.pathY`, `Telescopic.normalized`
+
+### `Telescopic.runConverges_pullback_blend`
+<!-- Telescopic.runConverges_pullback_blend | 8955773497609148349 | 11169565211751598031 -->
+
+**The same mixture through a warp.** The target in `x` has the density `f`, finite at every
+point, with a finite and positive integral. The warp `T` is measurable and one-to-one, with the
+measurable left inverse `S`. It has the derivative `T'` on a measurable set `D` that holds almost
+every point, and `f` is 0 at almost every point outside `T(D)`. The kernel is the mixture of
+`runConverges_blend` in the coordinates `u`, on the density `f(T u) |det T'(u)|`, which is
+measurable, and the coupling is that of the mixture. The start lies in the image of `T` with
+probability 1 and is otherwise arbitrary. The lag is at least 1. Then `RunConverges` holds for the
+run in `x`, with the target `f`, normalized. This theorem and `runConverges_blend` cover the runs of
+the automatic mode that do not use HMC.
+
+```lean
+Telescopic.runConverges_pullback_blend.{u_1, u_2, u_3, u_4} {Ω : Type u_1} [MeasurableSpace Ω] {L : ℕ}
+  {μ : MeasureTheory.Measure Ω} {E : Type u_2} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDimensional ℝ E]
+  [MeasurableSpace E] [BorelSpace E] {ι : Type u_3} {κ : Type u_4} [Countable ι] [Countable κ] [MeasurableSpace ι]
+  [MeasurableSpace κ] [MeasurableSingletonClass ι] [MeasurableSingletonClass κ] (B : ι → E ≃L[ℝ] E) {h : ι → E → E}
+  {q : κ → E → ENNReal} {f : E → ENNReal}
+  [∀ (k : κ), MeasureTheory.IsProbabilityMeasure (MeasureTheory.volume.withDensity (q k))]
+  {γ : MeasureTheory.Measure (ι ⊕ κ)} [MeasureTheory.IsProbabilityMeasure γ] {π₀ : MeasureTheory.Measure E}
+  [MeasureTheory.IsProbabilityMeasure π₀] {W : ℕ → Ω → E × E} (hf' : ∀ (x : E), f x ≠ ⊤)
+  (h0 : ∫⁻ (x : E), f x ≠ (0 : ENNReal)) (h1 : ∫⁻ (x : E), f x ≠ ⊤) {T S : E → E} {T' : E → E →L[ℝ] E}
+  (hT : Measurable T) (hS : Measurable S) (hST : Function.LeftInverse S T) {D : Set E} (hD : MeasurableSet D)
+  (hD0 : MeasureTheory.volume Dᶜ = (0 : ENNReal)) (hT' : ∀ u ∈ D, HasFDerivWithinAt T (T' u) D u)
+  (hsupp : ∀ᵐ (x : E), x ∉ T '' D → f x = (0 : ENNReal)) {p : E → ENNReal}
+  (hp : p = fun u => f (T u) * ENNReal.ofReal |(T' u).det|) (hpm : Measurable p) (hh : ∀ (i : ι), Measurable (h i))
+  (hq : ∀ (k : κ), Measurable (q k)) (hq' : ∀ (k : κ) (u : E), q k u ≠ ⊤) {i : ι} (hi : γ {Sum.inl i} ≠ (0 : ENNReal))
+  (hstart : ∀ᵐ (x : E) ∂π₀, T (S x) = x)
+  (hW :
+    Telescopic.IsReplicate
+      (Telescopic.pullback T hS (Telescopic.mixture γ (Telescopic.family (Telescopic.blend B h q p))))
+      (Telescopic.pullback (Prod.map T T) ⋯
+        (Telescopic.mixture γ (Telescopic.family (Telescopic.coupledBlend B h q p))))
+      π₀ L μ W)
+  (hL : (1 : ℕ) ≤ L) :
+  Telescopic.RunConverges
+    (Telescopic.pullback T hS (Telescopic.mixture γ (Telescopic.family (Telescopic.blend B h q p)))) π₀
+    (Telescopic.normalized MeasureTheory.volume f) L μ W
+```
+
+Rests on: `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.pullback`, `Telescopic.mixture`, `Telescopic.family`, `Telescopic.blend`, `Telescopic.langevin`, `Telescopic.metropolis`, `Telescopic.moved`, `Telescopic.settle`, `Telescopic.langevinProposal`, `Telescopic.langevinRatio`, `Telescopic.independence`, `Telescopic.coupledBlend`, `Telescopic.coupledLangevin`, `Telescopic.coupledMetropolis`, `Telescopic.sharedUniform`, `Telescopic.both`, `Telescopic.reflectionNoise`, `Telescopic.residual`, `Telescopic.meets`, `Telescopic.reflect`, `Telescopic.whitened`, `Telescopic.sharedIndependence`, `Telescopic.common`, `Telescopic.RunConverges`, `Telescopic.variation`, `Telescopic.chainLaw`, `Telescopic.meetingTime`, `Telescopic.replicateEstimate`, `Telescopic.estimate`, `Telescopic.lagCount`, `Telescopic.lagDiff`, `Telescopic.pathX`, `Telescopic.pathY`, `Telescopic.normalized`
+
+### `Telescopic.runConverges_family_of_escape`
+<!-- Telescopic.runConverges_family_of_escape | 12366030872891740028 | 17690886491294968642 -->
+
+**A mixture with one component that can leave every set of probability 0.** The kernels, the
+target `π` and the start are as in `tendsto_variation_family_of_escape`, the two chains of a pair
+take the same component, and the lag is at least 1.
+
+```lean
+Telescopic.runConverges_family_of_escape.{u_1, u_2, u_3} {Ω : Type u_1} [MeasurableSpace Ω] {L : ℕ}
+  {μ : MeasureTheory.Measure Ω} {ι : Type u_2} {X : Type u_3} [Countable ι] [MeasurableSpace ι]
+  [MeasurableSingletonClass ι] [MeasurableSpace X] [MeasurableEq X] {γ : MeasureTheory.Measure ι}
+  [MeasureTheory.IsProbabilityMeasure γ] {K : ι → ProbabilityTheory.Kernel X X}
+  {Q : ι → ProbabilityTheory.Kernel (X × X) (X × X)} {π₀ π : MeasureTheory.Measure X}
+  [MeasureTheory.IsProbabilityMeasure π₀] [MeasureTheory.IsProbabilityMeasure π] {W : ℕ → Ω → X × X}
+  (hK : ∀ (i : ι), ProbabilityTheory.IsMarkovKernel (K i)) (hπ : ∀ (i : ι), (K i).Invariant π)
+  (hQ : ∀ (i : ι), Telescopic.Couples (K i) (Q i)) {A : Set X} (hstart : ∀ᵐ (x : X) ∂π₀, x ∈ A) (hA : MeasurableSet A)
+  (hstay : ∀ (i : ι), ∀ x ∈ A, ((K i) x) Aᶜ = (0 : ENNReal)) {i : ι} (hi : γ {i} ≠ (0 : ENNReal)) {a : ENNReal}
+  (ha : a ≠ (0 : ENNReal)) (hesc : ∀ x ∈ A, ∀ (s : Set X), MeasurableSet s → π s = (0 : ENNReal) → a ≤ ((K i) x) sᶜ)
+  {j : ι} (hj : γ {j} ≠ (0 : ENNReal)) (hloc : Telescopic.MeetsLocally (Q j) π)
+  (hW :
+    Telescopic.IsReplicate (Telescopic.mixture γ (Telescopic.family K)) (Telescopic.mixture γ (Telescopic.family Q)) π₀
+      L μ W)
+  (hL : (1 : ℕ) ≤ L) : Telescopic.RunConverges (Telescopic.mixture γ (Telescopic.family K)) π₀ π L μ W
+```
+
+Rests on: `Telescopic.Couples`, `Telescopic.MeetsLocally`, `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.mixture`, `Telescopic.family`, `Telescopic.RunConverges`, `Telescopic.variation`, `Telescopic.chainLaw`, `Telescopic.meetingTime`, `Telescopic.replicateEstimate`, `Telescopic.estimate`, `Telescopic.lagCount`, `Telescopic.lagDiff`, `Telescopic.pathX`, `Telescopic.pathY`
+
+### `Telescopic.runConverges_beside_hmc`
+<!-- Telescopic.runConverges_beside_hmc | 6450740770278655158 | 16543193894750451920 -->
+
+**Any kernel beside HMC, from every start.** The target has a measurable density `f`, finite at
+every point, with a finite and positive integral. A step is one of the kernel `P` or, with positive
+probability, one of HMC, and both chains of a pair take the same one. The kernel `P` leaves the
+target invariant and `Q` couples it, and nothing else is asked of them. HMC takes its random-walk
+step with positive probability, and from every state that step is accepted with probability at least
+`a > 0`. The lag is at least 1. The start is arbitrary. This covers the strategy that runs a mixture
+through a warp and a tenth of its steps with HMC. The factor `B` of the random walk is invertible.
+
+```lean
+Telescopic.runConverges_beside_hmc.{u_1, u_2} {Ω : Type u_1} [MeasurableSpace Ω] {L : ℕ} {μ : MeasureTheory.Measure Ω}
+  {E : Type u_2} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDimensional ℝ E] [MeasurableSpace E]
+  [BorelSpace E] (B : E ≃L[ℝ] E) {g : E → E} {f : E → ENNReal} {π₀ : MeasureTheory.Measure E}
+  [MeasureTheory.IsProbabilityMeasure π₀] {W : ℕ → Ω → E × E} (C : E →L[ℝ] E) (n : ℕ) (ν : MeasureTheory.Measure ℝ)
+  [MeasureTheory.IsProbabilityMeasure ν] (γ : MeasureTheory.Measure Bool) [MeasureTheory.IsProbabilityMeasure γ]
+  (hf : Measurable f) (hf' : ∀ (x : E), f x ≠ ⊤) (h0 : ∫⁻ (x : E), f x ≠ (0 : ENNReal)) (h1 : ∫⁻ (x : E), f x ≠ ⊤)
+  (hg : Measurable g) (hγ : γ {false} ≠ (0 : ENNReal)) {a : ENNReal} (ha : a ≠ (0 : ENNReal))
+  (hacc : ∀ (x : E), a ≤ Telescopic.walkAcceptance (↑B) f x) {P : ProbabilityTheory.Kernel E E}
+  [ProbabilityTheory.IsMarkovKernel P] {Q : ProbabilityTheory.Kernel (E × E) (E × E)}
+  (hP : P.Invariant (Telescopic.normalized MeasureTheory.volume f)) (hQ : Telescopic.Couples P Q)
+  {δ : MeasureTheory.Measure Bool} [MeasureTheory.IsProbabilityMeasure δ] (hδ : δ {false} ≠ (0 : ENNReal))
+  (hW :
+    Telescopic.IsReplicate
+      (Telescopic.mixture δ (Telescopic.family fun b => bif b then P else Telescopic.hmc C g f n (↑B) ν γ))
+      (Telescopic.mixture δ (Telescopic.family fun b => bif b then Q else Telescopic.coupledHmc C g f n B ν γ)) π₀ L μ
+      W)
+  (hL : (1 : ℕ) ≤ L) :
+  Telescopic.RunConverges
+    (Telescopic.mixture δ (Telescopic.family fun b => bif b then P else Telescopic.hmc C g f n (↑B) ν γ)) π₀
+    (Telescopic.normalized MeasureTheory.volume f) L μ W
+```
+
+Rests on: `Telescopic.walkAcceptance`, `Telescopic.normalized`, `Telescopic.Couples`, `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.mixture`, `Telescopic.family`, `Telescopic.hmc`, `Telescopic.trajectories`, `Telescopic.moved`, `Telescopic.trajectoryMap`, `Telescopic.settle`, `Telescopic.leap`, `Telescopic.leapRatio`, `Telescopic.randomWalk`, `Telescopic.metropolis`, `Telescopic.coupledHmc`, `Telescopic.coupledTrajectories`, `Telescopic.coupledLangevin`, `Telescopic.coupledMetropolis`, `Telescopic.sharedUniform`, `Telescopic.both`, `Telescopic.reflectionNoise`, `Telescopic.residual`, `Telescopic.meets`, `Telescopic.reflect`, `Telescopic.whitened`, `Telescopic.langevinProposal`, `Telescopic.langevinRatio`, `Telescopic.RunConverges`, `Telescopic.variation`, `Telescopic.chainLaw`, `Telescopic.meetingTime`, `Telescopic.replicateEstimate`, `Telescopic.estimate`, `Telescopic.lagCount`, `Telescopic.lagDiff`, `Telescopic.pathX`, `Telescopic.pathY`
+
+## Telescopic.Convergence.Example
+
+### `Telescopic.Example.bell`
+<!-- Telescopic.Example.bell | 2863874674485309382 | 10546415281785377148 -->
+
+The density `exp(-‖x‖² / 2)`, which is not normalized.
+
+```lean
+Telescopic.Example.bell.{u_1} {E : Type u_1} [NormedAddCommGroup E] (x : E) : ENNReal :=
+  ENNReal.ofReal (Real.exp (-‖x‖ ^ (2 : ℕ) / (2 : ℝ)))
+```
+
+### `Telescopic.Example.exists_randomWalk_from_point`
+<!-- Telescopic.Example.exists_randomWalk_from_point | 10463673872519193479 | 4386265466420194328 -->
+
+**A random walk from a point.** The target is the standard Gaussian on `E`, the two chains of a
+pair start at the same point `x₀`, and the steps are standard Gaussians times `ε ≠ 0` with the
+reflection coupling. For every lag `L ≥ 1` a replicate exists for which `RunConverges` holds. So the
+law of the chain converges to the Gaussian in total variation, and the pair meets with
+probability 1.
+
+```lean
+Telescopic.Example.exists_randomWalk_from_point.{u_1} {E : Type u_1} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+  [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E] {ε : ℝ} (hε : ε ≠ (0 : ℝ)) (x₀ : E) {L : ℕ}
+  (hL : (1 : ℕ) ≤ L) :
+  ∃ μ,
+    (Telescopic.IsReplicate
+        (Telescopic.randomWalk ↑(ContinuousLinearEquiv.smulLeft (Units.mk0 ε hε)) fun x =>
+          ↑(Telescopic.gaussianWeight x))
+        (Telescopic.coupledLangevin (0 : E → E) (ContinuousLinearEquiv.smulLeft (Units.mk0 ε hε)) fun x =>
+          ↑(Telescopic.gaussianWeight x))
+        (MeasureTheory.Measure.dirac x₀) L μ fun t ω => ω t) ∧
+      Telescopic.RunConverges
+        (Telescopic.randomWalk ↑(ContinuousLinearEquiv.smulLeft (Units.mk0 ε hε)) fun x =>
+          ↑(Telescopic.gaussianWeight x))
+        (MeasureTheory.Measure.dirac x₀) (ProbabilityTheory.stdGaussian E) L μ fun t ω => ω t
+```
+
+Rests on: `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.randomWalk`, `Telescopic.metropolis`, `Telescopic.moved`, `Telescopic.settle`, `Telescopic.gaussianWeight`, `Telescopic.coupledLangevin`, `Telescopic.coupledMetropolis`, `Telescopic.sharedUniform`, `Telescopic.both`, `Telescopic.reflectionNoise`, `Telescopic.residual`, `Telescopic.meets`, `Telescopic.reflect`, `Telescopic.whitened`, `Telescopic.langevinProposal`, `Telescopic.langevinRatio`, `Telescopic.RunConverges`, `Telescopic.variation`, `Telescopic.chainLaw`, `Telescopic.meetingTime`, `Telescopic.replicateEstimate`, `Telescopic.estimate`, `Telescopic.lagCount`, `Telescopic.lagDiff`, `Telescopic.pathX`, `Telescopic.pathY`
+
+### `Telescopic.Example.exists_estimate_from_point`
+<!-- Telescopic.Example.exists_estimate_from_point | 16339519141735653723 | 4692582109920789229 -->
+
+**Every condition holds, from a point.** The independence kernel proposes uniformly on `[0, 1]`
+and has the weight `1 / 2 + u`, which is also the density of the target. The two chains of a pair
+start at the same point `u₀`, so the start has no density with respect to the target. For every
+bounded measurable `h`, every lag `L ≥ 1` and every nonempty set `S` of averaged times, the estimate
+has a finite second moment and the mean of `h` under the target. No condition on the run is left.
+
+```lean
+Telescopic.Example.exists_estimate_from_point (u₀ : ↑unitInterval) {L : ℕ} (hL : (1 : ℕ) ≤ L) :
+  ¬(MeasureTheory.Measure.dirac u₀).AbsolutelyContinuous Telescopic.Example.tiltLaw ∧
+    ∃ μ,
+      (Telescopic.IsReplicate Telescopic.Example.tiltStep Telescopic.Example.tiltPair (MeasureTheory.Measure.dirac u₀) L
+          μ fun t ω => ω t) ∧
+        ∀ (S : Finset ℕ),
+          S.Nonempty →
+            ∀ (h : ↑unitInterval → ℝ),
+              Measurable h →
+                (∃ C, ∀ (x : ↑unitInterval), |h x| ≤ C) →
+                  MeasureTheory.MemLp (Telescopic.replicateEstimate S L (fun t ω => ω t) h) (2 : ENNReal) μ ∧
+                    ∫ (ω : ℕ → ↑unitInterval × ↑unitInterval),
+                        Telescopic.replicateEstimate S L (fun t ω => ω t) h ω ∂μ =
+                      ∫ (u : ↑unitInterval), h u ∂Telescopic.Example.tiltLaw
+```
+
+Rests on: `Telescopic.Example.tiltLaw`, `Telescopic.Example.tilt`, `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.Example.tiltStep`, `Telescopic.independence`, `Telescopic.metropolis`, `Telescopic.moved`, `Telescopic.settle`, `Telescopic.Example.tiltPair`, `Telescopic.sharedIndependence`, `Telescopic.coupledMetropolis`, `Telescopic.sharedUniform`, `Telescopic.both`, `Telescopic.common`, `Telescopic.replicateEstimate`, `Telescopic.estimate`, `Telescopic.lagCount`, `Telescopic.lagDiff`, `Telescopic.meetingTime`, `Telescopic.pathX`, `Telescopic.pathY`
+
+### `Telescopic.Example.exists_estimate_unbounded`
+<!-- Telescopic.Example.exists_estimate_unbounded | 8871864905247729959 | 959303767784241496 -->
+
+**An unbounded function, from a start with a bounded density.** The run is that of
+`exists_estimate_from_point`, but the chains start from the uniform law, which is at most 2 times
+the target. For every `h` with a finite fourth moment under the target, every lag `L ≥ 1` and every
+nonempty set `S` of averaged times, the estimate has a finite second moment and the mean of `h`
+under the target, by `RunConverges.estimate_of_start`.
+
+```lean
+Telescopic.Example.exists_estimate_unbounded {L : ℕ} (hL : (1 : ℕ) ≤ L) :
+  ∃ μ,
+    (Telescopic.IsReplicate Telescopic.Example.tiltStep Telescopic.Example.tiltPair MeasureTheory.volume L μ fun t ω =>
+        ω t) ∧
+      ∀ (S : Finset ℕ),
+        S.Nonempty →
+          ∀ (h : ↑unitInterval → ℝ),
+            MeasureTheory.MemLp h (4 : ENNReal) Telescopic.Example.tiltLaw →
+              MeasureTheory.MemLp (Telescopic.replicateEstimate S L (fun t ω => ω t) h) (2 : ENNReal) μ ∧
+                ∫ (ω : ℕ → ↑unitInterval × ↑unitInterval), Telescopic.replicateEstimate S L (fun t ω => ω t) h ω ∂μ =
+                  ∫ (u : ↑unitInterval), h u ∂Telescopic.Example.tiltLaw
+```
+
+Rests on: `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.Example.tiltStep`, `Telescopic.independence`, `Telescopic.metropolis`, `Telescopic.moved`, `Telescopic.settle`, `Telescopic.Example.tilt`, `Telescopic.Example.tiltPair`, `Telescopic.sharedIndependence`, `Telescopic.coupledMetropolis`, `Telescopic.sharedUniform`, `Telescopic.both`, `Telescopic.common`, `Telescopic.Example.tiltLaw`, `Telescopic.replicateEstimate`, `Telescopic.estimate`, `Telescopic.lagCount`, `Telescopic.lagDiff`, `Telescopic.meetingTime`, `Telescopic.pathX`, `Telescopic.pathY`
+
+### `Telescopic.Example.exists_estimate_gaussian_from_point`
+<!-- Telescopic.Example.exists_estimate_gaussian_from_point | 15240578391603336823 | 4763570482961199953 -->
+
+**An unbounded function, from a point.** The independence kernel proposes from the standard
+Gaussian on `E` and has the weight `exp(-‖x‖² / 2)`, so the target is a narrower Gaussian. The two
+chains of a pair start at the same point `x₀`. For every measurable `h` with a finite third moment
+under the proposal, such as a polynomial in the coordinates, every lag `L ≥ 1` and every nonempty
+set `S` of averaged times, the estimate has a finite second moment and the mean of `h` under the
+target, by `estimate_independence_bounded`.
+
+```lean
+Telescopic.Example.exists_estimate_gaussian_from_point.{u_1} {E : Type u_1} [NormedAddCommGroup E]
+  [InnerProductSpace ℝ E] [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E] (x₀ : E) {L : ℕ}
+  (hL : (1 : ℕ) ≤ L) :
+  ∃ μ,
+    (Telescopic.IsReplicate
+        (Telescopic.independence (ProbabilityTheory.stdGaussian E) fun e =>
+          Telescopic.Example.bell e.2 / Telescopic.Example.bell e.1)
+        (Telescopic.sharedIndependence (ProbabilityTheory.stdGaussian E) fun e =>
+          Telescopic.Example.bell e.2 / Telescopic.Example.bell e.1)
+        (MeasureTheory.Measure.dirac x₀) L μ fun t ω => ω t) ∧
+      ∀ (S : Finset ℕ),
+        S.Nonempty →
+          ∀ (h : E → ℝ),
+            Measurable h →
+              MeasureTheory.MemLp h (3 : ENNReal) (ProbabilityTheory.stdGaussian E) →
+                MeasureTheory.MemLp (Telescopic.replicateEstimate S L (fun t ω => ω t) h) (2 : ENNReal) μ ∧
+                  ∫ (ω : ℕ → E × E), Telescopic.replicateEstimate S L (fun t ω => ω t) h ω ∂μ =
+                    ∫ (x : E), h x ∂Telescopic.normalized (ProbabilityTheory.stdGaussian E) Telescopic.Example.bell
+```
+
+Rests on: `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.independence`, `Telescopic.metropolis`, `Telescopic.moved`, `Telescopic.settle`, `Telescopic.Example.bell`, `Telescopic.sharedIndependence`, `Telescopic.coupledMetropolis`, `Telescopic.sharedUniform`, `Telescopic.both`, `Telescopic.common`, `Telescopic.replicateEstimate`, `Telescopic.estimate`, `Telescopic.lagCount`, `Telescopic.lagDiff`, `Telescopic.meetingTime`, `Telescopic.pathX`, `Telescopic.pathY`, `Telescopic.normalized`
+
+### `Telescopic.Example.wideDensity`
+<!-- Telescopic.Example.wideDensity | 18210777721795249924 | 11222674484296895278 -->
+
+The density at `x` of `a z`, for `z` standard Gaussian, with respect to the standard Gaussian:
+`a ^ (-d) exp(‖x‖² (1 - 1 / a²) / 2)` with `d` the dimension of `E`.
+
+```lean
+Telescopic.Example.wideDensity.{u_1} {E : Type u_1} [NormedAddCommGroup E] [InnerProductSpace ℝ E] (a : ℝ) (x : E) :
+  ENNReal :=
+  ENNReal.ofReal ((a ^ Module.finrank ℝ E)⁻¹ * Real.exp (((1 : ℝ) - (a ^ (2 : ℕ))⁻¹) * ‖x‖ ^ (2 : ℕ) / (2 : ℝ)))
+```
+
+### `Telescopic.Example.wide_start`
+<!-- Telescopic.Example.wide_start | 16365352369786676184 | 9945853156320573953 -->
+
+**A start wider than the target.** For `a > 1` the law of `a z`, with `z` standard Gaussian, has
+the density `wideDensity a` with respect to the standard Gaussian. The density has a finite moment
+of order `r` when `1 < r` and `r (a² - 1) < a²`. When `E` is not a single point, no finite multiple
+of the standard Gaussian bounds the law.
+
+```lean
+Telescopic.Example.wide_start.{u_1} {E : Type u_1} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+  [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E] {a : ℝ} (ha : (1 : ℝ) < a) :
+  MeasureTheory.Measure.map (fun z => a • z) (ProbabilityTheory.stdGaussian E) =
+      (ProbabilityTheory.stdGaussian E).withDensity (Telescopic.Example.wideDensity a) ∧
+    (∀ (r : ℝ),
+        (1 : ℝ) < r →
+          r * (a ^ (2 : ℕ) - (1 : ℝ)) < a ^ (2 : ℕ) →
+            ∫⁻ (x : E), Telescopic.Example.wideDensity a x ^ r ∂ProbabilityTheory.stdGaussian E ≠ ⊤) ∧
+      (Nontrivial E →
+        ∀ (B : ENNReal),
+          B ≠ ⊤ →
+            ¬MeasureTheory.Measure.map (fun z => a • z) (ProbabilityTheory.stdGaussian E) ≤
+                B • ProbabilityTheory.stdGaussian E)
+```
+
+Rests on: `Telescopic.Example.wideDensity`
+
+### `Telescopic.Example.exists_estimate_wide_start`
+<!-- Telescopic.Example.exists_estimate_wide_start | 1021844223144112559 | 11003969978511399894 -->
+
+**The result on starts with an unbounded density applies.** The target is the standard Gaussian
+on `E`, the start is `a` times wider with `a > 1`, and the kernel proposes from the target itself.
+Let `1 < r`, `r (a² - 1) < a²` and `1 / r + 1 / s = 1`. For every lag `L ≥ 1` a replicate exists,
+and its estimate has a finite second moment and the mean of `h` under the target, for every `h` with
+a moment of order `4 s` under the target and every nonempty set `S` of averaged times.
+
+```lean
+Telescopic.Example.exists_estimate_wide_start.{u_1} {E : Type u_1} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+  [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E] {a : ℝ} (ha : (1 : ℝ) < a) {r s : ℝ}
+  (hrs : r.HolderConjugate s) (hr : r * (a ^ (2 : ℕ) - (1 : ℝ)) < a ^ (2 : ℕ)) {L : ℕ} (hL : (1 : ℕ) ≤ L) :
+  ∃ μ,
+    (Telescopic.IsReplicate (Telescopic.independence (ProbabilityTheory.stdGaussian E) fun x => (1 : ENNReal))
+        (Telescopic.sharedIndependence (ProbabilityTheory.stdGaussian E) fun x => (1 : ENNReal))
+        (MeasureTheory.Measure.map (fun z => a • z) (ProbabilityTheory.stdGaussian E)) L μ fun t ω => ω t) ∧
+      ∀ (S : Finset ℕ),
+        S.Nonempty →
+          ∀ (h : E → ℝ),
+            MeasureTheory.MemLp h ((4 : ENNReal) * ENNReal.ofReal s) (ProbabilityTheory.stdGaussian E) →
+              MeasureTheory.MemLp (Telescopic.replicateEstimate S L (fun t ω => ω t) h) (2 : ENNReal) μ ∧
+                ∫ (ω : ℕ → E × E), Telescopic.replicateEstimate S L (fun t ω => ω t) h ω ∂μ =
+                  ∫ (x : E), h x ∂ProbabilityTheory.stdGaussian E
+```
+
+Rests on: `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.independence`, `Telescopic.metropolis`, `Telescopic.moved`, `Telescopic.settle`, `Telescopic.sharedIndependence`, `Telescopic.coupledMetropolis`, `Telescopic.sharedUniform`, `Telescopic.both`, `Telescopic.common`, `Telescopic.replicateEstimate`, `Telescopic.estimate`, `Telescopic.lagCount`, `Telescopic.lagDiff`, `Telescopic.meetingTime`, `Telescopic.pathX`, `Telescopic.pathY`
+
+## Telescopic.Convergence.ExampleKernels
+
+### `Telescopic.Example.SomeRunConverges`
+<!-- Telescopic.Example.SomeRunConverges | 15269996669848085063 | 3150934664185724204 -->
+
+A pair of a run with the kernel `P`, the coupling `Q`, the start `π₀` and the lag `L` exists for
+which `RunConverges` holds with the target `π`.
+
+```lean
+Telescopic.Example.SomeRunConverges.{u_1} {E : Type u_1} [MeasurableSpace E] [MeasurableEq E]
+  (P : ProbabilityTheory.Kernel E E) (Q : ProbabilityTheory.Kernel (E × E) (E × E)) (π₀ π : MeasureTheory.Measure E)
+  (L : ℕ) : Prop :=
+  ∃ μ, (Telescopic.IsReplicate P Q π₀ L μ fun t ω => ω t) ∧ Telescopic.RunConverges P π₀ π L μ fun t ω => ω t
+```
+
+Rests on: `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.RunConverges`, `Telescopic.variation`, `Telescopic.chainLaw`, `Telescopic.meetingTime`, `Telescopic.replicateEstimate`, `Telescopic.estimate`, `Telescopic.lagCount`, `Telescopic.lagDiff`, `Telescopic.pathX`, `Telescopic.pathY`
+
+### `Telescopic.Example.exists_hmc_resonance`
+<!-- Telescopic.Example.exists_hmc_resonance | 12768383217969370426 | 17326271515350896728 -->
+
+**HMC from a point, with trajectories that all end at one point.** The target is the standard
+Gaussian on `ℝ`, with its gradient `-y`. A trajectory has two leapfrog steps of size `√2`. Each step
+of the kernel is a trajectory or a standard Gaussian random walk, with probability 1 / 2 each.
+
+* From every `x` and for every momentum, the trajectory ends at `-x`.
+* So the condition of `runConverges_hmc_of_end` on the first trajectory fails from every point `x₀`.
+* For every point `x₀` and every lag `L ≥ 1` there is a replicate that starts at `x₀` and for which
+  `RunConverges` holds, by `runConverges_hmc_of_curvature`.
+
+```lean
+Telescopic.Example.exists_hmc_resonance (x₀ : ℝ) {L : ℕ} (hL : (1 : ℕ) ≤ L) :
+  (∀ (x p : ℝ),
+      ((Telescopic.leap (√(2 : ℝ) • ContinuousLinearMap.id ℝ ℝ) (√(2 : ℝ) • fun y => -y))^[(2 : ℕ)] (x, p)).1 = -x) ∧
+    (¬∀ (s : Set ℝ),
+          MeasurableSet s →
+            MeasureTheory.volume s = (0 : ENNReal) →
+              ∀ᵐ (x : ℝ) ∂MeasureTheory.Measure.dirac x₀,
+                ∀ᵐ (ε : ℝ) ∂MeasureTheory.Measure.dirac √(2 : ℝ),
+                  (ProbabilityTheory.stdGaussian ℝ)
+                      {p |
+                        ((Telescopic.leap (ε • ContinuousLinearMap.id ℝ ℝ) (ε • fun y => -y))^[(2 : ℕ)] (x, p)).1 ∈ s} =
+                    (0 : ENNReal)) ∧
+      Telescopic.Example.SomeRunConverges
+        (Telescopic.hmc (ContinuousLinearMap.id ℝ ℝ) (fun y => -y) Telescopic.Example.bell (2 : ℕ)
+          (↑(ContinuousLinearEquiv.refl ℝ ℝ)) (MeasureTheory.Measure.dirac √(2 : ℝ)) Telescopic.Example.coin)
+        (Telescopic.coupledHmc (ContinuousLinearMap.id ℝ ℝ) (fun y => -y) Telescopic.Example.bell (2 : ℕ)
+          (ContinuousLinearEquiv.refl ℝ ℝ) (MeasureTheory.Measure.dirac √(2 : ℝ)) Telescopic.Example.coin)
+        (MeasureTheory.Measure.dirac x₀) (ProbabilityTheory.stdGaussian ℝ) L
+```
+
+Rests on: `Telescopic.leap`, `Telescopic.Example.SomeRunConverges`, `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.RunConverges`, `Telescopic.variation`, `Telescopic.chainLaw`, `Telescopic.meetingTime`, `Telescopic.replicateEstimate`, `Telescopic.estimate`, `Telescopic.lagCount`, `Telescopic.lagDiff`, `Telescopic.pathX`, `Telescopic.pathY`, `Telescopic.hmc`, `Telescopic.mixture`, `Telescopic.family`, `Telescopic.trajectories`, `Telescopic.moved`, `Telescopic.trajectoryMap`, `Telescopic.settle`, `Telescopic.leapRatio`, `Telescopic.randomWalk`, `Telescopic.metropolis`, `Telescopic.Example.bell`, `Telescopic.Example.coin`, `Telescopic.coupledHmc`, `Telescopic.coupledTrajectories`, `Telescopic.coupledLangevin`, `Telescopic.coupledMetropolis`, `Telescopic.sharedUniform`, `Telescopic.both`, `Telescopic.reflectionNoise`, `Telescopic.residual`, `Telescopic.meets`, `Telescopic.reflect`, `Telescopic.whitened`, `Telescopic.langevinProposal`, `Telescopic.langevinRatio`
+
+### `Telescopic.Example.exists_hmc_uniform`
+<!-- Telescopic.Example.exists_hmc_uniform | 10013858424349704837 | 2254758717947016289 -->
+
+**HMC on the uniform law of `[0, 1]`, from a point.** The density is 1 on `[0, 1]` and 0
+elsewhere. The function `g` is any measurable one, the number `n` of leapfrog steps is arbitrary,
+and the step size has any law `ν`. Half of the steps on average are standard Gaussian random walks.
+For every point `x₀` of `[0, 1]` and every lag `L ≥ 1` there is a replicate that starts at `x₀` and
+for which `RunConverges` holds, by `runConverges_hmc_of_balls`.
+
+```lean
+Telescopic.Example.exists_hmc_uniform {g : ℝ → ℝ} (hg : Measurable g) (n : ℕ) (ν : MeasureTheory.Measure ℝ)
+  [MeasureTheory.IsProbabilityMeasure ν] {x₀ : ℝ} (hx₀ : x₀ ∈ Set.Icc (0 : ℝ) (1 : ℝ)) {L : ℕ} (hL : (1 : ℕ) ≤ L) :
+  Telescopic.Example.SomeRunConverges
+    (Telescopic.hmc (ContinuousLinearMap.id ℝ ℝ) g ((Set.Icc (0 : ℝ) (1 : ℝ)).indicator (1 : ℝ → ENNReal)) n
+      (↑(ContinuousLinearEquiv.refl ℝ ℝ)) ν Telescopic.Example.coin)
+    (Telescopic.coupledHmc (ContinuousLinearMap.id ℝ ℝ) g ((Set.Icc (0 : ℝ) (1 : ℝ)).indicator (1 : ℝ → ENNReal)) n
+      (ContinuousLinearEquiv.refl ℝ ℝ) ν Telescopic.Example.coin)
+    (MeasureTheory.Measure.dirac x₀) (MeasureTheory.volume.restrict (Set.Icc (0 : ℝ) (1 : ℝ))) L
+```
+
+Rests on: `Telescopic.Example.SomeRunConverges`, `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.RunConverges`, `Telescopic.variation`, `Telescopic.chainLaw`, `Telescopic.meetingTime`, `Telescopic.replicateEstimate`, `Telescopic.estimate`, `Telescopic.lagCount`, `Telescopic.lagDiff`, `Telescopic.pathX`, `Telescopic.pathY`, `Telescopic.hmc`, `Telescopic.mixture`, `Telescopic.family`, `Telescopic.trajectories`, `Telescopic.moved`, `Telescopic.trajectoryMap`, `Telescopic.settle`, `Telescopic.leap`, `Telescopic.leapRatio`, `Telescopic.randomWalk`, `Telescopic.metropolis`, `Telescopic.Example.coin`, `Telescopic.coupledHmc`, `Telescopic.coupledTrajectories`, `Telescopic.coupledLangevin`, `Telescopic.coupledMetropolis`, `Telescopic.sharedUniform`, `Telescopic.both`, `Telescopic.reflectionNoise`, `Telescopic.residual`, `Telescopic.meets`, `Telescopic.reflect`, `Telescopic.whitened`, `Telescopic.langevinProposal`, `Telescopic.langevinRatio`
+
+### `Telescopic.Example.expDensity`
+<!-- Telescopic.Example.expDensity | 12843803272412673902 | 4026845373841175210 -->
+
+The exponential density: `exp(-x)` for `x > 0`, and 0 elsewhere.
+
+```lean
+Telescopic.Example.expDensity : ℝ → ENNReal :=
+  (Set.Ioi (0 : ℝ)).indicator fun x => ENNReal.ofReal (Real.exp (-x))
+```
+
+### `Telescopic.Example.logDensity`
+<!-- Telescopic.Example.logDensity | 7658660253818000475 | 11739270768667049407 -->
+
+The density of `u = log x` when `x` has the density `expDensity`: `exp(u - exp(u))`.
+
+```lean
+Telescopic.Example.logDensity (u : ℝ) : ENNReal :=
+  ENNReal.ofReal (Real.exp (u - Real.exp u))
+```
+
+### `Telescopic.Example.fairPair`
+<!-- Telescopic.Example.fairPair | 4032109293369008395 | 16841223170335985733 -->
+
+The two components with probability 1 / 2 each.
+
+```lean
+Telescopic.Example.fairPair : MeasureTheory.Measure (Unit ⊕ Unit) :=
+  (1 / 2 : ENNReal) • MeasureTheory.Measure.dirac (Sum.inl ()) +
+  (1 / 2 : ENNReal) • MeasureTheory.Measure.dirac (Sum.inr ())
+```
+
+### `Telescopic.Example.exists_mixture_warp`
+<!-- Telescopic.Example.exists_mixture_warp | 7852204522700434412 | 1136601531930785394 -->
+
+**A mixture through a warp, from a point.** The target is the exponential law on `x > 0`, and
+the warp is `x = exp(u)`. In the coordinate `u` the density is `logDensity`. Each step is, with
+probability 1 / 2 each, one of MALA with the step size 1 and the gradient `1 - exp(u)`, or one that
+proposes `u` from the standard Gaussian. For every point `x₀ > 0` and every lag `L ≥ 1` there is a
+replicate of the run through the warp that starts at `x₀` and for which `RunConverges` holds, by
+`runConverges_pullback_blend`.
+
+```lean
+Telescopic.Example.exists_mixture_warp {x₀ : ℝ} (hx₀ : (0 : ℝ) < x₀) {L : ℕ} (hL : (1 : ℕ) ≤ L) :
+  Telescopic.Example.SomeRunConverges
+    (Telescopic.pullback Real.exp Real.measurable_log
+      (Telescopic.mixture Telescopic.Example.fairPair
+        (Telescopic.family
+          (Telescopic.blend (fun x => ContinuousLinearEquiv.refl ℝ ℝ) (fun x u => (1 : ℝ) - Real.exp u)
+            (fun x u => ↑(Telescopic.gaussianWeight u)) Telescopic.Example.logDensity))))
+    (Telescopic.pullback (Prod.map Real.exp Real.exp) ⋯
+      (Telescopic.mixture Telescopic.Example.fairPair
+        (Telescopic.family
+          (Telescopic.coupledBlend (fun x => ContinuousLinearEquiv.refl ℝ ℝ) (fun x u => (1 : ℝ) - Real.exp u)
+            (fun x u => ↑(Telescopic.gaussianWeight u)) Telescopic.Example.logDensity))))
+    (MeasureTheory.Measure.dirac x₀) (MeasureTheory.volume.withDensity Telescopic.Example.expDensity) L
+```
+
+Rests on: `Telescopic.Example.SomeRunConverges`, `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.RunConverges`, `Telescopic.variation`, `Telescopic.chainLaw`, `Telescopic.meetingTime`, `Telescopic.replicateEstimate`, `Telescopic.estimate`, `Telescopic.lagCount`, `Telescopic.lagDiff`, `Telescopic.pathX`, `Telescopic.pathY`, `Telescopic.pullback`, `Telescopic.mixture`, `Telescopic.Example.fairPair`, `Telescopic.family`, `Telescopic.blend`, `Telescopic.langevin`, `Telescopic.metropolis`, `Telescopic.moved`, `Telescopic.settle`, `Telescopic.langevinProposal`, `Telescopic.langevinRatio`, `Telescopic.independence`, `Telescopic.gaussianWeight`, `Telescopic.Example.logDensity`, `Telescopic.coupledBlend`, `Telescopic.coupledLangevin`, `Telescopic.coupledMetropolis`, `Telescopic.sharedUniform`, `Telescopic.both`, `Telescopic.reflectionNoise`, `Telescopic.residual`, `Telescopic.meets`, `Telescopic.reflect`, `Telescopic.whitened`, `Telescopic.sharedIndependence`, `Telescopic.common`, `Telescopic.Example.expDensity`
+
+### `Telescopic.Example.exists_beside_hmc`
+<!-- Telescopic.Example.exists_beside_hmc | 13675186497517149022 | 8014925675217966772 -->
+
+**HMC beside a kernel that moves from a point to a point.** On the standard Gaussian on `ℝ`,
+half of the steps change the sign of the state, for both chains of a pair, and the other half are
+those of the HMC of `exists_hmc_resonance`. For every point `x₀` and every lag `L ≥ 1` there is a
+replicate that starts at `x₀` and for which `RunConverges` holds, by `runConverges_beside_hmc`.
+
+```lean
+Telescopic.Example.exists_beside_hmc (x₀ : ℝ) {L : ℕ} (hL : (1 : ℕ) ≤ L) :
+  Telescopic.Example.SomeRunConverges
+    (Telescopic.mixture Telescopic.Example.coin
+      (Telescopic.family fun b =>
+        bif b then ProbabilityTheory.Kernel.deterministic (fun x => -x) ⋯
+        else
+          Telescopic.hmc (ContinuousLinearMap.id ℝ ℝ) (fun y => -y) Telescopic.Example.bell (2 : ℕ)
+            (↑(ContinuousLinearEquiv.refl ℝ ℝ)) (MeasureTheory.Measure.dirac √(2 : ℝ)) Telescopic.Example.coin))
+    (Telescopic.mixture Telescopic.Example.coin
+      (Telescopic.family fun b =>
+        bif b then ProbabilityTheory.Kernel.deterministic (Prod.map (fun x => -x) fun x => -x) ⋯
+        else
+          Telescopic.coupledHmc (ContinuousLinearMap.id ℝ ℝ) (fun y => -y) Telescopic.Example.bell (2 : ℕ)
+            (ContinuousLinearEquiv.refl ℝ ℝ) (MeasureTheory.Measure.dirac √(2 : ℝ)) Telescopic.Example.coin))
+    (MeasureTheory.Measure.dirac x₀) (ProbabilityTheory.stdGaussian ℝ) L
+```
+
+Rests on: `Telescopic.Example.SomeRunConverges`, `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.RunConverges`, `Telescopic.variation`, `Telescopic.chainLaw`, `Telescopic.meetingTime`, `Telescopic.replicateEstimate`, `Telescopic.estimate`, `Telescopic.lagCount`, `Telescopic.lagDiff`, `Telescopic.pathX`, `Telescopic.pathY`, `Telescopic.mixture`, `Telescopic.Example.coin`, `Telescopic.family`, `Telescopic.hmc`, `Telescopic.trajectories`, `Telescopic.moved`, `Telescopic.trajectoryMap`, `Telescopic.settle`, `Telescopic.leap`, `Telescopic.leapRatio`, `Telescopic.randomWalk`, `Telescopic.metropolis`, `Telescopic.Example.bell`, `Telescopic.coupledHmc`, `Telescopic.coupledTrajectories`, `Telescopic.coupledLangevin`, `Telescopic.coupledMetropolis`, `Telescopic.sharedUniform`, `Telescopic.both`, `Telescopic.reflectionNoise`, `Telescopic.residual`, `Telescopic.meets`, `Telescopic.reflect`, `Telescopic.whitened`, `Telescopic.langevinProposal`, `Telescopic.langevinRatio`
+
+## Telescopic.Convergence.Gibbs
+
+### `Telescopic.gibbs`
+<!-- Telescopic.gibbs | 983498370142274832 | 2997881617876832668 -->
+
+A sweep of the Gibbs kernel over the blocks of the list `l`, in this order. The map `e i` splits
+a state into the coordinates outside the block `i` and the block, and `c i` gives the law of the
+block from the other coordinates.
+
+```lean
+Telescopic.gibbs.{u_1, u_2, u_3, u_4} {X : Type u_1} {ι : Type u_2} {R : ι → Type u_3} {Y : ι → Type u_4}
+  [MeasurableSpace X] [(i : ι) → MeasurableSpace (R i)] [(i : ι) → MeasurableSpace (Y i)] (e : (i : ι) → X ≃ᵐ R i × Y i)
+  (c : (i : ι) → ProbabilityTheory.Kernel (R i) (Y i)) (l : List ι) : ProbabilityTheory.Kernel X X :=
+  Telescopic.sweep (List.map (fun i => Telescopic.redraw (e i) (c i)) l)
+```
+
+Rests on: `Telescopic.sweep`, `Telescopic.redraw`, `Telescopic.moved`
+
+### `Telescopic.coupledGibbs`
+<!-- Telescopic.coupledGibbs | 4149129419854048124 | 13676098271725883847 -->
+
+The coupled sweep over the blocks of the list `l`. For each block `i`, the two draws come from
+the coupling `Γ i` of the laws given the current other coordinates of the two chains.
+
+```lean
+Telescopic.coupledGibbs.{u_1, u_2, u_3, u_4} {X : Type u_1} {ι : Type u_2} {R : ι → Type u_3} {Y : ι → Type u_4}
+  [MeasurableSpace X] [(i : ι) → MeasurableSpace (R i)] [(i : ι) → MeasurableSpace (Y i)] (e : (i : ι) → X ≃ᵐ R i × Y i)
+  (Γ : (i : ι) → ProbabilityTheory.Kernel (R i × R i) (Y i × Y i)) (l : List ι) :
+  ProbabilityTheory.Kernel (X × X) (X × X) :=
+  Telescopic.sweep (List.map (fun i => Telescopic.coupledRedraw (e i) (Γ i)) l)
+```
+
+Rests on: `Telescopic.sweep`, `Telescopic.coupledRedraw`, `Telescopic.moved`, `Telescopic.both`
+
+### `Telescopic.DividesState`
+<!-- Telescopic.DividesState | 8633840140991121579 | 15824492851443070717 -->
+
+The blocks of the list `l` divide a state: two states with the same value of each block in `l`
+are equal, and a change of one block leaves every other block as it is.
+
+```lean
+Telescopic.DividesState.{u_1, u_2, u_3, u_4} {X : Type u_1} {ι : Type u_2} {R : ι → Type u_3} {Y : ι → Type u_4}
+  [MeasurableSpace X] [(i : ι) → MeasurableSpace (R i)] [(i : ι) → MeasurableSpace (Y i)] (e : (i : ι) → X ≃ᵐ R i × Y i)
+  (l : List ι) : Prop
+Telescopic.DividesState.mk.{u_1, u_2, u_3, u_4} {X : Type u_1} {ι : Type u_2} {R : ι → Type u_3} {Y : ι → Type u_4}
+  [MeasurableSpace X] [(i : ι) → MeasurableSpace (R i)] [(i : ι) → MeasurableSpace (Y i)] {e : (i : ι) → X ≃ᵐ R i × Y i}
+  {l : List ι} (ext : ∀ (x y : X), (∀ i ∈ l, ((e i) x).2 = ((e i) y).2) → x = y)
+  (keep : ∀ (i j : ι), i ≠ j → ∀ (x : X) (z : Y i), ((e j) ((e i).symm (((e i) x).1, z))).2 = ((e j) x).2) :
+  Telescopic.DividesState e l
+```
+
+### `Telescopic.invariant_gibbs`
+<!-- Telescopic.invariant_gibbs | 4056662680120937398 | 17816344073049789756 -->
+
+A sweep leaves the target invariant when the law of each block in the sweep is its full
+conditional: under `π`, the block given the other coordinates has the law `c i`.
+
+```lean
+Telescopic.invariant_gibbs.{u_1, u_2, u_3, u_4} {X : Type u_1} {ι : Type u_2} {R : ι → Type u_3} {Y : ι → Type u_4}
+  [MeasurableSpace X] [(i : ι) → MeasurableSpace (R i)] [(i : ι) → MeasurableSpace (Y i)] {e : (i : ι) → X ≃ᵐ R i × Y i}
+  {c : (i : ι) → ProbabilityTheory.Kernel (R i) (Y i)} {l : List ι} {π : MeasureTheory.Measure X}
+  [MeasureTheory.SFinite π] [∀ (i : ι), ProbabilityTheory.IsMarkovKernel (c i)]
+  (h :
+    ∀ i ∈ l,
+      MeasureTheory.Measure.map (⇑(e i)) π = (MeasureTheory.Measure.map (fun x => ((e i) x).1) π).compProd (c i)) :
+  (Telescopic.gibbs e c l).Invariant π
+```
+
+Rests on: `Telescopic.gibbs`, `Telescopic.sweep`, `Telescopic.redraw`, `Telescopic.moved`
+
+### `Telescopic.shareAbove`
+<!-- Telescopic.shareAbove | 9606950367487002427 | 16069213117592413664 -->
+
+Run one chain through the blocks of a list with draws from the laws `ν i` in place of the
+conditionals. This is the probability that the density `g i` of each draw, at the state from which
+it is made, is at least `b`.
+
+```lean
+Telescopic.shareAbove.{u_1, u_2, u_3, u_4} {X : Type u_1} {ι : Type u_2} {R : ι → Type u_3} {Y : ι → Type u_4}
+  [MeasurableSpace X] [(i : ι) → MeasurableSpace (R i)] [(i : ι) → MeasurableSpace (Y i)] (e : (i : ι) → X ≃ᵐ R i × Y i)
+  (ν : (i : ι) → MeasureTheory.Measure (Y i)) (g : (i : ι) → R i → Y i → ENNReal) (b : ENNReal) : List ι → X → ENNReal
+∀ {X : Type u_1} {ι : Type u_2} {R : ι → Type u_3} {Y : ι → Type u_4} [inst : MeasurableSpace X]
+  [inst_1 : (i : ι) → MeasurableSpace (R i)] [inst_2 : (i : ι) → MeasurableSpace (Y i)] (e : (i : ι) → X ≃ᵐ R i × Y i)
+  (ν : (i : ι) → MeasureTheory.Measure (Y i)) (g : (i : ι) → R i → Y i → ENNReal) (b : ENNReal) (x : X),
+  Telescopic.shareAbove e ν g b [] x = (1 : ENNReal)
+∀ {X : Type u_1} {ι : Type u_2} {R : ι → Type u_3} {Y : ι → Type u_4} [inst : MeasurableSpace X]
+  [inst_1 : (i : ι) → MeasurableSpace (R i)] [inst_2 : (i : ι) → MeasurableSpace (Y i)] (e : (i : ι) → X ≃ᵐ R i × Y i)
+  (ν : (i : ι) → MeasureTheory.Measure (Y i)) (g : (i : ι) → R i → Y i → ENNReal) (b : ENNReal) (x : X) (i : ι)
+  (l : List ι),
+  Telescopic.shareAbove e ν g b (i :: l) x =
+    ∫⁻ (z : Y i),
+      {z | b ≤ g i ((e i) x).1 z}.indicator (fun z => Telescopic.shareAbove e ν g b l ((e i).symm (((e i) x).1, z)))
+        z ∂ν i
+```
+
+### `Telescopic.meetsLocally_coupledGibbs`
+<!-- Telescopic.meetsLocally_coupledGibbs | 829640518664704716 | 6473258807743792890 -->
+
+**A sweep can make two chains meet from most states.** The blocks in `l` divide the state. The
+law `c i r` of the block `i` from the other coordinates `r` has the density `p i r` with respect to
+the measure `m i`. The density is measurable in both arguments together and, for every `r`, positive
+at `m i`-almost every point. For some `a > 0` and every measurable set `t`, the two draws of a block
+are equal and fall in `t` with probability at least `a` times the integral over `t` of the smaller
+of the two densities. Then the coupled sweep has the property `MeetsLocally` for every finite
+measure `π`, the target or another one.
+
+```lean
+Telescopic.meetsLocally_coupledGibbs.{u_1, u_2, u_3, u_4} {X : Type u_1} {ι : Type u_2} {R : ι → Type u_3}
+  {Y : ι → Type u_4} [MeasurableSpace X] [(i : ι) → MeasurableSpace (R i)] [(i : ι) → MeasurableSpace (Y i)]
+  {e : (i : ι) → X ≃ᵐ R i × Y i} {c : (i : ι) → ProbabilityTheory.Kernel (R i) (Y i)}
+  {m : (i : ι) → MeasureTheory.Measure (Y i)} {p : (i : ι) → R i → Y i → NNReal}
+  {Γ : (i : ι) → ProbabilityTheory.Kernel (R i × R i) (Y i × Y i)} {l : List ι} [MeasurableEq X]
+  [∀ (i : ι), MeasurableEq (Y i)] [∀ (i : ι), ProbabilityTheory.IsMarkovKernel (c i)]
+  [∀ (i : ι), ProbabilityTheory.IsSFiniteKernel (Γ i)] (he : Telescopic.DividesState e l)
+  (hp : ∀ (i : ι), Measurable (Function.uncurry (p i)))
+  (hc : ∀ (i : ι) (r : R i), (c i) r = (m i).withDensity fun z => ↑(p i r z))
+  (hpos : ∀ (i : ι) (r : R i), ∀ᵐ (z : Y i) ∂m i, p i r z ≠ (0 : NNReal)) {a : ENNReal} (ha : a ≠ (0 : ENNReal))
+  (hΓ :
+    ∀ (i : ι) (r r' : R i) (t : Set (Y i)),
+      MeasurableSet t →
+        a * ∫⁻ (z : Y i) in t, min ↑(p i r z) ↑(p i r' z) ∂m i ≤ ((Γ i) (r, r')) {z | z.1 = z.2 ∧ z.1 ∈ t})
+  (π : MeasureTheory.Measure X) [MeasureTheory.IsFiniteMeasure π] :
+  Telescopic.MeetsLocally (Telescopic.coupledGibbs e Γ l) π
+```
+
+Rests on: `Telescopic.DividesState`, `Telescopic.MeetsLocally`, `Telescopic.coupledGibbs`, `Telescopic.sweep`, `Telescopic.coupledRedraw`, `Telescopic.moved`, `Telescopic.both`
+
+### `Telescopic.meetsLocally_coupledGibbs_of_isMaximal`
+<!-- Telescopic.meetsLocally_coupledGibbs_of_isMaximal | 7748877167508105237 | 2891004589520464495 -->
+
+**The same with maximal couplings.** The conditions on the blocks and their densities are those
+of `meetsLocally_coupledGibbs`. From every two values of the other coordinates, `Γ i` is a maximal
+coupling of the two laws of the block `i`.
+
+```lean
+Telescopic.meetsLocally_coupledGibbs_of_isMaximal.{u_1, u_2, u_3, u_4} {X : Type u_1} {ι : Type u_2} {R : ι → Type u_3}
+  {Y : ι → Type u_4} [MeasurableSpace X] [(i : ι) → MeasurableSpace (R i)] [(i : ι) → MeasurableSpace (Y i)]
+  {e : (i : ι) → X ≃ᵐ R i × Y i} {c : (i : ι) → ProbabilityTheory.Kernel (R i) (Y i)}
+  {m : (i : ι) → MeasureTheory.Measure (Y i)} {p : (i : ι) → R i → Y i → NNReal}
+  {Γ : (i : ι) → ProbabilityTheory.Kernel (R i × R i) (Y i × Y i)} {l : List ι} [MeasurableEq X]
+  [∀ (i : ι), MeasurableEq (Y i)] [∀ (i : ι), ProbabilityTheory.IsMarkovKernel (c i)] (he : Telescopic.DividesState e l)
+  (hp : ∀ (i : ι), Measurable (Function.uncurry (p i)))
+  (hc : ∀ (i : ι) (r : R i), (c i) r = (m i).withDensity fun z => ↑(p i r z))
+  (hpos : ∀ (i : ι) (r : R i), ∀ᵐ (z : Y i) ∂m i, p i r z ≠ (0 : NNReal))
+  (hΓ : ∀ (i : ι), Telescopic.Couples (c i) (Γ i)) (hmax : ∀ (i : ι) (q : R i × R i), Telescopic.IsMaximal ((Γ i) q))
+  (π : MeasureTheory.Measure X) [MeasureTheory.IsFiniteMeasure π] :
+  Telescopic.MeetsLocally (Telescopic.coupledGibbs e Γ l) π
+```
+
+Rests on: `Telescopic.DividesState`, `Telescopic.Couples`, `Telescopic.IsMaximal`, `Telescopic.overlap`, `Telescopic.MeetsLocally`, `Telescopic.coupledGibbs`, `Telescopic.sweep`, `Telescopic.coupledRedraw`, `Telescopic.moved`, `Telescopic.both`
+
+### `Telescopic.gibbs_absolutelyContinuous`
+<!-- Telescopic.gibbs_absolutelyContinuous | 1858679993789583465 | 16433123099699547601 -->
+
+**One sweep from any state has a density with respect to the target.** The conditions on the
+blocks and their densities are those of `meetsLocally_coupledGibbs`, and the sweep leaves the
+nonzero measure `π` invariant. Then a set of measure 0 under `π` has probability 0 after one sweep
+from every state `x`.
+
+Proof: with positive densities, the laws after a sweep from any two states have the same sets of
+probability 0. By invariance, a set of measure 0 under `π` has probability 0 from `π`-almost every
+state, so from some state, and therefore from every state.
+
+```lean
+Telescopic.gibbs_absolutelyContinuous.{u_1, u_2, u_3, u_4} {X : Type u_1} {ι : Type u_2} {R : ι → Type u_3}
+  {Y : ι → Type u_4} [MeasurableSpace X] [(i : ι) → MeasurableSpace (R i)] [(i : ι) → MeasurableSpace (Y i)]
+  {e : (i : ι) → X ≃ᵐ R i × Y i} {c : (i : ι) → ProbabilityTheory.Kernel (R i) (Y i)}
+  {m : (i : ι) → MeasureTheory.Measure (Y i)} {p : (i : ι) → R i → Y i → NNReal} {l : List ι}
+  [∀ (i : ι), ProbabilityTheory.IsMarkovKernel (c i)] (he : Telescopic.DividesState e l)
+  (hc : ∀ (i : ι) (r : R i), (c i) r = (m i).withDensity fun z => ↑(p i r z))
+  (hp : ∀ (i : ι), Measurable (Function.uncurry (p i)))
+  (hpos : ∀ (i : ι) (r : R i), ∀ᵐ (z : Y i) ∂m i, p i r z ≠ (0 : NNReal)) {π : MeasureTheory.Measure X} [NeZero π]
+  (hπ : (Telescopic.gibbs e c l).Invariant π) (x : X) : ((Telescopic.gibbs e c l) x).AbsolutelyContinuous π
+```
+
+Rests on: `Telescopic.DividesState`, `Telescopic.gibbs`, `Telescopic.sweep`, `Telescopic.redraw`, `Telescopic.moved`
+
+### `Telescopic.blockCoupling`
+<!-- Telescopic.blockCoupling | 1837841362753803745 | 2144608598204119543 -->
+
+The coupling of two draws of a block in the package, with the cap `η` of the rejection coupling.
+The two chains get one draw when their other coordinates agree, and the rejection coupling of their
+two laws otherwise. The law from `r` has the density `p r` with respect to `m`.
+
+```lean
+Telescopic.blockCoupling.{u_5, u_6} {R : Type u_5} {Y : Type u_6} [MeasurableSpace R] [MeasurableSpace Y]
+  {m : MeasureTheory.Measure Y} [MeasureTheory.SFinite m] {c : ProbabilityTheory.Kernel R Y}
+  [ProbabilityTheory.IsMarkovKernel c] {p : R → Y → NNReal} [MeasurableEq R] (hp : Measurable (Function.uncurry p))
+  (hc : ∀ (r : R), c r = m.withDensity fun z => ↑(p r z)) {η : NNReal} (hη : η ≤ (1 : NNReal)) :
+  ProbabilityTheory.Kernel (R × R) (Y × Y) :=
+  Telescopic.oneDrawIfEqual c (Telescopic.rejectionKernel hp hc hη)
+```
+
+Rests on: `Telescopic.oneDrawIfEqual`, `Telescopic.rejectionKernel`, `Telescopic.rejectionCoupling`, `Telescopic.rowPair`, `Telescopic.meetSet`, `Telescopic.firstHit`, `Telescopic.acceptSet`, `Telescopic.rowLaw`, `Telescopic.iid`
+
+### `Telescopic.tendsto_variation_gibbs`
+<!-- Telescopic.tendsto_variation_gibbs | 7960270384848252167 | 4750969374435572859 -->
+
+**The Gibbs chain converges from every start.** The conditions on the blocks and their densities
+are those of `meetsLocally_coupledGibbs`, with s-finite reference measures. The law `c i` of each
+block in the sweep is its full conditional under the probability `π`. From every initial
+distribution, a single point included, the law of the chain converges to `π` in total variation.
+
+```lean
+Telescopic.tendsto_variation_gibbs.{u_1, u_2, u_3, u_4} {X : Type u_1} {ι : Type u_2} {R : ι → Type u_3}
+  {Y : ι → Type u_4} [MeasurableSpace X] [(i : ι) → MeasurableSpace (R i)] [(i : ι) → MeasurableSpace (Y i)]
+  {e : (i : ι) → X ≃ᵐ R i × Y i} {c : (i : ι) → ProbabilityTheory.Kernel (R i) (Y i)}
+  {m : (i : ι) → MeasureTheory.Measure (Y i)} {p : (i : ι) → R i → Y i → NNReal} {l : List ι} [MeasurableEq X]
+  [∀ (i : ι), MeasurableEq (Y i)] [∀ (i : ι), MeasureTheory.SFinite (m i)]
+  [∀ (i : ι), ProbabilityTheory.IsMarkovKernel (c i)] (he : Telescopic.DividesState e l)
+  (hp : ∀ (i : ι), Measurable (Function.uncurry (p i)))
+  (hc : ∀ (i : ι) (r : R i), (c i) r = (m i).withDensity fun z => ↑(p i r z))
+  (hpos : ∀ (i : ι) (r : R i), ∀ᵐ (z : Y i) ∂m i, p i r z ≠ (0 : NNReal)) {π₀ π : MeasureTheory.Measure X}
+  [MeasureTheory.IsProbabilityMeasure π₀] [MeasureTheory.IsProbabilityMeasure π]
+  (hπ :
+    ∀ i ∈ l,
+      MeasureTheory.Measure.map (⇑(e i)) π = (MeasureTheory.Measure.map (fun x => ((e i) x).1) π).compProd (c i)) :
+  Filter.Tendsto (fun t => Telescopic.variation (Telescopic.chainLaw π₀ (Telescopic.gibbs e c l) t) π) Filter.atTop
+    (nhds (0 : ENNReal))
+```
+
+Rests on: `Telescopic.DividesState`, `Telescopic.variation`, `Telescopic.chainLaw`, `Telescopic.gibbs`, `Telescopic.sweep`, `Telescopic.redraw`, `Telescopic.moved`
+
+### `Telescopic.runConverges_gibbs`
+<!-- Telescopic.runConverges_gibbs | 2337104367139938512 | 6632677766471357026 -->
+
+**What a run of the Gibbs kernel may rely on.** The conditions are those of
+`tendsto_variation_gibbs`. The coupled sweep draws each block by the package's coupling
+`"maximal"` with a cap `0 < η ≤ 1`, and the lag is at least 1. From every initial distribution, a
+single point included, the law of the chain converges to `π`, the pair meets with probability 1, and
+the estimates have the properties in `RunConverges`.
+
+```lean
+Telescopic.runConverges_gibbs.{u_1, u_2, u_3, u_4, u_5} {X : Type u_1} {ι : Type u_2} {R : ι → Type u_3}
+  {Y : ι → Type u_4} [MeasurableSpace X] [(i : ι) → MeasurableSpace (R i)] [(i : ι) → MeasurableSpace (Y i)]
+  {e : (i : ι) → X ≃ᵐ R i × Y i} {c : (i : ι) → ProbabilityTheory.Kernel (R i) (Y i)}
+  {m : (i : ι) → MeasureTheory.Measure (Y i)} {p : (i : ι) → R i → Y i → NNReal} {l : List ι} {Ω : Type u_5}
+  [MeasurableSpace Ω] {L : ℕ} {μ : MeasureTheory.Measure Ω} {W : ℕ → Ω → X × X} [MeasurableEq X]
+  [∀ (i : ι), MeasurableEq (Y i)] [∀ (i : ι), MeasurableEq (R i)] [∀ (i : ι), MeasureTheory.SFinite (m i)]
+  [∀ (i : ι), ProbabilityTheory.IsMarkovKernel (c i)] (he : Telescopic.DividesState e l)
+  (hp : ∀ (i : ι), Measurable (Function.uncurry (p i)))
+  (hc : ∀ (i : ι) (r : R i), (c i) r = (m i).withDensity fun z => ↑(p i r z))
+  (hpos : ∀ (i : ι) (r : R i), ∀ᵐ (z : Y i) ∂m i, p i r z ≠ (0 : NNReal)) {π₀ π : MeasureTheory.Measure X}
+  [MeasureTheory.IsProbabilityMeasure π₀] [MeasureTheory.IsProbabilityMeasure π]
+  (hπ :
+    ∀ i ∈ l, MeasureTheory.Measure.map (⇑(e i)) π = (MeasureTheory.Measure.map (fun x => ((e i) x).1) π).compProd (c i))
+  {η : NNReal} (hη0 : η ≠ (0 : NNReal)) (hη : η ≤ (1 : NNReal))
+  (hW :
+    Telescopic.IsReplicate (Telescopic.gibbs e c l)
+      (Telescopic.coupledGibbs e (fun i => Telescopic.blockCoupling ⋯ ⋯ hη) l) π₀ L μ W)
+  (hL : (1 : ℕ) ≤ L) : Telescopic.RunConverges (Telescopic.gibbs e c l) π₀ π L μ W
+```
+
+Rests on: `Telescopic.DividesState`, `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.gibbs`, `Telescopic.sweep`, `Telescopic.redraw`, `Telescopic.moved`, `Telescopic.coupledGibbs`, `Telescopic.coupledRedraw`, `Telescopic.both`, `Telescopic.blockCoupling`, `Telescopic.oneDrawIfEqual`, `Telescopic.rejectionKernel`, `Telescopic.rejectionCoupling`, `Telescopic.rowPair`, `Telescopic.meetSet`, `Telescopic.firstHit`, `Telescopic.acceptSet`, `Telescopic.rowLaw`, `Telescopic.iid`, `Telescopic.RunConverges`, `Telescopic.variation`, `Telescopic.chainLaw`, `Telescopic.meetingTime`, `Telescopic.replicateEstimate`, `Telescopic.estimate`, `Telescopic.lagCount`, `Telescopic.lagDiff`, `Telescopic.pathX`, `Telescopic.pathY`
+
+## Telescopic.Convergence.GibbsDensity
+
+### `Telescopic.blockEquiv`
+<!-- Telescopic.blockEquiv | 6168364108236347984 | 15959574016944601213 -->
+
+Split a state with the coordinates `j` into those outside the block `i` and those in it, where
+`b j` is the block of the coordinate `j`.
+
+```lean
+Telescopic.blockEquiv.{u_1, u_2, u_4} {κ : Type u_1} {ι : Type u_2} [DecidableEq ι] (α : κ → Type u_4)
+  [(j : κ) → MeasurableSpace (α j)] (b : κ → ι) (i : ι) :
+  ((j : κ) → α j) ≃ᵐ ((j : { j // ¬b j = i }) → α ↑j) × ((j : { j // b j = i }) → α ↑j) :=
+  (MeasurableEquiv.piEquivPiSubtypeProd α fun j => b j = i).trans MeasurableEquiv.prodComm
+```
+
+### `Telescopic.blockMass`
+<!-- Telescopic.blockMass | 10385215137793203993 | 5056267266292750060 -->
+
+The integral of `f` over the block `i`, with the other coordinates `r` fixed.
+
+```lean
+Telescopic.blockMass.{u_1, u_2, u_3} {κ : Type u_1} {ι : Type u_2} [Fintype κ] {α : κ → Type u_3}
+  [(j : κ) → MeasurableSpace (α j)] [DecidableEq ι] (ν : (j : κ) → MeasureTheory.Measure (α j))
+  (f : ((j : κ) → α j) → NNReal) (b : κ → ι) (i : ι) (r : (j : { j // ¬b j = i }) → α ↑j) : ENNReal :=
+  ∫⁻ (z : (i_1 : { j // b j = i }) → α ↑i_1),
+  ↑(f ((Telescopic.blockEquiv α b i).symm (r, z))) ∂MeasureTheory.Measure.pi fun j => ν ↑j
+```
+
+Rests on: `Telescopic.blockEquiv`
+
+### `Telescopic.blockDensity`
+<!-- Telescopic.blockDensity | 9938968516407947329 | 3747120629103102482 -->
+
+The density of the full conditional of the block `i` for the target density `f`: `f` as a
+function of the block, divided by its integral over the block.
+
+```lean
+Telescopic.blockDensity.{u_1, u_2, u_3} {κ : Type u_1} {ι : Type u_2} [Fintype κ] {α : κ → Type u_3}
+  [(j : κ) → MeasurableSpace (α j)] [DecidableEq ι] (ν : (j : κ) → MeasureTheory.Measure (α j))
+  (f : ((j : κ) → α j) → NNReal) (b : κ → ι) (i : ι) (r : (j : { j // ¬b j = i }) → α ↑j)
+  (z : (j : { j // b j = i }) → α ↑j) : NNReal :=
+  f ((Telescopic.blockEquiv α b i).symm (r, z)) / (Telescopic.blockMass ν f b i r).toNNReal
+```
+
+Rests on: `Telescopic.blockEquiv`, `Telescopic.blockMass`
+
+### `Telescopic.dividesState_blockEquiv`
+<!-- Telescopic.dividesState_blockEquiv | 18340216530926936561 | 4118716930876333801 -->
+
+Blocks of coordinates divide a state, when every coordinate is in a block of the list.
+
+```lean
+Telescopic.dividesState_blockEquiv.{u_1, u_2, u_3} {κ : Type u_1} {ι : Type u_2} {α : κ → Type u_3}
+  [(j : κ) → MeasurableSpace (α j)] [DecidableEq ι] {b : κ → ι} {l : List ι} (hl : ∀ (j : κ), b j ∈ l) :
+  Telescopic.DividesState (Telescopic.blockEquiv α b) l
+```
+
+Rests on: `Telescopic.DividesState`, `Telescopic.blockEquiv`
+
+### `Telescopic.map_withDensity_eq_compProd`
+<!-- Telescopic.map_withDensity_eq_compProd | 782579397 | 2262051045501283460 -->
+
+**The full conditionals of a density.** The map `e` splits a state into two parts and takes the
+measure `M` to the product of `N` and `m`. Let `f` be a measurable density with respect to `M`, and
+let the law `c r`, multiplied by the integral of `z ↦ f (e⁻¹ (r, z))` under `m`, have the density
+`z ↦ f (e⁻¹ (r, z))` with respect to `m`. Then `c` is the full conditional of the second part under
+the measure with the density `f`.
+
+```lean
+Telescopic.map_withDensity_eq_compProd.{u_4, u_5, u_6} {X : Type u_4} {R : Type u_5} {Y : Type u_6} [MeasurableSpace X]
+  [MeasurableSpace R] [MeasurableSpace Y] (e : X ≃ᵐ R × Y) {M : MeasureTheory.Measure X} [MeasureTheory.SFinite M]
+  {N : MeasureTheory.Measure R} [MeasureTheory.SFinite N] {m : MeasureTheory.Measure Y} [MeasureTheory.SFinite m]
+  (hM : MeasureTheory.Measure.map (⇑e) M = N.prod m) {f : X → ENNReal} (hf : Measurable f)
+  {c : ProbabilityTheory.Kernel R Y} [ProbabilityTheory.IsMarkovKernel c]
+  (hc : ∀ (r : R), (∫⁻ (z : Y), f (e.symm (r, z)) ∂m) • c r = m.withDensity fun z => f (e.symm (r, z))) :
+  MeasureTheory.Measure.map (⇑e) (M.withDensity f) =
+    (MeasureTheory.Measure.map (fun x => (e x).1) (M.withDensity f)).compProd c
+```
+
+### `Telescopic.exists_blockConditional`
+<!-- Telescopic.exists_blockConditional | 16843336975088326881 | 6494118343781660268 -->
+
+**The full conditionals exist.** If the density `f` is measurable and its integral over the
+block `i` is positive and finite at every value of the other coordinates, there is a kernel whose
+laws are probabilities with the densities `blockDensity`.
+
+```lean
+Telescopic.exists_blockConditional.{u_1, u_2, u_3} {κ : Type u_1} {ι : Type u_2} [Fintype κ] {α : κ → Type u_3}
+  [(j : κ) → MeasurableSpace (α j)] [DecidableEq ι] {ν : (j : κ) → MeasureTheory.Measure (α j)}
+  [∀ (j : κ), MeasureTheory.SigmaFinite (ν j)] {f : ((j : κ) → α j) → NNReal} {b : κ → ι} (hf : Measurable f) {i : ι}
+  (h :
+    ∀ (r : (j : { j // ¬b j = i }) → α ↑j),
+      Telescopic.blockMass ν f b i r ≠ (0 : ENNReal) ∧ Telescopic.blockMass ν f b i r ≠ ⊤) :
+  ∃ c,
+    ProbabilityTheory.IsMarkovKernel c ∧
+      ∀ (r : (j : { j // ¬b j = i }) → α ↑j),
+        c r = (MeasureTheory.Measure.pi fun j => ν ↑j).withDensity fun z => ↑(Telescopic.blockDensity ν f b i r z)
+```
+
+Rests on: `Telescopic.blockMass`, `Telescopic.blockEquiv`, `Telescopic.blockDensity`
+
+### `Telescopic.runConverges_gibbs_of_density`
+<!-- Telescopic.runConverges_gibbs_of_density | 6819948298373572592 | 1513409886374892996 -->
+
+**The Gibbs kernel of a positive density, from every start.** The state has finitely many
+coordinates `x j`, each with a σ-finite reference measure `ν j`, and `b j` is the block of the
+coordinate `j`. The target density `f` with respect to the product measure is measurable, finite and
+positive at every point, and has a finite and positive integral. It need not be normalized. The law
+`c i` of each block from the other coordinates is a probability with the density `blockDensity`,
+which is `f` divided by its integral over the block. The sweep draws the blocks in the list `l`,
+which holds the block of every coordinate, with the package's coupling `"maximal"` and a cap
+`0 < η ≤ 1`. The lag is at least 1. From every initial distribution, a single point included,
+`RunConverges` holds with the normalized target.
+
+```lean
+Telescopic.runConverges_gibbs_of_density.{u_1, u_2, u_3, u_4} {κ : Type u_1} {ι : Type u_2} [Fintype κ]
+  {α : κ → Type u_3} [(j : κ) → MeasurableSpace (α j)] [DecidableEq ι] {ν : (j : κ) → MeasureTheory.Measure (α j)}
+  [∀ (j : κ), MeasureTheory.SigmaFinite (ν j)] {f : ((j : κ) → α j) → NNReal} {b : κ → ι}
+  [∀ (j : κ), MeasurableEq (α j)] (hf : Measurable f) (hf0 : ∀ (x : (j : κ) → α j), f x ≠ (0 : NNReal))
+  (h0 : ∫⁻ (x : (i : κ) → α i), ↑(f x) ∂MeasureTheory.Measure.pi ν ≠ (0 : ENNReal))
+  (h1 : ∫⁻ (x : (i : κ) → α i), ↑(f x) ∂MeasureTheory.Measure.pi ν ≠ ⊤)
+  {c : (i : ι) → ProbabilityTheory.Kernel ((j : { j // ¬b j = i }) → α ↑j) ((j : { j // b j = i }) → α ↑j)}
+  [∀ (i : ι), ProbabilityTheory.IsMarkovKernel (c i)]
+  (hc :
+    ∀ (i : ι) (r : (j : { j // ¬b j = i }) → α ↑j),
+      (c i) r = (MeasureTheory.Measure.pi fun j => ν ↑j).withDensity fun z => ↑(Telescopic.blockDensity ν f b i r z))
+  {l : List ι} (hl : ∀ (j : κ), b j ∈ l) {η : NNReal} (hη0 : η ≠ (0 : NNReal)) (hη : η ≤ (1 : NNReal))
+  {π₀ : MeasureTheory.Measure ((j : κ) → α j)} [MeasureTheory.IsProbabilityMeasure π₀] {Ω : Type u_4}
+  [MeasurableSpace Ω] {L : ℕ} {μ : MeasureTheory.Measure Ω} {W : ℕ → Ω → ((j : κ) → α j) × ((j : κ) → α j)}
+  (hW :
+    Telescopic.IsReplicate (Telescopic.gibbs (Telescopic.blockEquiv α b) c l)
+      (Telescopic.coupledGibbs (Telescopic.blockEquiv α b) (fun i => Telescopic.blockCoupling ⋯ ⋯ hη) l) π₀ L μ W)
+  (hL : (1 : ℕ) ≤ L) :
+  Telescopic.RunConverges (Telescopic.gibbs (Telescopic.blockEquiv α b) c l) π₀
+    (Telescopic.normalized (MeasureTheory.Measure.pi ν) fun x => ↑(f x)) L μ W
+```
+
+Rests on: `Telescopic.blockDensity`, `Telescopic.blockEquiv`, `Telescopic.blockMass`, `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.gibbs`, `Telescopic.sweep`, `Telescopic.redraw`, `Telescopic.moved`, `Telescopic.coupledGibbs`, `Telescopic.coupledRedraw`, `Telescopic.both`, `Telescopic.blockCoupling`, `Telescopic.oneDrawIfEqual`, `Telescopic.rejectionKernel`, `Telescopic.rejectionCoupling`, `Telescopic.rowPair`, `Telescopic.meetSet`, `Telescopic.firstHit`, `Telescopic.acceptSet`, `Telescopic.rowLaw`, `Telescopic.iid`, `Telescopic.RunConverges`, `Telescopic.variation`, `Telescopic.chainLaw`, `Telescopic.meetingTime`, `Telescopic.replicateEstimate`, `Telescopic.estimate`, `Telescopic.lagCount`, `Telescopic.lagDiff`, `Telescopic.pathX`, `Telescopic.pathY`, `Telescopic.normalized`
+
+## Telescopic.Convergence.GibbsExample
+
+### `Telescopic.Example.cubeDensity`
+<!-- Telescopic.Example.cubeDensity | 15562048111501109644 | 8939730759538824342 -->
+
+The density `1 + ∏ x j` on the cube, which is not normalized.
+
+```lean
+Telescopic.Example.cubeDensity.{u_1} {κ : Type u_1} [Fintype κ] (x : κ → ↑unitInterval) : NNReal :=
+  (1 : NNReal) + ∏ j, (↑(x j)).toNNReal
+```
+
+### `Telescopic.Example.exists_gibbs_cube`
+<!-- Telescopic.Example.exists_gibbs_cube | 7835928207704135805 | 8555431184572754133 -->
+
+**A Gibbs sampler on the cube.** The target has a density proportional to `1 + ∏ x j` on the
+cube, `b` gives the block of each coordinate, and the sweep `l` holds every block. For every initial
+distribution, a single point included, every cap `0 < η ≤ 1` and every lag `L ≥ 1`, the full
+conditionals and a replicate exist, and `RunConverges` holds for it.
+
+```lean
+Telescopic.Example.exists_gibbs_cube.{u_1, u_2} {κ : Type u_1} {ι : Type u_2} [Fintype κ] [DecidableEq ι] (b : κ → ι)
+  {l : List ι} (hl : ∀ (j : κ), b j ∈ l) {η : NNReal} (hη0 : η ≠ (0 : NNReal)) (hη : η ≤ (1 : NNReal))
+  (π₀ : MeasureTheory.Measure (κ → ↑unitInterval)) [MeasureTheory.IsProbabilityMeasure π₀] {L : ℕ} (hL : (1 : ℕ) ≤ L) :
+  ∃ c,
+    ∃ (x : ∀ (i : ι), ProbabilityTheory.IsMarkovKernel (c i)) (hc :
+      ∀ (i : ι) (r : { j // ¬b j = i } → ↑unitInterval),
+        (c i) r =
+          (MeasureTheory.Measure.pi fun x => MeasureTheory.volume).withDensity fun z =>
+            ↑(Telescopic.blockDensity (fun x => MeasureTheory.volume) Telescopic.Example.cubeDensity b i r z)),
+      ∃ μ,
+        (Telescopic.IsReplicate (Telescopic.gibbs (Telescopic.blockEquiv (fun x => ↑unitInterval) b) c l)
+            (Telescopic.coupledGibbs (Telescopic.blockEquiv (fun x => ↑unitInterval) b)
+              (fun i => Telescopic.blockCoupling ⋯ ⋯ hη) l)
+            π₀ L μ fun t ω => ω t) ∧
+          Telescopic.RunConverges (Telescopic.gibbs (Telescopic.blockEquiv (fun x => ↑unitInterval) b) c l) π₀
+            (Telescopic.normalized (MeasureTheory.Measure.pi fun x => MeasureTheory.volume) fun x =>
+              ↑(Telescopic.Example.cubeDensity x))
+            L μ fun t ω => ω t
+```
+
+Rests on: `Telescopic.blockDensity`, `Telescopic.blockEquiv`, `Telescopic.blockMass`, `Telescopic.Example.cubeDensity`, `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.gibbs`, `Telescopic.sweep`, `Telescopic.redraw`, `Telescopic.moved`, `Telescopic.coupledGibbs`, `Telescopic.coupledRedraw`, `Telescopic.both`, `Telescopic.blockCoupling`, `Telescopic.oneDrawIfEqual`, `Telescopic.rejectionKernel`, `Telescopic.rejectionCoupling`, `Telescopic.rowPair`, `Telescopic.meetSet`, `Telescopic.firstHit`, `Telescopic.acceptSet`, `Telescopic.rowLaw`, `Telescopic.iid`, `Telescopic.RunConverges`, `Telescopic.variation`, `Telescopic.chainLaw`, `Telescopic.meetingTime`, `Telescopic.replicateEstimate`, `Telescopic.estimate`, `Telescopic.lagCount`, `Telescopic.lagDiff`, `Telescopic.pathX`, `Telescopic.pathY`, `Telescopic.normalized`
+
+## Telescopic.Convergence.Kept
+
+### `Telescopic.IsReplicate.edist_integral_cappedEstimate_le_window`
+<!-- Telescopic.IsReplicate.edist_integral_cappedEstimate_le_window | 17477538503303374262 | 1914909704151135324 -->
+
+**The bias when the stopped pairs are kept.** Let the lag `L` be at least 1, and let `c` be at
+least every time in the nonempty set `S` of averaged times. Let `h` have a finite mean under the
+law of the chain at every time. The mean of the estimate with the cap `c` differs from any `m` by at
+most the largest distance between `m` and the mean of `h` under the chain at a time `t` with `t ≤ c`
+and `c < t + L`. Nothing is asked of the meeting time.
+
+```lean
+Telescopic.IsReplicate.edist_integral_cappedEstimate_le_window.{u_1, u_2, u_3} {E : Type u_1} {Ω : Type u_2}
+  {F : Type u_3} [NormedAddCommGroup F] [NormedSpace ℝ F] {L : ℕ} {W : ℕ → Ω → E × E} [MeasurableSpace E]
+  [MeasurableEq E] [MeasurableSpace Ω] {P : ProbabilityTheory.Kernel E E} {Q : ProbabilityTheory.Kernel (E × E) (E × E)}
+  {π₀ : MeasureTheory.Measure E} {μ : MeasureTheory.Measure Ω} [ProbabilityTheory.IsMarkovKernel P]
+  [ProbabilityTheory.IsMarkovKernel Q] {S : Finset ℕ} {h : E → F} [MeasureTheory.IsProbabilityMeasure π₀]
+  (hQ : Telescopic.IsCoupling P Q) (hW : Telescopic.IsReplicate P Q π₀ L μ W) (hL : (1 : ℕ) ≤ L) (hS : S.Nonempty)
+  {c : ℕ} (hc : ∀ l ∈ S, l ≤ c) (hh : ∀ (t : ℕ), MeasureTheory.Integrable h (Telescopic.chainLaw π₀ P t)) (m : F) :
+  edist (∫ (ω : Ω), Telescopic.cappedEstimate S L c W h ω ∂μ) m ≤
+    ⨆ t ∈ {t | t ≤ c ∧ c < t + L}, edist (∫ (x : E), h x ∂Telescopic.chainLaw π₀ P t) m
+```
+
+Rests on: `Telescopic.IsCoupling`, `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.chainLaw`, `Telescopic.cappedEstimate`, `Telescopic.estimate`, `Telescopic.lagCount`, `Telescopic.lagDiff`, `Telescopic.meetingTime`, `Telescopic.pathX`, `Telescopic.pathY`
+
+### `Telescopic.IsReplicate.integral_cappedEstimate_eq`
+<!-- Telescopic.IsReplicate.integral_cappedEstimate_eq | 17215330749739531671 | 16185404112291697010 -->
+
+**Keeping the stopped pairs gives the right mean near the target.** Let the lag `L` be at least
+1, let `c` be at least every time in the nonempty set `S` of averaged times, and let `h` have a
+finite mean under the law of the chain at every time. If this mean equals `m` at every time `t` with
+`t ≤ c` and `c < t + L`, then the estimate with the cap `c` has the mean `m`. Nothing is asked of
+the meeting time.
+
+```lean
+Telescopic.IsReplicate.integral_cappedEstimate_eq.{u_1, u_2, u_3} {E : Type u_1} {Ω : Type u_2} {F : Type u_3}
+  [NormedAddCommGroup F] [NormedSpace ℝ F] {L : ℕ} {W : ℕ → Ω → E × E} [MeasurableSpace E] [MeasurableEq E]
+  [MeasurableSpace Ω] {P : ProbabilityTheory.Kernel E E} {Q : ProbabilityTheory.Kernel (E × E) (E × E)}
+  {π₀ : MeasureTheory.Measure E} {μ : MeasureTheory.Measure Ω} [ProbabilityTheory.IsMarkovKernel P]
+  [ProbabilityTheory.IsMarkovKernel Q] {S : Finset ℕ} {h : E → F} {m : F} [MeasureTheory.IsProbabilityMeasure π₀]
+  (hQ : Telescopic.IsCoupling P Q) (hW : Telescopic.IsReplicate P Q π₀ L μ W) (hL : (1 : ℕ) ≤ L) (hS : S.Nonempty)
+  {c : ℕ} (hc : ∀ l ∈ S, l ≤ c) (hh : ∀ (t : ℕ), MeasureTheory.Integrable h (Telescopic.chainLaw π₀ P t))
+  (hm : ∀ t ≤ c, c < t + L → ∫ (x : E), h x ∂Telescopic.chainLaw π₀ P t = m) :
+  ∫ (ω : Ω), Telescopic.cappedEstimate S L c W h ω ∂μ = m
+```
+
+Rests on: `Telescopic.IsCoupling`, `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.chainLaw`, `Telescopic.cappedEstimate`, `Telescopic.estimate`, `Telescopic.lagCount`, `Telescopic.lagDiff`, `Telescopic.meetingTime`, `Telescopic.pathX`, `Telescopic.pathY`
+
+### `Telescopic.IsReplicate.integral_cappedEstimate_of_invariant`
+<!-- Telescopic.IsReplicate.integral_cappedEstimate_of_invariant | 11059750861824049505 | 13148233511427389344 -->
+
+**No bias from the invariant law.** Let `P` leave the probability `π` invariant, let the chain
+start from `π`, and let `h` have a finite mean under `π`. For every lag `L ≥ 1`, every nonempty set
+`S` of averaged times and every cap `c` that is at least each of them, the estimate that keeps the
+stopped pairs has the mean of `h` under `π`. Nothing is asked of the meeting time.
+
+```lean
+Telescopic.IsReplicate.integral_cappedEstimate_of_invariant.{u_1, u_2, u_3} {E : Type u_1} {Ω : Type u_2} {F : Type u_3}
+  [NormedAddCommGroup F] [NormedSpace ℝ F] {L : ℕ} {W : ℕ → Ω → E × E} [MeasurableSpace E] [MeasurableEq E]
+  [MeasurableSpace Ω] {P : ProbabilityTheory.Kernel E E} {Q : ProbabilityTheory.Kernel (E × E) (E × E)}
+  {π : MeasureTheory.Measure E} {μ : MeasureTheory.Measure Ω} [ProbabilityTheory.IsMarkovKernel P]
+  [ProbabilityTheory.IsMarkovKernel Q] {S : Finset ℕ} {h : E → F} [MeasureTheory.IsProbabilityMeasure π]
+  (hQ : Telescopic.IsCoupling P Q) (hW : Telescopic.IsReplicate P Q π L μ W) (hπ : π.bind ⇑P = π) (hL : (1 : ℕ) ≤ L)
+  (hS : S.Nonempty) {c : ℕ} (hc : ∀ l ∈ S, l ≤ c) (hh : MeasureTheory.Integrable h π) :
+  ∫ (ω : Ω), Telescopic.cappedEstimate S L c W h ω ∂μ = ∫ (x : E), h x ∂π
+```
+
+Rests on: `Telescopic.IsCoupling`, `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.cappedEstimate`, `Telescopic.estimate`, `Telescopic.lagCount`, `Telescopic.lagDiff`, `Telescopic.meetingTime`, `Telescopic.pathX`, `Telescopic.pathY`
+
+### `Telescopic.IsReplicate.edist_integral_cappedEstimate_le_variation`
+<!-- Telescopic.IsReplicate.edist_integral_cappedEstimate_le_variation | 7000932279820938761 | 8137103458109112291 -->
+
+**The bias for a bounded function.** Let the lag `L` be at least 1, let `c` be at least every
+time in the nonempty set `S` of averaged times, let `π` be a probability, and let `h` be strongly
+measurable with `‖h‖ ≤ C`. The mean of the estimate with the cap `c` differs from the mean of `h`
+under `π` by at most `2 C` times the largest total variation distance between `π` and the law of the
+chain at a time `t` with `t ≤ c` and `c < t + L`. Nothing is asked of the meeting time.
+
+```lean
+Telescopic.IsReplicate.edist_integral_cappedEstimate_le_variation.{u_1, u_2, u_3} {E : Type u_1} {Ω : Type u_2}
+  {F : Type u_3} [NormedAddCommGroup F] [NormedSpace ℝ F] {L : ℕ} {W : ℕ → Ω → E × E} [MeasurableSpace E]
+  [MeasurableEq E] [MeasurableSpace Ω] {P : ProbabilityTheory.Kernel E E} {Q : ProbabilityTheory.Kernel (E × E) (E × E)}
+  {π₀ π : MeasureTheory.Measure E} {μ : MeasureTheory.Measure Ω} [ProbabilityTheory.IsMarkovKernel P]
+  [ProbabilityTheory.IsMarkovKernel Q] {S : Finset ℕ} {h : E → F} [MeasureTheory.IsProbabilityMeasure π₀]
+  [MeasureTheory.IsProbabilityMeasure π] (hQ : Telescopic.IsCoupling P Q) (hW : Telescopic.IsReplicate P Q π₀ L μ W)
+  (hL : (1 : ℕ) ≤ L) (hS : S.Nonempty) {c : ℕ} (hc : ∀ l ∈ S, l ≤ c) (hh : MeasureTheory.StronglyMeasurable h) {C : ℝ}
+  (hC : ∀ (x : E), ‖h x‖ ≤ C) :
+  edist (∫ (ω : Ω), Telescopic.cappedEstimate S L c W h ω ∂μ) (∫ (x : E), h x ∂π) ≤
+    (2 : ENNReal) * ENNReal.ofReal C *
+      ⨆ t ∈ {t | t ≤ c ∧ c < t + L}, Telescopic.variation (Telescopic.chainLaw π₀ P t) π
+```
+
+Rests on: `Telescopic.IsCoupling`, `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.cappedEstimate`, `Telescopic.estimate`, `Telescopic.lagCount`, `Telescopic.lagDiff`, `Telescopic.meetingTime`, `Telescopic.pathX`, `Telescopic.pathY`, `Telescopic.variation`, `Telescopic.chainLaw`
+
+### `Telescopic.IsReplicate.tendsto_integral_cappedEstimate`
+<!-- Telescopic.IsReplicate.tendsto_integral_cappedEstimate | 17367957905598588938 | 14859050125891213281 -->
+
+**The bias vanishes as the cap grows.** Let the lag `L` be at least 1 and `S` nonempty. If the
+mean of `h` under the law of the chain is finite at every time and converges to `m`, then the mean
+of the estimate with the cap `c` converges to `m` as `c` grows. Nothing is asked of the meeting
+time.
+
+```lean
+Telescopic.IsReplicate.tendsto_integral_cappedEstimate.{u_1, u_2, u_3} {E : Type u_1} {Ω : Type u_2} {F : Type u_3}
+  [NormedAddCommGroup F] [NormedSpace ℝ F] {L : ℕ} {W : ℕ → Ω → E × E} [MeasurableSpace E] [MeasurableEq E]
+  [MeasurableSpace Ω] {P : ProbabilityTheory.Kernel E E} {Q : ProbabilityTheory.Kernel (E × E) (E × E)}
+  {π₀ : MeasureTheory.Measure E} {μ : MeasureTheory.Measure Ω} [ProbabilityTheory.IsMarkovKernel P]
+  [ProbabilityTheory.IsMarkovKernel Q] {S : Finset ℕ} {h : E → F} {m : F} [MeasureTheory.IsProbabilityMeasure π₀]
+  (hQ : Telescopic.IsCoupling P Q) (hW : Telescopic.IsReplicate P Q π₀ L μ W) (hL : (1 : ℕ) ≤ L) (hS : S.Nonempty)
+  (hh : ∀ (t : ℕ), MeasureTheory.Integrable h (Telescopic.chainLaw π₀ P t))
+  (hlim : Filter.Tendsto (fun t => ∫ (x : E), h x ∂Telescopic.chainLaw π₀ P t) Filter.atTop (nhds m)) :
+  Filter.Tendsto (fun c => ∫ (ω : Ω), Telescopic.cappedEstimate S L c W h ω ∂μ) Filter.atTop (nhds m)
+```
+
+Rests on: `Telescopic.IsCoupling`, `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.chainLaw`, `Telescopic.cappedEstimate`, `Telescopic.estimate`, `Telescopic.lagCount`, `Telescopic.lagDiff`, `Telescopic.meetingTime`, `Telescopic.pathX`, `Telescopic.pathY`
+
+### `Telescopic.IsReplicate.tendsto_integral_cappedEstimate_of_variation`
+<!-- Telescopic.IsReplicate.tendsto_integral_cappedEstimate_of_variation | 7807041618209831217 | 11644689547292416488 -->
+
+**The same from the convergence of the law.** Let the lag `L` be at least 1 and `S` nonempty.
+Suppose that the law of the chain converges to the probability `π` in total variation, and that `h`
+has `p > 1` moments under `π` and `p`-norms under the chain that are bounded in time. A bounded
+strongly measurable `h` is the case `p = ∞`. Then the mean of the estimate with the cap `c`
+converges to the mean of `h` under `π` as `c` grows. Nothing is asked of the meeting time.
+
+```lean
+Telescopic.IsReplicate.tendsto_integral_cappedEstimate_of_variation.{u_1, u_2, u_3} {E : Type u_1} {Ω : Type u_2}
+  {F : Type u_3} [NormedAddCommGroup F] [NormedSpace ℝ F] {L : ℕ} {W : ℕ → Ω → E × E} [MeasurableSpace E]
+  [MeasurableEq E] [MeasurableSpace Ω] {P : ProbabilityTheory.Kernel E E} {Q : ProbabilityTheory.Kernel (E × E) (E × E)}
+  {π₀ π : MeasureTheory.Measure E} {μ : MeasureTheory.Measure Ω} [ProbabilityTheory.IsMarkovKernel P]
+  [ProbabilityTheory.IsMarkovKernel Q] {S : Finset ℕ} {h : E → F} [MeasureTheory.IsProbabilityMeasure π₀]
+  [MeasureTheory.IsProbabilityMeasure π] (hQ : Telescopic.IsCoupling P Q) (hW : Telescopic.IsReplicate P Q π₀ L μ W)
+  (hL : (1 : ℕ) ≤ L) (hS : S.Nonempty)
+  (hlim :
+    Filter.Tendsto (fun t => Telescopic.variation (Telescopic.chainLaw π₀ P t) π) Filter.atTop (nhds (0 : ENNReal)))
+  {p : ENNReal} (hp : (1 : ENNReal) < p) (hh : MeasureTheory.MemLp h p π) {M : ENNReal} (hM : M ≠ ⊤)
+  (hmom : ∀ (t : ℕ), MeasureTheory.eLpNorm h p (Telescopic.chainLaw π₀ P t) ≤ M) :
+  Filter.Tendsto (fun c => ∫ (ω : Ω), Telescopic.cappedEstimate S L c W h ω ∂μ) Filter.atTop (nhds (∫ (x : E), h x ∂π))
+```
+
+Rests on: `Telescopic.IsCoupling`, `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.variation`, `Telescopic.chainLaw`, `Telescopic.cappedEstimate`, `Telescopic.estimate`, `Telescopic.lagCount`, `Telescopic.lagDiff`, `Telescopic.meetingTime`, `Telescopic.pathX`, `Telescopic.pathY`
+
+## Telescopic.Convergence.KeptExample
+
+### `Telescopic.Example.rareLaw`
+<!-- Telescopic.Example.rareLaw | 10346084244459204499 | 10364417954732626614 -->
+
+The law on two states that gives `true` the probability 1/5.
+
+```lean
+Telescopic.Example.rareLaw : MeasureTheory.Measure Bool :=
+  (4 / 5 : NNReal) • MeasureTheory.Measure.dirac false + (1 / 5 : NNReal) • MeasureTheory.Measure.dirac true
+```
+
+### `Telescopic.Example.lazyDraw`
+<!-- Telescopic.Example.lazyDraw | 3226692092423651367 | 16111284719745858009 -->
+
+From either state, stay with probability 3/4, and otherwise draw a new state from `rareLaw`.
+
+```lean
+Telescopic.Example.lazyDraw : ProbabilityTheory.Kernel Bool Bool :=
+  ProbabilityTheory.Kernel.ofFunOfCountable fun x =>
+  (3 / 4 : NNReal) • MeasureTheory.Measure.dirac x + (1 / 4 : NNReal) • Telescopic.Example.rareLaw
+```
+
+Rests on: `Telescopic.Example.rareLaw`
+
+### `Telescopic.Example.exists_dropped_wrong_kept_right`
+<!-- Telescopic.Example.exists_dropped_wrong_kept_right | 3251358040617161140 | 6569478133306269572 -->
+
+**Leaving out the stopped pairs gives a wrong mean, and keeping them gives the right one.** The
+chain `lazyDraw` starts from its invariant law `rareLaw`, under which `true` has the probability
+1/5. The lag is 1, the only averaged time is 0, and the cap is 1. For every coupled step `Q` that
+moves each chain by `lazyDraw`, such as the independent one, there is a replicate whose pair meets
+by the cap with probability 17/25. The mean of the estimate of the probability of `true` is 8/85
+over the pairs that met by the cap. It is 1/5 when the stopped pairs are kept.
+
+```lean
+Telescopic.Example.exists_dropped_wrong_kept_right {Q : ProbabilityTheory.Kernel (Bool × Bool) (Bool × Bool)}
+  [ProbabilityTheory.IsMarkovKernel Q] (hQ : Telescopic.IsCoupling Telescopic.Example.lazyDraw Q) :
+  Telescopic.Example.rareLaw.bind ⇑Telescopic.Example.lazyDraw = Telescopic.Example.rareLaw ∧
+    ∫ (x : Bool), Telescopic.Example.isTrue x ∂Telescopic.Example.rareLaw = (1 / 5 : ℝ) ∧
+      ∃ μ W,
+        Telescopic.IsReplicate Telescopic.Example.lazyDraw Q Telescopic.Example.rareLaw (1 : ℕ) μ W ∧
+          μ.real {ω | Telescopic.meetingTime (1 : ℕ) W ω ≤ ↑(1 : ℕ)} = (17 / 25 : ℝ) ∧
+            ∫ (ω : ℕ → Bool × Bool),
+                  Telescopic.replicateEstimate {(0 : ℕ)} (1 : ℕ) W Telescopic.Example.isTrue
+                    ω ∂μ[|{ω | Telescopic.meetingTime (1 : ℕ) W ω ≤ ↑(1 : ℕ)}] =
+                (8 / 85 : ℝ) ∧
+              ∫ (ω : ℕ → Bool × Bool),
+                  Telescopic.cappedEstimate {(0 : ℕ)} (1 : ℕ) (1 : ℕ) W Telescopic.Example.isTrue ω ∂μ =
+                (1 / 5 : ℝ)
+```
+
+Rests on: `Telescopic.IsCoupling`, `Telescopic.Example.lazyDraw`, `Telescopic.Example.rareLaw`, `Telescopic.Example.isTrue`, `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.meetingTime`, `Telescopic.replicateEstimate`, `Telescopic.estimate`, `Telescopic.lagCount`, `Telescopic.lagDiff`, `Telescopic.pathX`, `Telescopic.pathY`, `Telescopic.cappedEstimate`
+
+### `Telescopic.Example.exists_kept_from_point`
+<!-- Telescopic.Example.exists_kept_from_point | 16593210009383692848 | 4708096680574207208 -->
+
+**The bias vanishes from a point.** The chain is the one of `exists_bounded_weights`, whose
+target has the density `1 / 2 + u` on `[0, 1]`, and both chains of a pair start at the point `u₀`.
+For every lag `L ≥ 1` and every nonempty set `S` of averaged times there is a replicate for which
+the mean of the estimate of the mean of `u` that keeps the stopped pairs has two properties. For
+every cap `c` that is at least each averaged time, its bias is at most twice the largest total
+variation distance between the target and the law of the chain at a time `t` with `t ≤ c` and
+`c < t + L`. As `c` grows, it converges to the mean of `u` under the target.
+
+```lean
+Telescopic.Example.exists_kept_from_point (u₀ : ↑unitInterval) {L : ℕ} (hL : (1 : ℕ) ≤ L) {S : Finset ℕ}
+  (hS : S.Nonempty) :
+  ∃ μ W,
+    Telescopic.IsReplicate Telescopic.Example.tiltStep Telescopic.Example.tiltPair (MeasureTheory.Measure.dirac u₀) L μ
+        W ∧
+      (∀ (c : ℕ),
+          (∀ l ∈ S, l ≤ c) →
+            edist (∫ (ω : ℕ → ↑unitInterval × ↑unitInterval), Telescopic.cappedEstimate S L c W (fun u => ↑u) ω ∂μ)
+                (∫ (u : ↑unitInterval), ↑u ∂Telescopic.Example.tiltLaw) ≤
+              (2 : ENNReal) *
+                ⨆ t ∈ {t | t ≤ c ∧ c < t + L},
+                  Telescopic.variation
+                    (Telescopic.chainLaw (MeasureTheory.Measure.dirac u₀) Telescopic.Example.tiltStep t)
+                    Telescopic.Example.tiltLaw) ∧
+        Filter.Tendsto
+          (fun c => ∫ (ω : ℕ → ↑unitInterval × ↑unitInterval), Telescopic.cappedEstimate S L c W (fun u => ↑u) ω ∂μ)
+          Filter.atTop (nhds (∫ (u : ↑unitInterval), ↑u ∂Telescopic.Example.tiltLaw))
+```
+
+Rests on: `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.Example.tiltStep`, `Telescopic.independence`, `Telescopic.metropolis`, `Telescopic.moved`, `Telescopic.settle`, `Telescopic.Example.tilt`, `Telescopic.Example.tiltPair`, `Telescopic.sharedIndependence`, `Telescopic.coupledMetropolis`, `Telescopic.sharedUniform`, `Telescopic.both`, `Telescopic.common`, `Telescopic.cappedEstimate`, `Telescopic.estimate`, `Telescopic.lagCount`, `Telescopic.lagDiff`, `Telescopic.meetingTime`, `Telescopic.pathX`, `Telescopic.pathY`, `Telescopic.Example.tiltLaw`, `Telescopic.variation`, `Telescopic.chainLaw`
+
+## Telescopic.Control.Line
+
+### `Telescopic.integral_test_real`
+<!-- Telescopic.integral_test_real | 3911466584 | 185852987152731501 -->
+
+**Integration by parts on the line.** Let `f'` be integrable on every bounded interval, and let
+`f t = c + ∫ s in 0..t, f' s` for almost every `t`. Then the integral of `ψ f' + ψ' f` over `ℝ` is
+0 for every continuously differentiable `ψ` that vanishes outside a bounded interval.
+
+```lean
+Telescopic.integral_test_real {f f' : ℝ → ℝ} (hf' : ∀ (a b : ℝ), IntervalIntegrable f' MeasureTheory.volume a b) {c : ℝ}
+  (hf : ∀ᵐ (t : ℝ), f t = c + ∫ (s : ℝ) in (0 : ℝ)..t, f' s) {ψ : ℝ → ℝ} (hψ : ContDiff ℝ (1 : WithTop ℕ∞) ψ)
+  (hψ' : HasCompactSupport ψ) : ∫ (t : ℝ), ψ t * f' t + deriv ψ t * f t = (0 : ℝ)
+```
+
+### `Telescopic.HasLineIntegral`
+<!-- Telescopic.HasLineIntegral | 13442887122916326498 | 5074487393193552462 -->
+
+Along almost every line parallel to `v`, the function `f'` integrates to the differences of
+`f`: for almost every `x` in `E` and almost every real `t`, `f (x + t v) - f x` is the integral of
+`f' (x + s v)` over `s` from 0 to `t`. For a density `f` and `f' = f g`, where `g` is the reported
+derivative of `log f` in the direction `v`, this says that `f` has no jumps along these lines, up
+to changes on a set of measure 0, and that `g` is right almost everywhere. Kinks are allowed. Lean
+gives an integral that does not converge the value 0. The results below ask for an integrable `f'`,
+which excludes this case on almost every line.
+
+```lean
+Telescopic.HasLineIntegral.{u_1} {E : Type u_1} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDimensional ℝ E]
+  [MeasurableSpace E] [BorelSpace E] (f f' : E → ℝ) (v : E) : Prop :=
+  ∀ᵐ (x : E) (t : ℝ), f (x + t • v) - f x = ∫ (s : ℝ) in (0 : ℝ)..t, f' (x + s • v)
+```
+
+### `Telescopic.IsWeakDeriv`
+<!-- Telescopic.IsWeakDeriv | 3869088160831991721 | 7047167428406866054 -->
+
+`f'` is the weak derivative of `f` in the direction `v`: the integral of `ψ f' + (∂ᵥψ) f` is 0
+for every continuously differentiable `ψ` that vanishes outside a bounded set.
+
+```lean
+Telescopic.IsWeakDeriv.{u_1} {E : Type u_1} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDimensional ℝ E]
+  [MeasurableSpace E] [BorelSpace E] (f f' : E → ℝ) (v : E) : Prop :=
+  ∀ (ψ : E → ℝ),
+  ContDiff ℝ (1 : WithTop ℕ∞) ψ → HasCompactSupport ψ → ∫ (x : E), ψ x * f' x + (fderiv ℝ ψ x) v * f x = (0 : ℝ)
+```
+
+### `Telescopic.hasLineIntegral_of_forall`
+<!-- Telescopic.hasLineIntegral_of_forall | 3469205834206986957 | 4116289941514213723 -->
+
+The condition as a check of lines states it. If for almost every `x` the difference
+`f (x + b v) - f (x + a v)` is the integral of `f' (x + s v)` over `s` from `a` to `b` for all
+`a < b`, then `HasLineIntegral f f' v` holds.
+
+```lean
+Telescopic.hasLineIntegral_of_forall.{u_1} {E : Type u_1} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+  [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E] {f f' : E → ℝ} {v : E}
+  (h : ∀ᵐ (x : E), ∀ (a b : ℝ), a < b → f (x + b • v) - f (x + a • v) = ∫ (s : ℝ) in a..b, f' (x + s • v)) :
+  Telescopic.HasLineIntegral f f' v
+```
+
+Rests on: `Telescopic.HasLineIntegral`
+
+### `Telescopic.hasLineIntegral_of_log`
+<!-- Telescopic.hasLineIntegral_of_log | 16500470914385374552 | 11570898665223132266 -->
+
+**The condition stated for the log-density.** Let `f` be positive almost everywhere. Suppose
+that for almost every `x` and almost every real `t` the function `g (x + s v)` of `s` is integrable
+from 0 to `t`, and its integral is `log f (x + t v) - log f x`. Then `f g` integrates to the
+differences of `f` along almost every line parallel to `v`.
+
+```lean
+Telescopic.hasLineIntegral_of_log.{u_1} {E : Type u_1} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+  [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E] {f g : E → ℝ} {v : E} (hpos : ∀ᵐ (x : E), (0 : ℝ) < f x)
+  (h :
+    ∀ᵐ (x : E) (t : ℝ),
+      IntervalIntegrable (fun s => g (x + s • v)) MeasureTheory.volume (0 : ℝ) t ∧
+        Real.log (f (x + t • v)) - Real.log (f x) = ∫ (s : ℝ) in (0 : ℝ)..t, g (x + s • v)) :
+  Telescopic.HasLineIntegral f (fun x => f x * g x) v
+```
+
+Rests on: `Telescopic.HasLineIntegral`
+
+### `Telescopic.HasLineIntegral.isWeakDeriv`
+<!-- Telescopic.HasLineIntegral.isWeakDeriv | 15979487839549592077 | 16186643382049898602 -->
+
+If `f` and `f'` are integrable over `E`, `v` is not 0, and `f'` integrates to the differences
+of `f` along almost every line parallel to `v`, then `f'` is the weak derivative of `f` in the
+direction `v`. The proof applies `integral_test_real` on almost every line and integrates over the
+lines.
+
+```lean
+Telescopic.HasLineIntegral.isWeakDeriv.{u_1} {E : Type u_1} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+  [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E] {f f' : E → ℝ} {v : E}
+  (h : Telescopic.HasLineIntegral f f' v) (hv : v ≠ (0 : E)) (hf : MeasureTheory.Integrable f MeasureTheory.volume)
+  (hf' : MeasureTheory.Integrable f' MeasureTheory.volume) : Telescopic.IsWeakDeriv f f' v
+```
+
+Rests on: `Telescopic.HasLineIntegral`, `Telescopic.IsWeakDeriv`
+
+### `Telescopic.IsWeakDeriv.integral_affine`
+<!-- Telescopic.IsWeakDeriv.integral_affine | 5902275870440994604 | 7116469127645730989 -->
+
+**Integration by parts without a boundary term.** Let `f'` be the weak derivative of `f` in the
+direction `v`, `ℓ` a linear function and `a` a real number. If `f` and `(ℓ + a) f'` are integrable,
+then the integral of `(ℓ + a) f' + ℓ(v) f` is 0. With `ℓ = 0` and `a = 1` the integral of `f'` is
+0. With `a = 0` and `ℓ` the coordinate `x_j` along `v = e_j`, the integral of `x_j f' + f` is 0.
+The theorem asks for no decay of `f` at infinity and no integrability of `ℓ f`. The proof takes `ψ`
+equal to `ℓ + a` times a smooth function that is 1 on a ball and 0 outside a larger one, and lets
+the balls grow.
+
+```lean
+Telescopic.IsWeakDeriv.integral_affine.{u_1} {E : Type u_1} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+  [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E] {f f' : E → ℝ} {v : E} (h : Telescopic.IsWeakDeriv f f' v)
+  (hf : MeasureTheory.Integrable f MeasureTheory.volume) (ℓ : E →L[ℝ] ℝ) (a : ℝ)
+  (hf' : MeasureTheory.Integrable (fun x => (ℓ x + a) * f' x) MeasureTheory.volume) :
+  ∫ (x : E), (ℓ x + a) * f' x + ℓ v * f x = (0 : ℝ)
+```
+
+Rests on: `Telescopic.IsWeakDeriv`
+
+## Telescopic.Control.Segment
+
+### `Telescopic.SegmentIntegral`
+<!-- Telescopic.SegmentIntegral | 5929204457629695322 | 13289212548177121405 -->
+
+The check of one segment. The gradient `G` that the user reports, taken along the segment from
+`x` to `y`, has an integrable inner product with `y - x`, and its integral is the difference of the
+log-density: `log f y - log f x` is the integral of `⟪G (x + s (y - x)), y - x⟫` over `s` from 0 to
+1.
+
+```lean
+Telescopic.SegmentIntegral.{u_1} {E : Type u_1} [NormedAddCommGroup E] [InnerProductSpace ℝ E] (f : E → ℝ) (G : E → E)
+  (x y : E) : Prop :=
+  IntervalIntegrable (fun s => inner ℝ (G (x + s • (y - x))) (y - x)) MeasureTheory.volume (0 : ℝ) (1 : ℝ) ∧
+  Real.log (f y) - Real.log (f x) = ∫ (s : ℝ) in (0 : ℝ)..(1 : ℝ), inner ℝ (G (x + s • (y - x))) (y - x)
+```
+
+### `Telescopic.ae_line_of_ae_prod`
+<!-- Telescopic.ae_line_of_ae_prod | 2804084213 | 15907125278830378458 -->
+
+What holds for almost every pair of points holds along almost every line in almost every
+direction: for almost every `v`, almost every `x` and almost every `t` it holds for the pair of `x`
+and `x + t v`.
+
+```lean
+Telescopic.ae_line_of_ae_prod.{u_1} {E : Type u_1} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+  [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E] {p : E × E → Prop}
+  (h : ∀ᵐ (q : E × E) ∂MeasureTheory.volume.prod MeasureTheory.volume, p q) :
+  ∀ᵐ (v : E) (x : E) (t : ℝ), p (x, x + t • v)
+```
+
+### `Telescopic.isWeakDeriv_of_segments`
+<!-- Telescopic.isWeakDeriv_of_segments | 5294111059704271435 | 17243305684816338430 -->
+
+**What the check of random segments shows.** Let `f` be integrable and positive almost
+everywhere, let `f G` be integrable, and suppose that almost every pair of points of `E` passes the
+check of `SegmentIntegral`, in the sense of Lebesgue measure on `E × E`. Then for every direction
+`v` the function `f ⟪G, v⟫` is the weak derivative of `f` in the direction `v`.
+
+In dimension 2 or more, the pairs whose difference is parallel to a given `v` have measure 0, so
+the check does not test the lines parallel to that `v`. It gives `HasLineIntegral` for almost every
+direction, hence the weak derivative in almost every direction. The integrals that define a weak
+derivative are linear in the direction, so a set of directions of full measure gives all of them.
+
+```lean
+Telescopic.isWeakDeriv_of_segments.{u_1} {E : Type u_1} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+  [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E] {f : E → ℝ} {G : E → E} (hpos : ∀ᵐ (x : E), (0 : ℝ) < f x)
+  (h : ∀ᵐ (q : E × E) ∂MeasureTheory.volume.prod MeasureTheory.volume, Telescopic.SegmentIntegral f G q.1 q.2)
+  (hf : MeasureTheory.Integrable f MeasureTheory.volume)
+  (hfG : MeasureTheory.Integrable (fun x => f x • G x) MeasureTheory.volume) (v : E) :
+  Telescopic.IsWeakDeriv f (fun x => f x * inner ℝ (G x) v) v
+```
+
+Rests on: `Telescopic.SegmentIntegral`, `Telescopic.IsWeakDeriv`
+
+## Telescopic.Control.Stein
+
+### `Telescopic.realDensity`
+<!-- Telescopic.realDensity | 9174783519630896413 | 6015261747191549694 -->
+
+The measure on `ℝ ^ ι` with the density `f`, where a negative value of `f` counts as 0. The
+total mass need not be 1.
+
+```lean
+Telescopic.realDensity.{u_1} {ι : Type u_1} [Fintype ι] (f : EuclideanSpace ℝ ι → ℝ) :
+  MeasureTheory.Measure (EuclideanSpace ℝ ι) :=
+  MeasureTheory.volume.withDensity fun u => ENNReal.ofReal (f u)
+```
+
+### `Telescopic.steinTerms`
+<!-- Telescopic.steinTerms | 749018581381042653 | 10476133504011792134 -->
+
+The Stein terms at `u` for the reported gradient `G`, in the order of the code: `G_j(u)` for
+each coordinate `j`, then `u_j G_j(u) + 1` for each coordinate `j`.
+
+```lean
+Telescopic.steinTerms.{u_1} {ι : Type u_1} (G : EuclideanSpace ℝ ι → EuclideanSpace ℝ ι) (u : EuclideanSpace ℝ ι) :
+  ι ⊕ ι → ℝ :=
+  Sum.elim (fun j => (G u).ofLp j) fun j => u.ofLp j * (G u).ofLp j + (1 : ℝ)
+```
+
+### `Telescopic.integral_steinTerms`
+<!-- Telescopic.integral_steinTerms | 3217252938342314441 | 12907679133403345228 -->
+
+**The Stein terms have mean 0.** Let `f` be integrable and nonnegative almost everywhere, let
+the Stein terms be integrable under `f`, and let `f G_j` be the weak derivative of `f` along the
+coordinate `j`, for every `j`. Then the integral of every Stein term against `f` is 0. The theorem
+asks for no decay of `f` at infinity. It covers a density that is 0 outside a region if the
+condition on the weak derivative holds across the edge of the region.
+
+```lean
+Telescopic.integral_steinTerms.{u_1} {ι : Type u_1} [Fintype ι] {f : EuclideanSpace ℝ ι → ℝ}
+  {G : EuclideanSpace ℝ ι → EuclideanSpace ℝ ι} [DecidableEq ι] (hf : MeasureTheory.Integrable f MeasureTheory.volume)
+  (hf0 : ∀ᵐ (u : EuclideanSpace ℝ ι), (0 : ℝ) ≤ f u)
+  (hD : ∀ (j : ι), Telescopic.IsWeakDeriv f (fun u => f u * (G u).ofLp j) (EuclideanSpace.single j (1 : ℝ)))
+  (hz : MeasureTheory.Integrable (Telescopic.steinTerms G) (Telescopic.realDensity f)) :
+  ∫ (u : EuclideanSpace ℝ ι), Telescopic.steinTerms G u ∂Telescopic.realDensity f = (0 : ι ⊕ ι → ℝ)
+```
+
+Rests on: `Telescopic.IsWeakDeriv`, `Telescopic.steinTerms`, `Telescopic.realDensity`
+
+### `Telescopic.integral_steinTerms_of_lines`
+<!-- Telescopic.integral_steinTerms_of_lines | 3228708341230943869 | 8347868539959909006 -->
+
+**From lines along the axes.** Let `f` be integrable and nonnegative almost everywhere, and let
+the Stein terms be integrable under `f`. Suppose that for every coordinate `j` and almost every
+point `u`, `f (u + b e_j) - f (u + a e_j) = ∫ s in a..b, f (u + s e_j) G_j(u + s e_j)` for all
+`a < b`. This is absolute continuity along these lines with the derivative `f G_j`. It allows kinks
+and excludes jumps. Then the integral of every Stein term against `f` is 0.
+
+```lean
+Telescopic.integral_steinTerms_of_lines.{u_1} {ι : Type u_1} [Fintype ι] {f : EuclideanSpace ℝ ι → ℝ}
+  {G : EuclideanSpace ℝ ι → EuclideanSpace ℝ ι} [DecidableEq ι] (hf : MeasureTheory.Integrable f MeasureTheory.volume)
+  (hf0 : ∀ᵐ (u : EuclideanSpace ℝ ι), (0 : ℝ) ≤ f u)
+  (h :
+    ∀ (j : ι),
+      ∀ᵐ (u : EuclideanSpace ℝ ι),
+        ∀ (a b : ℝ),
+          a < b →
+            f (u + b • EuclideanSpace.single j (1 : ℝ)) - f (u + a • EuclideanSpace.single j (1 : ℝ)) =
+              ∫ (s : ℝ) in a..b,
+                f (u + s • EuclideanSpace.single j (1 : ℝ)) * (G (u + s • EuclideanSpace.single j (1 : ℝ))).ofLp j)
+  (hz : MeasureTheory.Integrable (Telescopic.steinTerms G) (Telescopic.realDensity f)) :
+  ∫ (u : EuclideanSpace ℝ ι), Telescopic.steinTerms G u ∂Telescopic.realDensity f = (0 : ι ⊕ ι → ℝ)
+```
+
+Rests on: `Telescopic.steinTerms`, `Telescopic.realDensity`
+
+### `Telescopic.integral_steinTerms_of_log_lines`
+<!-- Telescopic.integral_steinTerms_of_log_lines | 8304675857866759950 | 3670774464775056871 -->
+
+**From lines along the axes, for the log-density.** Let `f` be integrable and positive almost
+everywhere, and let the Stein terms be integrable under `f`. Suppose that for every coordinate `j`,
+almost every point `u` and almost every real `t`, the function `G_j(u + s e_j)` of `s` is
+integrable from 0 to `t` with the integral `log f (u + t e_j) - log f u`. Then the integral of
+every Stein term against `f` is 0.
+
+```lean
+Telescopic.integral_steinTerms_of_log_lines.{u_1} {ι : Type u_1} [Fintype ι] {f : EuclideanSpace ℝ ι → ℝ}
+  {G : EuclideanSpace ℝ ι → EuclideanSpace ℝ ι} [DecidableEq ι] (hf : MeasureTheory.Integrable f MeasureTheory.volume)
+  (hpos : ∀ᵐ (u : EuclideanSpace ℝ ι), (0 : ℝ) < f u)
+  (h :
+    ∀ (j : ι),
+      ∀ᵐ (u : EuclideanSpace ℝ ι) (t : ℝ),
+        IntervalIntegrable (fun s => (G (u + s • EuclideanSpace.single j (1 : ℝ))).ofLp j) MeasureTheory.volume (0 : ℝ)
+            t ∧
+          Real.log (f (u + t • EuclideanSpace.single j (1 : ℝ))) - Real.log (f u) =
+            ∫ (s : ℝ) in (0 : ℝ)..t, (G (u + s • EuclideanSpace.single j (1 : ℝ))).ofLp j)
+  (hz : MeasureTheory.Integrable (Telescopic.steinTerms G) (Telescopic.realDensity f)) :
+  ∫ (u : EuclideanSpace ℝ ι), Telescopic.steinTerms G u ∂Telescopic.realDensity f = (0 : ι ⊕ ι → ℝ)
+```
+
+Rests on: `Telescopic.steinTerms`, `Telescopic.realDensity`
+
+### `Telescopic.isWeakDeriv_of_segments_ae`
+<!-- Telescopic.isWeakDeriv_of_segments_ae | 13556712828258117509 | 7051433586603627897 -->
+
+`isWeakDeriv_of_segments` for the coordinates and for pairs of points drawn from a law `ν`. The
+law must give a positive probability to every set of positive Lebesgue measure, as it does when the
+two points are independent draws from densities that are positive everywhere. If a pair drawn from
+`ν` passes the check of `SegmentIntegral` with probability 1, then `f G_j` is the weak derivative
+of `f` along every coordinate `j`. The other conditions are that `f` is integrable and positive
+almost everywhere and that the Stein terms are integrable under `f`.
+
+```lean
+Telescopic.isWeakDeriv_of_segments_ae.{u_1} {ι : Type u_1} [Fintype ι] {f : EuclideanSpace ℝ ι → ℝ}
+  {G : EuclideanSpace ℝ ι → EuclideanSpace ℝ ι} [DecidableEq ι]
+  {ν : MeasureTheory.Measure (EuclideanSpace ℝ ι × EuclideanSpace ℝ ι)}
+  (hν : MeasureTheory.volume.AbsolutelyContinuous ν) (hf : MeasureTheory.Integrable f MeasureTheory.volume)
+  (hpos : ∀ᵐ (u : EuclideanSpace ℝ ι), (0 : ℝ) < f u)
+  (h : ∀ᵐ (p : EuclideanSpace ℝ ι × EuclideanSpace ℝ ι) ∂ν, Telescopic.SegmentIntegral f G p.1 p.2)
+  (hz : MeasureTheory.Integrable (Telescopic.steinTerms G) (Telescopic.realDensity f)) (j : ι) :
+  Telescopic.IsWeakDeriv f (fun u => f u * (G u).ofLp j) (EuclideanSpace.single j (1 : ℝ))
+```
+
+Rests on: `Telescopic.SegmentIntegral`, `Telescopic.steinTerms`, `Telescopic.realDensity`, `Telescopic.IsWeakDeriv`
+
+### `Telescopic.integral_steinTerms_of_segments`
+<!-- Telescopic.integral_steinTerms_of_segments | 2760539193016085648 | 14336049314004933720 -->
+
+**From random segments.** Under the conditions of `isWeakDeriv_of_segments_ae` the integral of
+every Stein term against `f` is 0. So if `f` and the Stein terms are integrable, `f` is positive
+almost everywhere and the integral of one Stein term is not 0, a pair drawn from `ν` fails the
+check of its segment with positive probability.
+
+```lean
+Telescopic.integral_steinTerms_of_segments.{u_1} {ι : Type u_1} [Fintype ι] {f : EuclideanSpace ℝ ι → ℝ}
+  {G : EuclideanSpace ℝ ι → EuclideanSpace ℝ ι} {ν : MeasureTheory.Measure (EuclideanSpace ℝ ι × EuclideanSpace ℝ ι)}
+  (hν : MeasureTheory.volume.AbsolutelyContinuous ν) (hf : MeasureTheory.Integrable f MeasureTheory.volume)
+  (hpos : ∀ᵐ (u : EuclideanSpace ℝ ι), (0 : ℝ) < f u)
+  (h : ∀ᵐ (p : EuclideanSpace ℝ ι × EuclideanSpace ℝ ι) ∂ν, Telescopic.SegmentIntegral f G p.1 p.2)
+  (hz : MeasureTheory.Integrable (Telescopic.steinTerms G) (Telescopic.realDensity f)) :
+  ∫ (u : EuclideanSpace ℝ ι), Telescopic.steinTerms G u ∂Telescopic.realDensity f = (0 : ι ⊕ ι → ℝ)
+```
+
+Rests on: `Telescopic.SegmentIntegral`, `Telescopic.steinTerms`, `Telescopic.realDensity`
+
+### `Telescopic.estimate_steinTerms`
+<!-- Telescopic.estimate_steinTerms | 7092237733185556147 | 505464624536822693 -->
+
+**The Stein term `z_r` of a replicate has mean 0.** The conditions on the run are those of
+`IsReplicate.memLp_and_integral_of_variation`: the coupling `Q` moves each chain by `P`, the law of
+the chain converges to the normalized density `f` in total variation, the lag is `L ≥ 1`, and the
+sum over `t` of `ℙ(τ > t) ^ (1 / q - 1 / p)` is finite. The condition on the test function falls on
+the Stein terms: they have `p > q ≥ 1` moments under the target, and `p`-norms along the chain that
+are at most a finite `M` at every time. It does not follow from the moments of the user's `h`. Last,
+`f` is integrable and nonnegative almost everywhere, and `f G_j` is its weak derivative along every
+coordinate `j`. Then the estimate that the replicate gives of the Stein terms has a finite `q`-th
+moment and the mean 0.
+
+```lean
+Telescopic.estimate_steinTerms.{u_1, u_2} {ι : Type u_1} [Fintype ι] {f : EuclideanSpace ℝ ι → ℝ}
+  {G : EuclideanSpace ℝ ι → EuclideanSpace ℝ ι} [DecidableEq ι] {Ω : Type u_2} [MeasurableSpace Ω]
+  {π₀ : MeasureTheory.Measure (EuclideanSpace ℝ ι)} [MeasureTheory.IsProbabilityMeasure π₀]
+  [MeasureTheory.IsProbabilityMeasure (Telescopic.realDensity f)] {L : ℕ} {μ : MeasureTheory.Measure Ω}
+  {W : ℕ → Ω → EuclideanSpace ℝ ι × EuclideanSpace ℝ ι}
+  {P : ProbabilityTheory.Kernel (EuclideanSpace ℝ ι) (EuclideanSpace ℝ ι)} [ProbabilityTheory.IsMarkovKernel P]
+  {Q : ProbabilityTheory.Kernel (EuclideanSpace ℝ ι × EuclideanSpace ℝ ι) (EuclideanSpace ℝ ι × EuclideanSpace ℝ ι)}
+  [ProbabilityTheory.IsMarkovKernel Q] (hQ : Telescopic.IsCoupling P Q) (hW : Telescopic.IsReplicate P Q π₀ L μ W)
+  (hlim :
+    Filter.Tendsto (fun t => Telescopic.variation (Telescopic.chainLaw π₀ P t) (Telescopic.realDensity f)) Filter.atTop
+      (nhds (0 : ENNReal)))
+  (hL : (1 : ℕ) ≤ L) {S : Finset ℕ} (hS : S.Nonempty) (hf : MeasureTheory.Integrable f MeasureTheory.volume)
+  (hf0 : ∀ᵐ (u : EuclideanSpace ℝ ι), (0 : ℝ) ≤ f u)
+  (hD : ∀ (j : ι), Telescopic.IsWeakDeriv f (fun u => f u * (G u).ofLp j) (EuclideanSpace.single j (1 : ℝ)))
+  {p q : ENNReal} (hq : (1 : ENNReal) ≤ q) (hqp : q < p)
+  (hz : MeasureTheory.MemLp (Telescopic.steinTerms G) p (Telescopic.realDensity f)) {M : ENNReal} (hM : M ≠ ⊤)
+  (hzM : ∀ (t : ℕ), MeasureTheory.eLpNorm (Telescopic.steinTerms G) p (Telescopic.chainLaw π₀ P t) ≤ M)
+  (htail : ∑' (t : ℕ), μ {ω | ↑t < Telescopic.meetingTime L W ω} ^ ((1 : ℝ) / q.toReal - (1 : ℝ) / p.toReal) ≠ ⊤) :
+  MeasureTheory.MemLp (Telescopic.replicateEstimate S L W (Telescopic.steinTerms G)) q μ ∧
+    ∫ (ω : Ω), Telescopic.replicateEstimate S L W (Telescopic.steinTerms G) ω ∂μ = (0 : ι ⊕ ι → ℝ)
+```
+
+Rests on: `Telescopic.realDensity`, `Telescopic.IsCoupling`, `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.variation`, `Telescopic.chainLaw`, `Telescopic.IsWeakDeriv`, `Telescopic.steinTerms`, `Telescopic.meetingTime`, `Telescopic.replicateEstimate`, `Telescopic.estimate`, `Telescopic.lagCount`, `Telescopic.lagDiff`, `Telescopic.pathX`, `Telescopic.pathY`
+
+## Telescopic.Control.CrossFit
+
+### `Telescopic.adjusted`
+<!-- Telescopic.adjusted | 9281627467258478548 | 186457544820571414 -->
+
+The adjusted value of the replicate `r`: `a_r - ∑ k, z_{r,k} b_k`, with the weights that the
+rule `b` gives the fold of `r`. The rule for the fold `c` is a function of the rows of the
+replicates that are not in `c`.
+
+```lean
+Telescopic.adjusted.{u_1, u_2, u_3} {I : Type u_1} {J : Type u_2} {K : Type u_3} [Fintype K] (fold : I → J)
+  (b : (c : J) → ({ s // fold s ≠ c } → ℝ × (K → ℝ)) → K → ℝ) (x : I → ℝ × (K → ℝ)) (r : I) : ℝ :=
+  (x r).1 - ∑ k, (x r).2 k * b (fold r) (fun s => x ↑s) k
+```
+
+### `Telescopic.crossFitEstimate`
+<!-- Telescopic.crossFitEstimate | 7787858043336397119 | 12246826748225678740 -->
+
+The adjusted estimate: the average of the adjusted values over all replicates.
+
+```lean
+Telescopic.crossFitEstimate.{u_1, u_2, u_3} {I : Type u_1} {J : Type u_2} {K : Type u_3} [Fintype K] [Fintype I]
+  (fold : I → J) (b : (c : J) → ({ s // fold s ≠ c } → ℝ × (K → ℝ)) → K → ℝ) (x : I → ℝ × (K → ℝ)) : ℝ :=
+  (∑ r, Telescopic.adjusted fold b x r) / ↑(Fintype.card I)
+```
+
+Rests on: `Telescopic.adjusted`
+
+### `Telescopic.plainEstimate`
+<!-- Telescopic.plainEstimate | 8644055367260483517 | 9105076247693220703 -->
+
+The plain estimate: the average of the `a_r` over all replicates.
+
+```lean
+Telescopic.plainEstimate.{u_1, u_3} {I : Type u_1} {K : Type u_3} [Fintype I] (x : I → ℝ × (K → ℝ)) : ℝ :=
+  (∑ r, (x r).1) / ↑(Fintype.card I)
+```
+
+### `Telescopic.integrable_and_integral_adjusted`
+<!-- Telescopic.integrable_and_integral_adjusted | 9205745611723653012 | 11684052031128546090 -->
+
+Let the rows of the replicates be independent and integrable, and let the weights of every fold
+be measurable and integrable. Then the adjusted value of the replicate `r` is integrable, and its
+mean is `E[a_r] - ∑ k, E[z_{r,k}] E[b_k]`, with the weights `b` of its fold. The rows need not have
+the same law.
+
+```lean
+Telescopic.integrable_and_integral_adjusted.{u_1, u_2, u_3, u_4} {I : Type u_1} {J : Type u_2} {K : Type u_3}
+  {Ω : Type u_4} [Fintype K] {fold : I → J} {b : (c : J) → ({ s // fold s ≠ c } → ℝ × (K → ℝ)) → K → ℝ}
+  [MeasurableSpace Ω] {μ : MeasureTheory.Measure Ω} {X : I → Ω → ℝ × (K → ℝ)} [Finite I]
+  (hX : ProbabilityTheory.iIndepFun X μ) (hXi : ∀ (r : I), MeasureTheory.Integrable (X r) μ)
+  (hb : ∀ (c : J), Measurable (b c)) (hbi : ∀ (c : J), MeasureTheory.Integrable (fun ω => b c fun s => X (↑s) ω) μ)
+  (r : I) :
+  MeasureTheory.Integrable (fun ω => Telescopic.adjusted fold b (fun s => X s ω) r) μ ∧
+    ∫ (ω : Ω), Telescopic.adjusted fold b (fun s => X s ω) r ∂μ =
+      ∫ (ω : Ω), (X r ω).1 ∂μ - ∑ k, (∫ (ω : Ω), (X r ω).2 k ∂μ) * ∫ (ω : Ω), b (fold r) (fun s => X (↑s) ω) k ∂μ
+```
+
+Rests on: `Telescopic.adjusted`
+
+### `Telescopic.integral_crossFitEstimate_eq`
+<!-- Telescopic.integral_crossFitEstimate_eq | 16297690362869997032 | 8052594400566087501 -->
+
+**The mean of the adjusted estimate for any mean of `z`.** Let the rows be independent and
+integrable, with the same means `α` of `a_r` and `ζ` of `z_r` for all replicates, as they have when
+the rows are identically distributed. Let the weights of every fold be measurable and integrable.
+Then the mean of the adjusted estimate is `α - ∑ k, ζ_k b̄_k`, where `b̄` is the average over the
+replicates of the mean weights of their folds.
+
+```lean
+Telescopic.integral_crossFitEstimate_eq.{u_1, u_2, u_3, u_4} {I : Type u_1} {J : Type u_2} {K : Type u_3} {Ω : Type u_4}
+  [Fintype K] {fold : I → J} {b : (c : J) → ({ s // fold s ≠ c } → ℝ × (K → ℝ)) → K → ℝ} [MeasurableSpace Ω]
+  {μ : MeasureTheory.Measure Ω} {X : I → Ω → ℝ × (K → ℝ)} [Fintype I] [Nonempty I]
+  (hX : ProbabilityTheory.iIndepFun X μ) (hXi : ∀ (r : I), MeasureTheory.Integrable (X r) μ)
+  (hb : ∀ (c : J), Measurable (b c)) (hbi : ∀ (c : J), MeasureTheory.Integrable (fun ω => b c fun s => X (↑s) ω) μ)
+  {α : ℝ} {ζ : K → ℝ} (hα : ∀ (r : I), ∫ (ω : Ω), (X r ω).1 ∂μ = α)
+  (hζ : ∀ (r : I) (k : K), ∫ (ω : Ω), (X r ω).2 k ∂μ = ζ k) :
+  ∫ (ω : Ω), Telescopic.crossFitEstimate fold b fun s => X s ω ∂μ =
+    α - ∑ k, ζ k * ((∑ r, ∫ (ω : Ω), b (fold r) (fun s => X (↑s) ω) k ∂μ) / ↑(Fintype.card I))
+```
+
+Rests on: `Telescopic.crossFitEstimate`, `Telescopic.adjusted`
+
+### `Telescopic.integral_crossFitEstimate`
+<!-- Telescopic.integral_crossFitEstimate | 6968649011006157842 | 15762653569028030885 -->
+
+**The adjusted estimate is unbiased.** Let the rows of the replicates be independent and
+integrable, with `E[a_r] = α` and `E[z_r] = 0` for every `r`. Then for every partition into folds
+and every rule for the weights that is measurable in the rows of the other folds and gives
+integrable weights, the adjusted estimate is integrable and has the mean `α`.
+
+```lean
+Telescopic.integral_crossFitEstimate.{u_1, u_2, u_3, u_4} {I : Type u_1} {J : Type u_2} {K : Type u_3} {Ω : Type u_4}
+  [Fintype K] {fold : I → J} {b : (c : J) → ({ s // fold s ≠ c } → ℝ × (K → ℝ)) → K → ℝ} [MeasurableSpace Ω]
+  {μ : MeasureTheory.Measure Ω} {X : I → Ω → ℝ × (K → ℝ)} [Fintype I] [Nonempty I]
+  (hX : ProbabilityTheory.iIndepFun X μ) (hXi : ∀ (r : I), MeasureTheory.Integrable (X r) μ)
+  (hb : ∀ (c : J), Measurable (b c)) (hbi : ∀ (c : J), MeasureTheory.Integrable (fun ω => b c fun s => X (↑s) ω) μ)
+  {α : ℝ} (hα : ∀ (r : I), ∫ (ω : Ω), (X r ω).1 ∂μ = α) (hz : ∀ (r : I), ∫ (ω : Ω), (X r ω).2 ∂μ = (0 : K → ℝ)) :
+  MeasureTheory.Integrable (fun ω => Telescopic.crossFitEstimate fold b fun s => X s ω) μ ∧
+    ∫ (ω : Ω), Telescopic.crossFitEstimate fold b fun s => X s ω ∂μ = α
+```
+
+Rests on: `Telescopic.crossFitEstimate`, `Telescopic.adjusted`
+
+### `Telescopic.integrable_weights`
+<!-- Telescopic.integrable_weights | 2101801276 | 12452117599537941996 -->
+
+Weights with `|b_k| ≤ C ∑ s, |a_s|`, where the sum is over the training rows, are integrable
+when the rows are. `LeastSquares.lean` derives such a bound for least squares.
+
+```lean
+Telescopic.integrable_weights.{u_1, u_2, u_3, u_4} {I : Type u_1} {J : Type u_2} {K : Type u_3} {Ω : Type u_4}
+  [Fintype K] {fold : I → J} {b : (c : J) → ({ s // fold s ≠ c } → ℝ × (K → ℝ)) → K → ℝ} [MeasurableSpace Ω]
+  {μ : MeasureTheory.Measure Ω} {X : I → Ω → ℝ × (K → ℝ)} [Fintype I] [DecidableEq J]
+  (hXi : ∀ (r : I), MeasureTheory.Integrable (X r) μ) (hb : ∀ (c : J), Measurable (b c)) {C : ℝ}
+  (hC : ∀ (c : J) (x : { s // fold s ≠ c } → ℝ × (K → ℝ)) (k : K), |b c x k| ≤ C * ∑ s, |(x s).1|) (c : J) :
+  MeasureTheory.Integrable (fun ω => b c fun s => X (↑s) ω) μ
+```
+
+### `Telescopic.measurable_and_abs_guarded_le`
+<!-- Telescopic.measurable_and_abs_guarded_le | 882959831 | 16017610501147621288 -->
+
+**Rules that set the weights to 0.** Let `A c` be a measurable set of training rows for each
+fold `c`, such as those that pass a test. The rule that keeps the weights `b` when the training
+rows are in `A c` and otherwise sets them to 0 is again measurable, and it satisfies the same
+bound. So the results above cover it.
+
+```lean
+Telescopic.measurable_and_abs_guarded_le.{u_1, u_2, u_3} {I : Type u_1} {J : Type u_2} {K : Type u_3} {fold : I → J}
+  {b : (c : J) → ({ s // fold s ≠ c } → ℝ × (K → ℝ)) → K → ℝ} [Fintype I] [DecidableEq J]
+  (hb : ∀ (c : J), Measurable (b c)) {C : ℝ}
+  (hC : ∀ (c : J) (x : { s // fold s ≠ c } → ℝ × (K → ℝ)) (k : K), |b c x k| ≤ C * ∑ s, |(x s).1|)
+  {A : (c : J) → Set ({ s // fold s ≠ c } → ℝ × (K → ℝ))} (hA : ∀ (c : J), MeasurableSet (A c))
+  [(c : J) → DecidablePred fun x => x ∈ A c] :
+  (∀ (c : J), Measurable fun x => if x ∈ A c then b c x else (0 : K → ℝ)) ∧
+    ∀ (c : J) (x : { s // fold s ≠ c } → ℝ × (K → ℝ)) (k : K),
+      |(if x ∈ A c then b c x else (0 : K → ℝ)) k| ≤ C * ∑ s, |(x s).1|
+```
+
+### `Telescopic.integral_ite_of_indepFun`
+<!-- Telescopic.integral_ite_of_indepFun | 2339833150 | 11408947752254072753 -->
+
+Let `T₁` and `T₂` be two estimates with the same mean `α`, and let `d` be random numbers that
+are independent of each of them. The estimate that is `T₁` when `d` falls in a set `A` and `T₂`
+otherwise has the mean `α`.
+
+```lean
+Telescopic.integral_ite_of_indepFun.{u_4, u_5} {Ω : Type u_4} [MeasurableSpace Ω] {μ : MeasureTheory.Measure Ω}
+  {D : Type u_5} [MeasurableSpace D] {d : Ω → D} (hd : Measurable d) {A : Set D} (hA : MeasurableSet A)
+  [DecidablePred fun x => x ∈ A] {T₁ T₂ : Ω → ℝ} {α : ℝ} (h₁ : MeasureTheory.Integrable T₁ μ)
+  (h₂ : MeasureTheory.Integrable T₂ μ) (hd₁ : ProbabilityTheory.IndepFun d T₁ μ)
+  (hd₂ : ProbabilityTheory.IndepFun d T₂ μ) [MeasureTheory.IsProbabilityMeasure μ] (hT₁ : ∫ (ω : Ω), T₁ ω ∂μ = α)
+  (hT₂ : ∫ (ω : Ω), T₂ ω ∂μ = α) : ∫ (ω : Ω), if d ω ∈ A then T₁ ω else T₂ ω ∂μ = α
+```
+
+### `Telescopic.integral_ite_crossFitEstimate`
+<!-- Telescopic.integral_ite_crossFitEstimate | 15658246164265165488 | 12669707667237286118 -->
+
+**A choice made before the run.** Under the conditions of `integral_crossFitEstimate`, let `d`
+be random numbers that are independent of the rows of all replicates. The estimate that is the
+adjusted one when `d` falls in a set `A` and the plain one otherwise has the mean `α`. A choice
+that depends on the replicates it is applied to can bias the estimate, as
+`Example.integral_own_decision` shows.
+
+```lean
+Telescopic.integral_ite_crossFitEstimate.{u_1, u_2, u_3, u_4, u_5} {I : Type u_1} {J : Type u_2} {K : Type u_3}
+  {Ω : Type u_4} [Fintype K] {fold : I → J} {b : (c : J) → ({ s // fold s ≠ c } → ℝ × (K → ℝ)) → K → ℝ}
+  [MeasurableSpace Ω] {μ : MeasureTheory.Measure Ω} {X : I → Ω → ℝ × (K → ℝ)} [Fintype I] [Nonempty I]
+  (hX : ProbabilityTheory.iIndepFun X μ) (hXi : ∀ (r : I), MeasureTheory.Integrable (X r) μ)
+  (hb : ∀ (c : J), Measurable (b c)) (hbi : ∀ (c : J), MeasureTheory.Integrable (fun ω => b c fun s => X (↑s) ω) μ)
+  {α : ℝ} (hα : ∀ (r : I), ∫ (ω : Ω), (X r ω).1 ∂μ = α) (hz : ∀ (r : I), ∫ (ω : Ω), (X r ω).2 ∂μ = (0 : K → ℝ))
+  {D : Type u_5} [MeasurableSpace D] {d : Ω → D} (hd : Measurable d)
+  (hdX : ProbabilityTheory.IndepFun d (fun ω r => X r ω) μ) {A : Set D} (hA : MeasurableSet A)
+  [DecidablePred fun x => x ∈ A] :
+  ∫ (ω : Ω),
+      if d ω ∈ A then Telescopic.crossFitEstimate fold b fun s => X s ω
+      else Telescopic.plainEstimate fun s => X s ω ∂μ =
+    α
+```
+
+Rests on: `Telescopic.crossFitEstimate`, `Telescopic.adjusted`, `Telescopic.plainEstimate`
+
+### `Telescopic.integral_of_pilot`
+<!-- Telescopic.integral_of_pilot | 145041662 | 11391970415819971300 -->
+
+**A choice made in a pilot.** The pilot has the outcome `d`, drawn from `ν`, and the run has
+the law `κ d`, which can depend on `d` through tuned settings. Let `T d` be the estimate used after
+the outcome `d`. If `T` is integrable over pilot and run, and its mean over the run is `α` for
+almost every outcome of the pilot, then its mean over pilot and run is `α`. So a pilot may choose
+between the plain and the adjusted estimate when both are unbiased for the settings that it
+chose.
+
+```lean
+Telescopic.integral_of_pilot.{u_4, u_5} {Ω : Type u_4} [MeasurableSpace Ω] {D : Type u_5} [MeasurableSpace D]
+  {ν : MeasureTheory.Measure D} [MeasureTheory.IsProbabilityMeasure ν] {κ : ProbabilityTheory.Kernel D Ω}
+  [ProbabilityTheory.IsMarkovKernel κ] {T : D → Ω → ℝ} {α : ℝ}
+  (hT : MeasureTheory.Integrable (fun p => T p.1 p.2) (ν.compProd κ)) (h : ∀ᵐ (d : D) ∂ν, ∫ (ω : Ω), T d ω ∂κ d = α) :
+  ∫ (p : D × Ω), T p.1 p.2 ∂ν.compProd κ = α
+```
+
+## Telescopic.Control.LeastSquares
+
+### `Telescopic.flooredSolve`
+<!-- Telescopic.flooredSolve | 2956757993194668569 | 5618780919046506704 -->
+
+The coefficients that a pseudo-inverse with the cutoff `c` gives for the values `y`, when the
+design is `∑ i, s_i u_i v_iᵀ`: the sum over the `i` with `s_i > c` of `(⟪u_i, y⟫ / s_i) v_i`.
+
+```lean
+Telescopic.flooredSolve.{u_1, u_2, u_3} {K : Type u_1} {V : Type u_2} {U : Type u_3} [Fintype K] [NormedAddCommGroup V]
+  [InnerProductSpace ℝ V] [NormedAddCommGroup U] [InnerProductSpace ℝ U] (u : K → U) (s : K → ℝ) (v : K → V) (c : ℝ)
+  (y : U) : V :=
+  ∑ i, (if c < s i then (s i)⁻¹ * inner ℝ (u i) y else (0 : ℝ)) • v i
+```
+
+### `Telescopic.norm_flooredSolve_le`
+<!-- Telescopic.norm_flooredSolve_le | 9495068912766197742 | 14923624721930387550 -->
+
+For orthonormal `u_i` and orthonormal `v_i` and a cutoff `c > 0`, the coefficients have a norm
+of at most `‖y‖ / c`.
+
+```lean
+Telescopic.norm_flooredSolve_le.{u_1, u_2, u_3} {K : Type u_1} {V : Type u_2} {U : Type u_3} [Fintype K]
+  [NormedAddCommGroup V] [InnerProductSpace ℝ V] [NormedAddCommGroup U] [InnerProductSpace ℝ U] {u : K → U}
+  (hu : Orthonormal ℝ u) {v : K → V} (hv : Orthonormal ℝ v) (s : K → ℝ) {c : ℝ} (hc : (0 : ℝ) < c) (y : U) :
+  ‖Telescopic.flooredSolve u s v c y‖ ≤ c⁻¹ * ‖y‖
+```
+
+Rests on: `Telescopic.flooredSolve`
+
+### `Telescopic.norm_le_of_singular`
+<!-- Telescopic.norm_le_of_singular | 2419385841 | 15566685556689656155 -->
+
+A matrix `∑ i, s_i u_i v_iᵀ` with orthonormal `u_i`, orthonormal `v_i` and `|s_i| ≤ m` for all
+`i` increases a norm by at most the factor `m`.
+
+```lean
+Telescopic.norm_le_of_singular.{u_1, u_2, u_3} {K : Type u_1} {V : Type u_2} {U : Type u_3} [Fintype K]
+  [NormedAddCommGroup V] [InnerProductSpace ℝ V] [NormedAddCommGroup U] [InnerProductSpace ℝ U] {u : K → U}
+  (hu : Orthonormal ℝ u) {v : K → V} (hv : Orthonormal ℝ v) {s : K → ℝ} {m : ℝ} (hm : (0 : ℝ) ≤ m)
+  (hs : ∀ (i : K), |s i| ≤ m) {w : V} : ‖∑ i, (s i * inner ℝ (v i) w) • u i‖ ≤ m * ‖w‖
+```
+
+### `Telescopic.abs_flooredSolve_le`
+<!-- Telescopic.abs_flooredSolve_le | 15785080235966130119 | 6803950173033225022 -->
+
+**The weights are bounded by the values.** The design has a row for each training replicate
+`n`, with a 1 in the column `none` and `z n j` in the column `some j`. Let `∑ i, s_i u_i v_iᵀ` be a
+singular value decomposition of it, with orthonormal `u_i` and `v_i` and `|s_i| ≤ m`, and let the
+cutoff be `ε m` for some `ε > 0`. Then the coefficient of each column of `z` is at most `1 / ε`
+times `∑ n, |y n|`. The bound does not depend on `z`. The column of ones makes the largest singular
+value at least 1, so the cutoff is at least `ε`.
+
+```lean
+Telescopic.abs_flooredSolve_le.{u_1, u_4, u_5} {K : Type u_1} [Fintype K] {N : Type u_4} {Q : Type u_5} [Fintype N]
+  [Fintype Q] [Nonempty N] {z : N → Q → ℝ} {u : K → EuclideanSpace ℝ N} (hu : Orthonormal ℝ u)
+  {v : K → EuclideanSpace ℝ (Option Q)} (hv : Orthonormal ℝ v) {s : K → ℝ} {m ε : ℝ} (hs : ∀ (i : K), |s i| ≤ m)
+  (hε : (0 : ℝ) < ε) (hsvd : ∀ (n : N) (j : Option Q), j.elim (1 : ℝ) (z n) = ∑ i, s i * (u i).ofLp n * (v i).ofLp j)
+  (y : EuclideanSpace ℝ N) (k : Q) : |(Telescopic.flooredSolve u s v (ε * m) y).ofLp (some k)| ≤ ε⁻¹ * ∑ n, |y.ofLp n|
+```
+
+Rests on: `Telescopic.flooredSolve`
+
+## Telescopic.Control.PseudoInverse
+
+### `Telescopic.IsSvd`
+<!-- Telescopic.IsSvd | 13634569497898358510 | 9649701249548669392 -->
+
+A singular value decomposition of the design with a row for each training replicate `n`, a 1 in
+the column `none` and `z n j` in the column `some j`. The design is `∑ i, s_i u_i v_iᵀ` with
+orthonormal `u_i`, orthonormal `v_i` and `s_i ≥ 0`, and `m` is the largest of the `s_i`.
+
+```lean
+Telescopic.IsSvd.{u_1, u_2, u_3} {N : Type u_1} {Q : Type u_2} {K : Type u_3} [Fintype N] [Fintype Q] [Fintype K]
+  (z : N → Q → ℝ) (u : K → EuclideanSpace ℝ N) (s : K → ℝ) (v : K → EuclideanSpace ℝ (Option Q)) (m : ℝ) : Prop
+Telescopic.IsSvd.mk.{u_1, u_2, u_3} {N : Type u_1} {Q : Type u_2} {K : Type u_3} [Fintype N] [Fintype Q] [Fintype K]
+  {z : N → Q → ℝ} {u : K → EuclideanSpace ℝ N} {s : K → ℝ} {v : K → EuclideanSpace ℝ (Option Q)} {m : ℝ}
+  (left : Orthonormal ℝ u) (right : Orthonormal ℝ v) (nonneg : ∀ (i : K), (0 : ℝ) ≤ s i) (le : ∀ (i : K), s i ≤ m)
+  (max : ∃ i, s i = m)
+  (entry : ∀ (n : N) (j : Option Q), j.elim (1 : ℝ) (z n) = ∑ i, s i * (u i).ofLp n * (v i).ofLp j) :
+  Telescopic.IsSvd z u s v m
+```
+
+### `Telescopic.unitMap`
+<!-- Telescopic.unitMap | 5424580227931857546 | 12819689175446472222 -->
+
+The matrix with a 1 at the row `n` and the column `j` and 0 elsewhere, as a linear map.
+
+```lean
+Telescopic.unitMap.{u_1, u_2} {N : Type u_1} {Q : Type u_2} [Fintype N] [DecidableEq N] (n : N) (j : Option Q) :
+  EuclideanSpace ℝ (Option Q) →L[ℝ] EuclideanSpace ℝ N :=
+  ContinuousLinearMap.smulRight (EuclideanSpace.proj j) (EuclideanSpace.single n (1 : ℝ))
+```
+
+### `Telescopic.designMap`
+<!-- Telescopic.designMap | 7928929939623782065 | 4324892408787114867 -->
+
+The design as a linear map of the coefficients. It has a row for each training replicate `n`,
+with a 1 in the column `none` and `z n j` in the column `some j`.
+
+```lean
+Telescopic.designMap.{u_1, u_2} {N : Type u_1} {Q : Type u_2} [Fintype N] [Fintype Q] [DecidableEq N] (z : N → Q → ℝ) :
+  EuclideanSpace ℝ (Option Q) →L[ℝ] EuclideanSpace ℝ N :=
+  ∑ n, ∑ j, j.elim (1 : ℝ) (z n) • Telescopic.unitMap n j
+```
+
+Rests on: `Telescopic.unitMap`
+
+### `Telescopic.polySolve`
+<!-- Telescopic.polySolve | 4935064630674357332 | 8775556356667860726 -->
+
+An approximation to the least-squares coefficients, for a polynomial `p`. With the scale `c`,
+the design `A` as a matrix and the values `y` it is `c p(c AᵀA) Aᵀ y`.
+
+```lean
+Telescopic.polySolve.{u_1, u_2} {N : Type u_1} {Q : Type u_2} [Fintype N] [Fintype Q] [DecidableEq N] (p : Polynomial ℝ)
+  (a : ℝ × (N → Q → ℝ) × EuclideanSpace ℝ N) : EuclideanSpace ℝ (Option Q) :=
+  a.1 •
+  ((Polynomial.aeval (a.1 • ContinuousLinearMap.adjoint (Telescopic.designMap a.2.1) ∘SL Telescopic.designMap a.2.1)) p)
+    ((ContinuousLinearMap.adjoint (Telescopic.designMap a.2.1)) a.2.2)
+```
+
+Rests on: `Telescopic.designMap`, `Telescopic.unitMap`
+
+### `Telescopic.IsSvd.flooredSolve_eq`
+<!-- Telescopic.IsSvd.flooredSolve_eq | 15207425618104147769 | 2016065756661676745 -->
+
+**The solution does not depend on the decomposition.** Two singular value decompositions of the
+same design give the same coefficients for all values `y`, with the cutoff `ε > 0` times the largest
+singular value.
+
+```lean
+Telescopic.IsSvd.flooredSolve_eq.{u_1, u_2, u_3, u_4} {N : Type u_1} {Q : Type u_2} {K : Type u_3} [Fintype N]
+  [Fintype Q] [Fintype K] {K' : Type u_4} [Fintype K'] {z : N → Q → ℝ} {u : K → EuclideanSpace ℝ N} {s : K → ℝ}
+  {v : K → EuclideanSpace ℝ (Option Q)} {m : ℝ} {u' : K' → EuclideanSpace ℝ N} {s' : K' → ℝ}
+  {v' : K' → EuclideanSpace ℝ (Option Q)} {m' : ℝ} (h : Telescopic.IsSvd z u s v m)
+  (h' : Telescopic.IsSvd z u' s' v' m') {ε : ℝ} (hε : (0 : ℝ) < ε) (y : EuclideanSpace ℝ N) :
+  Telescopic.flooredSolve u s v (ε * m) y = Telescopic.flooredSolve u' s' v' (ε * m') y
+```
+
+Rests on: `Telescopic.IsSvd`, `Telescopic.flooredSolve`
+
+### `Telescopic.measurable_flooredSolve`
+<!-- Telescopic.measurable_flooredSolve | 16340080075292217018 | 15514127783372848830 -->
+
+**Least squares through a pseudo-inverse is measurable.** The design `z` and the values `y`
+depend measurably on `x`. For every `x` take any singular value decomposition of the design, which
+may be chosen without any regularity in `x`. Let `ε > 0`, and let the cutoff be `ε` times the
+largest singular value. Then the coefficients `flooredSolve` are a measurable function of `x`.
+
+Proof: with `A` the design as a matrix, the coefficients are the limit of `p_n(AᵀA / m²) Aᵀ y / m²`
+for polynomials `p_n`, and each of these is continuous in `A`, `y` and `1 / m²`.
+
+```lean
+Telescopic.measurable_flooredSolve.{u_1, u_2, u_4, u_5} {N : Type u_1} {Q : Type u_2} [Fintype N] [Fintype Q]
+  {X : Type u_4} [MeasurableSpace X] {z : X → N → Q → ℝ} (hz : Measurable z) {y : X → EuclideanSpace ℝ N}
+  (hy : Measurable y) {κ : X → Type u_5} [(x : X) → Fintype (κ x)] {u : (x : X) → κ x → EuclideanSpace ℝ N}
+  {s : (x : X) → κ x → ℝ} {v : (x : X) → κ x → EuclideanSpace ℝ (Option Q)} {m : X → ℝ}
+  (h : ∀ (x : X), Telescopic.IsSvd (z x) (u x) (s x) (v x) (m x)) {ε : ℝ} (hε : (0 : ℝ) < ε) :
+  Measurable fun x => Telescopic.flooredSolve (u x) (s x) (v x) (ε * m x) (y x)
+```
+
+Rests on: `Telescopic.IsSvd`, `Telescopic.flooredSolve`
+
+### `Telescopic.exists_isSvd`
+<!-- Telescopic.exists_isSvd | 7907399948618774134 | 8941856356773728847 -->
+
+**A singular value decomposition exists** for the design of every nonempty set of training
+rows. The number of its terms is the rank of the design, which depends on the rows.
+
+```lean
+Telescopic.exists_isSvd.{u_1, u_2} {N : Type u_1} {Q : Type u_2} [Fintype N] [Fintype Q] [Nonempty N] (z : N → Q → ℝ) :
+  ∃ k x u s v m, Telescopic.IsSvd z u s v m
+```
+
+Rests on: `Telescopic.IsSvd`
+
+## Telescopic.Control.Rule
+
+### `Telescopic.IsCutoffSolve`
+<!-- Telescopic.IsCutoffSolve | 2185709640261596954 | 387869915196927092 -->
+
+The function `solve` takes a design `z` and values `y` to the least-squares coefficients of `y`
+on `(1, z)` through a pseudo-inverse with the relative cutoff `ε`. For every design there is a
+singular value decomposition from which `solve` computes them for all `y` by `flooredSolve`, with
+the cutoff `ε` times the largest singular value. Nothing is said about which decomposition
+`solve` takes.
+
+```lean
+Telescopic.IsCutoffSolve.{u_1, u_2} {N : Type u_1} {K : Type u_2} [Fintype N] [Fintype K] (ε : ℝ)
+  (solve : (N → K → ℝ) → (N → ℝ) → Option K → ℝ) : Prop :=
+  ∀ (z : N → K → ℝ),
+  ∃ k x u s v m,
+    Telescopic.IsSvd z u s v m ∧
+      ∀ (y : N → ℝ) (j : Option K),
+        solve z y j = (Telescopic.flooredSolve u s v (ε * m) (WithLp.toLp (2 : ENNReal) y)).ofLp j
+```
+
+Rests on: `Telescopic.IsSvd`, `Telescopic.flooredSolve`
+
+### `Telescopic.exists_isCutoffSolve`
+<!-- Telescopic.exists_isCutoffSolve | 15567317085178154440 | 16555972100622961824 -->
+
+Such a function exists for every nonempty set of training rows.
+
+```lean
+Telescopic.exists_isCutoffSolve.{u_1, u_2} {N : Type u_1} {K : Type u_2} [Fintype N] [Fintype K] [Nonempty N] (ε : ℝ) :
+  ∃ solve, Telescopic.IsCutoffSolve ε solve
+```
+
+Rests on: `Telescopic.IsCutoffSolve`, `Telescopic.IsSvd`, `Telescopic.flooredSolve`
+
+### `Telescopic.mean`
+<!-- Telescopic.mean | 15985835816139016373 | 5958334064608144943 -->
+
+The mean of the values.
+
+```lean
+Telescopic.mean.{u_1} {N : Type u_1} [Fintype N] (a : N → ℝ) : ℝ :=
+  (∑ n, a n) / ↑(Fintype.card N)
+```
+
+### `Telescopic.spread`
+<!-- Telescopic.spread | 5887395016671179643 | 10654891482829190317 -->
+
+The sum of the squared deviations from the mean.
+
+```lean
+Telescopic.spread.{u_1} {N : Type u_1} [Fintype N] (a : N → ℝ) : ℝ :=
+  ∑ n, (a n - Telescopic.mean a) ^ (2 : ℕ)
+```
+
+Rests on: `Telescopic.mean`
+
+### `Telescopic.FarFromZero`
+<!-- Telescopic.FarFromZero | 9727604994660168114 | 7292830470636751489 -->
+
+**Test 1.** The mean of the values differs from 0 by more than `t` times its standard error,
+`√(spread / (n - 1)) / √n` for `n` values.
+
+```lean
+Telescopic.FarFromZero.{u_1} {N : Type u_1} [Fintype N] (t : ℝ) (a : N → ℝ) : Prop :=
+  t * (√(Telescopic.spread a / (↑(Fintype.card N) - (1 : ℝ))) / √↑(Fintype.card N)) < |Telescopic.mean a|
+```
+
+Rests on: `Telescopic.spread`, `Telescopic.mean`
+
+### `Telescopic.HeavyTail`
+<!-- Telescopic.HeavyTail | 8241356121348804170 | 14565467874691369974 -->
+
+**Test 2.** One value holds more than half of the spread, and the spread exceeds the allowance
+`n (ρ |a_n|)²` for rounding at every value. The code takes `ρ` as 8 times the spacing of floating
+point numbers at 1.
+
+```lean
+Telescopic.HeavyTail.{u_1} {N : Type u_1} [Fintype N] (ρ : ℝ) (a : N → ℝ) : Prop :=
+  (∀ (n : N), ↑(Fintype.card N) * (ρ * |a n|) ^ (2 : ℕ) < Telescopic.spread a) ∧
+  ∃ n, Telescopic.spread a / (2 : ℝ) < (a n - Telescopic.mean a) ^ (2 : ℕ)
+```
+
+Rests on: `Telescopic.spread`, `Telescopic.mean`
+
+### `Telescopic.leverage`
+<!-- Telescopic.leverage | 7792847481857911240 | 7857817173751681402 -->
+
+The leverage of the row `n`: the diagonal entry of the design times its pseudo-inverse, whose
+column `n` is the solution for the values that are 1 at `n` and 0 elsewhere.
+
+```lean
+Telescopic.leverage.{u_1, u_2} {N : Type u_1} {K : Type u_2} [Fintype K] [DecidableEq N]
+  (solve : (N → K → ℝ) → (N → ℝ) → Option K → ℝ) (z : N → K → ℝ) (n : N) : ℝ :=
+  ∑ j, j.elim (1 : ℝ) (z n) * solve z (Pi.single n (1 : ℝ)) j
+```
+
+### `Telescopic.looResidual`
+<!-- Telescopic.looResidual | 12804952629981748512 | 11759325261708815525 -->
+
+The leave-one-out residual of the row `n`: the residual divided by 1 minus the leverage.
+
+```lean
+Telescopic.looResidual.{u_1, u_2} {N : Type u_1} {K : Type u_2} [Fintype K] [DecidableEq N]
+  (solve : (N → K → ℝ) → (N → ℝ) → Option K → ℝ) (z : N → K → ℝ) (y : N → ℝ) (n : N) : ℝ :=
+  (y n - ∑ j, j.elim (1 : ℝ) (z n) * solve z y j) / ((1 : ℝ) - Telescopic.leverage solve z n)
+```
+
+Rests on: `Telescopic.leverage`
+
+### `Telescopic.codeWeights`
+<!-- Telescopic.codeWeights | 12521736232092424072 | 15385590194973536228 -->
+
+**The weights of the code** for the training rows `x n = (a_n, z_n)`. They are the coefficients
+of `z` from `solve`, or 0 in each of these cases:
+
+1. a column of `z` is far from 0 in the mean (`FarFromZero t`),
+2. a column of `z` has a heavy tail (`HeavyTail ρ`),
+3. a leverage exceeds `1 - η`, or
+4. the mean square of the leave-one-out residuals is not below that of the mean alone, which is
+   `spread a / n (n / (n - 1))²`.
+
+```lean
+Telescopic.codeWeights.{u_1, u_2} {N : Type u_1} {K : Type u_2} [Fintype N] [Fintype K] [DecidableEq N]
+  (solve : (N → K → ℝ) → (N → ℝ) → Option K → ℝ) (t ρ η : ℝ) (x : N → ℝ × (K → ℝ)) (k : K) : ℝ :=
+  if
+    (∃ j, Telescopic.FarFromZero t fun n => (x n).2 j) ∨
+      (∃ j, Telescopic.HeavyTail ρ fun n => (x n).2 j) ∨
+        (∃ n, (1 : ℝ) - η < Telescopic.leverage solve (fun n => (x n).2) n) ∨
+          (Telescopic.spread fun n => (x n).1) / ↑(Fintype.card N) *
+              (↑(Fintype.card N) / (↑(Fintype.card N) - (1 : ℝ))) ^ (2 : ℕ) ≤
+            Telescopic.mean fun n => Telescopic.looResidual solve (fun n => (x n).2) (fun n => (x n).1) n ^ (2 : ℕ) then
+  (0 : ℝ)
+else solve (fun n => (x n).2) (fun n => (x n).1) (some k)
+```
+
+Rests on: `Telescopic.FarFromZero`, `Telescopic.spread`, `Telescopic.mean`, `Telescopic.HeavyTail`, `Telescopic.leverage`, `Telescopic.looResidual`
+
+### `Telescopic.measurable_and_abs_codeWeights_le`
+<!-- Telescopic.measurable_and_abs_codeWeights_le | 10008723643130308786 | 14169013724596987031 -->
+
+**The rule of the code meets the conditions of `crossFitEstimate_unbiased`.** Let `solve`
+compute least squares through a pseudo-inverse with a relative cutoff `ε > 0`. Then for all values
+of the constants `t`, `ρ` and `η` the weights are a measurable function of the training rows, and
+each is at most `1 / ε` times the sum of the `|a_n|`.
+
+```lean
+Telescopic.measurable_and_abs_codeWeights_le.{u_1, u_2} {N : Type u_1} {K : Type u_2} [Fintype N] [Fintype K] {ε : ℝ}
+  {solve : (N → K → ℝ) → (N → ℝ) → Option K → ℝ} [DecidableEq N] (hs : Telescopic.IsCutoffSolve ε solve)
+  (hε : (0 : ℝ) < ε) (t ρ η : ℝ) :
+  Measurable (Telescopic.codeWeights solve t ρ η) ∧
+    ∀ (x : N → ℝ × (K → ℝ)) (k : K), |Telescopic.codeWeights solve t ρ η x k| ≤ ε⁻¹ * ∑ n, |(x n).1|
+```
+
+Rests on: `Telescopic.IsCutoffSolve`, `Telescopic.IsSvd`, `Telescopic.flooredSolve`, `Telescopic.codeWeights`, `Telescopic.FarFromZero`, `Telescopic.spread`, `Telescopic.mean`, `Telescopic.HeavyTail`, `Telescopic.leverage`, `Telescopic.looResidual`
+
+## Telescopic.Control.Estimate
+
+### `Telescopic.IsReplicate.comp_measurePreserving`
+<!-- Telescopic.IsReplicate.comp_measurePreserving | 16309646954382067397 | 9071138730333225644 -->
+
+A replicate stays one when its probability space is replaced by a larger one, such as the space
+of several replicates: `W t (φ ω)` is a replicate if `W t ω` is and `φ` preserves the measure.
+
+```lean
+Telescopic.IsReplicate.comp_measurePreserving.{u_1, u_2, u_3} {E : Type u_1} {Ω : Type u_2} {Ω' : Type u_3}
+  [MeasurableSpace E] [MeasurableEq E] [MeasurableSpace Ω] [MeasurableSpace Ω'] {P : ProbabilityTheory.Kernel E E}
+  {Q : ProbabilityTheory.Kernel (E × E) (E × E)} {π₀ : MeasureTheory.Measure E} {L : ℕ} {μ : MeasureTheory.Measure Ω}
+  {μ' : MeasureTheory.Measure Ω'} {W : ℕ → Ω → E × E} (hW : Telescopic.IsReplicate P Q π₀ L μ W) {φ : Ω' → Ω}
+  (hφ : MeasureTheory.MeasurePreserving φ μ' μ) : Telescopic.IsReplicate P Q π₀ L μ' fun t ω => W t (φ ω)
+```
+
+Rests on: `Telescopic.IsReplicate`, `Telescopic.laneStep`
+
+### `Telescopic.replicateRow`
+<!-- Telescopic.replicateRow | 17459853649338216360 | 13161807789122542563 -->
+
+The row `(a_r, z_r)` of a replicate: its estimate of `h` and its estimates of the Stein terms
+for the reported gradient `G`, from the same pair of chains.
+
+```lean
+Telescopic.replicateRow.{u_1, u_4} {ι : Type u_1} {Ω : Type u_4} (S : Finset ℕ) (L : ℕ)
+  (W : ℕ → Ω → EuclideanSpace ℝ ι × EuclideanSpace ℝ ι) (h : EuclideanSpace ℝ ι → ℝ)
+  (G : EuclideanSpace ℝ ι → EuclideanSpace ℝ ι) (ω : Ω) : ℝ × (ι ⊕ ι → ℝ) :=
+  (Telescopic.replicateEstimate S L W h ω, Telescopic.replicateEstimate S L W (Telescopic.steinTerms G) ω)
+```
+
+Rests on: `Telescopic.replicateEstimate`, `Telescopic.estimate`, `Telescopic.lagCount`, `Telescopic.lagDiff`, `Telescopic.meetingTime`, `Telescopic.pathX`, `Telescopic.pathY`, `Telescopic.steinTerms`
+
+### `Telescopic.integrable_and_integral_replicateRow`
+<!-- Telescopic.integrable_and_integral_replicateRow | 12693896557151371681 | 1217560372992812211 -->
+
+**The row of one replicate.** Let the coupling `Q` move each chain by `P`, let the law of the
+chain converge to the normalized density `f` in total variation, and let the lag be `L ≥ 1`. Let `h`
+and the Stein terms have `p > 1` moments under the target, and `p`-norms under the law of the chain
+that are at most a finite `M` at every time. Let the sum over `t` of `ℙ(τ > t) ^ (1 - 1 / p)` be
+finite, where `τ` is the meeting time of the replicate. Let `f` be integrable and nonnegative almost
+everywhere, and let `f G_j` be its weak derivative along every coordinate `j`. Then the row of the
+replicate is integrable, `a_r` has the mean of `h` under the target, and `z_r` has the mean 0. The
+start can be a point, and the two initial states may depend on each other.
+
+```lean
+Telescopic.integrable_and_integral_replicateRow.{u_1, u_4} {ι : Type u_1} {Ω : Type u_4} [Fintype ι] [MeasurableSpace Ω]
+  {f : EuclideanSpace ℝ ι → ℝ} {G : EuclideanSpace ℝ ι → EuclideanSpace ℝ ι}
+  {π₀ : MeasureTheory.Measure (EuclideanSpace ℝ ι)} [MeasureTheory.IsProbabilityMeasure π₀]
+  [MeasureTheory.IsProbabilityMeasure (Telescopic.realDensity f)] {L : ℕ} {μ : MeasureTheory.Measure Ω} [DecidableEq ι]
+  {P : ProbabilityTheory.Kernel (EuclideanSpace ℝ ι) (EuclideanSpace ℝ ι)} [ProbabilityTheory.IsMarkovKernel P]
+  {Q : ProbabilityTheory.Kernel (EuclideanSpace ℝ ι × EuclideanSpace ℝ ι) (EuclideanSpace ℝ ι × EuclideanSpace ℝ ι)}
+  [ProbabilityTheory.IsMarkovKernel Q] (hQ : Telescopic.IsCoupling P Q)
+  {W : ℕ → Ω → EuclideanSpace ℝ ι × EuclideanSpace ℝ ι} (hW : Telescopic.IsReplicate P Q π₀ L μ W)
+  (hlim :
+    Filter.Tendsto (fun t => Telescopic.variation (Telescopic.chainLaw π₀ P t) (Telescopic.realDensity f)) Filter.atTop
+      (nhds (0 : ENNReal)))
+  (hL : (1 : ℕ) ≤ L) {S : Finset ℕ} (hS : S.Nonempty) (hf : MeasureTheory.Integrable f MeasureTheory.volume)
+  (hf0 : ∀ᵐ (u : EuclideanSpace ℝ ι), (0 : ℝ) ≤ f u)
+  (hD : ∀ (j : ι), Telescopic.IsWeakDeriv f (fun u => f u * (G u).ofLp j) (EuclideanSpace.single j (1 : ℝ)))
+  {h : EuclideanSpace ℝ ι → ℝ} {p : ENNReal} (hp : (1 : ENNReal) < p)
+  (hh : MeasureTheory.MemLp h p (Telescopic.realDensity f))
+  (hz : MeasureTheory.MemLp (Telescopic.steinTerms G) p (Telescopic.realDensity f)) {M : ENNReal} (hM : M ≠ ⊤)
+  (hhM : ∀ (t : ℕ), MeasureTheory.eLpNorm h p (Telescopic.chainLaw π₀ P t) ≤ M)
+  (hzM : ∀ (t : ℕ), MeasureTheory.eLpNorm (Telescopic.steinTerms G) p (Telescopic.chainLaw π₀ P t) ≤ M)
+  (htail : ∑' (t : ℕ), μ {ω | ↑t < Telescopic.meetingTime L W ω} ^ ((1 : ℝ) - (1 : ℝ) / p.toReal) ≠ ⊤) :
+  MeasureTheory.Integrable (Telescopic.replicateRow S L W h G) μ ∧
+    ∫ (ω : Ω), (Telescopic.replicateRow S L W h G ω).1 ∂μ = ∫ (u : EuclideanSpace ℝ ι), h u ∂Telescopic.realDensity f ∧
+      ∫ (ω : Ω), (Telescopic.replicateRow S L W h G ω).2 ∂μ = (0 : ι ⊕ ι → ℝ)
+```
+
+Rests on: `Telescopic.realDensity`, `Telescopic.IsCoupling`, `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.variation`, `Telescopic.chainLaw`, `Telescopic.IsWeakDeriv`, `Telescopic.steinTerms`, `Telescopic.meetingTime`, `Telescopic.replicateRow`, `Telescopic.replicateEstimate`, `Telescopic.estimate`, `Telescopic.lagCount`, `Telescopic.lagDiff`, `Telescopic.pathX`, `Telescopic.pathY`
+
+### `Telescopic.crossFitEstimate_unbiased`
+<!-- Telescopic.crossFitEstimate_unbiased | 5740271167450660972 | 16630340877137814667 -->
+
+**The adjusted estimate is unbiased.** Let every replicate meet the conditions of
+`integrable_and_integral_replicateRow`, and let the rows of the replicates be independent. Take any
+partition into folds that is fixed before the run, and any rule for the weights of a fold that is a
+measurable function of the rows of the other folds, with `|b_k| ≤ C ∑ s, |a_s|` over these rows.
+Then the adjusted estimate is integrable and its mean is the mean of `h` under the target. The rule
+of the code meets both conditions (`Rule.lean`).
+
+```lean
+Telescopic.crossFitEstimate_unbiased.{u_1, u_2, u_3, u_4} {ι : Type u_1} {I : Type u_2} {J : Type u_3} {Ω : Type u_4}
+  [Fintype ι] [Fintype I] [Nonempty I] [DecidableEq J] [MeasurableSpace Ω] {f : EuclideanSpace ℝ ι → ℝ}
+  {G : EuclideanSpace ℝ ι → EuclideanSpace ℝ ι} {π₀ : MeasureTheory.Measure (EuclideanSpace ℝ ι)}
+  [MeasureTheory.IsProbabilityMeasure π₀] [MeasureTheory.IsProbabilityMeasure (Telescopic.realDensity f)] {L : ℕ}
+  {μ : MeasureTheory.Measure Ω} {W : I → ℕ → Ω → EuclideanSpace ℝ ι × EuclideanSpace ℝ ι} [DecidableEq ι]
+  {P : ProbabilityTheory.Kernel (EuclideanSpace ℝ ι) (EuclideanSpace ℝ ι)} [ProbabilityTheory.IsMarkovKernel P]
+  {Q : ProbabilityTheory.Kernel (EuclideanSpace ℝ ι × EuclideanSpace ℝ ι) (EuclideanSpace ℝ ι × EuclideanSpace ℝ ι)}
+  [ProbabilityTheory.IsMarkovKernel Q] (hQ : Telescopic.IsCoupling P Q)
+  (hW : ∀ (r : I), Telescopic.IsReplicate P Q π₀ L μ (W r))
+  (hlim :
+    Filter.Tendsto (fun t => Telescopic.variation (Telescopic.chainLaw π₀ P t) (Telescopic.realDensity f)) Filter.atTop
+      (nhds (0 : ENNReal)))
+  (hL : (1 : ℕ) ≤ L) {S : Finset ℕ} (hS : S.Nonempty) (hf : MeasureTheory.Integrable f MeasureTheory.volume)
+  (hf0 : ∀ᵐ (u : EuclideanSpace ℝ ι), (0 : ℝ) ≤ f u)
+  (hD : ∀ (j : ι), Telescopic.IsWeakDeriv f (fun u => f u * (G u).ofLp j) (EuclideanSpace.single j (1 : ℝ)))
+  {h : EuclideanSpace ℝ ι → ℝ} {p : ENNReal} (hp : (1 : ENNReal) < p)
+  (hh : MeasureTheory.MemLp h p (Telescopic.realDensity f))
+  (hz : MeasureTheory.MemLp (Telescopic.steinTerms G) p (Telescopic.realDensity f)) {M : ENNReal} (hM : M ≠ ⊤)
+  (hhM : ∀ (t : ℕ), MeasureTheory.eLpNorm h p (Telescopic.chainLaw π₀ P t) ≤ M)
+  (hzM : ∀ (t : ℕ), MeasureTheory.eLpNorm (Telescopic.steinTerms G) p (Telescopic.chainLaw π₀ P t) ≤ M)
+  (htail : ∀ (r : I), ∑' (t : ℕ), μ {ω | ↑t < Telescopic.meetingTime L (W r) ω} ^ ((1 : ℝ) - (1 : ℝ) / p.toReal) ≠ ⊤)
+  (hrows : ProbabilityTheory.iIndepFun (fun r => Telescopic.replicateRow S L (W r) h G) μ) {fold : I → J}
+  {b : (c : J) → ({ s // fold s ≠ c } → ℝ × (ι ⊕ ι → ℝ)) → ι ⊕ ι → ℝ} (hb : ∀ (c : J), Measurable (b c)) {C : ℝ}
+  (hC : ∀ (c : J) (x : { s // fold s ≠ c } → ℝ × (ι ⊕ ι → ℝ)) (k : ι ⊕ ι), |b c x k| ≤ C * ∑ s, |(x s).1|) :
+  MeasureTheory.Integrable
+      (fun ω => Telescopic.crossFitEstimate fold b fun r => Telescopic.replicateRow S L (W r) h G ω) μ ∧
+    ∫ (ω : Ω), Telescopic.crossFitEstimate fold b fun r => Telescopic.replicateRow S L (W r) h G ω ∂μ =
+      ∫ (u : EuclideanSpace ℝ ι), h u ∂Telescopic.realDensity f
+```
+
+Rests on: `Telescopic.realDensity`, `Telescopic.IsCoupling`, `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.variation`, `Telescopic.chainLaw`, `Telescopic.IsWeakDeriv`, `Telescopic.steinTerms`, `Telescopic.meetingTime`, `Telescopic.replicateRow`, `Telescopic.replicateEstimate`, `Telescopic.estimate`, `Telescopic.lagCount`, `Telescopic.lagDiff`, `Telescopic.pathX`, `Telescopic.pathY`, `Telescopic.crossFitEstimate`, `Telescopic.adjusted`
+
+### `Telescopic.integrable_and_integral_replicateRow_of_start`
+<!-- Telescopic.integrable_and_integral_replicateRow_of_start | 6456702668378681728 | 12339549340922353220 -->
+
+**The row of one replicate, with conditions on the target.** Let `P` leave the normalized
+density `f` invariant and let `Q` couple it. Let the two chains start independently from `π₀`, which
+satisfies the bound of Hölder's inequality with exponent `s ≥ 1` and a finite constant `B`
+(`HolderBound`), with a lag `L ≥ 1`. At `s = 1` the start is at most `B` times the target. For `s >
+1` it is enough that its density with respect to the target has a finite moment of order `s / (s -
+1)`, as for a start that is somewhat wider than the target. Let `h` and the Stein terms have moments
+of order `p s` under the target, with `p > 1`. Let the sum over `t` of `ℙ(τ' > t) ^ ((1 - 1 / p) /
+s)` be finite, where `τ'` is the time at which two chains started independently from the target and
+coupled without a lag meet. The conditions on `f` and `G` are those of
+`integrable_and_integral_replicateRow`. Then the row of the replicate is integrable, `a_r` has the
+mean of `h` under the target, and `z_r` has the mean 0.
+
+```lean
+Telescopic.integrable_and_integral_replicateRow_of_start.{u_1, u_4, u_5} {ι : Type u_1} {Ω : Type u_4} {Ω' : Type u_5}
+  [Fintype ι] [MeasurableSpace Ω] [MeasurableSpace Ω'] {f : EuclideanSpace ℝ ι → ℝ}
+  {G : EuclideanSpace ℝ ι → EuclideanSpace ℝ ι} {π₀ : MeasureTheory.Measure (EuclideanSpace ℝ ι)}
+  [MeasureTheory.IsProbabilityMeasure π₀] [MeasureTheory.IsProbabilityMeasure (Telescopic.realDensity f)] {L : ℕ}
+  {μ : MeasureTheory.Measure Ω} {μ' : MeasureTheory.Measure Ω'} {W' : ℕ → Ω' → EuclideanSpace ℝ ι × EuclideanSpace ℝ ι}
+  [DecidableEq ι] {P : ProbabilityTheory.Kernel (EuclideanSpace ℝ ι) (EuclideanSpace ℝ ι)}
+  [ProbabilityTheory.IsMarkovKernel P]
+  {Q : ProbabilityTheory.Kernel (EuclideanSpace ℝ ι × EuclideanSpace ℝ ι) (EuclideanSpace ℝ ι × EuclideanSpace ℝ ι)}
+  (hP : P.Invariant (Telescopic.realDensity f)) (hQ : Telescopic.Couples P Q)
+  {W : ℕ → Ω → EuclideanSpace ℝ ι × EuclideanSpace ℝ ι} (hW : Telescopic.IsReplicate P Q π₀ L μ W)
+  (hind : MeasureTheory.Measure.map (W (0 : ℕ)) μ = π₀.prod π₀)
+  (hW' : Telescopic.IsReplicate P Q (Telescopic.realDensity f) (0 : ℕ) μ' W')
+  (hind' : MeasureTheory.Measure.map (W' (0 : ℕ)) μ' = (Telescopic.realDensity f).prod (Telescopic.realDensity f))
+  {s : ℝ} (hs : (1 : ℝ) ≤ s) {B : ENNReal} (hB : B ≠ ⊤)
+  (hstart : Telescopic.HolderBound s B π₀ (Telescopic.realDensity f)) (hL : (1 : ℕ) ≤ L) {S : Finset ℕ}
+  (hS : S.Nonempty) (hf : MeasureTheory.Integrable f MeasureTheory.volume)
+  (hf0 : ∀ᵐ (u : EuclideanSpace ℝ ι), (0 : ℝ) ≤ f u)
+  (hD : ∀ (j : ι), Telescopic.IsWeakDeriv f (fun u => f u * (G u).ofLp j) (EuclideanSpace.single j (1 : ℝ)))
+  {h : EuclideanSpace ℝ ι → ℝ} {p : ENNReal} (hp : (1 : ENNReal) < p)
+  (hh : MeasureTheory.MemLp h (p * ENNReal.ofReal s) (Telescopic.realDensity f))
+  (hz : MeasureTheory.MemLp (Telescopic.steinTerms G) (p * ENNReal.ofReal s) (Telescopic.realDensity f))
+  (htail : ∑' (t : ℕ), μ' {ω | ↑t < Telescopic.meetingTime (0 : ℕ) W' ω} ^ (((1 : ℝ) - (1 : ℝ) / p.toReal) / s) ≠ ⊤) :
+  MeasureTheory.Integrable (Telescopic.replicateRow S L W h G) μ ∧
+    ∫ (ω : Ω), (Telescopic.replicateRow S L W h G ω).1 ∂μ = ∫ (u : EuclideanSpace ℝ ι), h u ∂Telescopic.realDensity f ∧
+      ∫ (ω : Ω), (Telescopic.replicateRow S L W h G ω).2 ∂μ = (0 : ι ⊕ ι → ℝ)
+```
+
+Rests on: `Telescopic.realDensity`, `Telescopic.Couples`, `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.HolderBound`, `Telescopic.IsWeakDeriv`, `Telescopic.steinTerms`, `Telescopic.meetingTime`, `Telescopic.replicateRow`, `Telescopic.replicateEstimate`, `Telescopic.estimate`, `Telescopic.lagCount`, `Telescopic.lagDiff`, `Telescopic.pathX`, `Telescopic.pathY`
+
+### `Telescopic.crossFitEstimate_unbiased_of_start`
+<!-- Telescopic.crossFitEstimate_unbiased_of_start | 12611530104287228801 | 16483616787357004635 -->
+
+**The adjusted estimate is unbiased, with conditions on the target.** Let every replicate meet
+the conditions of `integrable_and_integral_replicateRow_of_start`, and let the rows of the
+replicates be independent. The start can be wider than the target. Take folds that are fixed before
+the run and a rule for the weights as in `crossFitEstimate_unbiased`: measurable in the rows of the
+other folds, with `|b_k| ≤ C ∑ s, |a_s|`. Then the adjusted estimate is integrable and its mean is
+the mean of `h` under the target.
+
+```lean
+Telescopic.crossFitEstimate_unbiased_of_start.{u_1, u_2, u_3, u_4, u_5} {ι : Type u_1} {I : Type u_2} {J : Type u_3}
+  {Ω : Type u_4} {Ω' : Type u_5} [Fintype ι] [Fintype I] [Nonempty I] [DecidableEq J] [MeasurableSpace Ω]
+  [MeasurableSpace Ω'] {f : EuclideanSpace ℝ ι → ℝ} {G : EuclideanSpace ℝ ι → EuclideanSpace ℝ ι}
+  {π₀ : MeasureTheory.Measure (EuclideanSpace ℝ ι)} [MeasureTheory.IsProbabilityMeasure π₀]
+  [MeasureTheory.IsProbabilityMeasure (Telescopic.realDensity f)] {L : ℕ} {μ : MeasureTheory.Measure Ω}
+  {W : I → ℕ → Ω → EuclideanSpace ℝ ι × EuclideanSpace ℝ ι} {μ' : MeasureTheory.Measure Ω'}
+  {W' : ℕ → Ω' → EuclideanSpace ℝ ι × EuclideanSpace ℝ ι} [DecidableEq ι]
+  {P : ProbabilityTheory.Kernel (EuclideanSpace ℝ ι) (EuclideanSpace ℝ ι)} [ProbabilityTheory.IsMarkovKernel P]
+  {Q : ProbabilityTheory.Kernel (EuclideanSpace ℝ ι × EuclideanSpace ℝ ι) (EuclideanSpace ℝ ι × EuclideanSpace ℝ ι)}
+  (hP : P.Invariant (Telescopic.realDensity f)) (hQ : Telescopic.Couples P Q)
+  (hW : ∀ (r : I), Telescopic.IsReplicate P Q π₀ L μ (W r))
+  (hind : ∀ (r : I), MeasureTheory.Measure.map (W r (0 : ℕ)) μ = π₀.prod π₀)
+  (hW' : Telescopic.IsReplicate P Q (Telescopic.realDensity f) (0 : ℕ) μ' W')
+  (hind' : MeasureTheory.Measure.map (W' (0 : ℕ)) μ' = (Telescopic.realDensity f).prod (Telescopic.realDensity f))
+  {s : ℝ} (hs : (1 : ℝ) ≤ s) {B : ENNReal} (hB : B ≠ ⊤)
+  (hstart : Telescopic.HolderBound s B π₀ (Telescopic.realDensity f)) (hL : (1 : ℕ) ≤ L) {S : Finset ℕ}
+  (hS : S.Nonempty) (hf : MeasureTheory.Integrable f MeasureTheory.volume)
+  (hf0 : ∀ᵐ (u : EuclideanSpace ℝ ι), (0 : ℝ) ≤ f u)
+  (hD : ∀ (j : ι), Telescopic.IsWeakDeriv f (fun u => f u * (G u).ofLp j) (EuclideanSpace.single j (1 : ℝ)))
+  {h : EuclideanSpace ℝ ι → ℝ} {p : ENNReal} (hp : (1 : ENNReal) < p)
+  (hh : MeasureTheory.MemLp h (p * ENNReal.ofReal s) (Telescopic.realDensity f))
+  (hz : MeasureTheory.MemLp (Telescopic.steinTerms G) (p * ENNReal.ofReal s) (Telescopic.realDensity f))
+  (htail : ∑' (t : ℕ), μ' {ω | ↑t < Telescopic.meetingTime (0 : ℕ) W' ω} ^ (((1 : ℝ) - (1 : ℝ) / p.toReal) / s) ≠ ⊤)
+  (hrows : ProbabilityTheory.iIndepFun (fun r => Telescopic.replicateRow S L (W r) h G) μ) {fold : I → J}
+  {b : (c : J) → ({ s // fold s ≠ c } → ℝ × (ι ⊕ ι → ℝ)) → ι ⊕ ι → ℝ} (hb : ∀ (c : J), Measurable (b c)) {C : ℝ}
+  (hC : ∀ (c : J) (x : { s // fold s ≠ c } → ℝ × (ι ⊕ ι → ℝ)) (k : ι ⊕ ι), |b c x k| ≤ C * ∑ s, |(x s).1|) :
+  MeasureTheory.Integrable
+      (fun ω => Telescopic.crossFitEstimate fold b fun r => Telescopic.replicateRow S L (W r) h G ω) μ ∧
+    ∫ (ω : Ω), Telescopic.crossFitEstimate fold b fun r => Telescopic.replicateRow S L (W r) h G ω ∂μ =
+      ∫ (u : EuclideanSpace ℝ ι), h u ∂Telescopic.realDensity f
+```
+
+Rests on: `Telescopic.realDensity`, `Telescopic.Couples`, `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.HolderBound`, `Telescopic.IsWeakDeriv`, `Telescopic.steinTerms`, `Telescopic.meetingTime`, `Telescopic.replicateRow`, `Telescopic.replicateEstimate`, `Telescopic.estimate`, `Telescopic.lagCount`, `Telescopic.lagDiff`, `Telescopic.pathX`, `Telescopic.pathY`, `Telescopic.crossFitEstimate`, `Telescopic.adjusted`
+
+## Telescopic.Control.Example
+
+### `Telescopic.Example.laplace`
+<!-- Telescopic.Example.laplace | 16766209249755366352 | 8229783060596073981 -->
+
+The product over the coordinates `j` of `exp(-|u_j|) / 2`.
+
+```lean
+Telescopic.Example.laplace.{u_1} {ι : Type u_1} [Fintype ι] (u : EuclideanSpace ℝ ι) : ℝ :=
+  ∏ j, Real.exp (-|u.ofLp j|) / (2 : ℝ)
+```
+
+### `Telescopic.Example.laplaceGrad`
+<!-- Telescopic.Example.laplaceGrad | 7063651968850964984 | 15997290616524277851 -->
+
+The reported gradient of `log laplace`: the coordinate `j` is `-u_j / |u_j|`, which Lean takes
+to be 0 at `u_j = 0`, where the derivative does not exist.
+
+```lean
+Telescopic.Example.laplaceGrad.{u_1} {ι : Type u_1} (u : EuclideanSpace ℝ ι) : EuclideanSpace ℝ ι :=
+  WithLp.toLp (2 : ENNReal) fun j => -(u.ofLp j / |u.ofLp j|)
+```
+
+### `Telescopic.Example.segmentIntegral_laplace`
+<!-- Telescopic.Example.segmentIntegral_laplace | 16397659025462364858 | 6947137595494616739 -->
+
+Every segment passes the check: for all points `x` and `y` the reported gradient integrates to
+the difference of the log-density, also across the kinks.
+
+```lean
+Telescopic.Example.segmentIntegral_laplace.{u_1} {ι : Type u_1} [Fintype ι] (x y : EuclideanSpace ℝ ι) :
+  Telescopic.SegmentIntegral Telescopic.Example.laplace Telescopic.Example.laplaceGrad x y
+```
+
+Rests on: `Telescopic.SegmentIntegral`, `Telescopic.Example.laplace`, `Telescopic.Example.laplaceGrad`
+
+### `Telescopic.Example.memLp_steinTerms_laplace`
+<!-- Telescopic.Example.memLp_steinTerms_laplace | 10895280535085355097 | 4865005559546673140 -->
+
+The Stein terms have finite moments of every order under this density.
+
+```lean
+Telescopic.Example.memLp_steinTerms_laplace.{u_1} {ι : Type u_1} [Fintype ι] {n : ℕ} (hn : n ≠ (0 : ℕ)) :
+  MeasureTheory.MemLp (Telescopic.steinTerms Telescopic.Example.laplaceGrad) (↑n)
+    (Telescopic.realDensity Telescopic.Example.laplace)
+```
+
+Rests on: `Telescopic.steinTerms`, `Telescopic.Example.laplaceGrad`, `Telescopic.realDensity`, `Telescopic.Example.laplace`
+
+### `Telescopic.Example.isWeakDeriv_laplace`
+<!-- Telescopic.Example.isWeakDeriv_laplace | 12946066664145096605 | 8558421941994732909 -->
+
+The product of the density and the coordinate `j` of the reported gradient is the weak
+derivative of the density along the coordinate `j`.
+
+```lean
+Telescopic.Example.isWeakDeriv_laplace.{u_1} {ι : Type u_1} [Fintype ι] [DecidableEq ι] (j : ι) :
+  Telescopic.IsWeakDeriv Telescopic.Example.laplace
+    (fun u => Telescopic.Example.laplace u * (Telescopic.Example.laplaceGrad u).ofLp j)
+    (EuclideanSpace.single j (1 : ℝ))
+```
+
+Rests on: `Telescopic.IsWeakDeriv`, `Telescopic.Example.laplace`, `Telescopic.Example.laplaceGrad`
+
+### `Telescopic.Example.integral_steinTerms_laplace`
+<!-- Telescopic.Example.integral_steinTerms_laplace | 16511770999414175918 | 15363549956603037979 -->
+
+The Stein terms have mean 0 under this density.
+
+```lean
+Telescopic.Example.integral_steinTerms_laplace.{u_1} {ι : Type u_1} [Fintype ι] :
+  ∫ (u : EuclideanSpace ℝ ι),
+      Telescopic.steinTerms Telescopic.Example.laplaceGrad u ∂Telescopic.realDensity Telescopic.Example.laplace =
+    (0 : ι ⊕ ι → ℝ)
+```
+
+Rests on: `Telescopic.realDensity`, `Telescopic.Example.laplace`, `Telescopic.steinTerms`, `Telescopic.Example.laplaceGrad`
+
+## Telescopic.Control.ExampleRun
+
+### `Telescopic.Example.wideLaplace`
+<!-- Telescopic.Example.wideLaplace | 14912727870389706895 | 6834768628207454346 -->
+
+The product over the coordinates `j` of `exp(-|u_j| / 2) / 4`. It is the density of `2 u` when
+`u` has the density `laplace`.
+
+```lean
+Telescopic.Example.wideLaplace.{u_1} {ι : Type u_1} [Fintype ι] (u : EuclideanSpace ℝ ι) : ℝ :=
+  ∏ j, Real.exp (-(1 / 2 : ℝ) * |u.ofLp j|) / (4 : ℝ)
+```
+
+### `Telescopic.Example.laplaceWeight`
+<!-- Telescopic.Example.laplaceWeight | 2558179663895947046 | 2858239799798396780 -->
+
+The ratio of `laplace` to `wideLaplace`, the product over `j` of `2 exp(-|u_j| / 2)`.
+
+```lean
+Telescopic.Example.laplaceWeight.{u_1} {ι : Type u_1} [Fintype ι] (u : EuclideanSpace ℝ ι) : ENNReal :=
+  ENNReal.ofReal (∏ j, (2 : ℝ) * Real.exp (-(1 / 2 : ℝ) * |u.ofLp j|))
+```
+
+### `Telescopic.Example.wideLaplace_start`
+<!-- Telescopic.Example.wideLaplace_start | 12044845138236952928 | 6855570371965685938 -->
+
+**A start wider than the target.** The law of density `wideLaplace` satisfies the bound of
+Hölder's inequality with respect to the law of density `laplace`, with the exponent `s = 3` and a
+finite constant. When there is at least one coordinate, no finite multiple of the target bounds
+it.
+
+```lean
+Telescopic.Example.wideLaplace_start.{u_1} {ι : Type u_1} [Fintype ι] :
+  (∃ B,
+      B ≠ ⊤ ∧
+        Telescopic.HolderBound (3 : ℝ) B (Telescopic.realDensity Telescopic.Example.wideLaplace)
+          (Telescopic.realDensity Telescopic.Example.laplace)) ∧
+    (Nonempty ι →
+      ∀ (B : ENNReal),
+        B ≠ ⊤ →
+          ¬Telescopic.realDensity Telescopic.Example.wideLaplace ≤
+              B • Telescopic.realDensity Telescopic.Example.laplace)
+```
+
+Rests on: `Telescopic.HolderBound`, `Telescopic.realDensity`, `Telescopic.Example.wideLaplace`, `Telescopic.Example.laplace`
+
+### `Telescopic.Example.laplaceStep`
+<!-- Telescopic.Example.laplaceStep | 462635729481837800 | 8039406237384605943 -->
+
+The independence kernel that proposes from `wideLaplace` and has the target `laplace`.
+
+```lean
+Telescopic.Example.laplaceStep.{u_1} {ι : Type u_1} [Fintype ι] :
+  ProbabilityTheory.Kernel (EuclideanSpace ℝ ι) (EuclideanSpace ℝ ι) :=
+  Telescopic.independence (Telescopic.realDensity Telescopic.Example.wideLaplace) fun e =>
+  Telescopic.Example.laplaceWeight e.2 / Telescopic.Example.laplaceWeight e.1
+```
+
+Rests on: `Telescopic.independence`, `Telescopic.metropolis`, `Telescopic.moved`, `Telescopic.settle`, `Telescopic.realDensity`, `Telescopic.Example.wideLaplace`, `Telescopic.Example.laplaceWeight`
+
+### `Telescopic.Example.laplacePair`
+<!-- Telescopic.Example.laplacePair | 16744575233781189192 | 16435383043501350138 -->
+
+The coupled step of `laplaceStep`, with a shared proposal and a shared uniform.
+
+```lean
+Telescopic.Example.laplacePair.{u_1} {ι : Type u_1} [Fintype ι] :
+  ProbabilityTheory.Kernel (EuclideanSpace ℝ ι × EuclideanSpace ℝ ι) (EuclideanSpace ℝ ι × EuclideanSpace ℝ ι) :=
+  Telescopic.sharedIndependence (Telescopic.realDensity Telescopic.Example.wideLaplace) fun e =>
+  Telescopic.Example.laplaceWeight e.2 / Telescopic.Example.laplaceWeight e.1
+```
+
+Rests on: `Telescopic.sharedIndependence`, `Telescopic.coupledMetropolis`, `Telescopic.moved`, `Telescopic.sharedUniform`, `Telescopic.both`, `Telescopic.settle`, `Telescopic.common`, `Telescopic.realDensity`, `Telescopic.Example.wideLaplace`, `Telescopic.Example.laplaceWeight`
+
+### `Telescopic.Example.exists_crossFitEstimate_laplace`
+<!-- Telescopic.Example.exists_crossFitEstimate_laplace | 7901379966333023886 | 9984190520269112004 -->
+
+**The conditions of `crossFitEstimate_unbiased_of_start` hold together, with the weights of the
+code.** The target has the density `laplace` on `ℝ ^ ι`, with a kink wherever a coordinate is 0. The
+kernel proposes from `wideLaplace`, which is twice as wide, and the chains start from it too. The
+weights of the proposal are bounded. Take any finite number of replicates, any folds, any `h` with a
+finite sixth moment, any lag `L ≥ 1` and any nonempty set `S` of averaged times. For every fold let
+`solve` compute least squares through a pseudo-inverse with a relative cutoff `ε`, and let the
+weights be those of the code, for all values of its constants. Such functions exist when every fold
+has a training row (`exists_isCutoffSolve`). Then replicates with independent rows exist, and the
+mean of their adjusted estimate is the mean of `h` under the target. When there is at least one
+coordinate, each pair is still apart any number `n` of steps after the lag with positive
+probability. By `wideLaplace_start`, no finite multiple of the target then bounds the start.
+
+```lean
+Telescopic.Example.exists_crossFitEstimate_laplace.{u_1, u_2, u_3} {ι : Type u_1} [Fintype ι] {I : Type u_2}
+  {J : Type u_3} [Fintype I] [Nonempty I] [DecidableEq I] [DecidableEq J] {h : EuclideanSpace ℝ ι → ℝ}
+  (hh : MeasureTheory.MemLp h (6 : ENNReal) (Telescopic.realDensity Telescopic.Example.laplace)) {L : ℕ}
+  (hL : (1 : ℕ) ≤ L) {S : Finset ℕ} (hS : S.Nonempty) {fold : I → J} {ε : ℝ} (hε : (0 : ℝ) < ε)
+  {solve : (c : J) → ({ s // fold s ≠ c } → ι ⊕ ι → ℝ) → ({ s // fold s ≠ c } → ℝ) → Option (ι ⊕ ι) → ℝ}
+  (hsolve : ∀ (c : J), Telescopic.IsCutoffSolve ε (solve c)) (t : J → ℝ) (ρ η : ℝ) :
+  ∃ μ,
+    (∀ (r : I),
+        Telescopic.IsReplicate Telescopic.Example.laplaceStep Telescopic.Example.laplacePair
+          (Telescopic.realDensity Telescopic.Example.wideLaplace) L μ fun t ω => ω r t) ∧
+      ProbabilityTheory.iIndepFun
+          (fun r => Telescopic.replicateRow S L (fun t ω => ω r t) h Telescopic.Example.laplaceGrad) μ ∧
+        ∫ (ω : I → ℕ → EuclideanSpace ℝ ι × EuclideanSpace ℝ ι),
+              Telescopic.crossFitEstimate fold (fun c => Telescopic.codeWeights (solve c) (t c) ρ η) fun r =>
+                Telescopic.replicateRow S L (fun t ω => ω r t) h Telescopic.Example.laplaceGrad ω ∂μ =
+            ∫ (u : EuclideanSpace ℝ ι), h u ∂Telescopic.realDensity Telescopic.Example.laplace ∧
+          (Nonempty ι →
+            ∀ (r : I) (n : ℕ), (0 : ENNReal) < μ {ω | ↑(n + L) < Telescopic.meetingTime L (fun t ω => ω r t) ω})
+```
+
+Rests on: `Telescopic.realDensity`, `Telescopic.Example.laplace`, `Telescopic.IsCutoffSolve`, `Telescopic.IsSvd`, `Telescopic.flooredSolve`, `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.Example.laplaceStep`, `Telescopic.independence`, `Telescopic.metropolis`, `Telescopic.moved`, `Telescopic.settle`, `Telescopic.Example.wideLaplace`, `Telescopic.Example.laplaceWeight`, `Telescopic.Example.laplacePair`, `Telescopic.sharedIndependence`, `Telescopic.coupledMetropolis`, `Telescopic.sharedUniform`, `Telescopic.both`, `Telescopic.common`, `Telescopic.replicateRow`, `Telescopic.replicateEstimate`, `Telescopic.estimate`, `Telescopic.lagCount`, `Telescopic.lagDiff`, `Telescopic.meetingTime`, `Telescopic.pathX`, `Telescopic.pathY`, `Telescopic.steinTerms`, `Telescopic.Example.laplaceGrad`, `Telescopic.crossFitEstimate`, `Telescopic.adjusted`, `Telescopic.codeWeights`, `Telescopic.FarFromZero`, `Telescopic.spread`, `Telescopic.mean`, `Telescopic.HeavyTail`, `Telescopic.leverage`, `Telescopic.looResidual`
+
+### `Telescopic.Example.exists_crossFitEstimate_point`
+<!-- Telescopic.Example.exists_crossFitEstimate_point | 3509543775294987994 | 3048617168524173617 -->
+
+**The conditions of `crossFitEstimate_unbiased` hold together, from a point.** The target, the
+kernel, the folds and the weights are those of `exists_crossFitEstimate_laplace`, and all chains
+start at the same point `x₀`. Let `h` be measurable with a finite second moment under the proposal
+law. Then replicates with independent rows exist, and the mean of their adjusted estimate is the
+mean of `h` under the target.
+
+```lean
+Telescopic.Example.exists_crossFitEstimate_point.{u_1, u_2, u_3} {ι : Type u_1} [Fintype ι] {I : Type u_2}
+  {J : Type u_3} [Fintype I] [Nonempty I] [DecidableEq I] [DecidableEq J] (x₀ : EuclideanSpace ℝ ι)
+  {h : EuclideanSpace ℝ ι → ℝ} (hh : Measurable h)
+  (hν : MeasureTheory.MemLp h (2 : ENNReal) (Telescopic.realDensity Telescopic.Example.wideLaplace)) {L : ℕ}
+  (hL : (1 : ℕ) ≤ L) {S : Finset ℕ} (hS : S.Nonempty) {fold : I → J} {ε : ℝ} (hε : (0 : ℝ) < ε)
+  {solve : (c : J) → ({ s // fold s ≠ c } → ι ⊕ ι → ℝ) → ({ s // fold s ≠ c } → ℝ) → Option (ι ⊕ ι) → ℝ}
+  (hsolve : ∀ (c : J), Telescopic.IsCutoffSolve ε (solve c)) (t : J → ℝ) (ρ η : ℝ) :
+  ∃ μ,
+    (∀ (r : I),
+        Telescopic.IsReplicate Telescopic.Example.laplaceStep Telescopic.Example.laplacePair
+          (MeasureTheory.Measure.dirac x₀) L μ fun t ω => ω r t) ∧
+      ProbabilityTheory.iIndepFun
+          (fun r => Telescopic.replicateRow S L (fun t ω => ω r t) h Telescopic.Example.laplaceGrad) μ ∧
+        ∫ (ω : I → ℕ → EuclideanSpace ℝ ι × EuclideanSpace ℝ ι),
+            Telescopic.crossFitEstimate fold (fun c => Telescopic.codeWeights (solve c) (t c) ρ η) fun r =>
+              Telescopic.replicateRow S L (fun t ω => ω r t) h Telescopic.Example.laplaceGrad ω ∂μ =
+          ∫ (u : EuclideanSpace ℝ ι), h u ∂Telescopic.realDensity Telescopic.Example.laplace
+```
+
+Rests on: `Telescopic.realDensity`, `Telescopic.Example.wideLaplace`, `Telescopic.IsCutoffSolve`, `Telescopic.IsSvd`, `Telescopic.flooredSolve`, `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.Example.laplaceStep`, `Telescopic.independence`, `Telescopic.metropolis`, `Telescopic.moved`, `Telescopic.settle`, `Telescopic.Example.laplaceWeight`, `Telescopic.Example.laplacePair`, `Telescopic.sharedIndependence`, `Telescopic.coupledMetropolis`, `Telescopic.sharedUniform`, `Telescopic.both`, `Telescopic.common`, `Telescopic.replicateRow`, `Telescopic.replicateEstimate`, `Telescopic.estimate`, `Telescopic.lagCount`, `Telescopic.lagDiff`, `Telescopic.meetingTime`, `Telescopic.pathX`, `Telescopic.pathY`, `Telescopic.steinTerms`, `Telescopic.Example.laplaceGrad`, `Telescopic.crossFitEstimate`, `Telescopic.adjusted`, `Telescopic.codeWeights`, `Telescopic.FarFromZero`, `Telescopic.spread`, `Telescopic.mean`, `Telescopic.HeavyTail`, `Telescopic.leverage`, `Telescopic.looResidual`, `Telescopic.Example.laplace`
+
+## Telescopic.Control.Jump
+
+### `Telescopic.Example.integral_step`
+<!-- Telescopic.Example.integral_step | 2350641291 | 9458062222347971846 -->
+
+**A step shifts the mean of the first Stein term.** Let `f` and `f g` be integrable on `ℝ`, and
+let `f b - f a = ∫ x in a..b, f x g x` for all `a < b`. Multiply `f` by `α` on the left of 0 and by
+`α + s` on the right, and keep the reported derivative `g` of the log-density. The integral of `g`
+against the new function is `-s f(0)`, the size of the jump at 0 with a minus sign. With `α = 0`,
+`s = 1` and `f x = exp(-x)` on the right of 0, the new function is the exponential density.
+
+```lean
+Telescopic.Example.integral_step {f g : ℝ → ℝ} (hf : MeasureTheory.Integrable f MeasureTheory.volume)
+  (hfg : MeasureTheory.Integrable (fun x => f x * g x) MeasureTheory.volume)
+  (h : ∀ (a b : ℝ), a < b → f b - f a = ∫ (x : ℝ) in a..b, f x * g x) (α s : ℝ) :
+  ∫ (x : ℝ), (α + if (0 : ℝ) < x then s else (0 : ℝ)) * f x * g x = -(s * f (0 : ℝ))
+```
+
+### `Telescopic.Example.integral_offset`
+<!-- Telescopic.Example.integral_offset | 3555595244 | 12155609579298388360 -->
+
+**A gradient that is off by a constant.** If the integral of `g` against `f` is 0, then the
+integral of `g + c` against `f` is `c` times the integral of `f`.
+
+```lean
+Telescopic.Example.integral_offset {f g : ℝ → ℝ} (hf : MeasureTheory.Integrable f MeasureTheory.volume)
+  (hfg : MeasureTheory.Integrable (fun x => f x * g x) MeasureTheory.volume) (h : ∫ (x : ℝ), f x * g x = (0 : ℝ))
+  (c : ℝ) : ∫ (x : ℝ), f x * (g x + c) = c * ∫ (x : ℝ), f x
+```
+
+### `Telescopic.Example.exp_neg_abs_sub`
+<!-- Telescopic.Example.exp_neg_abs_sub | 1968902892 | 8271361805194879505 -->
+
+The differences of `exp(-|x|)` are the integrals of `exp(-|x|)` times `-x / |x|`, across the
+kink at 0 too.
+
+```lean
+Telescopic.Example.exp_neg_abs_sub (a b : ℝ) :
+  Real.exp (-|b|) - Real.exp (-|a|) = ∫ (x : ℝ) in a..b, Real.exp (-|x|) * -(x / |x|)
+```
+
+### `Telescopic.Example.step_fails`
+<!-- Telescopic.Example.step_fails | 1235396068545503242 | 9333505194756685299 -->
+
+**A step in a positive density.** The function `exp(-|x|)` is multiplied by `α > 0` on the left
+of 0 and by `α + s > 0` on the right, with `s ≠ 0`, and the reported derivative of the logarithm is
+`-x / |x|`, which is right at every point other than 0. The integral of the first Stein term
+against the function is `-s`. The condition along lines fails, and the pairs of points that fail
+the check of their segment have positive Lebesgue measure.
+
+```lean
+Telescopic.Example.step_fails {α s : ℝ} (hα : (0 : ℝ) < α) (hαs : (0 : ℝ) < α + s) (hs : s ≠ (0 : ℝ)) :
+  have f := fun x => (α + if (0 : ℝ) < x then s else (0 : ℝ)) * Real.exp (-|x|);
+  have g := fun x => -(x / |x|);
+  ∫ (x : ℝ), f x * g x = -s ∧
+    ¬Telescopic.HasLineIntegral f (fun x => f x * g x) (1 : ℝ) ∧ ¬∀ᵐ (p : ℝ × ℝ), Telescopic.SegmentIntegral f g p.1 p.2
+```
+
+Rests on: `Telescopic.HasLineIntegral`, `Telescopic.SegmentIntegral`
+
+### `Telescopic.Example.integral_exponential`
+<!-- Telescopic.Example.integral_exponential | 1910694474 | 1654519795775178852 -->
+
+The exponential density on the right of 0 with the reported derivative `-1` of its logarithm.
+The integral of the first Stein term against the density is `-1`.
+
+```lean
+Telescopic.Example.integral_exponential :
+  ∫ (x : ℝ), (if (0 : ℝ) < x then Real.exp (-x) else (0 : ℝ)) * (-1 : ℝ) = (-1 : ℝ)
+```
+
+### `Telescopic.Example.integral_offset_laplace`
+<!-- Telescopic.Example.integral_offset_laplace | 901799526 | 9707935082261801569 -->
+
+The density `exp(-|x|) / 2` with a reported derivative that is off by `c` at every point. The
+mean of the first Stein term is `c`.
+
+```lean
+Telescopic.Example.integral_offset_laplace (c : ℝ) : ∫ (x : ℝ), Real.exp (-|x|) / (2 : ℝ) * (-(x / |x|) + c) = c
+```
+
+## Telescopic.Control.Choice
+
+### `Telescopic.Example.flipLaw`
+<!-- Telescopic.Example.flipLaw | 240851645051050799 | 9784512098428930584 -->
+
+The law of a fair coin.
+
+```lean
+Telescopic.Example.flipLaw : MeasureTheory.Measure Bool :=
+  (2 : ENNReal)⁻¹ • MeasureTheory.Measure.count
+```
+
+### `Telescopic.Example.flipRow`
+<!-- Telescopic.Example.flipRow | 7107410244909364190 | 11191490868739174059 -->
+
+The row of the replicate `r` for two flips `ω`: the value `a_r = 0`, and the Stein term `z_r`
+equal to 1 on heads and `-1` on tails.
+
+```lean
+Telescopic.Example.flipRow (r : Fin (2 : ℕ)) (ω : Fin (2 : ℕ) → Bool) : ℝ × (Unit → ℝ) :=
+  ((0 : ℝ), fun x => if ω r = true then (1 : ℝ) else (-1 : ℝ))
+```
+
+### `Telescopic.Example.integral_own_decision`
+<!-- Telescopic.Example.integral_own_decision | 10820246448820964862 | 10926157196720791163 -->
+
+**A choice that reads the replicates it adjusts can bias the estimate.** Two independent
+replicates have the rows `flipRow`, each is a fold of its own, and the weight is 1. The means of
+`z_r`, of the plain estimate and of the adjusted estimate are 0. The estimate that is the adjusted
+one if both flips are heads and the plain one otherwise has the mean `-1/4`. A program makes a
+choice of this kind when it falls back to the plain estimate after an event anywhere in the run.
+
+```lean
+Telescopic.Example.integral_own_decision :
+  have b := fun x x_1 x_2 => (1 : ℝ);
+  have μ := MeasureTheory.Measure.pi fun x => Telescopic.Example.flipLaw;
+  ProbabilityTheory.iIndepFun Telescopic.Example.flipRow μ ∧
+    (∀ (r : Fin (2 : ℕ)), ∫ (ω : Fin (2 : ℕ) → Bool), (Telescopic.Example.flipRow r ω).2 ∂μ = (0 : Unit → ℝ)) ∧
+      ∫ (ω : Fin (2 : ℕ) → Bool), Telescopic.plainEstimate fun r => Telescopic.Example.flipRow r ω ∂μ = (0 : ℝ) ∧
+        ∫ (ω : Fin (2 : ℕ) → Bool), Telescopic.crossFitEstimate id b fun r => Telescopic.Example.flipRow r ω ∂μ =
+            (0 : ℝ) ∧
+          ∫ (ω : Fin (2 : ℕ) → Bool),
+              if ∀ (r : Fin (2 : ℕ)), ω r = true then
+                Telescopic.crossFitEstimate id b fun r => Telescopic.Example.flipRow r ω
+              else Telescopic.plainEstimate fun r => Telescopic.Example.flipRow r ω ∂μ =
+            -(1 / 4 : ℝ)
+```
+
+Rests on: `Telescopic.Example.flipLaw`, `Telescopic.Example.flipRow`, `Telescopic.plainEstimate`, `Telescopic.crossFitEstimate`, `Telescopic.adjusted`
+
+### `Telescopic.Example.integral_independent_decision`
+<!-- Telescopic.Example.integral_independent_decision | 6810739453545161386 | 9716475815477244178 -->
+
+A choice made with a third flip `p.1`, which is independent of the two replicates, keeps the
+mean at 0, as `integral_ite_crossFitEstimate` says.
+
+```lean
+Telescopic.Example.integral_independent_decision :
+  have b := fun x x_1 x_2 => (1 : ℝ);
+  ∫ (p : Bool × (Fin (2 : ℕ) → Bool)),
+      if p.1 ∈ {true} then Telescopic.crossFitEstimate id b fun r => Telescopic.Example.flipRow r p.2
+      else
+        Telescopic.plainEstimate fun r =>
+          Telescopic.Example.flipRow r
+            p.2 ∂Telescopic.Example.flipLaw.prod (MeasureTheory.Measure.pi fun x => Telescopic.Example.flipLaw) =
+    (0 : ℝ)
+```
+
+Rests on: `Telescopic.Example.flipLaw`, `Telescopic.crossFitEstimate`, `Telescopic.adjusted`, `Telescopic.Example.flipRow`, `Telescopic.plainEstimate`
+
+### `Telescopic.Example.integral_pilot_decision`
+<!-- Telescopic.Example.integral_pilot_decision | 7005981236400033904 | 13896283133543852021 -->
+
+An example for `integral_of_pilot`. The pilot is one flip. After heads the run uses the
+adjusted estimate, and after tails the plain one. The mean over pilot and run is 0.
+
+```lean
+Telescopic.Example.integral_pilot_decision :
+  have b := fun x x_1 x_2 => (1 : ℝ);
+  ∫ (p : Bool × (Fin (2 : ℕ) → Bool)),
+      if p.1 = true then Telescopic.crossFitEstimate id b fun r => Telescopic.Example.flipRow r p.2
+      else
+        Telescopic.plainEstimate fun r =>
+          Telescopic.Example.flipRow r
+            p.2 ∂Telescopic.Example.flipLaw.compProd
+        (ProbabilityTheory.Kernel.const Bool (MeasureTheory.Measure.pi fun x => Telescopic.Example.flipLaw)) =
+    (0 : ℝ)
+```
+
+Rests on: `Telescopic.Example.flipLaw`, `Telescopic.crossFitEstimate`, `Telescopic.adjusted`, `Telescopic.Example.flipRow`, `Telescopic.plainEstimate`
+
+### `Telescopic.Example.exists_flooredSolve`
+<!-- Telescopic.Example.exists_flooredSolve | 15546991702574500509 | 17900126206636788987 -->
+
+An example for `abs_flooredSolve_le`. Two replicates have `z = 1` and `z = -1`. The design has
+a singular value decomposition with both singular values equal to `√2`, and for every share `ε`
+between 0 and 1 the coefficient of `z` is the slope `(y 0 - y 1) / 2` of the line through the two
+points.
+
+```lean
+Telescopic.Example.exists_flooredSolve :
+  ∃ u v s,
+    Orthonormal ℝ u ∧
+      Orthonormal ℝ v ∧
+        (∀ (i : Option Unit), |s i| ≤ √(2 : ℝ)) ∧
+          (∀ (n : Fin (2 : ℕ)) (j : Option Unit),
+              (j.elim (1 : ℝ) fun x => ![(1 : ℝ), (-1 : ℝ)] n) = ∑ i, s i * (u i).ofLp n * (v i).ofLp j) ∧
+            ∀ (ε : ℝ),
+              (0 : ℝ) < ε →
+                ε < (1 : ℝ) →
+                  ∀ (y : EuclideanSpace ℝ (Fin (2 : ℕ))),
+                    (Telescopic.flooredSolve u s v (ε * √(2 : ℝ)) y).ofLp (some ()) =
+                      (y.ofLp (0 : Fin (2 : ℕ)) - y.ofLp (1 : Fin (2 : ℕ))) / (2 : (fun x => ℝ) (some ()))
+```
+
+Rests on: `Telescopic.flooredSolve`
+
+### `Telescopic.Example.codeWeights_eq_one`
+<!-- Telescopic.Example.codeWeights_eq_one | 11975547450545610864 | 3069424798358834745 -->
+
+**The rule of the code does not always give 0.** Four training replicates have
+`z = 1, 1, -1, -1` and `a = z`. Let `solve` compute least squares through a pseudo-inverse with a
+relative cutoff `0 < ε < 1`. For every `t ≥ 0`, every `ρ` and every `η ≤ 1 / 2` the training rows
+pass the four tests, and the weight is the slope 1.
+
+```lean
+Telescopic.Example.codeWeights_eq_one {ε : ℝ} (hε : (0 : ℝ) < ε) (hε' : ε < (1 : ℝ))
+  {solve : (Fin (4 : ℕ) → Unit → ℝ) → (Fin (4 : ℕ) → ℝ) → Option Unit → ℝ} (hs : Telescopic.IsCutoffSolve ε solve)
+  {t : ℝ} (ht : (0 : ℝ) ≤ t) (ρ : ℝ) {η : ℝ} (hη : η ≤ (1 / 2 : ℝ)) (k : Unit) :
+  Telescopic.codeWeights solve t ρ η
+      (fun n => (![(1 : ℝ), (1 : ℝ), (-1 : ℝ), (-1 : ℝ)] n, fun x => ![(1 : ℝ), (1 : ℝ), (-1 : ℝ), (-1 : ℝ)] n)) k =
+    (1 : ℝ)
+```
+
+Rests on: `Telescopic.IsCutoffSolve`, `Telescopic.IsSvd`, `Telescopic.flooredSolve`, `Telescopic.codeWeights`, `Telescopic.FarFromZero`, `Telescopic.spread`, `Telescopic.mean`, `Telescopic.HeavyTail`, `Telescopic.leverage`, `Telescopic.looResidual`

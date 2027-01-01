@@ -214,10 +214,10 @@ theorem edist_integral_cappedEstimate_le {m : F} (hQ : IsCoupling P Q)
   exact (convex_closedEBall _ R).sum_mem (fun _ _ => by positivity) (by simp [hS.ne_empty]) hone
 
 omit [IsMarkovKernel P] [IsMarkovKernel Q] in
-/-- **The bias of the package's average with a cap.** Let the estimate have a finite variance, and
-let some pairs meet by the cap `c`. The mean of the estimate over the pairs that met by then differs
-from the mean over all pairs by at most the standard deviation of the estimate times the square root
-of `ℙ(τ > c) / ℙ(τ ≤ c)`. -/
+/-- **The bias of the average over the pairs that met.** Let the estimate have a finite variance,
+and let some pairs meet by the cap `c`. The mean of the estimate over the pairs that met by then
+differs from the mean over all pairs by at most the standard deviation of the estimate times the
+square root of `ℙ(τ > c) / ℙ(τ ≤ c)`. -/
 theorem abs_integral_dropped_sub_le (hW : IsReplicate P Q π₀ L μ W) {S : Finset ℕ} {h : E → ℝ}
     (hH : MemLp (replicateEstimate S L W h) 2 μ) (c : ℕ)
     (hpos : μ {ω | meetingTime L W ω ≤ c} ≠ 0) :
