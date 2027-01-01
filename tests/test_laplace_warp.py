@@ -1690,6 +1690,8 @@ def test_auto_looks_for_a_block_in_the_bulk_where_the_pilots_pairs_do_not_meet(
     model, _ = four_scales
     none = (None, "switched off", _Fit(0.0, 0.0, -np.inf))
     monkeypatch.setattr(_strategies, "_detect_laplace_block", lambda *args: none)
+    # 1 of 24 seeds finds a looser warp, and whether its run then uses it depends on a few pairs.
+    monkeypatch.setattr(_strategies._Choice, "meets_soon", lambda *args: False)
     sampler = CoupledSampler(
         model.log_prob,
         Uniform(np.full(model.ndim, -2.0), np.full(model.ndim, 2.0)),
@@ -2131,29 +2133,55 @@ def _peak(x):
     return value, -x * (100 * share + 1 - share)
 
 
-def test_a_warp_that_leaves_out_a_place_where_the_chains_were_is_not_close():
-    # The draws of a warp of the narrow part see nothing else, and fit it exactly.
-    rng = np.random.default_rng(0)
-    target = Target(lambda x: _peak(x)[0], log_prob_and_grad=_peak, vectorize=True)
+def _peak_warp():
+    # The warp of the narrow part alone, whose own draws it fits exactly, and that fit.
     nodes = [np.linspace(-0.6, 0.6, 13)]
     modes, factors = np.zeros((13, 2)), np.tile(10 * np.eye(2), (13, 1, 1))
     warp = LaplaceBlockWarp([0], [0.0], [[1.0]], nodes, modes, factors, -50 * nodes[0] ** 2)
-    fit = _Fit(0.9, 0.9, 1.5 * np.log(2 * np.pi))
-    narrow, broad = 0.1 * rng.standard_normal((32, 3)), rng.standard_normal((1, 3))
-    choice = _choice(target)
-    assert not choice._misses(warp, fit, narrow, target.log_prob(narrow))
-    both = np.concatenate([narrow, broad])
-    assert choice._misses(warp, fit, both, target.log_prob(both))
-    # A fit that is not close anyway is not asked.
-    assert not choice._misses(warp, _Fit(0.4, 0.5, 0.0), broad, target.log_prob(broad))
+    return warp, _Fit(0.9, 0.9, 1.5 * np.log(2 * np.pi))
 
 
-def test_auto_leaves_aside_a_warp_of_a_narrow_peak_alone():
-    # Through it 7 of 15 runs ended 5 to 18 standard errors off.
+def test_a_warp_that_leaves_out_a_place_where_the_chains_were_is_not_close():
+    rng = np.random.default_rng(0)
     target = Target(lambda x: _peak(x)[0], log_prob_and_grad=_peak, vectorize=True)
-    _, report = Auto().tune(target, Normal(np.zeros(3), 4 * np.eye(3)), root_seed(1))
-    assert report.strategy == "pilot"
-    assert any("leaves out a place where the warm-up's chains were" in n for n in report.notes)
+    warp, fit = _peak_warp()
+    choice = _choice(target)
+
+    def misses(states, fit=fit):
+        log_probs = target.log_prob(states.reshape(-1, 3)).reshape(states.shape[:2])
+        return choice._misses(warp, fit, states, log_probs)
+
+    states = 0.1 * rng.standard_normal((20, 16, 3))
+    assert not misses(states)
+    # One chain may be far out in a tail all the time.
+    states[:, 4] = 1 + 0.1 * rng.standard_normal((20, 3))
+    assert not misses(states)
+    states[7, 9] = 1
+    assert misses(states)
+    # A fit that is not close anyway is not asked.
+    assert not misses(states, _Fit(0.4, 0.5, 0.0))
+
+
+def test_auto_leaves_aside_a_warp_of_a_narrow_peak_alone(monkeypatch):
+    # Through such a warp 7 of 15 runs ended 5 to 18 standard errors off. Whether the search
+    # finds it depends on rounding, so it is given.
+    warp, fit = _peak_warp()
+    monkeypatch.setattr(
+        _strategies, "_laplace_block_from_draws", lambda *args: (warp, "a block", fit)
+    )
+    monkeypatch.setattr(_strategies._Choice, "meets_soon", lambda *args: True)
+    target = Target(lambda x: _peak(x)[0], log_prob_and_grad=_peak, vectorize=True)
+    choice = _choice(target)
+    misses, seen = choice._misses, []
+    monkeypatch.setattr(
+        choice, "_misses", lambda *args: seen.append(args[2].shape) or misses(*args)
+    )
+    starts = 2 * np.random.default_rng(1).standard_normal((32, 3))
+    *_, strategy = choice.after_warm_up(starts, True)
+    assert strategy == "pilot"
+    assert any("leaves out a place where the warm-up's chains were" in n for n in choice.notes)
+    # The check looks at the last quarter of the warm-up.
+    assert seen == [(80, 16, 3)]
 
 
 def test_a_block_that_is_not_close_is_refitted_only_where_that_shortens_the_waits():

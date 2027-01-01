@@ -379,9 +379,7 @@ class _Choice:
             warp, reason, fit = _laplace_block_from_draws(
                 self.target, np.concatenate(ends), seen, generator, soon
             )
-            if warp is not None and self._misses(
-                warp, fit, np.concatenate(ends), log_probs[[late, -1]].ravel()
-            ):
+            if warp is not None and self._misses(warp, fit, states[late:], log_probs[late:]):
                 fit = fit._replace(effective=0.0)
                 reason = f"it leaves out a place where the warm-up's chains were: {reason}"
             if warp is not None and fit.acceptance < RARELY:
@@ -395,18 +393,23 @@ class _Choice:
         return self._noted(plan, warp, f"after a warm-up, {reason}")
 
     def _misses(self, warp: Warp, fit: _Fit, states: FloatArray, log_probs: FloatArray) -> bool:
-        # Whether a warp that fits its own draws leaves out a place where a state of a warm-up
-        # is, as the rest of a density around a narrow peak: its draws cannot show that. A chain
-        # there would wait for more than SOON proposals on average, were their mean weight the
-        # one that the draws show. With an effective share s, a draw of the target has more than
-        # t times the mean weight with a probability of at most 1 / (s t), by Markov's
-        # inequality, so here of 0.002.
+        # Whether a warp that fits its own draws leaves out a place where the chains of a
+        # warm-up are, as the rest of a density around a narrow peak: its draws cannot show
+        # that. A chain there would wait for more than SOON proposals on average, were their
+        # mean weight the one that the draws show. With an effective share s, a draw of the
+        # target has more than t times the mean weight with a probability of at most 1 / (s t),
+        # by Markov's inequality, so here of 0.002, and so more than 1 in 16 of the states are
+        # there with one of at most 0.03. Fewer may lie far out in a tail.
         if fit.effective < GOOD_FIT:
             return False
-        u = warp.x_to_u(states)
+        # A warp takes the memory of a matrix per state.
+        each = math.ceil(len(states) / 80)
+        states, log_probs = states[::each], log_probs[::each]
+        u = warp.x_to_u(states.reshape(-1, states.shape[-1]))
         normal = MultivariateT(np.zeros(u.shape[1]), np.eye(u.shape[1]), df=None)
-        log_w = log_probs + warp.log_det_jacobian(u) - normal.log_density(u)
-        return bool((log_w - fit.log_mass > math.log(SOON)).any())
+        log_w = log_probs.ravel() + warp.log_det_jacobian(u) - normal.log_density(u)
+        outside = log_w - fit.log_mass > math.log(SOON)
+        return bool(outside.mean() > 1 / WARM_CHAINS)
 
     def meets_soon(
         self, careful: Callable[[], tuple[Kernel, str, TuningReport]], x: FloatArray
