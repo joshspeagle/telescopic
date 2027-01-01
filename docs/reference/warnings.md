@@ -65,8 +65,9 @@ kernel named explicitly instead, or only the kernel when the bounds are already 
 **Trigger:** more than a quarter of the pairs are known to meet after `k + lag`
 (`late_fraction` above 0.25). A pair censored before then does not count.
 **Meaning:** `k` may be too small, so that many replicates carry bias corrections,
-which make the variance high. **Remedy:** a new sampler with a larger `k`
-([Settings](../guide/settings.md)).
+which make the variance high. **Remedy:** a new sampler with a larger `k` and another `rng`
+([Settings](../guide/settings.md)). The same `rng` would repeat the replicates from which
+the larger `k` was chosen, and the estimates would no longer be unbiased.
 
 ### One replicate dominating the variance (`variance`)
 
@@ -80,7 +81,10 @@ in at most 2 of 400 runs of any one case and number of replicates.
 `result.diagnostics()` reports the largest share as `variance_share`, the estimate that
 holds it as `variance_share_of`, and the index of the replicate that holds it, which
 the warning names, as `variance_share_replicate`, whether or not the warning fires.
-**Meaning:** heavy tails or rare excursions make the error bars unreliable. A replicate
+**Meaning:** heavy tails or rare excursions make the error bars unreliable. The largest
+share falls to 0 as $R$ grows when the estimates have a finite variance, so at one $R$ the
+warning says that a rare, large replicate was drawn. When none was drawn, nothing warns, the
+interval is short, and it is then the more likely to miss. A replicate
 whose chain is still on its way to the target at `k` does this, as from a start far
 wider than the target ([Initial distributions](../guide/initial-distribution.md#choosing-one)),
 which the `wide` warning looks for ([A start far wider than the target](#a-start-far-wider-than-the-target-wide)), and so does a
@@ -102,17 +106,29 @@ not the warning fires. Ties among the earliest meeting times can leave the estim
 also sees only a tail that shows up in the run: a heavy tail carried by well under one
 pair in $R$, as with an independence proposal whose weights are unbounded
 ([Independence](../guide/kernels.md#independence)), leaves it silent.
+Hill's estimate converges to the index of a tail that follows a power, when the share of
+values it reads shrinks as $R$ grows. Here that share is fixed at a tenth, and the meeting
+times of a kernel that works have a geometric tail, which has no index. For an exponential
+tail the estimate tends to $1/(10\,E_1(\ln 10)) \approx 3.1$, with $E_1$ the exponential
+integral. Read the number as a comparison with that value. Below 2, the largest tenth spreads
+over more than one scale, by a power tail or by a slow second group of pairs, as between two
+modes, whose variance is large and can be finite.
 **Meaning:** unbiasedness needs moments of the meeting time, and valid error bars need a
 finite variance of the estimates ([Theory](../theory.md#guarantees-and-their-limits)).
-Meeting times with a polynomial tail can break both: a tail index below 2 means an
+Meeting times with a polynomial tail can break both: a true tail index below 2 means an
 infinite variance of the meeting times, the estimates may have one too, and then their
 error bars are not reliable at any number of replicates. The threshold 2 is that of a
 bounded function. The estimate of an $h$ whose moments of every order below $p$ are bounded
 along the chain, for $p > 2$, has a finite variance if the index is above $2p/(p - 2)$. If
 the chain has the tails of Student's t with 5 degrees of freedom, this is $10/3$ for the mean
-and 10 for the second moment. An index between 2 and that threshold gives no warning. **Remedy:** look at
+and 10 for the second moment. These thresholds are for the true index: an estimate of 3.1
+is what geometric meeting times give, and does not fall short of $10/3$. An index between 2
+and its threshold gives no warning. **Remedy:** look at
 the survival function of `plot_meeting_times`, whose tail is straight on its log scale for
-geometric meeting times, and at the kernel ([Kernels](../guide/kernels.md)).
+geometric meeting times, in two straight pieces for two groups of pairs, and bends all the way
+for a power tail; and at the kernel
+([What makes meeting times
+heavy-tailed](../guide/kernels.md#what-makes-meeting-times-heavy-tailed)).
 
 ### Disagreeing tuning chains (`tuning`)
 
@@ -121,6 +137,12 @@ geometric meeting times, and at the kernel ([Kernels](../guide/kernels.md)).
 widely than the chains themselves, or is NaN in some coordinate, where every chain sat
 at one value; the warning names those coordinates. **Meaning:** an $\hat R$ above
 $\sqrt 2$ says the chains sit in different modes of the target, or have not converged.
+The value is where the variance of the four chains' means equals the variance within them.
+$\hat R$ is made for independent, long chains, and these four adapt one shared covariance.
+Chains that sample the target exceed $\sqrt 2$ in 5% of cases when each is worth 2.6
+independent draws, so silence allows a pilot that has barely converged, which can cost speed
+and leaves the estimates unbiased. On {func}`~telescopic.examples.pumps`, from its
+default start, the warning fired in 17 of 20 runs, all with a right estimate.
 Several modes can make some pairs take very long to meet, and pairs that never leave one mode
 miss the others. A NaN says the pilot never moved in that coordinate, so the tuned
 kernel's variance there is about $10^{-10}$ and its chains barely move in it either; this
@@ -184,7 +206,10 @@ whose two-sided tail is $2\Phi(-4) \approx 6.3 \times 10^{-5}$, the same $t$ dis
 that the estimates' intervals use: 4.38 standard errors at $R = 50$. When the $R$
 replicates' estimates are all 0, whose standard error is 0, it fires when $(1 - p_k)^R$ is
 below that tail; when they are all 1, when $p_k^R$ is. These are upper bounds on the
-chance of that outcome for a correct run, whose replicates each average many states. A run
+chance of that outcome for a correct run whose replicates' estimates lie in $[0, 1]$, as they
+do when every pair meets by `k + lag`: an estimate in $[0, 1]$ of mean $p_k$ is positive with
+probability at least $p_k$. Rare replicates with large corrections make the outcome more
+likely, and a run without them has missed the region all the same. A run
 of all-0 replicates can therefore fire at $p_k = 0.5$ only from $R = 14$, at 0.25 from
 $R = 34$ and at 0.05 from $R = 189$. The warning names the coordinate, each quantile that
 misses, its reference probability and the run's estimate. It costs no evaluation of the
@@ -206,6 +231,11 @@ Tuning also emits these, a `ConvergenceWarning` each, which
   the error bars are too small.
   **Remedy:** the same estimate from another kernel, such as `kernel="rwmh"`, or from the
   model written in other coordinates.
+- **A mode fitted far too wide.** The automatic mode found several modes, and around one of
+  them the density is far narrower than its curvature at the maximum says, as for
+  $\exp(-x^4)$ with a small quadratic term. The proposals there are almost never accepted,
+  so the run can miss the mass of that mode. **Remedy:** a kernel and an initial distribution
+  that cover it, such as `Independence` with a mixture of your own.
 - **A step size that collapsed.** The step size of MALA or HMC ended below 0.05 of the one
   that its tuning started from. HMC rejects a whole trajectory that crosses the edge of
   the support, so at an undeclared edge its step falls until few trajectories reach it,

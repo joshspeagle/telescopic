@@ -42,7 +42,12 @@ class Proposal(ABC):
     its proposals' states need other fields than the current states'. A coupled step
     calls :meth:`log_alpha` once for each chain. A proposal with fields of its own in a
     :class:`~telescopic.kernels.State`'s ``extra`` gives their initial values in
-    :meth:`init_extra`, and :meth:`evaluate` can fill them at the proposals.
+    :meth:`init_extra`, and :meth:`evaluate` can fill them at the proposals. These fields
+    must be functions of the position: :class:`~telescopic.kernels.MetropolisHastings` names
+    no Markov field, so two chains at one position count as met whatever the fields hold.
+
+    The proposals must let a chain reach the whole target. A proposal density that is
+    positive everywhere does.
     """
 
     @property

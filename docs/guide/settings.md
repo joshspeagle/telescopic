@@ -31,8 +31,10 @@ they meet ([Theory](../theory.md#the-time-averaged-estimator)).
   moments of every replicate ([Keeping a subset](#keeping-a-subset)); `None`, the
   default, stores every replicate's signed measure.
 
-Any $0 \le k \le m$, `lag` $\ge 1$, `thin` $\ge 1$ and `keep` give {term}`unbiased` estimates:
-the settings change the cost and the variance, never the bias.
+Any $0 \le k \le m$, `lag` $\ge 1$, `thin` $\ge 1$ and `keep` that are fixed before the run
+give {term}`unbiased` estimates, when the chain converges and the meeting time has a light
+enough tail for the function estimated ([Theory](../theory.md#guarantees-and-their-limits)).
+Under these conditions the settings change the cost and the variance, never the bias.
  {func}`telescopic.sample` and
 {meth}`telescopic.CoupledSampler.run` take each of them as an argument.
 
@@ -179,7 +181,7 @@ print(counts, "pilot steps:", int(tau.sum()), "result.n_log_prob:", result.n_log
 # The claims of the next paragraph.
 assert counts["tuning"] == 4 * max(2000, 200 * 2, 10 * 2**2) + 4
 assert 1.5 < counts["pilot"] / tau.sum() < 2.5
-assert counts["run"] == result.n_log_prob + 8
+assert counts["run"] == result.n_log_prob + 20
 ```
 
 For the random walk, tuning evaluates the log-density $4\max(2000, 200d, 10d^2) + 4$
@@ -188,7 +190,7 @@ and HMC add four chains of 1000 steps that tune the step size, which evaluate th
 log-density and its gradient once per step (MALA) or once per leapfrog step (HMC). The
 pilot's pairs evaluate it about twice per step, and `result.n_log_prob` counts only the
 evaluations of the run's replicates. Before its first replicate, a run evaluates the
-log-density at 8 points more, to recognize the target when the run is continued
+log-density at 20 points more, to recognize the target when the run is continued
 ([Continuing a run](save-load-merge.md#continuing-a-run)). With a kernel that evaluates
 the gradient, the gradient check adds 40
 evaluations of `log_prob` and 8 of `grad`, or 40 of `log_prob_and_grad`, with float64
@@ -224,10 +226,10 @@ print("all:", calls, "n_log_prob:", quick_result.n_log_prob, "pilot:", quick.pil
 :tags: [remove-cell]
 
 # The claims of the next paragraph.
-assert calls == quick_result.n_log_prob + 8 and quick.pilot is None
+assert calls == quick_result.n_log_prob + 20 and quick.pilot is None
 ```
 
-Every evaluation but those 8 belongs to the replicates, and no pilot ran.
+Every evaluation but those 20 belongs to the replicates, and no pilot ran.
 
 ## A start far wider than the target
 
@@ -289,9 +291,10 @@ holds most of the variance of an estimate, as the run's warning says.
   $1/\sqrt R$, and the error bars are valid as $R$ grows
   ([Theory](../theory.md#guarantees-and-their-limits)).
 - The estimates are exactly unbiased for a number of replicates fixed before the run.
-  Choosing it after looking at the estimates, for example by extending a run until the
-  error bar is small enough, is optional stopping: the estimates stay {term}`consistent` and the
-  large-$R$ intervals stay valid, but the mean is no longer exactly unbiased. To size a
+  Extending a run until the error bar is small enough is optional stopping: the estimates
+  stay {term}`consistent` and the intervals stay valid in the limit of many replicates, but
+  the mean is no longer exactly unbiased. Extending it until the estimate or its interval
+  meets a condition, such as excluding 0, makes the intervals invalid at any $R$. To size a
   run, run a first sampler and read the standard error $s_1$ of the estimate that
   matters at $R_1$ replicates; then run a new sampler, with another `rng`, of
   $R = R_1 (s_1 / s)^2$ replicates for a standard error near $s$.

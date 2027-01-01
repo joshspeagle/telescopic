@@ -150,6 +150,19 @@ def test_two_wrong_means_fail_a_cell_and_one_does_not():
     assert (verdict["wrong_runs"], verdict["accurate"]) == (2, False)
 
 
+@pytest.mark.parametrize(("n", "wrong"), [(5, True), (1_000, False)])
+def test_a_mean_4_5_errors_away_is_wrong_among_5_means_and_not_among_1000(n, wrong):
+    # A run of 1,000 right estimates has a mean more than 4 errors away in 1 case of 9.
+    problem = testsuite.Problem("known", None, None, None, mean=np.zeros(n), cov=np.eye(n))
+    value, error = np.zeros((RUNS, 2 * n)), np.full((RUNS, 2 * n), ERROR)
+    value[:, n:] = 1.0  # the second moments
+    value[:2, 1] = 4.5 * ERROR
+    assert _runner.judge(value, error, problem)["wrong_runs"] == (2 if wrong else 0)
+    assert problem.check(value[0], error[0]).ok != wrong
+    value[0, 1] = 5.5 * ERROR
+    assert not problem.check(value[0], error[0]).ok
+
+
 def test_the_pooled_comparison_allows_for_the_number_of_quantities():
     value, error, reference, reference_error = simulated(946, reference_error=1e-9)
     noise = np.resize([-1.0, 1.0], RUNS)

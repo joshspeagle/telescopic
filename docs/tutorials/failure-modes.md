@@ -6,8 +6,9 @@ kernelspec:
 
 # When unbiased is not enough
 
-The estimates are {term}`unbiased` for any settings and every initial distribution from which
-the chain converges ([Theory](../theory.md#guarantees-and-their-limits)), yet a run can
+The estimates are {term}`unbiased` for any $k$, $m$ and lag and every initial distribution from
+which the chain converges, when the meeting time has a light enough tail for the function
+estimated ([Theory](../theory.md#guarantees-and-their-limits)). A run can still
 miss the truth by many times its error bar, or cover it with an error bar too wide to
 use. This page runs such cases and shows what telescopic reports for each. A run's
 warnings appear under its cell; [Warnings and errors](../reference/warnings.md)
@@ -211,8 +212,11 @@ $\mathcal N(10, 10^2)$, the fraction of pairs slower than 200 steps is close to
 $2\Phi(1)\Phi(-1)$, the probability that two draws fall on either side of 0: such a pair
 meets only after one of its chains crosses between the modes. The warnings report the
 consequences: more than a quarter of the pairs met after $k + L$, a pair was still unmet
-after 10,000 iterations, and the {term}`tail index` of the meeting times is below 2, so the
-variance of the estimates may be infinite. Until a pair meets, each difference
+after 10,000 iterations, and the estimated {term}`tail index` of the meeting times is below 2.
+Here the estimate reads two groups of pairs, those that start in one mode and the slow
+ones that cross, as one heavy tail
+([Heavy-tailed meeting times](../reference/warnings.md#heavy-tailed-meeting-times-tail)), so
+it does not show that their variance is infinite. Until a pair meets, each difference
 $\Delta_t$ enters its bias correction with a weight of up to 1
 ([Theory](../theory.md#the-time-averaged-estimator)), so single replicates estimate this
 probability at values thousands apart: their mean is unbiased, and useless at these

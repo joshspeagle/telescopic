@@ -84,9 +84,31 @@ All notable changes to this project are documented here. The format follows
   parameter raises.
 - `Estimate` and the summary print a value to two significant digits of its standard
   error, with at least 6 significant digits, and meeting times as integers.
+- A sampler draws 8 points from `init` with each of two equal generators when it is built
+  and raises `ValueError` where they differ by more than rounding, as with an `init` that has
+  random numbers of its own. Every chunk of a pool repeated its starts, and the error bars
+  were too small.
+- `Result.merge` raises where the log-densities that the results recorded differ by more
+  than a constant.
+- `telescopic.testsuite` allows a mean more than 4 standard errors from its reference in a
+  problem with over 24 means. A right sampler then fails that rule with probability at most
+  0.002, whatever the number of means, when the reference is exact.
 
 ### Fixed
 
+- `Result.load` of a checkpoint whose process was killed, and a run whose pool broke, said
+  that the estimates are consistent although the replicates in progress, selected for long
+  meeting times, may be missing. They now count as `abandoned`, and the load warns.
+- The check that a run continues with the same log-density let changes of $10^{-6}$ of its
+  size pass in silence, several nats at $3 \times 10^6$. It now warns above 0.01 nats, and no
+  longer raises where the difference is within 10 times the measured rounding of the
+  log-density.
+- The automatic mode left out, without a word, a mode that its search had found when the
+  Laplace mass was below $e^{-10}$ of the largest. That mass can be far too low for a skewed
+  or heavy-tailed mode, and the run then gave a wrong estimate with a small error bar. The
+  cut is now at $e^{-(10 + d)}$, and a note says where the modes left out are.
+- The draws that check the dimension and the bounds no longer come from the stream of
+  replicate 0. No result changes.
 - With a `max_iter` below `k + lag`, `late_fraction` and the `late` warning counted
   censored pairs that might have met by `k + lag` without the cap. They now count the pairs
   known to be late, and `late_fraction_upper` still counts every censored pair.
@@ -136,6 +158,15 @@ All notable changes to this project are documented here. The format follows
 - State that a custom kernel's `step` must leave the target invariant, which
   `check_coupling` does not test, and that a log-density must return `-inf` outside its
   support.
+- Correct the statement that intervals stay valid when a run is extended after a look at
+  the results: they do for a rule that reads the error bar alone, with many replicates.
+- State which kernels converge from every start, and what makes the meeting times of each
+  kernel heavy-tailed, with the remedies.
+- State that a kernel must be able to reach the whole target, for `Gibbs`, custom kernels
+  and proposals, and that `init(rng)` must depend on `rng` alone.
+- State what the warnings `variance`, `tail`, `tuning` and `marginal`, the bound on the
+  total variation distance and `check_coupling` do not show when they are silent.
+- The `late` warning says that a new run with a larger `k` needs another `rng`.
 - Describe the package as alpha software in the README.
 - State the conditions for unbiased estimates and a finite variance in Theory as one pair
   of thresholds on the tail of the meeting times, with a weaker one for unbiasedness, and

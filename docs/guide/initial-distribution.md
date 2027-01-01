@@ -35,8 +35,14 @@ the initial distribution $\pi_0$, with its own random stream. `init` can be:
   or a proposal of the independence sampler, such as a
   {class}`telescopic.kernels.MixtureStudentT` with a component at each mode
   ([Independence](kernels.md#independence));
-- a callable `init(rng)` that returns one point, drawn with the `numpy.random.Generator`
-  it receives, so that the run stays reproducible from its `rng`;
+- a callable `init(rng)` that returns one point, which must depend on the
+  `numpy.random.Generator` it receives and on nothing that changes between calls. Then
+  $X_0$ and $Y_0$ are independent draws of one law, as the
+  [guarantees](../theory.md#guarantees-and-their-limits) need, and the run is reproducible
+  from its `rng`. A callable with random numbers of its own would repeat its draws in every
+  chunk of a [pool](parallel.md), so a sampler draws 8 points from each of two equal
+  generators when it is built and raises `ValueError` where they differ by more than
+  rounding;
 - an array of points of shape `(n, d)`, used as `Empirical`, such as the last state of
   an ensemble sampler like emcee. A single point of shape `(d,)` is refused;
   `Empirical([point])` starts every chain there.
@@ -74,8 +80,18 @@ for name, init in inits.items():
 ## Choosing one
 
 The estimates are {term}`unbiased` for every initial distribution from which the chain
-converges ([Theory](../theory.md#guarantees-and-their-limits)), but the choice sets their
-variance and the cost, and decides whether the chains find every mode.
+converges, when the meeting time has a light enough tail for the function estimated
+([Theory](../theory.md#guarantees-and-their-limits)). The choice sets their variance and
+the cost, and decides whether the chains find every mode.
+
+<!-- check against proofs/Telescopic/Convergence -->
+
+The random walk, MALA, `TamedMALA` and `HMC` converge from every start when the target's
+density is finite with a finite integral, so the starts recommended below are covered. The
+independence kernel converges from every start with a density relative to the target, when
+its proposal has a positive density wherever the target does. Convergence says nothing on
+speed: the tail of the meeting times still depends on the start, and a mode that the chains
+reach rarely can be missing from a run.
 
 - **Cover every mode.** If every pair starts near one mode and the kernel rarely crosses
   to another, every pair meets in that mode, and the estimates and their error bars

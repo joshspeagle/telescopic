@@ -107,7 +107,8 @@ class Kernel(ABC):
     """A Markov kernel with its coupling.
 
     Subclasses implement :meth:`step` and :meth:`coupled_step` on batches of chains.
-    Each marginal of :meth:`coupled_step` must have exactly the law of :meth:`step`. The
+    :meth:`step` must leave the target invariant and be able to reach all of it from every
+    start used. Each marginal of :meth:`coupled_step` must have exactly the law of :meth:`step`. The
     engine declares a meeting when a pair's returned Markov states are equal under ``==``:
     the positions and the fields that :attr:`markov_fields` names. So a
     coupling that makes the two proposals identical must give the second chain a copy of

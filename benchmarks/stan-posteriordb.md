@@ -53,6 +53,10 @@ construction. Of two corrections, one still failed too many of them and the othe
 errors pass that were too small. The limit here fails 1.5% of them and catches standard errors that
 are 30% too small in 89%. The average of the other runs is weighted by their precision.
 
+After these runs, `telescopic.testsuite` raised the limit of rule 2 for a model with more than 24
+means, so that a run of right estimates exceeds it with probability at most 0.003 (4.6 standard
+errors at 200 means). No verdict of the runs published here changes.
+
 ## Run it
 
 The models, their references and these rules are part of `telescopic.testsuite`. BridgeStan, in the

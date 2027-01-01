@@ -57,9 +57,10 @@ def detect_exponential_warp(
        has :math:`\lvert \gamma_j \rvert \sigma_c` between ``min_gamma`` and ``max_gamma``.
 
     The candidate with the most couplings, and on a tie the strongest, is the driver. The
-    detected warp only changes how fast a :class:`Pullback` kernel mixes, never what it
-    samples, but it must be fixed before the run: ``points`` come from initial or pilot
-    draws whose random numbers are independent of the run's.
+    detected warp changes how fast a :class:`Pullback` kernel mixes, never the law that it
+    leaves invariant. Mass that it makes hard to reach can still be missing from a run whose
+    pairs meet fast. The warp must be fixed before the run: ``points`` come from initial or
+    pilot draws whose random numbers are independent of the run's.
 
     Parameters
     ----------

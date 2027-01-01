@@ -53,6 +53,31 @@ slowly. To compare kernels on a target, compare their {term}`inefficiency`, the 
 [Gradients](../tutorials/gradients.md) compares the random walk, MALA and HMC on a
 Gaussian.
 
+## What makes meeting times heavy-tailed
+
+Unbiasedness and valid error bars need {term}`meeting times <meeting time>` with a light
+tail ([Theory](../theory.md#guarantees-and-their-limits)). These features of a target can
+give a kernel meeting times without a geometric tail:
+
+| Kernel | Heavy tails come from | Remedy |
+|---|---|---|
+| `RandomWalk` | a density with a pole; tails heavier than exponential, such as a Student-$t$'s (Mengersen & Tweedie 1996, in one dimension) | for a pole at an edge, `lower` or `upper`; for heavy tails, a `Mixture` with an `Independence` proposal whose tails are as heavy |
+| `MALA` | a density with a pole; tails lighter than Gaussian, such as $e^{-x^4}$, or heavier than exponential (Roberts & Tweedie 1996) | for light tails, `TamedMALA` or `RandomWalk`; else as for `RandomWalk` |
+| `TamedMALA` | as for `RandomWalk`: its drift is bounded | as for `RandomWalk` |
+| `HMC` | a density with a pole; tails lighter than Gaussian, where the leapfrog steps are unstable and rejected | as for `MALA` |
+| `Independence` | weights $\pi/q$ without a bound (Mengersen & Tweedie 1996) | a proposal with heavier tails, such as a Student-$t$ ([Independence](#independence)) |
+
+A pole is a point where the density has no bound, as at 0 for a Gamma density of shape below
+1 or a chi-square density with 1 degree of freedom. A chain near it rejects almost every proposal, and
+[Theory](../theory.md#guarantees-and-their-limits) bounds the meeting times from below.
+With `lower=0` the chain moves on a scale where that density is bounded
+([Declared bounds](log-density.md#declared-bounds)). A pole inside the support, or a tail
+that no proposal matches, needs other coordinates, by a [warp](#warps) or in the model. A
+funnel, whose neck holds chains for long, needs a warp too.
+A `Mixture` keeps a geometric tail when one of its components meets with a
+probability bounded above 0 from any two states ([Mixtures](#mixtures)). `Gibbs` has no such
+condition here: look at the tail of its meeting times.
+
 ## Tuning
 
 Parameters left as `None` are tuned from four adaptive Metropolis chains, the
@@ -105,8 +130,11 @@ $\log u < \log\pi(x') - \log\pi(x)$.
   <telescopic.couplings.Maximal>`, which give the same numbers as their names. The
   attribute `coupling` returns what was given and cannot be reassigned.
 - `tune` sets `cov` to the covariance of the pilot chains. `scale` defaults to
-  $2.38/\sqrt d$, the optimal scale of Roberts, Gelman & Gilks (1997) for a Gaussian
-  target of covariance `cov`, and is not tuned.
+  $2.38/\sqrt d$ and is not tuned. Roberts, Gelman & Gilks (1997) show that this scale,
+  whose acceptance rate is 0.234, mixes fastest for a stationary chain on a product target
+  as $d$ grows, a Gaussian one of covariance `cov` here. That is not a result on meeting
+  times. The scale is used because pairs meet by large accepted steps too: the coupling
+  makes proposals equal once the chains are within about one step of each other.
 
 ## MALA
 
@@ -121,8 +149,10 @@ Metropolis-Hastings ratio, which includes the proposal densities.
   as in Jacob, O'Leary & Atchadé (2020, §4.4). It is MALA's only coupling,
   {class}`telescopic.couplings.Reflection`.
 - `tune` sets `cov` to the covariance of the pilot chains, then `step_size` by dual
-  averaging toward the acceptance rate of 0.574 that Roberts & Rosenthal (1998) found
-  optimal, on four chains started from the pilot's last states.
+  averaging toward an acceptance rate of 0.574, on four chains started from the pilot's
+  last states. Roberts & Rosenthal (1998) show that this rate is optimal for the mixing of
+  a stationary chain on a product target as $d$ grows. It is used here for the reason
+  given for the random walk's scale.
 - {func}`telescopic.tuning.scan_step_size` is an alternative to dual averaging when the
   covariance is given, for instance by {func}`telescopic.tuning.laplace_covariance`:
   `MALA(scan_step_size(MALA(cov=cov).with_step_size, target, init, cov, rng=0), cov=cov)`.
@@ -327,6 +357,13 @@ conditionals:
 
 Where the two chains agree on every coordinate outside a block, both get the same draw.
 
+The sweeps must be able to reach the whole target from every start. A joint density that is
+positive on the whole product of the blocks' ranges suffices. A Gibbs sampler of single
+coordinates on two squares that share no coordinate value never leaves the square where it
+starts: its pairs can meet fast, the estimates describe that square alone, and no warning
+fires. A {class}`~telescopic.kernels.Mixture` with a kernel that crosses, such as a random
+walk with long steps, removes the problem where the log-density is known.
+
 Under `"crn"`, the two draws of a block drawn with `rvs` are close when `rvs` reads a
 fixed count of numbers from the generator and maps them smoothly in the conditional's
 parameters. A normal block drawn as
@@ -468,8 +505,10 @@ later.
   of the block at $\theta$. $G$ maps one driver at a time through the quantiles of its
   fitted distribution given those before it (the Rosenblatt transform). The warp
   interpolates $m$, $L$ and the marginal of $\theta$ between the nodes of a small grid.
-  The target in $u$ is close to the standard Gaussian where the block is close to Gaussian,
-  and a poor fit only makes pairs meet later.
+  The target in $u$ is close to the standard Gaussian where the block is close to Gaussian.
+  A poor fit leaves the target of the kernel unchanged and makes pairs meet later. A fit that
+  misses part of the mass, such as a second mode, can make pairs meet fast while the chains
+  reach that part too rarely for a run to show it.
 - {class}`telescopic.warps.BoxWarp` maps $\mathbb R^d$ onto a box, by a softplus for a
   coordinate with one bound and a logistic function for one with two. The `lower` and
   `upper` arguments of {func}`telescopic.sample` wrap the kernel in it
@@ -837,6 +876,13 @@ resumes a run chooses again from its seed, which gives the same kernel; it raise
 differs from the run's, and warns if only its parameters do, or if it is given the run's
 tuned kernel with another initial distribution than the fitted one.
 
-`Auto(max_modes=...)` bounds the modes the search keeps, and
-`Auto(detect_warps=False)` skips the warps, as when a detected warp fits the target
-poorly. A kernel named or given starts the pairs from the initial distribution given.
+`Auto(max_modes=...)` bounds the modes the search keeps, 6 by default. It keeps those of the
+largest Laplace mass, warns when it leaves any out, and a note says where they are. It also
+leaves out, with a note, a mode whose Laplace mass is below $e^{-(10 + d)}$ of the largest. The
+margin of $d$ is there because that mass falls short of the true one for a skewed or
+heavy-tailed mode, by about half a nat per dimension for a Cauchy or Student-$t$ density in
+many dimensions. Where the largest is too large, as for a mode of little curvature, the mean
+importance weight of 500 draws around the mode takes its place. A mode named in
+`Auto(modes=...)` is always kept. `Auto(detect_warps=False)` skips the warps, as when a
+detected warp fits the target poorly. A kernel named or given starts the pairs from the
+initial distribution given.

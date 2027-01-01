@@ -178,11 +178,11 @@ def execute(
     pieces = np.array_split(indices, max(count, math.ceil(n / MAX_CHUNK)))
     task = functools.partial(_task, _dumps(job), os.getpid())
     if isinstance(pool, Workers):
-        outcomes, error = _gather(pool.executor, task, pieces, monitor, pool.stop, sink)
+        outcomes, error, lost = _gather(pool.executor, task, pieces, monitor, pool.stop, sink)
     elif hasattr(pool, "submit"):
-        outcomes, error = _gather(pool, task, pieces, monitor, None, sink)
+        outcomes, error, lost = _gather(pool, task, pieces, monitor, None, sink)
     else:
-        outcomes, error = _waves(pool, task, pieces, workers, monitor, sink)
+        outcomes, error, lost = _waves(pool, task, pieces, workers, monitor, sink)
     outcomes.sort(key=lambda pair: pair[0])
     failures = [outcome.error for _, outcome in outcomes if outcome.error is not None]
     if error is None and failures:
@@ -193,7 +193,14 @@ def execute(
     if not parts:
         return engine._Outcome(None, error, others)
     # Unstarted chunks are requested too, and the time is the parent's, not the workers'.
-    merged = replace(engine.merge(parts), requested=indices, seconds=time.perf_counter() - start)
+    # A chunk that the pool lost may have been running: its replicates are abandoned.
+    merged = engine.merge(parts)
+    merged = replace(
+        merged,
+        requested=indices,
+        abandoned=np.sort(np.concatenate([merged.abandoned, *(pieces[i] for i in lost)])),
+        seconds=time.perf_counter() - start,
+    )
     return engine._Outcome(merged, error, others)
 
 
@@ -221,7 +228,7 @@ def _gather(
     monitor: Monitor,
     stop: Any,
     sink: Sink | None,
-) -> tuple[list[tuple[int, engine._Outcome]], Exception | None]:
+) -> tuple[list[tuple[int, engine._Outcome]], Exception | None, list[int]]:
     # Every chunk is submitted at once, in index order. Once the monitor asks to stop,
     # the chunks not started are canceled, except the first, so that a run returns a
     # replicate, as the engine's first fill does. A process pool keeps up to
@@ -234,13 +241,15 @@ def _gather(
     # alike, but cancels the first chunk too: a chunk's error, a broken pool otherwise,
     # or an exception raised here, by the monitor, which is then no longer called. The
     # running chunks finish, and every outcome returned is kept, with its chunk's
-    # position, and with the exception raised here, if any (spec section 6.5).
+    # position, and with the exception raised here, if any, and the positions of the
+    # chunks whose outcome the pool lost (spec section 6.5).
     done: queue.SimpleQueue[Future[engine._Outcome | None]] = queue.SimpleQueue()
     futures = [executor.submit(task, piece, first=i == 0) for i, piece in enumerate(pieces)]
     position = {future: i for i, future in enumerate(futures)}
     for future in futures:
         future.add_done_callback(done.put)
     outcomes: list[tuple[int, engine._Outcome]] = []
+    lost: list[int] = []
     finished, remaining = 0, len(futures)
     stopping, failed, error = False, False, None
     try:
@@ -253,6 +262,7 @@ def _gather(
                 remaining -= 1
                 outcome, raised = _result(future)
                 if raised is not None:
+                    lost.append(position[future])
                     broken = isinstance(raised, BrokenExecutor) and bool(outcomes) and not failed
                     if broken:
                         stopping, error = _ask(monitor, finished, stopping, error)
@@ -277,7 +287,7 @@ def _gather(
         # A raised error's traceback keeps this frame, and its future keeps the error:
         # dropping the futures lets the workers go with the error, not at a later collection.
         del futures, position, future, waiting
-    return outcomes, error
+    return outcomes, error, lost
 
 
 def _result(
@@ -323,17 +333,19 @@ def _waves(
     workers: int,
     monitor: Monitor,
     sink: Sink | None,
-) -> tuple[list[tuple[int, engine._Outcome]], Exception | None]:
-    # A pool with only map runs waves of one chunk per worker; once the monitor asks to
-    # stop, or an error stops the run, no further wave starts. An error of map itself
-    # loses the other outcomes of its wave.
+) -> tuple[list[tuple[int, engine._Outcome]], Exception | None, list[int]]:
+    # As _gather. A pool with only map runs waves of one chunk per worker; once the monitor
+    # asks to stop, or an error stops the run, no further wave starts. An error of map itself
+    # loses the outcomes of its wave.
     outcomes: list[tuple[int, engine._Outcome]] = []
-    finished, error = 0, None
+    lost: list[int] = []
+    finished, stopping, error = 0, False, None
     for start in range(0, len(pieces), workers):
         with engine._Caught() as caught:
             wave = list(pool.map(task, pieces[start : start + workers]))
         if caught.error is not None:
             outcomes.append((start, engine._Outcome(None, caught.error)))
+            lost = list(range(start, min(start + workers, len(pieces))))
             break
         for offset, outcome in enumerate(wave):
             if outcome is None:
@@ -342,16 +354,12 @@ def _waves(
             if outcome.replicates is not None:
                 finished += len(outcome.replicates.index)
                 error = _sink(sink, outcome.replicates, error)
-        if error is not None:
-            return outcomes, error
         if any(outcome is not None and outcome.error is not None for outcome in wave):
             break
-        stopping, error = _ask(monitor, finished, False, None)
-        if error is not None:
-            return outcomes, error
-        if stopping:
+        stopping, error = _ask(monitor, finished, stopping, error)
+        if stopping or error is not None:
             break
-    return outcomes, None
+    return outcomes, error, lost
 
 
 def _dumps(job: Job) -> bytes:

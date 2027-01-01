@@ -9,8 +9,10 @@ different information about how the underlying chain approaches the target.
 
 A run has $R$ replicates. Each is a {term}`pair` of chains with random numbers of its own, so
 the replicates are independent, and each returns an estimate $H_r$ of the expectation
-$\pi(h)$ whose expected value is exactly $\pi(h)$
-([The telescoping correction](telescoping-correction.md)). The estimate of the run is
+$\pi(h)$. Its expected value is exactly $\pi(h)$
+([The telescoping correction](telescoping-correction.md)) when the chain converges and the
+meeting time has a light enough tail for $h$
+([Theory](../theory.md#guarantees-and-their-limits)). The estimate of the run is
 their mean $\bar H$, and its error bar is that of a mean of independent values. With
 $\hat\sigma$ the standard deviation of the $R$ estimates, the interval at level
 $1 - \alpha$ is
@@ -30,6 +32,11 @@ The states within each replicate are correlated. Their joint variation contribut
 to the variation of $H_r$ across replicates, which $\hat\sigma$ estimates directly.
 The [telescoping correction](telescoping-correction.md) addresses initialization
 bias under the method's assumptions.
+
+The interval comes from the central limit theorem, so $R$ has to be large enough for the
+rare, large replicates to occur. When the estimate is carried by 2% of the replicates, all
+with one value, the nominal 95% interval covers in 87% of runs at $R = 100$ and in 95% at
+$R = 1000$, by the binomial distribution of their number.
 
 The error bar needs estimates with finite variance. Heavy-tailed meeting times or a
 single unusually influential replicate can make it unreliable. The
@@ -128,15 +135,17 @@ Quote:
   ([Meeting times and distance to stationarity](meeting-times.md#the-bound));
 - each warning that the run emitted, and what was done about it;
 - that $R$ was fixed before any result was seen. If the run was extended until the error
-  bar was small enough, say so: the estimates are then consistent and their large-$R$
-  intervals valid, but they are not exactly unbiased
+  bar was small enough, say so: the estimates are then consistent and not exactly unbiased,
+  and their intervals are valid in the limit of many replicates. If it was extended until
+  the estimate or its interval met a condition, the intervals are not valid
   ([Theory](../theory.md#guarantees-and-their-limits)).
 
 The summary of a result prints the estimates of the coordinates' means, $R$, the
 settings, the kernel, the meeting times and the warnings
 ([The summary](../reference/result-fields.md#the-summary)); `result.diagnostics()`
 holds the bound at $k$ as `tv_bound_at_k`, `result.kernel` every parameter of the
-kernel, and `result.seed` the seed that reproduces the run. The settings change the cost and the variance of the
-estimates, never their expected value, so they are reported to let others judge the
-efficiency of the run and repeat it, not to support a claim that the burn-in was long
-enough.
+kernel, and `result.seed` the seed that reproduces the run. Under the conditions of
+[Theory](../theory.md#guarantees-and-their-limits), $k$, $m$, the lag and `thin` change the
+cost and the variance of the estimates and leave their expected value unchanged. They are
+reported to let others judge the efficiency of the run and repeat it, not to support a
+claim that the burn-in was long enough.

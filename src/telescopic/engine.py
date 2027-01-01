@@ -138,8 +138,8 @@ class Replicates:
         The indices the run was asked for, sorted: ``index`` lacks those of replicates
         that an interrupted run never started, or that an error stopped.
     abandoned : ndarray of int
-        The replicates in progress when an error stopped the run, sorted; nothing of them
-        is recorded.
+        The replicates in progress when an error stopped the run, sorted, and those that may
+        have been, in the chunks that a pool lost; nothing of them is recorded.
     n_log_prob, n_grad : int
         Evaluations of the log-density and its gradient.
     n_grad_zeroed : int

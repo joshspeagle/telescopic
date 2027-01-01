@@ -16,7 +16,7 @@ import numpy as np
 import numpy.typing as npt
 
 from telescopic import diagnostics, engine
-from telescopic._target_check import TargetCheck
+from telescopic._target_check import TargetCheck, compare
 from telescopic._types import (
     FloatArray,
     coordinates,
@@ -186,9 +186,11 @@ class Result:
         Whether a requested replicate never ran, so that the estimates are consistent
         but not exactly unbiased until it does.
     abandoned : ndarray of int
-        The replicates that an error stopped while they ran and that have not run since.
-        They tend to be those with long meeting times, so while there are any the
-        estimates leave out a selection of the replicates.
+        The replicates that stopped while they ran, or may have, and that have not run
+        since: those in progress when an error came, those of the chunks that a pool lost,
+        and, in a loaded checkpoint, those that a run there requested. They tend to be
+        those with long meeting times, so while there are any the estimates may leave out a
+        selection of the replicates.
     """
 
     def __init__(
@@ -593,6 +595,8 @@ class Result:
         Returns
         -------
         bound, standard_error : ndarray, shape of ``t``
+            Both 0 past the largest meeting time, where the pairs exclude only a probability
+            of meeting later above about :math:`3/R`, at 95% confidence.
         """
         average, error = self._tv_average(t)
         bound: FloatArray = np.minimum(1.0, average)
@@ -788,9 +792,12 @@ class Result:
         """Join with runs of the same seed and configuration and disjoint replicates.
 
         :func:`telescopic.engine.merge` checks the seeds, the settings, the
-        dimensions and the replicates, and joins every result at once. That the runs share
-        the target, the kernel and the initial distribution is the caller's to ensure:
-        their descriptions omit parameters. The merged result takes this result's names,
+        dimensions and the replicates, and joins every result at once. Log-densities that
+        differ by more than a constant raise as in :meth:`CoupledSampler.resume
+        <telescopic.CoupledSampler.resume>`, where the results hold their values at the
+        same points, as those of samplers with one start do. That the runs share the
+        target otherwise, the kernel and the initial distribution is the caller's to
+        ensure: their descriptions omit parameters. The merged result takes this result's names,
         and its kernel, initial distribution, tuning report, pilot meeting times and
         target, from which the control variates of :meth:`estimate` take gradients, each
         from the first of ``others`` that has one where this result has none. It keeps
@@ -824,8 +831,25 @@ class Result:
         def first(name: str) -> Any:
             return next((value for r in results if (value := getattr(r, name)) is not None), None)
 
+        joined = engine.merge([result._replicates for result in results])
+        check = first("_check")
+        if check is not None and len(check.points):
+            # The values are of the same points where the runs share the seed and the start.
+            same = [
+                each._check
+                for each in results
+                if each._check is not None and np.array_equal(each._check.points, check.points)
+            ]
+            # The largest rounding that is known, so that the order does not matter.
+            check = check._replace(
+                rounding=max((c.rounding for c in same if c.rounding is not None), default=None)
+            )
+            for mine in same:
+                changed = compare(mine.log_prob, check, "another of the results")
+                if changed:
+                    raise ValueError(changed)
         merged = type(self)(
-            engine.merge([result._replicates for result in results]),
+            joined,
             names=self.names,
             kernel=first("kernel"),
             initial=first("initial"),
@@ -836,7 +860,7 @@ class Result:
         # start stays listed when any part's pilot would have chosen at least that k.
         rules = [result._k_rule for result in results if result._k_rule is not None]
         merged._k_rule = max(rules, default=None)
-        merged._target, merged._check = first("_target"), first("_check")
+        merged._target, merged._check = first("_target"), check
         return merged
 
     # Spec R-OUT-1.
@@ -863,7 +887,9 @@ class Result:
         A directory is read as the checkpoint of
         :meth:`CoupledSampler.run <telescopic.CoupledSampler.run>`: the result of every
         replicate its files hold, with the plan's tuning report and pilot, interrupted
-        while an index that a run there requested has not finished.
+        while an index that a run there requested has not finished. Its files do not show
+        whether such an index was in progress when its process stopped, so it counts as
+        ``abandoned``, which warns.
 
         Parameters
         ----------
@@ -1298,9 +1324,9 @@ class Summary:
         ]
         if footer["abandoned"]:
             lines.append(
-                f"an error abandoned {footer['abandoned']} replicates in progress: the "
-                "estimates leave out replicates selected for long meeting times; run the "
-                "missing replicates"
+                f"{footer['abandoned']} replicates stopped, or may have stopped, while they "
+                "ran: the estimates may leave out replicates selected for long meeting times; "
+                "run the missing replicates"
             )
         elif footer["interrupted"]:
             lines.append(

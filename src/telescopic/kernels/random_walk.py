@@ -33,8 +33,10 @@ class RandomWalk(MetropolisHastings):
         leaves the kernel untuned: :meth:`~telescopic.kernels.Kernel.tune` sets it to the covariance of adaptive
         Metropolis pilot chains.
     scale : float, optional
-        Scale :math:`\lambda`; defaults to :math:`2.38/\sqrt d`, the optimal scale for a
-        Gaussian target whose covariance is ``cov`` (Roberts, Gelman & Gilks 1997).
+        Scale :math:`\lambda`; defaults to :math:`2.38/\sqrt d`, the scale at which a
+        stationary chain mixes fastest on a Gaussian target whose covariance is ``cov``,
+        as :math:`d` grows (Roberts, Gelman & Gilks 1997). It is used here because large
+        accepted steps also bring the chains of a pair together.
     coupling : {"reflection", "maximal"}, Reflection or Maximal
         ``"reflection"``, or :class:`~telescopic.couplings.Reflection`, couples the
         proposals by the reflection-maximal coupling and uses one uniform for both

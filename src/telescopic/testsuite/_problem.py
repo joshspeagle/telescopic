@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import numpy.typing as npt
+from scipy.special import stdtrit
 
 from telescopic._types import Distribution, FloatArray
 from telescopic.initial import Normal, Uniform
@@ -21,13 +22,26 @@ if TYPE_CHECKING:
 
 # The kinds of expectations, in the order in which a problem lists them.
 KINDS = ("means", "second moments", "probabilities")
-# A run is wrong when a mean is this many combined standard errors from its reference.
+# A run is wrong when a mean is this many combined standard errors from its reference, or
+# more where it has many means (wrong_limit).
 WRONG = 4.0
+# The most a run of right estimates is wrong with probability, whatever its number of means.
+FAMILY = 0.003
 # Rows whose functions are computed at once, which bounds the memory they take.
 BLOCK = 10_000
 # An exact value is known to this fraction of its function's standard deviation: quadrature
 # and rounding move it by less. Control variates can leave a run an error of 1e-16.
 EXACT = 1e-6
+
+
+def wrong_limit(n_means: int) -> float:
+    # With n right means, each off by Student's t on the 99 degrees of freedom of 100
+    # replicates, P(any |t| > c) <= n P(|t| > c), which is FAMILY at the quantile
+    # 1 - FAMILY / (2 n). That passes 4 at 25 means: P(|t| > 4) = 1.2e-4. A set of 20 runs
+    # fails with two wrong ones, so with an exact reference a right sampler fails it with
+    # probability at most 190 FAMILY^2 = 0.0017, where a fixed limit of 4 gives 0.7 at 1,000
+    # independent means.
+    return max(WRONG, float(stdtrit(99, 1 - FAMILY / (2 * max(n_means, 1)))))
 
 
 @dataclass(frozen=True, eq=False)
@@ -104,13 +118,17 @@ class Comparison:
     def ok(self) -> bool:
         """Whether every mean is finite and within 4 combined standard errors of its reference.
 
+        With more than 24 means the limit is the quantile of Student's t, with the 99
+        degrees of freedom of 100 replicates, that a run of right estimates exceeds
+        somewhere with probability at most 0.003: 4.6 at 200 means and 5.0 at 1,000.
+
         Returns
         -------
         bool
         """
         means = np.array(self.kinds) == "means"
         finite = np.isfinite(self.value) & np.isfinite(self.standard_error)
-        return bool((finite & (np.abs(self.z) <= WRONG))[means].all())
+        return bool((finite & (np.abs(self.z) <= wrong_limit(means.sum())))[means].all())
 
     def __str__(self) -> str:
         width = max(map(len, [*self.names, *KINDS]))

@@ -141,6 +141,22 @@ so telescopic also counts those, and the wall time.
     $\mathbb E[h(X_t)]$ follows from these conditions. Douc et al. (2022, Thm. 17) prove
     both statements, and also ask that $P$ is $\pi$-irreducible.
 
+  <!-- check against proofs/Telescopic/Convergence -->
+
+  A start wider than the target, which
+  [the guide recommends](guide/initial-distribution.md#choosing-one), does not meet
+  $d\pi_0/d\pi \le M$. For $\pi = \mathcal N(0, 1)$ and $\pi_0 = \mathcal N(0, 10^2)$ the
+  ratio grows as $e^{0.495 x^2}$. The first set covers such a start. For the random walk,
+  MALA, `TamedMALA` and `HMC`, convergence needs no assumption beyond a density that is
+  finite with a finite integral: from every start, the law of $X_t$ converges to $\pi$ in
+  total variation and the pairs meet with probability 1. The same holds for the
+  independence kernel from every start with a density relative to $\pi$, when the proposal
+  has a positive density wherever $\pi$ does. What remains to assume is the tail of the
+  meeting time and the moments of $h$ along the chain, with which
+  $\mathbb E[h(X_t)] \to \pi(h)$ follows. A Gibbs sampler or a kernel of your own needs its
+  own argument that it reaches the whole target
+  ([The rules](guide/custom-kernels.md#the-rules)).
+
   The thresholds of the first set are the lowest possible. At $p/(p-1)$ or below, some
   chains meet its other conditions and their estimates have no finite mean. At $2p/(p-2)$ or
   below, some meet them and their estimates have an infinite second moment. The
@@ -154,6 +170,24 @@ so telescopic also counts those, and the wall time.
   tail. When a chain in its stationary law seldom crosses between two regions, and a start with a
   bounded density with respect to $\pi$ gives mass to both, some pairs stay apart for long under
   every coupling.
+
+  A target density $f$ with a pole, such as a Gamma density of shape below 1 at 0, is
+  another case without a geometric tail. Let $q_{\max}$ be the largest value of the
+  proposal density of the random walk, MALA or `TamedMALA`. An accepted move from $x$ to
+  $y$ has a density of at most $q_{\max} f(y)/f(x)$, so a chain leaves $x$ with probability
+  at most $q_{\max}\int f/f(x)$. While the first chain stays at a point, the second lands
+  on that point with probability 0, so under every coupling
+
+  $$\mathbb P(\tau > n + L) \ge
+  \mathbb E\Big[\Big(1 - \frac{q_{\max}\int f}{f(X_L)}\Big)_+^{\,n}\Big],$$
+
+  which no geometric rate bounds when $f(X_L)$ exceeds every value with positive
+  probability. For two chains started from a Gamma density of shape $a < 1$, the right
+  side falls as $n^{-a/(1-a)}$, so $\mathbb E[\tau]$ is infinite for $a \le 1/2$. The
+  repository proves the bound by the probability that the first chain stays
+  (`IsReplicate.lintegral_stay_pow_le`).
+  [What makes meeting times heavy-tailed](guide/kernels.md#what-makes-meeting-times-heavy-tailed)
+  lists the cases of each kernel with their remedies.
 
   A fast meeting does not show convergence. A kernel that cannot leave the region where
   it starts, such as a Gibbs sampler on two squares that share no coordinate value, meets
@@ -174,12 +208,17 @@ so telescopic also counts those, and the wall time.
   quantile, which covers less than its level. That the cost of each replicate is random
   does not change this.
 - **Fixed $R$:** unbiasedness holds for a number of replicates fixed before any result is
-  seen. Choosing $R$ after looking at results, for example extending a run until the
-  error bar is small, is optional stopping: the mean stays consistent and the large-$R$
-  intervals stay valid, but exact unbiasedness is lost.
+  seen. Choosing $R$ after looking at results is optional stopping: the mean stays
+  consistent, but exact unbiasedness is lost. The intervals stay valid only for a rule that
+  reads the error bar alone, such as extending a run until it is small, and only in the
+  limit of many replicates. At a practical $R$ such a run can stop because no rare, large
+  replicate has been drawn yet, and its interval then covers less than its level. A rule
+  that reads the estimate breaks the intervals: a run extended until its 95% interval
+  excludes some value excludes the true one far more often than in 5% of runs.
 - **Kernels chosen before the run:** the kernel can depend on anything computed before
   the first replicate from random numbers of its own, such as tuned step sizes, a
-  proposal built from modes, or a warp. Write $\theta$ for these choices and $P_\theta$
+  proposal built from modes, a warp, or the $k$, $m$ and $L$ of a pilot.
+  Write $\theta$ for these choices and $P_\theta$
   for the kernel they give. Given $\theta$, the replicates are independent runs of one
   coupled kernel, so if $P_\theta$ leaves $\pi$ invariant, its coupling preserves both
   marginals and keeps the pair together after meeting, and the conditions above hold
@@ -193,7 +232,9 @@ so telescopic also counts those, and the wall time.
   because $T$ carries $\tilde\pi$ to $\pi$; a coupling of $\tilde P$ that preserves its
   marginals preserves them in $x$, and chains equal in $u$ are equal in $x$. A choice
   that depends on the replicates themselves, such as a proposal refitted to the chains
-  as they run, can break both the unbiasedness and the error bars.
+  as they run, can break both the unbiasedness and the error bars. So can a larger $k$
+  chosen after a run and used with the same `rng`, which repeats the replicates that it was
+  chosen from.
 - **Total-variation bounds:** meeting times give upper bounds on
   $d_{TV}(\pi_t, \pi)$ (see below).
 

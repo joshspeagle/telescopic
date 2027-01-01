@@ -859,8 +859,8 @@ class _Optima(NamedTuple):
             shares = np.exp(log_masses - logsumexp(log_masses))
             warn(
                 f"find_modes found {len(order)} modes and drops {len(order) - max_modes}, with "
-                f"{shares[order[max_modes:]].sum():.3g} of the Laplace mass; raise max_modes "
-                "to keep them",
+                f"{shares[order[max_modes:]].sum():.3g} of the Laplace mass, which can be far too "
+                "low for a skewed or heavy-tailed mode; raise max_modes to keep them",
                 ConvergenceWarning,
             )
         keep = order[:max_modes]
@@ -1084,7 +1084,9 @@ def scan_step_size(
         Number of coupled steps per pair and candidate, at least 1.
     target_acceptance : float
         The acceptance rate :math:`\alpha^*` scored best, in ``(0, 1)``. The default suits
-        MALA (Roberts & Rosenthal 1998); 0.234 suits random-walk Metropolis.
+        MALA (Roberts & Rosenthal 1998), and 0.234 random-walk Metropolis (Roberts, Gelman
+        & Gilks 1997): each is optimal for the mixing of a stationary chain on a product
+        target as :math:`d` grows, and no result says that pairs meet soonest there.
 
     Returns
     -------

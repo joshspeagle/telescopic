@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import replace
+from functools import partial
 from typing import Any, cast
 
 import numpy as np
 import numpy.typing as npt
+from scipy.special import logsumexp
 
 from telescopic._random import (
     TUNING,
@@ -15,7 +18,7 @@ from telescopic._random import (
     replicate_generator,
     root_seed,
 )
-from telescopic._strategies import BLOCK_STREAM, _Choice
+from telescopic._strategies import BLOCK_STREAM, MASS_STREAM, _Choice
 from telescopic._types import Distribution, FloatArray, Seed, flag, integer
 from telescopic.initial import as_initial
 from telescopic.kernels import (
@@ -23,7 +26,7 @@ from telescopic.kernels import (
     RandomWalk,
     State,
 )
-from telescopic.kernels.independence import _locations
+from telescopic.kernels.independence import MultivariateT, _locations
 from telescopic.target import Target
 from telescopic.tuning import (
     SEPARATION,
@@ -34,20 +37,25 @@ from telescopic.tuning import (
     _mode_starts,
     laplace_covariance,
 )
-from telescopic.warnings import InputWarning, warn
+from telescopic.warnings import ConvergenceWarning, InputWarning, warn
 from telescopic.warps import (
     _detect_gaussian_block,
     detect_exponential_warp,
     detect_polynomial_shear,
 )
+from telescopic.warps.pullback import _PullbackTarget
 
 __all__ = ["Auto"]
 
 # The constants below are those of the planner of pull request #220 by biprateep,
 # except where pull request #247 records a change.
-# A mode the search found is dropped when its Laplace mass is below e^-10 times the
-# largest; a supplied mode is always kept.
-MASS_DROP = 10.0
+# A mode the search found is left out, with a note, where its Laplace mass is below e^-(10 + d)
+# times the largest. That mass falls short of the mass of a mode with Student-t tails of at
+# least 1 degree of freedom, or with coordinates of a log-gamma density of shape 0.1, by about
+# half a nat per dimension. It is far too large for a mode of little curvature, so the largest
+# is that of the smaller of it and the mean importance weight of MASS_DRAWS draws.
+SMALL_MASS = 10.0
+MASS_DRAWS = 500
 # A mode found where the variance of the draws exceeds 1e7 times the Laplace variance
 # along a direction, each coordinate scaled by the draws' standard deviation, is a
 # funnel's neck where the probes find a funnel (#220's singular-neck test). One whose
@@ -201,7 +209,10 @@ class Auto(Kernel):
         support, kept in addition to those the search finds. They need the gradient.
         With ``lower`` or ``upper`` they are given in the target's coordinates.
     max_modes : int
-        The most modes the search keeps, at least 1; the modes given are kept besides.
+        The most modes the search keeps, at least 1; the modes given are kept besides. Those
+        beyond it, of the smallest Laplace mass, are left out with a warning and a note of
+        where they are. So are, without the warning, those with a Laplace mass below
+        :math:`e^{-(10 + d)}` of the largest, at a cost of 500 log-density evaluations per mode.
     detect_warps : bool
         Whether to look for a Gaussian block, an exponential, a Laplace block or a shear
         warp. The first three are looked for only when no modes are given. With ``lower``
@@ -434,6 +445,12 @@ class Auto(Kernel):
             optima = _climb_from(target, _mode_starts(dist, choice.plan_root))
             choice.ends = np.array([*optima.modes, *optima.rejected])
             found, found_covs = optima.kept(self.max_modes)
+            beyond = [x for x in optima.modes if not (found == x).all(axis=1).any()]
+            if beyond:  # kept has warned of them
+                notes.append(
+                    f"left out {_describe_modes(target, np.array(beyond))}, beyond max_modes = "
+                    f"{self.max_modes}"
+                )
         except ValueError as error:
             if not given:
                 reason = f"found no mode ({error})"
@@ -484,9 +501,34 @@ class Auto(Kernel):
                 covs.append(cov)
         mode_array, cov_array = np.asarray(modes), np.asarray(covs)
         log_mass = target.log_prob(mode_array) + 0.5 * np.linalg.slogdet(cov_array)[1]
-        keep = (np.arange(len(modes)) < given) | (log_mass >= log_mass.max() - MASS_DROP)
-        order = np.argsort(-np.where(keep, log_mass, -np.inf), kind="stable")[: keep.sum()]
-        n_found = int(keep[given:].sum())
+        keep = log_mass >= log_mass.max() - SMALL_MASS - d
+        keep[:given] = True
+        if not keep.all():
+            generator = replicate_generator(choice.plan_root, TUNING, MASS_STREAM)
+            measured = np.array(
+                [
+                    _measured_mass(target, x, cov, generator)
+                    for x, cov in zip(mode_array, cov_array, strict=True)
+                ]
+            )
+            keep |= log_mass >= np.minimum(log_mass, measured).max() - SMALL_MASS - d
+            too_wide = measured < log_mass - SMALL_MASS - d
+            if too_wide.any():
+                warn(
+                    "the Gaussian fitted to the curvature is far wider than the density around "
+                    f"{_describe_modes(target, mode_array[too_wide])}, so the chains may never "
+                    "go there and the estimates may miss its mass; give a kernel and an initial "
+                    "distribution that cover it",
+                    ConvergenceWarning,
+                )
+        if not keep.all():
+            notes.append(
+                f"left out {_describe_modes(target, mode_array[~keep])}, with a Laplace mass below "
+                f"e^-{SMALL_MASS + d:g} of the largest; Auto(modes=...) keeps the modes given"
+            )
+        mode_array, cov_array, log_mass = mode_array[keep], cov_array[keep], log_mass[keep]
+        order = np.argsort(-log_mass, kind="stable")
+        n_found = len(mode_array) - given
         given_text = f"{given} given and " if given else ""
         notes.append(
             f"{given + n_found} mode{'' if given + n_found == 1 else 's'}: {given_text}"
@@ -508,6 +550,29 @@ class Auto(Kernel):
     def __repr__(self) -> str:
         modes = None if self.modes is None else self.modes.tolist()
         return f"Auto(modes={modes}, max_modes={self.max_modes}, detect_warps={self.detect_warps})"
+
+
+def _measured_mass(
+    target: Target, mode: FloatArray, cov: FloatArray, generator: np.random.Generator
+) -> float:
+    # The log of the mass around a mode, on the scale of the Laplace masses, from the mean
+    # importance weight of draws of a Student-t there.
+    proposal = MultivariateT(mode, cov)
+    x = np.array([proposal.rvs(random_state=generator) for _ in range(MASS_DRAWS)])
+    log_weights = target.log_prob(x) - proposal.log_density(x)
+    offset = math.log(MASS_DRAWS) + 0.5 * len(mode) * math.log(2 * math.pi)
+    return float(logsumexp(log_weights)) - offset
+
+
+def _describe_modes(target: Target, modes: FloatArray) -> str:
+    # In the coordinates of the user's target, where bounds have the kernel run on another scale.
+    if isinstance(target, _PullbackTarget):
+        modes = target._warp.u_to_x(modes)
+    shown = partial(
+        np.array2string, max_line_width=np.inf, precision=4, suppress_small=True, threshold=6
+    )
+    where = ", ".join(map(shown, modes))
+    return f"{len(modes)} found mode{'' if len(modes) == 1 else 's'} at {where}"
 
 
 def _starts(target: Target, dist: Distribution, plan_root: Any) -> FloatArray:

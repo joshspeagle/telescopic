@@ -37,7 +37,9 @@ print(comparison)
 ```
 
 `z` is the difference in combined standard errors, and `comparison.ok` says whether every
-mean is within 4 of them.
+mean is within 4 of them. With more than 24 means the limit is higher, 4.6 at 200 and 5.0 at
+1,000, so that a run of right estimates exceeds it with probability at most 0.003 whatever
+their number.
 
 ## Test another sampler
 
@@ -68,7 +70,8 @@ print(report.table())
 With all 20 seeds, a problem holds from a start when four rules are met:
 
 1. At least 18 of the 20 runs finish within the problem's budget of evaluations.
-2. At most one run has a mean more than 4 standard errors from its reference.
+2. At most one run has a mean more than 4 standard errors from its reference, or more than
+   the higher limit that `comparison.ok` takes with over 24 means.
 3. The average of the runs agrees with the reference.
 4. The 95% intervals cover the reference, and the average of the other runs, in at least
    90% of cases or within 3 standard errors of 95%.

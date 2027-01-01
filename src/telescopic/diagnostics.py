@@ -238,7 +238,10 @@ def hill(values: npt.ArrayLike, n_tail: int) -> float:
               \log\frac{x_{(n-i+1)}}{x_{(n-k)}}\Big]^{-1}
 
     from the :math:`k` = ``n_tail`` largest of :math:`n` values. A tail
-    :math:`P(X > x) \propto x^{-\alpha}` has finite moments below :math:`\alpha` only.
+    :math:`P(X > x) \propto x^{-\alpha}` has finite moments below :math:`\alpha` only. The
+    estimate converges to :math:`\alpha` for such a tail when :math:`k` grows and
+    :math:`k/n` falls to 0. At :math:`k = n/10` an exponential tail, which has no index,
+    reads about 3.1, and a mixture of two scales can read below 2.
     Where ties make the smallest value the threshold :math:`x_{(n-k)}`, as when most
     meeting times take their smallest possible value, the estimate is undefined: above such
     ties it reads a light tail as a heavy one. With ``n_tail`` :math:`= \lfloor n/10
@@ -277,6 +280,9 @@ def hill(values: npt.ArrayLike, n_tail: int) -> float:
 
 def variance_share(values: npt.ArrayLike) -> FloatArray:
     """The largest share of one replicate in the sample variance of each column.
+
+    It falls to 0 as :math:`R` grows for values of finite variance. A small share does not
+    show light tails: a rare large value that was not drawn leaves none.
 
     Parameters
     ----------
@@ -435,7 +441,7 @@ def issues(result: Result) -> list[Issue]:
                 "late",
                 f"{values['late_fraction']:.0%} of the pairs were still unmet at k + lag, "
                 "so k may be too small: the bias correction is large and the variance high; run "
-                "a new sampler with a larger k",
+                "a new sampler with a larger k and another rng",
             )
         )
     # A squared deviation above both the sum of the others' and 160 times their mean; the

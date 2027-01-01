@@ -53,7 +53,8 @@ that an interrupted run never started
 ([Merging runs](../guide/save-load-merge.md#merging-runs)). A run with `checkpoint`
 writes its replicates to a directory as they finish, and the same call completes it after
 its process was killed ([Checkpoints](../guide/save-load-merge.md#checkpoints)). Extending a run until its
-error bar is small enough leaves the estimates consistent, not exactly unbiased
+error bar is small enough leaves the estimates consistent, not exactly unbiased, and
+extending it until an interval excludes some value makes the intervals invalid
 ([Theory](../theory.md#guarantees-and-their-limits)).
 
 ### My run uses too much memory. What can I store less of?

@@ -27,8 +27,11 @@ so far, and a new sampler continues a returned or loaded result with `resume`
 ([Continuing a run](#continuing-a-run)). {meth}`telescopic.Result.merge` joins runs made
 apart, such as runs of {func}`telescopic.engine.run` on separate ranges of replicate
 indices, on one machine or several. The runs must have the same root seed, settings and dimension, and no replicate
-index in common, which `merge` checks. They must also share the target, the kernel and the
-initial distribution, which it does not check. Here the replicates 1000 to 1199 extend the
+index in common, which `merge` checks. It also raises where the log-densities that two
+results recorded at the same points differ by more than a constant, as `resume` does
+([Continuing a run](#continuing-a-run)); results of {func}`telescopic.engine.run` record none.
+The runs must share the kernel and the initial distribution too, which it does not check.
+Here the replicates 1000 to 1199 extend the
 run of [Estimate posterior summaries](estimates.md), 1000 replicates of
 {func}`telescopic.examples.gaussian` in two dimensions:
 
@@ -122,9 +125,14 @@ sampler.run(200).n_replicates
 sampler, which must give the result's seed. It checks the log-density too. Before its first
 replicate, a run evaluates the log-density at 8 draws of its initial distribution, and the
 result keeps the points and the values. `resume` evaluates the sampler's log-density at the
-same points and raises `ValueError` where the two differ by more than a constant. The
-tolerance is $10^{-6}$ of the values' size, or $10^{-3}$ for float32 values, so a smaller
-change of the model goes unnoticed:
+same points and raises `ValueError` where the two differ by more than a constant. In a large
+log-density, rounding can differ by more than a change of the model that matters, as on
+another machine. The two may therefore differ by $10^{-6}$ of their size, $10^{-3}$ in float32,
+or by 10 times the rounding that the run measured at 12 points on a short line, where that is
+more. `resume` warns with the size of a difference that it lets pass above 0.01 nats, since a
+change of the model of that size cannot be told from rounding. One of less than 0.01 nats
+goes unnoticed, and so does one that acts away from these points. Here a target moved by half
+a standard deviation raises:
 
 ```{code-cell} python
 def edited(x):
@@ -203,12 +211,14 @@ completed.n_replicates, len(completed.abandoned), completed.interrupted
 
 # The claims of the next paragraph.
 assert len(kept.abandoned) and kept.interrupted
-assert "an error abandoned" in repr(kept.summary())
+assert "stopped, or may have stopped" in " ".join(repr(kept.summary()).split())
 assert not len(completed.abandoned) and completed.n_replicates == 1000
 ```
 
 The replicates in progress when the error came are listed in the result's `abandoned`,
-and nothing of them is kept. They are the ones with the longest meeting times, since
+and nothing of them is kept. When a pool breaks, or its `map` raises, `abandoned` lists every
+replicate of the chunks that were lost, since any of them may have been running.
+They are the ones with the longest meeting times, since
 the others had finished, so leaving them out biases the estimates more than an
 interruption does; the summary says so until they have run. An error that recurs at a
 replicate recurs there when it runs again. An error in tuning or in the
@@ -258,7 +268,12 @@ assert np.array_equal(rerun.mean().value, first.mean().value)
 each `part-<first>-<last>.npz` a set of finished replicates, which
 {meth}`telescopic.Result.load` also reads alone; `Result.load` of the directory returns
 the result of every replicate it holds, `interrupted` until every requested replicate
-has finished. A {class}`~telescopic.CoupledSampler` takes the same argument on
+has finished. The requested ones that have not are listed in `abandoned`, with a warning: a
+killed process leaves out the replicates that it was running, which tend to be those with
+long meeting times, and leaving them out biases the estimates. The files do not tell a killed
+process from one that a Ctrl-C stopped, which finished the replicates that it was running, so
+the warning comes after both.
+A {class}`~telescopic.CoupledSampler` takes the same argument on
 `run(n, checkpoint=directory)`. The new sampler checks the plan as `resume` checks a
 result ([Continuing a run](#continuing-a-run)): an untuned kernel is tuned again from
 the plan's seed, with a warning if its tuning differs, and settings, an `rng` or a
@@ -327,7 +342,9 @@ sbatch --dependency=afterany:$tasks --wrap "python merge.py"
 A task that was killed, or requeued, runs the same call again and completes its range
 from its own files. Until every planned replicate has finished, the merged result is
 `interrupted`, even when a task never started, since the plan holds the 100,000 indices
-planned. Every task tunes an untuned kernel again from the plan's seed, which takes a
+planned. The load warns when a task that started has replicates missing, since these may be
+selected for long meeting times. Every task tunes an untuned kernel again from the plan's
+seed, which takes a
 small part of a task and gives the plan's kernel on machines with the same type of CPU,
 BLAS and library versions; on others it can differ by rounding, which the task warns
 about, and `Result.load` warns again for the parts it concerns, as it does for parts
