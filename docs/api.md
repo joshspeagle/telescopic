@@ -112,9 +112,7 @@ and, for `telescopic.plotting`, its three colors, and a table of its classes.
    :nosignatures:
 
    telescopic.diagnostics
-   ~telescopic.diagnostics.GradientCheck
    ~telescopic.diagnostics.Issue
-   ~telescopic.diagnostics.LineCheck
    telescopic.plotting
    telescopic.testing
    ~telescopic.testing.CouplingReport

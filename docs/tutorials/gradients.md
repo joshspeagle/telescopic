@@ -173,47 +173,38 @@ the step size must be given and checked against pilot meeting times
 
 ## A gradient that is not the derivative
 
-A sampler built with `grad` and a gradient kernel first compares `grad` with differences
-of `log_prob` at 8 draws of the initial distribution, before tuning
+telescopic trusts the gradient that it is given
 ([Checking the gradient](../guide/log-density.md#checking-the-gradient)). A gradient that
-leaves out the prior's term, $-\beta/25$, is no longer the derivative of `log_prob`, and
-the sampler says so as it is built:
+leaves out the prior's term, $-\beta/25$, is no longer the derivative of `log_prob`.
+Differences of the log-density at a few points show it before a run is made:
 
 ```{code-cell} python
-:tags: [wrap-output]
-
-import warnings
+from scipy.optimize import approx_fprime
 
 
 def grad_without_prior(beta, X, y):
     return (y - special.expit(beta @ X.T)) @ X
 
 
-with warnings.catch_warnings(record=True) as caught:
-    warnings.simplefilter("always")
-    sampler = telescopic.CoupledSampler(
-        log_prob,
-        init,
-        args=(X, y),
-        grad=grad_without_prior,
-        vectorize=True,
-        kernel="mala",
-        rng=4,
-    )
-print(caught[0].message)
+def value(beta):
+    return log_prob(beta[None], X, y)[0]
+
+
+points = np.random.default_rng(4).normal(size=(3, X.shape[1]))
+differences = np.array([approx_fprime(point, value, 1e-6) for point in points])
+print("grad:         ", np.abs(grad(points, X, y) - differences).max())
+print("without prior:", np.abs(grad_without_prior(points, X, y) - differences).max())
 ```
 
 ```{code-cell} python
 :tags: [remove-cell]
 
 # The claim of the next paragraph.
-assert [w.category for w in caught] == [telescopic.InputWarning]
+assert np.abs(grad(points, X, y) - differences).max() < 1e-4
+assert np.abs(grad_without_prior(points, X, y) - differences).max() > 1e-2
 ```
 
-The warning is an `InputWarning`, and nothing else has run yet. It says that the gradient is
-not the one of this log-density. The chains of MALA and HMC keep the right target with any
-gradient, but they can be slow. The control variates of the estimates would be biased, so a
-run long enough for them checks the gradient again first, and its estimates are plain where
-that check fails ([Checking the gradient](../guide/log-density.md#checking-the-gradient)). A
-gradient that is approximate on purpose warns too, and `check_grad=False` turns
-both checks off.
+The gap of the first is rounding, and that of the second is the missing term. The chains of MALA and
+HMC keep the right target with any gradient, but they can be slow. The control variates of the
+estimates do not. They give a wrong mean with a small error bar, and may not warn. Make this
+comparison for every gradient that you write by hand.

@@ -1309,9 +1309,10 @@ def test_auto_looks_for_a_block_in_the_bulk_where_the_pilots_pairs_do_not_meet(
 
 
 def _quietly(run):
-    # A rare proposal lies so far out in the left tail of a log scale, below -355, that the
-    # gradient of Scales overflows.
+    # A few replicates in the long left tail of a log scale can hold much of a variance. A rare
+    # proposal lies so far out in that tail, below -355, that the gradient of Scales overflows.
     with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", "replicate .* holds", ConvergenceWarning)
         warnings.filterwarnings("ignore", "gradients that were not finite", InputWarning)
         return run()
 

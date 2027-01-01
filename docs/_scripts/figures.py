@@ -1338,7 +1338,7 @@ HOLDS = (
         (
             "`k`, `m`, `lag`, `thin`, `max_iter`, `keep`",
             "`seed`, `kernel`, `initial`, `tuning`, `pilot`",
-            "`names`, `ndim`, `line_check`",
+            "`names`, `ndim`",
         ),
         (),
     ),

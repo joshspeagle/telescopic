@@ -23,7 +23,7 @@ where $t_{R-1,\,1-\alpha/2}$ is the quantile of Student's t with $R - 1$ degrees
 freedom, for an estimate from all $R$ replicates, and $\hat\sigma/\sqrt R$ is the standard error
 ([Expectations](../guide/estimates.md#expectations)). The interval is valid as $R$ grows
 when the estimates have a finite variance, and exact at every $R$ when they are normal
-([Theory](../theory.md#guarantees-and-their-limits)). With a gradient that passed its check and
+([Theory](../theory.md#guarantees-and-their-limits)). With a gradient and
 enough replicates, the estimates take control variates by default; their replicates are
 then adjusted by weights fitted on the others, and the error bar is the jackknife's
 ([The error bar](control-variates.md#the-error-bar)).

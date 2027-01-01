@@ -170,9 +170,8 @@ keeps the estimate unbiased, and the interval uses the {term}`jackknife` standar
 which includes the error of fitting the weights
 ([Control variates that keep the estimate unbiased](../concepts/control-variates.md)).
 `control_variates=False` gives the plain estimate. The run above passed no gradient, so
-its estimates are plain. A run that passes `grad` and holds at least $\max(10d, 40)$ replicates
-checks it along 16 lines beforehand, and takes the control variates where it finds no jump of
-the density and no error of the gradient:
+its estimates are plain. A run with a gradient and at least $\max(10d, 40)$ replicates takes the
+control variates:
 
 ```{code-cell} python
 with_grad = telescopic.sample(
@@ -196,13 +195,13 @@ On this Gaussian the standard errors of $\mathbb E[x_i^2]$ fall by more than 30%
 the mean, a linear combination of the Stein terms, is exact up to rounding. The estimate
 comes from the same replicates, and its `replicates` hold the adjusted values.
 
-The smaller error bar rests on the condition that the density has no jump and the gradient
-is right. The check of the run supports the condition and does not prove it. A jump that
-cuts off a share $p$ of the mass of the initial distribution shows on at least one of the 16
-lines with probability $1 - (1 - 2p(1 - p))^{16}$, which is 0.96 for 10% of the mass, 0.80 for
-5% and 0.47 for 2%. A jump that no line crossed biases the estimate by an amount that the
-smaller error bar does not show: 0.02 standard deviations of a normal target for the mean, where
-its density is 1.5 times too high over the outer 2%. The configuration, which the summary prints, says
+:::{warning}
+The smaller error bar assumes that the density has no jump and that the gradient is right.
+telescopic does not check either. Where one fails, the estimate can be off by far more than its
+error bar shows, without a warning ([Checking the gradient](log-density.md#checking-the-gradient)).
+:::
+
+The configuration, which the summary prints, says
 by how much the standard errors of the means shrank, so by how much they rest on the
 condition. It also says where the control variates increased one of them, as they can with
 heavy tails:
@@ -226,15 +225,8 @@ The estimates are plain in the cases below. The entry `estimates` of
 [`result.configuration`](../reference/result-fields.md#the-configuration) gives the one that
 applies in a sentence, and the summary prints it.
 
-- The run passed no gradient, or `check_grad=False`, or the result was loaded from a file
-  written before the check or from one whose kernel did not keep its Stein terms.
-- The check of the gradient along lines found that the density jumps or that the gradient is
-  wrong, met a density of 0 or a gradient that is not finite between two draws, or found
-  more than half of its lines too rough to compare
-  ([Checking the gradient](log-density.md#checking-the-gradient)). The run warns where the
-  two sides differ by more than 0.01 nats on a line. A smaller difference, as from a solver of
-  differential equations or a gradient that is approximate by design, turns the control
-  variates off without a warning, since their error bar would not show its bias.
+- The run had no gradient, or the result was loaded from a file whose kernel did not keep its
+  Stein terms.
 - The signed measure has fewer than $\max(10d, 40)$ replicates. Below that, fitting the $2d + 1$
   coefficients of each quarter costs more accuracy than it gains, and the test that the
   Stein terms average to 0 has little power.
@@ -242,10 +234,8 @@ applies in a sentence, and the summary prints it.
   [a finite penalty in its place](log-density.md#special-values), so that the density may
   not vanish at the edge of its support, which the Stein terms need; declaring the
   bounds ([Declared bounds](log-density.md#declared-bounds)) usually avoids this.
-- The run took a gradient as 0 because it was not finite.
-- One part of a merged or resumed run had no gradient, did not check it, or failed its check.
-- A {class}`~telescopic.warps.Pullback` is nested inside another kernel, such as a
-  mixture.
+- The run took a gradient as 0 because it was not finite, which it warns of.
+- One part of a merged or resumed run had no gradient.
 
 For an eligible run whose kernel does not compute gradients, the estimate can
 evaluate gradients at its retained points. A quarter of the replicates is also left
@@ -256,16 +246,17 @@ only on the other quarters, so the estimate stays unbiased.
 
 They warn with an {class}`~telescopic.warnings.InputWarning` when the Stein terms of
 some quarters do not average to 0, which leaves those quarters unadjusted. That happens
-where the density has a jump that the check of the gradient missed, or where `max_iter`
-stopped pairs before the chains had converged, which the warning then says. For a density
-with a jump, pass `control_variates=False`. For a function with heavy tails,
+where the density has a large jump, where the gradient is clearly wrong, or where `max_iter`
+stopped pairs before the chains had converged, which the warning then says. The
+summary lists it under its warnings too. For a density
+with a jump or a gradient that you cannot mend, pass `control_variates=False`. For a function with heavy tails,
 such as $|x|$ under a Student-$t$ law with 3 degrees of freedom, their interval can
 cover less than the plain one without a warning.
 
 They suit smooth functions of the state, such as moments, on targets close to Gaussian
 in the kernel's coordinates, with many more replicates than $2d$. They help little for
 the probability of a small region, and not at all where a few heavy-tailed replicates
-dominate the error, which the `variance` note and the `tail` warning report
+dominate the error, which the `variance` and `tail` warnings report
 ([When they help](../concepts/control-variates.md#when-they-help-and-when-they-cannot-be-used)).
 With a kernel that does not evaluate gradients, the evaluations at the atoms can cost as
 much as the control variates save; pass `control_variates=False` where the run was
@@ -273,8 +264,7 @@ cheap per atom and the plain error is small enough.
 
 {func}`telescopic.control_variates.control_variate_estimate` computes the same estimate
 from as few as $2d + 3$ training replicates in each quarter, without the two conditions
-on the replicates above, and warns where it falls back to the plain one. It also takes the
-control variates after a failed check, with a warning that they can bias the estimate. It takes a {class}`telescopic.Target`
+on the replicates above, and warns where it falls back to the plain one. It takes a {class}`telescopic.Target`
 with the run's `args` and gradient, used only where the result holds no Stein terms, as
 for a result loaded from a file of a run whose kernel did not evaluate gradients.
 

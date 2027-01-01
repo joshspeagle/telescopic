@@ -100,11 +100,10 @@ def control_variate_estimate(
     Stein terms, the estimate is exact up to rounding, and so is the interval's width.
 
     :meth:`Result.estimate <telescopic.Result.estimate>` takes these control variates by
-    default where a check before the run found no jump and no error of the gradient
-    (:class:`~telescopic.diagnostics.LineCheck`) and there are at least
-    :math:`\max(10d, 40)` replicates; this function takes them from :math:`2d + 3` training
-    replicates per fold, and warns where the check failed. A run too short for the default
-    estimates to take them does not run the check.
+    default where the run has a gradient and at least :math:`\max(10d, 40)` replicates; this
+    function takes them from :math:`2d + 3` training replicates per fold. Neither checks that
+    the density has no jump and that the gradient is right. Where one of these fails, the
+    estimate can be biased by more than its error bar shows.
 
     Parameters
     ----------
@@ -144,10 +143,8 @@ def control_variate_estimate(
         run evaluated a log-density of ``-inf``, or one more than :math:`10^5` below those
         of its starts (``result.n_outside_support``), so that its support may end where
         the density does not vanish; where some fold has at most :math:`2d + 2` training
-        replicates. Keeping the estimate: where ``result.line_check`` found a jump or an
-        error of the gradient, met a density of 0 or a gradient that is not finite, or could
-        not tell; where the Stein terms of some training folds do not average to 0, which
-        leaves those folds unadjusted.
+        replicates. Keeping the estimate: where the Stein terms of some training folds do not
+        average to 0, which leaves those folds unadjusted.
 
     Notes
     -----
@@ -215,9 +212,6 @@ def control_variate_estimate(
             "the gradient, on the kernel's scale, is not finite at an atom: the control "
             "variates need it finite at every atom"
         )
-    lines = result.line_check
-    if lines is not None and lines.reason:
-        warn(f"control variates can bias this estimate: {lines.reason}", InputWarning)
     return _adjusted(z, plain, level, result.n_censored)
 
 
@@ -247,19 +241,13 @@ def _why_plain(run: Result | CoupledSampler, n: int | None) -> str:
     # estimate uses, where it is known. A reason read off the run itself could bias the
     # estimates, but not one that a run never meets under the conditions of the control
     # variates: a log-density of -inf and a gradient that is not finite.
-    lines, choices, enough = run.line_check, run._choices, _enough(run.ndim)
-    if lines is None and not (choices and choices.checks_lines):
-        if choices is None:  # a file written before the check was, or a result made by hand
-            return "the run had no gradient, or did not check it"
-        return (
-            "the run did not check its gradient" if choices.gradient else "the run has no gradient"
-        )
-    if lines is not None and lines.reason:
-        return lines.reason
+    target = run._target if isinstance(run, Result) else run.target
+    choices, enough = run._choices, max(10 * run.ndim, 40)  # with fewer, the fit costs accuracy
+    if choices is not None and not choices.gradient:
+        mixed = choices.no_gradient == _PART_WITHOUT or (target is not None and target.has_grad)
+        return _PART_WITHOUT if mixed else "the run has no gradient"
     if n is not None and n < enough:
         return f"{n} replicates are fewer than max(10 d, 40) = {enough}"
-    if lines is None:  # merged from short runs, or a short one continued with check_grad=False
-        return "no part of the run checked its gradient along lines"
     if not isinstance(run, Result):
         return "" if run.target.has_grad else _PART_WITHOUT
     if run.n_outside_support:
@@ -267,12 +255,6 @@ def _why_plain(run: Result | CoupledSampler, n: int | None) -> str:
     if run.n_grad_zeroed:
         return "the run took a gradient that is not finite as 0"
     return ""
-
-
-def _enough(ndim: int) -> int:
-    # The replicates from which the default estimates take control variates: with fewer, the
-    # fit costs more accuracy than it gains.
-    return max(10 * ndim, 40)
 
 
 def _terms(result: Result, target: Target | None) -> FloatArray | None:
@@ -295,16 +277,22 @@ def _adjusted(z: FloatArray, plain: Estimate, level: float, n_censored: int) -> 
     adjusted, error, unfitted = _with_errors(z, values)
     if unfitted:
         warn(
-            f"the Stein terms of {unfitted} of the {_FOLDS} training folds do not average "
-            "to 0, as they must where the density has no jump, goes to 0 at the edge of its "
-            "support and has the right gradient"
+            f"the Stein terms of {unfitted} of the {_FOLDS} training folds do not average to 0: "
+            "the density has a jump, or does not go to 0 at the edge of its support, or its "
+            "gradient is wrong"
             + (
-                f", and where the chains have converged by the cap: max_iter stopped "
-                f"{n_censored} pairs"
+                f", or the chains had not converged when max_iter stopped {n_censored} pairs"
                 if n_censored
                 else ""
             )
-            + "; those folds are not adjusted",
+            + ". Those folds are not adjusted"
+            + (
+                ", and the estimate can still be off by far more than its standard error"
+                if unfitted < _FOLDS
+                else ""
+            )
+            + ". Compare the gradient with differences of log_prob, or pass "
+            "control_variates=False",
             InputWarning,
         )
     return _estimate(adjusted, level, error)

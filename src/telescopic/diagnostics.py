@@ -1,9 +1,8 @@
-"""Diagnostics: bounds on the distance to stationarity, tail indices, warnings, gradient checks."""
+"""Diagnostics: bounds on the distance to stationarity, tail indices and warnings."""
 
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
 from typing import TYPE_CHECKING, NamedTuple, cast
 
 import numpy as np
@@ -16,9 +15,7 @@ if TYPE_CHECKING:
     from telescopic.tuning import TuningReport
 
 __all__ = [
-    "GradientCheck",
     "Issue",
-    "LineCheck",
     "hill",
     "issues",
     "slow_pair_threshold",
@@ -310,169 +307,9 @@ def variance_share(values: npt.ArrayLike) -> FloatArray:
     return share
 
 
-# Spec section 4.4.
-@dataclass(frozen=True, eq=False)
-class GradientCheck:
-    r"""What the gradient check of a sampler built with a gradient compared.
-
-    At each of 8 draws :math:`x` of :math:`\pi_0` the check compares, along the
-    direction :math:`u` between two further draws, the change of :math:`\log\pi` that
-    the gradient predicts with central differences of the log-density at steps
-    :math:`h u`, :math:`h = \epsilon^{1/3}` for the epsilon :math:`\epsilon` of the
-    dtype of the log-density's values:
-
-    .. math:: \Delta = \big|\nabla\log\pi(x)\cdot u - D_u\big|,
-       \qquad D_u = \frac{\log\pi(x + hu) - \log\pi(x - hu)}{2h},
-
-    and a line disagrees when :math:`\Delta` exceeds its tolerance, 10 times the
-    estimated error of the comparison: the truncation of the differences, from a second
-    difference at :math:`2hu`, and the rounding of the log-density and of the gradient.
-    All the figures are in nats along :math:`u`, across the spread of :math:`\pi_0`. The
-    gradient and the log-density are ``grad`` and ``log_prob``, or the two parts of
-    ``log_prob_and_grad``.
-
-    Attributes
-    ----------
-    draw : ndarray of int, shape (n,)
-        Which of the 8 draws, numbered from 1, each compared line starts from.
-    gap : ndarray, shape (n,)
-        :math:`\Delta` of each line.
-    tolerance : ndarray, shape (n,)
-        The tolerance of each line.
-    predicted : ndarray, shape (n,)
-        The change :math:`\nabla\log\pi(x)\cdot u` that the gradient predicts on each line.
-    n_skipped : int
-        Draws skipped because the density is zero or the gradient is not finite there.
-    n_unusable : int
-        Lines not compared because they reach zero density, or because their steps round
-        away in the dtype of ``log_prob``, as with a float32 ``log_prob`` and a start whose
-        spread is tiny beside its distance from 0.
-    """
-
-    draw: IntArray
-    gap: FloatArray
-    tolerance: FloatArray
-    predicted: FloatArray
-    n_skipped: int
-    n_unusable: int
-
-    @property
-    def n_failed(self) -> int:
-        """The lines whose two rates differ by more than the tolerance.
-
-        Returns
-        -------
-        int
-        """
-        return int((self.gap > self.tolerance).sum())
-
-    @property
-    def ratio(self) -> FloatArray:
-        """The gap of each line over its tolerance, which sizes each line's disagreement.
-
-        ``inf`` for a gap above a tolerance of 0, and 0 for a gap of 0. The check decides
-        on ``gap > tolerance`` itself, and uses the ratio only to choose the line that its
-        warning describes.
-
-        Returns
-        -------
-        ndarray, shape (n,)
-        """
-        ratio: FloatArray = np.divide(
-            self.gap,
-            self.tolerance,
-            out=np.where(self.gap > 0, np.inf, 0.0),
-            where=self.tolerance > 0,
-        )
-        return ratio
-
-
-UNSETTLED = 0.01  # nats
-
-
-# Spec section 4.4a.
-@dataclass(frozen=True, eq=False)
-class LineCheck:
-    r"""What the check of a gradient along lines found before a run.
-
-    The check draws 16 lines, each between two draws of the initial distribution that the
-    replicates start from, in the automatic mode the fitted one. Along each it compares the
-    change of the log-density with the integral of the gradient,
-
-    .. math:: \log\tilde\pi(y) - \log\tilde\pi(x) = \int_0^1
-              \nabla\log\tilde\pi\bigl(x + s(y - x)\bigr) \cdot (y - x)\,ds,
-
-    which holds for almost every pair of points exactly where the density has no jump and
-    the gradient is right. A kink satisfies it. The estimates of a result take control
-    variates by default only when the check found nothing against them
-    (:doc:`/concepts/control-variates`), and a run warns where the two sides differ by more
-    than 0.01 nats. A run of fewer than :math:`\max(10d, 40)` replicates, whose estimates
-    are plain, does not do it, unless it has ``start`` or ``checkpoint``.
-
-    Attributes
-    ----------
-    ends : ndarray, shape (n, 2, d)
-        The ends of the lines, in the coordinates of the target: 16 lines, or fewer where
-        draws coincide or the density at them is 0.
-    gap : ndarray, shape (n_lines,)
-        The difference of the two sides, in nats, on each line.
-        None is given where the check met a density of 0 or a gradient that is not finite.
-    tolerance : ndarray, shape (n_lines,)
-        The tolerance of each line: that of the integral, plus 10 times the rounding.
-    n_evaluations : int
-        The points on the lines at which the check evaluated the log-density.
-    reason : str
-        Why the estimates take no control variates, or ``""`` where the check passed.
-    """
-
-    ends: FloatArray
-    gap: FloatArray
-    tolerance: FloatArray
-    n_evaluations: int
-    reason: str
-
-    @property
-    def n_lines(self) -> int:
-        """The lines compared.
-
-        Returns
-        -------
-        int
-        """
-        return len(self.gap)
-
-    @property
-    def n_failed(self) -> int:
-        """The lines whose two sides differ by more than the tolerance.
-
-        Returns
-        -------
-        int
-        """
-        return int((self.gap > self.tolerance).sum())
-
-    def _is_off(self) -> bool:
-        # Whether a line fails by more than UNSETTLED, which warns: solvers of differential
-        # equations leave smaller gaps.
-        return bool((self.gap > np.maximum(self.tolerance, UNSETTLED)).any())
-
-    @property
-    def n_unsettled(self) -> int:
-        """The lines that do not settle, as with many kinks or rounding.
-
-        Their tolerance stayed above 0.01 nats, so that a jump of that size could hide. The
-        estimates take no control variates where more than half of the lines are such.
-
-        Returns
-        -------
-        int
-        """
-        return int((self.tolerance > UNSETTLED).sum())
-
-
 # Spec section 7.4.
 class Issue(NamedTuple):
-    """A condition that applies to a result and makes it warn, or for ``"variance"`` a note.
+    """A condition that applies to a result and makes it warn.
 
     Attributes
     ----------
@@ -485,24 +322,10 @@ class Issue(NamedTuple):
     kind: str
     message: str
 
-    @property
-    def is_note(self) -> bool:
-        """Whether the summary notes the condition and no run warns of it.
-
-        That holds for ``"variance"``, which many right runs show: on 207 runs of the Stan
-        benchmark with it, 4.8% of the estimates were more than 2 standard errors off,
-        against 4.2% on the other runs of the same models.
-
-        Returns
-        -------
-        bool
-        """
-        return self.kind == "variance"
-
 
 # Spec section 7.4.
 def issues(result: Result) -> list[Issue]:
-    """The warnings and notes that apply to ``result`` (Warnings, in :doc:`/reference/warnings`).
+    """The warnings that apply to ``result`` (Warnings, in :doc:`/reference/warnings`).
 
     Parameters
     ----------
@@ -512,7 +335,7 @@ def issues(result: Result) -> list[Issue]:
     Returns
     -------
     list of Issue
-        Empty for a run with no warning and no note.
+        Empty for a run that raises no warning.
     """
     found = []
     values = result.diagnostics()
@@ -561,7 +384,7 @@ def issues(result: Result) -> list[Issue]:
                 "variance",
                 f"replicate {values['variance_share_replicate']} holds "
                 f"{values['variance_share']:.0%} of the variance of "
-                f"{values['variance_share_of']}: heavy tails or rare excursions can make the "
+                f"{values['variance_share_of']}: heavy tails or rare excursions make the "
                 "error bars unreliable; check the initial distribution, and look for a mode "
                 "that the other replicates missed",
             )

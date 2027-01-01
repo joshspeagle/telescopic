@@ -39,10 +39,9 @@ the draws differ, the offset of the second from its mean mirrors that of the fir
   evaluates the log-density and the gradient once (MALA, TamedMALA) or `n_steps` times
   (HMC). Their automatic step sizes can fail to couple
   ([When the automatic step fails](step-size.md#when-the-automatic-step-fails)). A wrong gradient
-  leaves the chains exact but slow, and turns the
-  [control variates](estimates.md#control-variates) of the estimates off, so a sampler built with one compares the gradient with
-  differences of the log-density first
-  ([Checking the gradient](log-density.md#checking-the-gradient)).
+  leaves the chains exact but slow, and makes the
+  [control variates](estimates.md#control-variates) of the estimates wrong, which telescopic does
+  not check ([Checking the gradient](log-density.md#checking-the-gradient)).
 - **The independence kernel** suits a target that a Student-$t$ approximates well, such
   as a posterior close to Gaussian.
 - **Gibbs** suits models whose full conditionals are known, such as conjugate
@@ -583,7 +582,7 @@ result = sample(
 result.estimate(lambda x: x[:, 0] ** 2)
 ```
 
-A note about the variance of the variance of $x_j$ can appear here: the variance of
+A warning about the variance of the variance of $x_j$ can appear here: the variance of
 $x_j$ is $E[e^v] = e^{9/2}$, and its estimates are heavy-tailed on any funnel, whatever
 the kernel.
 
@@ -866,7 +865,7 @@ for kernel in ("auto", Auto(modes=[[-4.0]])):
 
 The first run finds only the mode at 4. Its estimate of the mean, whose true value is 0,
 rests on the few replicates whose independence proposals happened to reach the mode at
-$-4$, and its summary notes that one replicate holds most of a variance. The second run
+$-4$, and the run warns that one replicate holds most of a variance. The second run
 covers both modes, and its estimate is close to 0 with a small error bar.
 
 Auto continues to the next applicable strategy when it finds no suitable warp.

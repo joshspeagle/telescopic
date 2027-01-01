@@ -234,16 +234,6 @@ here = telescopic.sample(gaussian.log_prob, gaussian.initial, rng=3)
 )
 ```
 
-## What runs in this process
-
-Tuning runs in this process, on your functions as you passed them. So does the last part of the
-[check of the gradient](log-density.md#checking-the-gradient) that decides about the
-control variates. It evaluates the log-density and its gradient along 16 lines, at 208 points on a
-Gaussian target and at 30,000 on a Laplace density in 50 dimensions. With a slow log-density and many workers, the
-lines can take longer than the replicates. `check_grad=False`
-skips them, and the estimates are then plain
-([Control variates](estimates.md#control-variates)).
-
 ## Pickling and the main guard
 
 Every pool, a thread pool included, runs the pilot pairs and the replicates on pickled
@@ -362,8 +352,7 @@ meeting-time pilot and each run, in replicates finished: a tqdm text bar on stde
 the `progress` extra, and otherwise a line on stderr every 10 seconds and when each phase
 ends. Tuning runs in this process, as two phases for MALA and HMC: the adaptive pilot
 chains, then the step size. Before its first replicate, the first run prints its
-[configuration](../reference/result-fields.md#the-configuration) on stderr, and a run that
-checks the gradient along lines says so there before it starts to. On a pool, the count of
+[configuration](../reference/result-fields.md#the-configuration) on stderr. On a pool, the count of
 replicates moves as chunks finish.
 
 ## Memory

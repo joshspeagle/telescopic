@@ -172,7 +172,7 @@ for step in [0.25, 0.5, 1.0]:
 
 ## When the run ends
 
-The warnings `censored`, `late`, `tail` and `marginal`, and the note `variance`, apply to the result of
+The warnings `censored`, `late`, `variance`, `tail` and `marginal` apply to the result of
 all the replicates; the summary lists them, and {func}`telescopic.diagnostics.issues`
 returns them, with `slow` and `tuning` when they apply. Each has its entry in Warnings and
 errors:
@@ -184,7 +184,7 @@ errors:
 
 **Check.** The values behind them are in `result.diagnostics()`
 ([The diagnostics of a run](../reference/result-fields.md#the-diagnostics-of-a-run)), and
-the warnings and notes that apply in {func}`telescopic.diagnostics.issues`, empty here:
+the warnings that apply in {func}`telescopic.diagnostics.issues`, empty here:
 
 ```{code-cell} python
 values = result.diagnostics()

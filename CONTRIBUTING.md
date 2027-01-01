@@ -144,8 +144,8 @@ the code changes* in the folder's README.
   which it warns or prints something else. At 1,000 seeds none does, except
   `check_coupling`, whose `passed()` is random and fails at the rate its docstring states,
   and those of `Gibbs`, `Mixture` and the four that run the random walk on `gaussian(2)`:
-  at 1 or 2 seeds, one replicate holds most of the variance of an estimate, which a note
-  in the summary reports.
+  at 1 or 2 seeds, one replicate holds most of the variance of an estimate, which the
+  variance warning reports.
 
 ## Adding a kernel
 

@@ -847,9 +847,20 @@ def test_auto_says_why_it_dropped_a_warp_without_a_laplace_fit(monkeypatch):
     assert sampler.tuning.strategy == "unimodal"
 
 
-def test_auto_looks_for_no_warp_when_told_not_to():
-    sampler = auto_sampler(examples.banana(), kernel=Auto(detect_warps=False))
-    assert sampler.tuning.strategy == "unimodal"
+@pytest.mark.parametrize("rng", [0, 1])
+def test_auto_looks_for_no_warp_when_told_not_to(monkeypatch, rng):
+    def refuse(*args):
+        raise AssertionError("the automatic mode looked for a warp")
+
+    searches = ("_find_exponential_warp", "_detect_laplace_block", "_laplace_block_from_draws")
+    for search in searches:
+        monkeypatch.setattr(_strategies, search, refuse)
+    sampler = auto_sampler(examples.banana(), rng=rng, kernel=Auto(detect_warps=False))
+    # The banana is near the limit of the fit of the Gaussian at its mode, so the warm-up
+    # follows with some draws and on some platforms.
+    assert sampler.tuning.strategy in ("unimodal", "pilot")
+    kernels = [sampler.kernel, *getattr(sampler.kernel, "kernels", ())]
+    assert not any(isinstance(kernel, Pullback) for kernel in kernels)
 
 
 def test_auto_uses_a_random_walk_from_the_given_start_without_a_gradient():
@@ -1410,7 +1421,6 @@ def test_a_finite_penalty_outside_the_support_does_not_send_the_pilot_there(outs
         lambda rng: rng.gamma(3, 1, 5),
         grad=lambda x: 2 / x - 1,
         vectorize=True,
-        check_grad=False,
         rng=0,
     )
     sampler.tune()

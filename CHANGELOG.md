@@ -16,25 +16,13 @@ All notable changes to this project are documented here. The format follows
 - `telescopic.testing.check_warp` compares a warp of your own with finite differences and
   returns a `WarpReport` that names what is wrong; the guide *Choose a kernel* has a
   section on writing one (#93).
-- Before its replicates, a run with a gradient compares the change of the log-density
-  along 16 lines between draws of its initial distribution with the integral of the gradient,
-  which shows a jump of the density or a wrong gradient and allows kinks. Where a line fails,
-  the estimates are plain, and the run warns if it fails by more than 0.01 nats.
-  `line_check` of the sampler and the result holds what it found, a
-  `telescopic.diagnostics.LineCheck`. A run that is continued checks its
-  gradient again along the same lines. A run of fewer than `max(10 d, 40)` replicates, whose
-  estimates are plain, skips the check, which costs evaluations of the log-density and its
-  gradient (*Checking the gradient*, in the guide *Write the log-density*). `check_grad=False`
-  skips it for any run.
-- The gradient check warns where `log_prob` and `log_prob_and_grad` differ by more than a
-  constant, as where one lacks the prior.
 - A `log_prob` that returns a JAX or torch array gets its gradient from that library when
   neither `grad` nor `log_prob_and_grad` is passed. telescopic imports neither library
   itself. `grad=False` runs without a gradient (*Automatic gradients*, in the guide *Write
   the log-density*). JAX code gets none on a pool whose workers may be forked processes, in
   which JAX can crash.
 - `configuration`, of a result, or of a sampler once its settings are fixed, says in words
-  what the run used and who chose it: the settings, the gradient and what its checks covered,
+  what the run used and who chose it: the settings, the source of the gradient,
   the kernel, the initial distribution, and whether the default estimates take control
   variates and by how much these change the standard errors, or why not. The summary
   prints it, a run with `progress=True` prints it before its first replicate, and files keep
@@ -68,13 +56,15 @@ All notable changes to this project are documented here. The format follows
   from a file of an earlier version.
 - The text of the summary begins with that configuration. The line `R = ..., k = ...` is gone,
   and the replicates and the settings have lines of their own.
-- `estimate`, `mean` and `summary` take control variates only where that check passed. Their
-  intervals missed the truth in 39 of 40 runs of a random walk with a gradient off by 0.01
-  standard deviations, and in 39 of 40 on a density with a step of 5%. Such estimates are now
-  plain. So are those of a gradient that is approximate by design, those with
-  `check_grad=False`, and those of a file saved by an earlier version.
-  `control_variate_estimate` still computes the adjusted estimate, and warns after a failed
-  check. No replicate changes.
+- telescopic now trusts the gradient that it is given. The comparison with differences of the
+  log-density when a sampler is built is gone, and with it the argument `check_grad` of `sample`
+  and `CoupledSampler`, the attribute `gradient_check` and the class
+  `telescopic.diagnostics.GradientCheck`. Code that passes `check_grad` must drop it. The
+  control variates that the estimates take by default assume a right gradient and a density
+  without a jump. Where one fails, the estimate can be wrong with a tiny error bar: with a
+  gradient off by 0.01 standard deviations, 39 of 40 intervals missed the truth. The summary of
+  each run that takes them says so, and `control_variates=False` gives estimates that assume
+  neither (*Checking the gradient*, in the guide *Write the log-density*).
 - A pair that reaches `max_iter` without meeting stays in the estimates with what it
   recorded up to the cap; it was left out. The estimates of such a run now have the bias of
   one chain after about `max_iter - lag` steps, which vanishes as the chain converges, where
@@ -100,10 +90,8 @@ All notable changes to this project are documented here. The format follows
   `warped_laplace`. That takes fewer evaluations on targets with several funnels, and most often
   3 to 12 times as many on a mode with a flat top or heavy tails, tuning included, and up to 38
   times in one run.
-- A mode search that finds no mode and one replicate that holds most of a variance are now notes
-  and no longer warnings. `Result.check` no longer warns or raises for the second.
-  `diagnostics.issues` still lists it, with `is_note` true, and the summary prints it, under
-  `notes` in its `footer`. The automatic mode warned when any optimization ended away from every
+- A mode search that finds no mode is now a note and no longer a warning, since a later strategy
+  serves. The automatic mode warned when any optimization ended away from every
   mode. It now warns where more than half did and it uses the modes it found.
 - With a gradient, the automatic mode no longer falls back to the random walk where it
   finds neither a warp nor a mode. It runs a warm-up of Hamiltonian chains, 84,000 to

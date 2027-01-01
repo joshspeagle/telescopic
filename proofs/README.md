@@ -245,8 +245,8 @@ the scale that the kernel runs on.
 | Result | Theorem | Covers |
 |---|---|---|
 | The Stein terms have mean 0 under a target with an integrable density $f$, when they are integrable and $f$ changes along almost every line by the integral of $f G$. Kinks are allowed. | `integral_steinTerms`, `integral_steinTerms_of_lines` | `control_variates` |
-| The same when $f > 0$ almost everywhere and $\log f(y) - \log f(x)$ is the integral of $G$ along the segment from $x$ to $y$, for almost every pair of points. If a Stein term has another mean, random segments fail this with positive probability. | `integral_steinTerms_of_segments` | the check along lines |
-| A jump of the density and an error of the gradient each give the first Stein term a mean that is not 0. | `Example.integral_step`, `Example.integral_offset` | the check along lines |
+| The same when $f > 0$ almost everywhere and $\log f(y) - \log f(x)$ is the integral of $G$ along the segment from $x$ to $y$, for almost every pair of points. If a Stein term has another mean, random segments fail this with positive probability. | `integral_steinTerms_of_segments` | `control_variates` |
+| A jump of the density and an error of the gradient each give the first Stein term a mean that is not 0. | `Example.integral_step`, `Example.integral_offset` | what `control_variates` assumes |
 | $\mathbb E[z_r] = 0$ when the chain converges and the Stein terms meet the conditions on moments that $h$ must meet. | `estimate_steinTerms` | `control_variates` |
 | The adjusted estimate is unbiased when the weights of a fold are a function of the other folds and are integrable, and the weights of the code are. | `crossFitEstimate_unbiased`, `crossFitEstimate_unbiased_of_start`, `measurable_and_abs_codeWeights_le` | `estimate`, `mean` |
 | A choice between the plain and the adjusted estimate keeps the mean when it is made before the run. A choice that reads the replicates can change it. | `integral_of_pilot`, `integral_ite_crossFitEstimate`, `Example.integral_own_decision` | the default of `estimate` |

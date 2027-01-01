@@ -262,7 +262,7 @@ from telescopic import diagnostics
 
 lines = []
 for label, run in (("point by point", point), ("in padded batches", batch), ("random walk", reference)):
-    kinds = [issue.kind for issue in diagnostics.issues(run) if not issue.is_note]
+    kinds = [issue.kind for issue in diagnostics.issues(run)]
     lines.append(f"- {label}: {warning_links(kinds) if kinds else 'no warning'};")
 lines[-1] = lines[-1][:-1] + "."
 glue("warnings_text", Markdown("The three runs emit these warnings:\n\n" + "\n".join(lines)), display=False)
@@ -274,7 +274,6 @@ An empty list of warnings means only that none of the conditions of
 [Warnings and errors](../reference/warnings.md#warnings) holds, not that the run is
 right. The chains of MALA keep the right target with any gradient, so a wrong gradient could
 make the pairs slow to meet and still agree with the random walk.
-The sampler compares `grad` with differences of `log_prob` as it is built, and warns when
-they disagree. A run long enough for control variates compares them again along lines before
-its replicates, and its estimates take control variates only where they agree
+The sampler trusts `grad`, and so do the control variates of its estimates. Compare a gradient that
+you wrote by hand with differences of `log_prob` first
 ([Checking the gradient](../guide/log-density.md#checking-the-gradient)).

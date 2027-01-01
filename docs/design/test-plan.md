@@ -64,7 +64,7 @@ Most estimator bugs cannot be caught statistically. In the census, an off-by-one
 - Log-space inputs with very peaked probabilities do not underflow.
 - A uniform of 0 never draws a category of zero weight.
 
-### 2.3 `tests/test_target.py`, `tests/test_initial.py`, `tests/test_gradient_check.py` (R-INPUT-1, R-INPUT-2, R-INPUT-3)
+### 2.3 `tests/test_target.py`, `tests/test_initial.py` (R-INPUT-1, R-INPUT-2)
 
 **Target**
 - **Batching:** a vectorised and a point-by-point target agree.
@@ -73,15 +73,6 @@ Most estimator bugs cannot be caught statistically. In the census, an off-by-one
   - `-inf` passes through.
 - **Wrappers:** `args` and `kwargs` are forwarded. Counters count evaluations. Input arrays are never modified.
 - **Gradients:** `log_prob_and_grad` without a gradient raises. A gradient that is not finite in one coordinate, where the log-density is finite, is zero in every coordinate and counted once.
-
-**Gradient check** (`tests/test_gradient_check.py`; its use by the sampler in `tests/test_sampler.py`; R-INPUT-3)
-- Silent on a correct gradient, of a Gaussian and of a sum of cosines, whose differences carry a truncation error, at five seeds; silent on a constant log-density with a zero gradient, whose gaps and tolerances are 0; one `InputWarning` with the size of the disagreement and the draw, numbered from 1, on a wrong sign, a factor of 2 and a missing term; a float32 log-density with a wrong sign in one coordinate warns.
-- The tolerance where one term dominates, against its formula: 640 units in the last place of a float32 gradient of a linear log-density in $d = 1$, and of a float32 linear log-density offset by 1,000, from a start on three points.
-- Directions: a point start off any boundary is compared on 8 lines, silent with the right sign and warning with the wrong one; an empirical start with repeated rows compares along the range of its draws; a start far narrower than its distance from 0 is compared on every line.
-- 40 + 8 evaluations at $d = 5$ and $d = 1{,}000$; 48 + 16 for a float32 or complex64 log-density, and 88 + 24 for one whose dtype narrows after the first draw; a float32 gradient of a float64 log-density is silent at 8 more gradients.
-- Draws of zero density are skipped, and the record numbers the compared lines by their draws in the check's stream; a check that compares no line warns, naming steps that round away in a float32 log-density as one cause; the ratio is infinite for a gap above a tolerance of 0.
-- An error inside it keeps its type and message, the package's own complaints about a function's output included, with a note that names the check; the check installs no warning filter, and a warning of the user's functions inside it is heard.
-- The sampler runs it for a gradient kernel, a mixture with one and point by point, with `args` and `kwargs`, not for a random walk, and not with `check_grad=False`, which saves its evaluations and is validated as a flag; results are bitwise identical with and without it for MALA and HMC, tuned and given, and `sample` passes `check_grad` on, at 40 + 8 evaluations more with the check.
 
 **Initial distributions**
 - **Each input form:**
@@ -229,27 +220,24 @@ Kernel-specific tests:
 - **Default unbiased and covering (slow):** groups of $R = 64$ and $R = 1024$ replicates of one MALA run on the hyperbolic secant law through $x = u + 1$ give unbiased estimates of $\mathbb E(x-1)^2$ and $\mathbb P(x < 2)$, and cover at least $0.95 - 3.5$ binomial standard errors (at $R = 64$ for the indicator only).
 - **Coverage (slow):** 4,000 groups of $R = 12$ replicates of one run on Gamma(1.5) through $x = e^u$, with $h = x^2$, cover 3.75 at least $0.95 - 3.5\sqrt{0.95 \cdot 0.05/4000}$ of the time; Student's t on the adjusted replicates alone covers 0.917 there.
 
-### 2.7b `tests/test_line_check.py` (R-OUT-CV, §4.4a)
+### 2.7b `tests/test_trusted_gradient.py` (R-INPUT-3, R-OUT-CV, §4.4)
 
-- **Passes:** a Gaussian, a Laplace and a Student-$t$ density with their gradients, for a kernel with and without gradients; float32 values and a log-density near $-10^{10}$, by their rounding; a Laplace density in 50 dimensions, whose kinks do not hide a step of 5%; a density truncated by `lower`; a line from 1 to $10^{-17}$ of a density that is 0 at 0.
-- **Fails, and the default estimates are the plain ones:** a gradient off by 0.01, a step of 5%, a relative error of 1%, with `grad` and with `log_prob_and_grad`, and a `log_prob` that is not that of `log_prob_and_grad` for a kernel that uses `log_prob`. The run warns, also with a gradient kernel, and a filter that raises the warning leaves the check done. A step of 0.008 nats and lines that do not settle at a small cap give no warning. The gaps are those of the lines. `control_variate_estimate` warns and adjusts.
-- **Lines:** the ends are draws of the initial distribution where the density is positive, each used once.
-- **Other reasons:** a density of 0, a penalty or NaN between two draws, a gradient that is not finite, a start at one point, `check_grad=False`, no gradient, one in a part of the run alone, and too few replicates.
-- **When:** a run too short for control variates does no check, and the first that reaches the number does the one of a run of that length; with `start` it runs at once. A resumed short run takes the Stein terms of the gradient that was checked. A check of an adopted result or plan that raises runs at the next call.
-- **Quadrature:** its tolerance covers the exact integral of piecewise constant slopes with 1 to 200 jumps, from 1 and from 16 pieces; a line whose slope has a structure hidden at the points of the first pieces fails from 1 piece and passes from 16.
-- **Storage:** the outcome survives saving, checkpoints, resuming and pools, a run that began without it stays without it, and a merged result needs every part to have passed. A stored pass does not cover another gradient, for a resumed run, a run that joins a checkpoint, the loaded directory and a run that reads its parts. No replicate depends on it.
+- **Trusted:** building a sampler evaluates neither function. A gradient off by 0.01 gives every mean as 0.01 with an error bar at rounding, as the documentation says, while the plain estimate covers the truth.
+- **Said aloud:** the configuration and the summary of a run whose estimates take control variates say what they assume, that nothing checks it and what follows where it fails; with plain estimates they do not. The reason for plain estimates is given in words.
+- **Clear violations:** Stein terms far from 0, from a gradient off by 1 or a cap before the chains converge, warn with the causes and the remedies.
+- **Storage:** control variates survive saving, checkpoints and resuming, and a run resumed without a gradient is plain.
 
 ### 2.7c `tests/test_configuration.py` (R-OUT-1, §7.1)
 
 - **Words:** each entry for an automatic, a tuned and a given kernel, with settings given, tuned, derived and default; an error that the control variates increase.
 - **Storage:** saving, checkpoints, resuming and merging keep the choices and the versions of the run that began it; a result without them names no chooser.
-- **When:** a sampler has it once its settings are fixed; a run with progress prints it once, and a line before each check of the gradient along lines, one without prints nothing; the summary shows it before the diagnostics.
+- **When:** a sampler has it once its settings are fixed; a run with progress prints it once, one without prints nothing; the summary shows it before the diagnostics.
 
 ### 2.7d `tests/test_autodiff.py` (R-INPUT-1, §4.1)
 
 - **Gradient:** a log-density in JAX and one in torch, point by point and in batches, get gradients that make the means of a Gaussian exact; each row of a padded batch gets its own.
 - **None:** NumPy code in a process with JAX, a value converted to a float, a branch on values, a gradient that is not finite at a draw, a value that changes when traced, a detached tensor, a gradient that is not finite at a later one of the 64 draws, a pool whose workers may be forks, and `grad=False`; torch code that returns a number outside the support gets a gradient, and a finite number in place of a tensor has a gradient of NaN.
-- **Checks:** `stop_gradient` is caught by both; an error about a start names the library and `grad=False`.
+- **Errors:** an error about a start names the library and `grad=False`.
 - **Pools and modes:** the function is pickled after its compilation, a pool gives the same replicates in the 64-bit mode of this process, and JAX's 64-bit mode can be turned on between two runs, also for a function compiled before. With `progress=True` one line announces the compilation.
 
 ### 2.8 `tests/test_diagnostics.py` (R-DIAG-1, R-DIAG-2)
@@ -264,7 +252,7 @@ Kernel-specific tests:
 - **`check` warnings:** each fires on a synthetic result built to trigger it:
   - a censored replicate;
   - more than 25% bias corrections;
-  - one replicate holding more than half the variance at $R \ge 161$, and not one holding exactly half; below $R = 161$, a share just above $160/(R + 159)$ and not one just below; with the largest share possible, none at $R = 13$ and a note at $R = 14$;
+  - one replicate holding more than half the variance at $R \ge 161$, and not one holding exactly half; below $R = 161$, a share just above $160/(R + 159)$ and not one just below; with the largest share possible, none at $R = 13$ and a warning at $R = 14$;
   - a tail index below 2 at $R \ge 500$;
   - disagreeing pilots;
   - an initial width above 30, for a run whose `k` is at most the pilot rule's; not at exactly 30, not for a larger `k`, and not without a pilot (DECISIONS #259).

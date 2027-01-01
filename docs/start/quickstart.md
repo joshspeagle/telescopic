@@ -77,7 +77,7 @@ unbiased, with its standard error, and the standard deviation and the 16th, 50th
 84th percentiles, which are **{term}`consistent`**: they converge to the posterior's values as
 the number of replicates grows, but are not unbiased at a fixed number. Below it are the
 [configuration](../reference/result-fields.md#the-configuration), which says what the run used
-and who chose it, the run's diagnostics and the warnings and notes that apply: [The summary](../reference/result-fields.md#the-summary)
+and who chose it, the run's diagnostics and the warnings that apply: [The summary](../reference/result-fields.md#the-summary)
 defines each entry, and [Warnings and errors](../reference/warnings.md) says what each
 warning means.
 
