@@ -125,7 +125,7 @@ Kernel-specific tests:
 
 - `MixtureStudentT`: marginals and faithfulness of its coupled step (`check_coupling`), its normalized `log_density` against SciPy, and `rvs` against the exact weights, means and covariances, with tolerances from the Monte Carlo error.
 - `laplace_covariance`: exact for a Gaussian at any scale, the exact curvature of a Student-$t$ mode, and `ValueError` for a flat, an indefinite or a zeroed Hessian.
-- `find_modes`: the mode and covariance of a Gaussian; ranking by Laplace mass, not height; a narrow mode beside a wide one, whichever is found first; separation in units of width; convergence whatever the units or the constant of $\log\pi$; the warnings for optima that are not modes and for modes beyond `max_modes`; and starts drawn from the tuning stream of chain 0.
+- `find_modes`: the mode and covariance of a Gaussian; ranking by Laplace mass, not height; a narrow mode beside a wide one, whichever is found first; separation in units of width; convergence whatever the units or the constant of $\log\pi$; one mode at the end of a curved ridge, where searches stop short; the warnings for optima that are not modes and for modes beyond `max_modes`; and starts drawn from the tuning stream of chain 0.
 
 ### 2.4b `tests/test_warps.py`, `tests/test_sampler.py` (R-KER-BOX)
 
