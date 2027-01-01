@@ -89,7 +89,7 @@ theorem exp_neg_abs_sub (a b : ℝ) : Real.exp (-|b|) - Real.exp (-|a|) =
 of 0 and by `α + s > 0` on the right, with `s ≠ 0`, and the reported derivative of the logarithm is
 `-x / |x|`, which is right at every point other than 0. The integral of the first Stein term
 against the function is `-s`. The condition along lines fails, and the pairs of points that fail
-the check of their segment have positive Lebesgue measure. -/
+the condition on their segment have positive Lebesgue measure. -/
 theorem step_fails {α s : ℝ} (hα : 0 < α) (hαs : 0 < α + s) (hs : s ≠ 0) :
     let f : ℝ → ℝ := fun x => (α + if 0 < x then s else 0) * Real.exp (-|x|)
     let g : ℝ → ℝ := fun x => -(x / |x|)

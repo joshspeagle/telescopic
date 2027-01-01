@@ -4,14 +4,14 @@ import Mathlib.MeasureTheory.Function.L2Space
 /-!
 # Segments between random points
 
-A program can compare a log-density with its reported gradient on the segment between two points.
-This file proves what the comparison shows when it succeeds for almost every pair of points: the
-reported gradient times the density is the weak derivative of the density in every direction.
+This file takes the condition that the integral of the reported gradient along the segment between
+two points is the difference of the log-density. It proves that, when this holds for almost every
+pair of points, the reported gradient times the density is the weak derivative of the density in
+every direction.
 `Stein.lean` states the result for pairs drawn from any law that charges every set of positive
 measure.
 
-The proofs concern exact integrals on the segments that are drawn. They leave out the error of a
-quadrature rule and the chance that finitely many segments miss a jump.
+The package does not test the condition. It trusts the density and the gradient that it is given.
 
 Code: `src/telescopic/control_variates.py`, `docs/theory.md` (Control variates).
 -/
@@ -24,10 +24,10 @@ open scoped Topology RealInnerProductSpace
 variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDimensional ℝ E]
   [MeasurableSpace E] [BorelSpace E] {f : E → ℝ} {v : E}
 
-/-- The check of one segment. The gradient `G` that the user reports, taken along the segment from
-`x` to `y`, has an integrable inner product with `y - x`, and its integral is the difference of the
-log-density: `log f y - log f x` is the integral of `⟪G (x + s (y - x)), y - x⟫` over `s` from 0 to
-1. -/
+/-- The condition on one segment. The gradient `G` that the user reports, taken along the segment
+from `x` to `y`, has an integrable inner product with `y - x`, and its integral is the difference of
+the log-density: `log f y - log f x` is the integral of `⟪G (x + s (y - x)), y - x⟫` over `s` from
+0 to 1. -/
 def SegmentIntegral (f : E → ℝ) (G : E → E) (x y : E) : Prop :=
   IntervalIntegrable (fun s : ℝ => ⟪G (x + s • (y - x)), y - x⟫) volume 0 1 ∧
     Real.log (f y) - Real.log (f x) = ∫ s in (0 : ℝ)..1, ⟪G (x + s • (y - x)), y - x⟫
@@ -86,15 +86,16 @@ theorem exists_test_eq {G : E → E} (hf : Integrable f) (hfG : Integrable fun x
   refine integral_congr_ae (ae_of_all _ fun x => ?_)
   simp only [inner_smul_right, real_inner_comm, smul_apply, smul_eq_mul, mul_comm (f x)]
 
-/-- **What the check of random segments shows.** Let `f` be integrable and positive almost
-everywhere, let `f G` be integrable, and suppose that almost every pair of points of `E` passes the
-check of `SegmentIntegral`, in the sense of Lebesgue measure on `E × E`. Then for every direction
+/-- **What the condition on almost every segment gives.** Let `f` be integrable and positive almost
+everywhere, let `f G` be integrable, and suppose that almost every pair of points of `E`
+satisfies `SegmentIntegral`, in the sense of Lebesgue measure on `E × E`. Then for every direction
 `v` the function `f ⟪G, v⟫` is the weak derivative of `f` in the direction `v`.
 
 In dimension 2 or more, the pairs whose difference is parallel to a given `v` have measure 0, so
-the check does not test the lines parallel to that `v`. It gives `HasLineIntegral` for almost every
-direction, hence the weak derivative in almost every direction. The integrals that define a weak
-derivative are linear in the direction, so a set of directions of full measure gives all of them. -/
+the condition says nothing about the lines parallel to that `v`. It gives `HasLineIntegral` for
+almost every direction, hence the weak derivative in almost every direction. The integrals that
+define a weak derivative are linear in the direction, so a set of directions of full measure gives
+all of them. -/
 theorem isWeakDeriv_of_segments {G : E → E} (hpos : ∀ᵐ x, 0 < f x)
     (h : ∀ᵐ q ∂volume.prod volume, SegmentIntegral f G q.1 q.2) (hf : Integrable f)
     (hfG : Integrable fun x => f x • G x) (v : E) :

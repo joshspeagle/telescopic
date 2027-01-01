@@ -33,7 +33,11 @@ condition below that applies, at the time this table gives:
 emits the warnings that apply to any result, and {func}`telescopic.diagnostics.issues`
 returns them, without warning, as a list of {class}`telescopic.diagnostics.Issue` with
 the `kind` named in each heading below and a `message`, which ends with the remedy in a
-few words. An empty list means only that none of them holds, not that the run is right.
+few words. An empty list means only that none of them holds. It does not show that the run is
+right, and no rule that reads the states of a run can. Let $\epsilon$ be
+the sum over the replicates of the probability that a pair leaves a region $A$. Every such rule
+then has the same outcome as on a run for the target restricted to $A$, up to a probability of
+$\epsilon$ ([Theory](../theory.md#what-a-run-cannot-show)).
 They are heuristics, with thresholds set so that clean Gaussian runs at the default
 settings rarely trigger them; the measured rates below show how often they fire
 elsewhere.
@@ -110,9 +114,12 @@ Hill's estimate converges to the index of a tail that follows a power, when the 
 values it reads shrinks as $R$ grows. Here that share is fixed at a tenth, and the meeting
 times of a kernel that works have a geometric tail, which has no index. For an exponential
 tail the estimate tends to $1/(10\,E_1(\ln 10)) \approx 3.1$, with $E_1$ the exponential
-integral. Read the number as a comparison with that value. Below 2, the largest tenth spreads
+integral. For pairs that are apart at the lag and then meet with one probability at every step,
+it tends to at least 2.6 for every such probability below 0.9, above which the estimate is
+`nan`. Read the number as a comparison with these values. Below 2, the largest tenth spreads
 over more than one scale, by a power tail or by a slow second group of pairs, as between two
-modes, whose variance is large and can be finite.
+modes, whose variance is large and can be finite. Pairs that often have equal states at the lag itself
+can give a light tail a limit of 1.9.
 **Meaning:** unbiasedness needs moments of the meeting time, and valid error bars need a
 finite variance of the estimates ([Theory](../theory.md#guarantees-and-their-limits)).
 Meeting times with a polynomial tail can break both. A true tail index below 2 means an
@@ -122,7 +129,7 @@ bounded function. The estimate of an $h$ whose moments of every order below $p$ 
 along the chain, for $p > 2$, has a finite variance if the index is above $2p/(p - 2)$. If
 the chain has the tails of Student's t with 5 degrees of freedom, this is $10/3$ for the mean
 and 10 for the second moment. These thresholds are for the true index. An estimate of 3.1
-is what geometric meeting times give, and does not fall short of $10/3$. An index between 2
+is what slow geometric meeting times give, and does not fall short of $10/3$. An index between 2
 and its threshold gives no warning. **Remedy:** look at
 the survival function of `plot_meeting_times`, whose tail is straight on its log scale for
 geometric meeting times, in two straight pieces for two groups of pairs, and bends all the way
@@ -349,9 +356,9 @@ Setup of these runs: telescopic at commit d014ac1, Python 3.13.18, NumPy 2.5.4 a
 
 ## A run that never left one mode
 
-The last two cases show the limit of every diagnostic here: a run whose pairs all met in
-one mode cannot be detected from its own output, since nothing in its meeting times or
-estimates shows the mode that no replicate visited. The remedy is an initial
+The last two cases show the limit of every diagnostic here. A run whose pairs all met in
+one mode cannot be detected from its own output, since it looks like a correct run for that
+mode alone ([What a run cannot show](../theory.md#what-a-run-cannot-show)). The remedy is an initial
 distribution that covers every mode ([Initial distributions](../guide/initial-distribution.md#choosing-one)),
 and a kernel that reaches every mode from it, which an automatically tuned
 {class}`~telescopic.kernels.Independence` proposal may not

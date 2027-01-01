@@ -36,7 +36,9 @@ bias under the method's assumptions.
 The interval comes from the central limit theorem, so $R$ has to be large enough for the
 rare, large replicates to occur. When the estimate is carried by 2% of the replicates, all
 with one value, the nominal 95% interval covers in 87% of runs at $R = 100$ and in 95% at
-$R = 1000$, by the binomial distribution of their number.
+$R = 1000$, by the binomial distribution of their number. An event that occurs in a
+share $p$ of the replicates is absent from all $R$ with probability $(1 - p)^R$, which is about
+0.37 at $p = 1/R$. So $R$ has to be well above $1/p$ for the error bar to show its effect.
 
 The error bar needs estimates with finite variance. Heavy-tailed meeting times or a
 single unusually influential replicate can make it unreliable. The
@@ -136,8 +138,9 @@ Quote:
 - each warning that the run emitted, and what was done about it;
 - that $R$ was fixed before any result was seen. If the run was extended until the error
   bar was small enough, say so. The estimates are then consistent and not exactly unbiased,
-  and their intervals are valid in the limit of many replicates. If it was extended until
-  the estimate or its interval met a condition, the intervals are not valid
+  and their intervals are valid in the limit of a small error bar, if the number of replicates
+  grows without bound as that limit is approached. If it was extended until the estimate or its
+  interval met a condition, the intervals can cover less than their level
   ([Theory](../theory.md#guarantees-and-their-limits)).
 
 The summary of a result prints the estimates of the coordinates' means, $R$, the

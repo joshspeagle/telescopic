@@ -13,7 +13,7 @@ kernels of the package, from a point for example. `crossFitEstimate_unbiased_of_
 conditions on the target. Its start can be wider than the target.
 
 The condition on the reported gradient `G` is that `f G_j` is the weak derivative of the density `f`
-along every coordinate `j`. `isWeakDeriv_of_segments_ae` derives it from the check of random
+along every coordinate `j`. `isWeakDeriv_of_segments_ae` derives it from the condition on random
 segments, for a density that is positive almost everywhere. The weak derivative also covers a
 density that is 0 outside a region, when `f` falls to 0 at the edge without a jump.
 

@@ -234,7 +234,7 @@ def detect_laplace_block_warp(
        mode at each is found from that of its neighbor.
     3. **Fit.** It builds the warp and maps 1,024 independent standard normal draws through
        it. Their importance weights :math:`w` give the effective share
-       :math:`(\sum w)^2 / (1024 \sum w^2)`, which is 1 for an exact fit. At 0.3 or more it
+       :math:`(\sum w)^2 / (1024 \sum w^2)`, which is 1 for an exact fit. At 0.5 or more it
        returns the warp. Below that it adds a driver, by steps 1 to 3 again, and keeps the
        warp with the largest share, or one whose draws show more than :math:`e` times the
        mass of the others.

@@ -7667,12 +7667,12 @@ Rests on: `Telescopic.IsWeakDeriv`
 ## Telescopic.Control.Segment
 
 ### `Telescopic.SegmentIntegral`
-<!-- Telescopic.SegmentIntegral | 5929204457629695322 | 13289212548177121405 -->
+<!-- Telescopic.SegmentIntegral | 5929204457629695322 | 14040804871587335495 -->
 
-The check of one segment. The gradient `G` that the user reports, taken along the segment from
-`x` to `y`, has an integrable inner product with `y - x`, and its integral is the difference of the
-log-density: `log f y - log f x` is the integral of `⟪G (x + s (y - x)), y - x⟫` over `s` from 0 to
-1.
+The condition on one segment. The gradient `G` that the user reports, taken along the segment
+from `x` to `y`, has an integrable inner product with `y - x`, and its integral is the difference of
+the log-density: `log f y - log f x` is the integral of `⟪G (x + s (y - x)), y - x⟫` over `s` from
+0 to 1.
 
 ```lean
 Telescopic.SegmentIntegral.{u_1} {E : Type u_1} [NormedAddCommGroup E] [InnerProductSpace ℝ E] (f : E → ℝ) (G : E → E)
@@ -7696,17 +7696,18 @@ Telescopic.ae_line_of_ae_prod.{u_1} {E : Type u_1} [NormedAddCommGroup E] [Inner
 ```
 
 ### `Telescopic.isWeakDeriv_of_segments`
-<!-- Telescopic.isWeakDeriv_of_segments | 5294111059704271435 | 17243305684816338430 -->
+<!-- Telescopic.isWeakDeriv_of_segments | 5294111059704271435 | 5703640003660840746 -->
 
-**What the check of random segments shows.** Let `f` be integrable and positive almost
-everywhere, let `f G` be integrable, and suppose that almost every pair of points of `E` passes the
-check of `SegmentIntegral`, in the sense of Lebesgue measure on `E × E`. Then for every direction
+**What the condition on almost every segment gives.** Let `f` be integrable and positive almost
+everywhere, let `f G` be integrable, and suppose that almost every pair of points of `E`
+satisfies `SegmentIntegral`, in the sense of Lebesgue measure on `E × E`. Then for every direction
 `v` the function `f ⟪G, v⟫` is the weak derivative of `f` in the direction `v`.
 
 In dimension 2 or more, the pairs whose difference is parallel to a given `v` have measure 0, so
-the check does not test the lines parallel to that `v`. It gives `HasLineIntegral` for almost every
-direction, hence the weak derivative in almost every direction. The integrals that define a weak
-derivative are linear in the direction, so a set of directions of full measure gives all of them.
+the condition says nothing about the lines parallel to that `v`. It gives `HasLineIntegral` for
+almost every direction, hence the weak derivative in almost every direction. The integrals that
+define a weak derivative are linear in the direction, so a set of directions of full measure gives
+all of them.
 
 ```lean
 Telescopic.isWeakDeriv_of_segments.{u_1} {E : Type u_1} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
@@ -7819,13 +7820,13 @@ Telescopic.integral_steinTerms_of_log_lines.{u_1} {ι : Type u_1} [Fintype ι] {
 Rests on: `Telescopic.steinTerms`, `Telescopic.realDensity`
 
 ### `Telescopic.isWeakDeriv_of_segments_ae`
-<!-- Telescopic.isWeakDeriv_of_segments_ae | 13556712828258117509 | 7051433586603627897 -->
+<!-- Telescopic.isWeakDeriv_of_segments_ae | 13556712828258117509 | 4245505362271733902 -->
 
 `isWeakDeriv_of_segments` for the coordinates and for pairs of points drawn from a law `ν`. The
 law must give a positive probability to every set of positive Lebesgue measure, as it does when the
 two points are independent draws from densities that are positive everywhere. If a pair drawn from
-`ν` passes the check of `SegmentIntegral` with probability 1, then `f G_j` is the weak derivative
-of `f` along every coordinate `j`. The other conditions are that `f` is integrable and positive
+`ν` satisfies `SegmentIntegral` with probability 1, then `f G_j` is the weak derivative of `f`
+along every coordinate `j`. The other conditions are that `f` is integrable and positive
 almost everywhere and that the Stein terms are integrable under `f`.
 
 ```lean
@@ -8662,10 +8663,10 @@ Telescopic.Example.laplaceGrad.{u_1} {ι : Type u_1} (u : EuclideanSpace ℝ ι)
 ```
 
 ### `Telescopic.Example.segmentIntegral_laplace`
-<!-- Telescopic.Example.segmentIntegral_laplace | 16397659025462364858 | 6947137595494616739 -->
+<!-- Telescopic.Example.segmentIntegral_laplace | 16397659025462364858 | 17735089151632129504 -->
 
-Every segment passes the check: for all points `x` and `y` the reported gradient integrates to
-the difference of the log-density, also across the kinks.
+Every segment satisfies the condition. For all points `x` and `y` the reported gradient
+integrates to the difference of the log-density, also across the kinks.
 
 ```lean
 Telescopic.Example.segmentIntegral_laplace.{u_1} {ι : Type u_1} [Fintype ι] (x y : EuclideanSpace ℝ ι) :
@@ -8901,13 +8902,13 @@ Telescopic.Example.exp_neg_abs_sub (a b : ℝ) :
 ```
 
 ### `Telescopic.Example.step_fails`
-<!-- Telescopic.Example.step_fails | 1235396068545503242 | 9333505194756685299 -->
+<!-- Telescopic.Example.step_fails | 1235396068545503242 | 10172151347547499167 -->
 
 **A step in a positive density.** The function `exp(-|x|)` is multiplied by `α > 0` on the left
 of 0 and by `α + s > 0` on the right, with `s ≠ 0`, and the reported derivative of the logarithm is
 `-x / |x|`, which is right at every point other than 0. The integral of the first Stein term
 against the function is `-s`. The condition along lines fails, and the pairs of points that fail
-the check of their segment have positive Lebesgue measure.
+the condition on their segment have positive Lebesgue measure.
 
 ```lean
 Telescopic.Example.step_fails {α s : ℝ} (hα : (0 : ℝ) < α) (hαs : (0 : ℝ) < α + s) (hs : s ≠ (0 : ℝ)) :
@@ -9075,3 +9076,3766 @@ Telescopic.Example.codeWeights_eq_one {ε : ℝ} (hε : (0 : ℝ) < ε) (hε' : 
 ```
 
 Rests on: `Telescopic.IsCutoffSolve`, `Telescopic.IsSvd`, `Telescopic.flooredSolve`, `Telescopic.codeWeights`, `Telescopic.FarFromZero`, `Telescopic.spread`, `Telescopic.mean`, `Telescopic.HeavyTail`, `Telescopic.leverage`, `Telescopic.looResidual`
+
+## Telescopic.Errors.Mean
+
+### `Telescopic.sampleVariance`
+<!-- Telescopic.sampleVariance | 14193613416292983355 | 15637335479600068165 -->
+
+The sample variance: the sum of the squared distances to the mean, `spread x`, divided by the
+number of replicates less 1.
+
+```lean
+Telescopic.sampleVariance.{u_1} {I : Type u_1} [Fintype I] (x : I → ℝ) : ℝ :=
+  Telescopic.spread x / (↑(Fintype.card I) - (1 : ℝ))
+```
+
+Rests on: `Telescopic.spread`, `Telescopic.mean`
+
+### `Telescopic.standardError`
+<!-- Telescopic.standardError | 16223989403202273259 | 10795082809829095707 -->
+
+The standard error of the mean: the square root of the sample variance divided by the number of
+replicates.
+
+```lean
+Telescopic.standardError.{u_1} {I : Type u_1} [Fintype I] (x : I → ℝ) : ℝ :=
+  √(Telescopic.sampleVariance x / ↑(Fintype.card I))
+```
+
+Rests on: `Telescopic.sampleVariance`, `Telescopic.spread`, `Telescopic.mean`
+
+### `Telescopic.firstReplicates`
+<!-- Telescopic.firstReplicates | 8813162488207377248 | 539150350003183743 -->
+
+The values of the first `R` replicates of a sequence.
+
+```lean
+Telescopic.firstReplicates.{u_2} {Ω : Type u_2} (a : ℕ → Ω → ℝ) (R : ℕ) (ω : Ω) : Fin R → ℝ :=
+  a (↑r) ω
+```
+
+### `Telescopic.integral_sampleMean`
+<!-- Telescopic.integral_sampleMean | 5478654977033397255 | 13900105871480784468 -->
+
+**The mean over replicates is unbiased.** If there is at least one replicate and every replicate
+is integrable with the mean `θ`, then the mean over the replicates is integrable with the mean `θ`.
+The replicates need not be independent.
+
+```lean
+Telescopic.integral_sampleMean.{u_1, u_2} {I : Type u_1} {Ω : Type u_2} [Fintype I] [MeasurableSpace Ω]
+  {μ : MeasureTheory.Measure Ω} {a : I → Ω → ℝ} {θ : ℝ} [Nonempty I] (ha : ∀ (r : I), MeasureTheory.Integrable (a r) μ)
+  (hθ : ∀ (r : I), ∫ (ω : Ω), a r ω ∂μ = θ) :
+  MeasureTheory.Integrable (fun ω => Telescopic.mean fun r => a r ω) μ ∧
+    ∫ (ω : Ω), Telescopic.mean fun r => a r ω ∂μ = θ
+```
+
+Rests on: `Telescopic.mean`
+
+### `Telescopic.variance_sampleMean`
+<!-- Telescopic.variance_sampleMean | 7736077069885987470 | 18110576249474288328 -->
+
+**The variance of the mean.** If the replicates are pairwise independent, with finite second
+moments and the same variance `v`, then the variance of their mean is `v / R` for `R`
+replicates.
+
+```lean
+Telescopic.variance_sampleMean.{u_1, u_2} {I : Type u_1} {Ω : Type u_2} [Fintype I] [MeasurableSpace Ω]
+  {μ : MeasureTheory.Measure Ω} {a : I → Ω → ℝ} {v : ℝ} (ha : ∀ (r : I), MeasureTheory.MemLp (a r) (2 : ENNReal) μ)
+  (hind : Pairwise (Function.onFun (fun x1 x2 => ProbabilityTheory.IndepFun x1 x2 μ) a))
+  (hv : ∀ (r : I), ProbabilityTheory.variance (a r) μ = v) :
+  ProbabilityTheory.variance (fun ω => Telescopic.mean fun r => a r ω) μ = v / ↑(Fintype.card I)
+```
+
+Rests on: `Telescopic.mean`
+
+### `Telescopic.integral_sampleVariance`
+<!-- Telescopic.integral_sampleVariance | 12490488286843855445 | 9410902986947078219 -->
+
+**The sample variance is unbiased.** Let there be at least two replicates. If they are pairwise
+independent, with finite second moments, the same mean `θ` and the same variance `v`, then the
+sample variance is integrable with the mean `v`.
+
+```lean
+Telescopic.integral_sampleVariance.{u_1, u_2} {I : Type u_1} {Ω : Type u_2} [Fintype I] [MeasurableSpace Ω]
+  {μ : MeasureTheory.Measure Ω} {a : I → Ω → ℝ} {θ v : ℝ} [MeasureTheory.IsProbabilityMeasure μ]
+  (hI : (2 : ℕ) ≤ Fintype.card I) (ha : ∀ (r : I), MeasureTheory.MemLp (a r) (2 : ENNReal) μ)
+  (hind : Pairwise (Function.onFun (fun x1 x2 => ProbabilityTheory.IndepFun x1 x2 μ) a))
+  (hθ : ∀ (r : I), ∫ (ω : Ω), a r ω ∂μ = θ) (hv : ∀ (r : I), ProbabilityTheory.variance (a r) μ = v) :
+  MeasureTheory.Integrable (fun ω => Telescopic.sampleVariance fun r => a r ω) μ ∧
+    ∫ (ω : Ω), Telescopic.sampleVariance fun r => a r ω ∂μ = v
+```
+
+Rests on: `Telescopic.sampleVariance`, `Telescopic.spread`, `Telescopic.mean`
+
+### `Telescopic.integral_standardError_sq`
+<!-- Telescopic.integral_standardError_sq | 7940990061612731397 | 10354174401044148739 -->
+
+**The square of the standard error is unbiased for the variance of the mean.** Under the
+conditions of `integral_sampleVariance`, its mean is the variance of the mean over the
+replicates.
+
+```lean
+Telescopic.integral_standardError_sq.{u_1, u_2} {I : Type u_1} {Ω : Type u_2} [Fintype I] [MeasurableSpace Ω]
+  {μ : MeasureTheory.Measure Ω} {a : I → Ω → ℝ} {θ v : ℝ} [MeasureTheory.IsProbabilityMeasure μ]
+  (hI : (2 : ℕ) ≤ Fintype.card I) (ha : ∀ (r : I), MeasureTheory.MemLp (a r) (2 : ENNReal) μ)
+  (hind : Pairwise (Function.onFun (fun x1 x2 => ProbabilityTheory.IndepFun x1 x2 μ) a))
+  (hθ : ∀ (r : I), ∫ (ω : Ω), a r ω ∂μ = θ) (hv : ∀ (r : I), ProbabilityTheory.variance (a r) μ = v) :
+  ∫ (ω : Ω), (Telescopic.standardError fun r => a r ω) ^ (2 : ℕ) ∂μ =
+    ProbabilityTheory.variance (fun ω => Telescopic.mean fun r => a r ω) μ
+```
+
+Rests on: `Telescopic.standardError`, `Telescopic.sampleVariance`, `Telescopic.spread`, `Telescopic.mean`
+
+### `Telescopic.ae_tendsto_sampleMean`
+<!-- Telescopic.ae_tendsto_sampleMean | 10237217198670659863 | 246812770288362119 -->
+
+**The mean converges.** If the replicates are pairwise independent and identically distributed
+and have a finite mean, then the mean of the first `R` converges to it with probability 1 as `R`
+grows.
+
+```lean
+Telescopic.ae_tendsto_sampleMean.{u_1} {Ω : Type u_1} [MeasurableSpace Ω] {μ : MeasureTheory.Measure Ω} {a : ℕ → Ω → ℝ}
+  (hint : MeasureTheory.Integrable (a (0 : ℕ)) μ)
+  (hind : Pairwise (Function.onFun (fun x1 x2 => ProbabilityTheory.IndepFun x1 x2 μ) a))
+  (hident : ∀ (r : ℕ), ProbabilityTheory.IdentDistrib (a r) (a (0 : ℕ)) μ μ) :
+  ∀ᵐ (ω : Ω) ∂μ,
+    Filter.Tendsto (fun R => Telescopic.mean (Telescopic.firstReplicates a R ω)) Filter.atTop
+      (nhds (∫ (ω : Ω), a (0 : ℕ) ω ∂μ))
+```
+
+Rests on: `Telescopic.mean`, `Telescopic.firstReplicates`
+
+### `Telescopic.ae_tendsto_sampleVariance`
+<!-- Telescopic.ae_tendsto_sampleVariance | 10457867463139599116 | 18011853521008119829 -->
+
+**The sample variance converges.** If the replicates are pairwise independent and identically
+distributed with a finite second moment, then the sample variance of the first `R` converges to
+the variance of one replicate with probability 1 as `R` grows.
+
+```lean
+Telescopic.ae_tendsto_sampleVariance.{u_1} {Ω : Type u_1} [MeasurableSpace Ω] {μ : MeasureTheory.Measure Ω}
+  {a : ℕ → Ω → ℝ} [MeasureTheory.IsProbabilityMeasure μ] (ha : MeasureTheory.MemLp (a (0 : ℕ)) (2 : ENNReal) μ)
+  (hind : Pairwise (Function.onFun (fun x1 x2 => ProbabilityTheory.IndepFun x1 x2 μ) a))
+  (hident : ∀ (r : ℕ), ProbabilityTheory.IdentDistrib (a r) (a (0 : ℕ)) μ μ) :
+  ∀ᵐ (ω : Ω) ∂μ,
+    Filter.Tendsto (fun R => Telescopic.sampleVariance (Telescopic.firstReplicates a R ω)) Filter.atTop
+      (nhds (ProbabilityTheory.variance (a (0 : ℕ)) μ))
+```
+
+Rests on: `Telescopic.sampleVariance`, `Telescopic.spread`, `Telescopic.mean`, `Telescopic.firstReplicates`
+
+## Telescopic.Errors.LawQuantile
+
+### `Telescopic.lawQuantile`
+<!-- Telescopic.lawQuantile | 6887312357946669114 | 5787278166345475982 -->
+
+The `ℓ`-quantile of a law on the real line: the infimum of the numbers `c` at which the
+probability of `(-∞, c]` is at least `ℓ`.
+
+```lean
+Telescopic.lawQuantile (ν : MeasureTheory.Measure ℝ) (ℓ : ℝ) : ℝ :=
+  sInf {c | ℓ ≤ ν.real (Set.Iic c)}
+```
+
+### `Telescopic.real_Iic_lawQuantile`
+<!-- Telescopic.real_Iic_lawQuantile | 14709546395073868849 | 3830304524566222261 -->
+
+For a law without atoms and `0 < ℓ < 1`, the probability up to the `ℓ`-quantile is `ℓ`.
+
+```lean
+Telescopic.real_Iic_lawQuantile {ν : MeasureTheory.Measure ℝ} [MeasureTheory.IsProbabilityMeasure ν] {ℓ : ℝ}
+  [MeasureTheory.NullSingletonClass ν] (h0 : (0 : ℝ) < ℓ) (h1 : ℓ < (1 : ℝ)) :
+  ν.real (Set.Iic (Telescopic.lawQuantile ν ℓ)) = ℓ
+```
+
+Rests on: `Telescopic.lawQuantile`
+
+### `Telescopic.tendsto_lawQuantile`
+<!-- Telescopic.tendsto_lawQuantile | 9069026109874621667 | 10535197327470364847 -->
+
+**Convergence of quantiles.** Let the distribution functions of the laws `ν i` converge to that
+of `ν` at every point. If the distribution function of `ν` exceeds `ℓ` at every point above its
+`ℓ`-quantile, where `0 < ℓ < 1`, then the `ℓ`-quantiles of the `ν i` converge to that of `ν`.
+
+```lean
+Telescopic.tendsto_lawQuantile.{u_1} {ν : MeasureTheory.Measure ℝ} [MeasureTheory.IsProbabilityMeasure ν] {ℓ : ℝ}
+  {ι : Type u_1} {l : Filter ι} {νs : ι → MeasureTheory.Measure ℝ}
+  (hνs : ∀ᶠ (i : ι) in l, MeasureTheory.IsProbabilityMeasure (νs i))
+  (h : ∀ (c : ℝ), Filter.Tendsto (fun i => (νs i).real (Set.Iic c)) l (nhds (ν.real (Set.Iic c)))) (h0 : (0 : ℝ) < ℓ)
+  (h1 : ℓ < (1 : ℝ)) (hν : ∀ (c : ℝ), Telescopic.lawQuantile ν ℓ < c → ℓ < ν.real (Set.Iic c)) :
+  Filter.Tendsto (fun i => Telescopic.lawQuantile (νs i) ℓ) l (nhds (Telescopic.lawQuantile ν ℓ))
+```
+
+Rests on: `Telescopic.lawQuantile`
+
+## Telescopic.Errors.Interval
+
+### `Telescopic.tendsto_coverage_of_scaled`
+<!-- Telescopic.tendsto_coverage_of_scaled | 3415149134 | 1528873606010249705 -->
+
+**Coverage in the limit.** Let the scaled error `D i` converge in distribution to a normal
+variable with mean 0 and variance `σ²`, where `σ > 0`. Let the scaled error bar `V i` converge in
+probability to `σ`, and let the multiplier `C i` converge in probability to the number `c`. Then
+the probability of `|D i| ≤ C i * V i` converges to `P(|Z| ≤ c)` for `Z` standard normal. The index
+`i` can be the number of replicates or any other parameter along which the limits hold.
+
+```lean
+Telescopic.tendsto_coverage_of_scaled.{u_1, u_2, u_3} {Ω : Type u_1} {Ω' : Type u_2} [MeasurableSpace Ω]
+  [MeasurableSpace Ω'] {μ : MeasureTheory.Measure Ω} [MeasureTheory.IsProbabilityMeasure μ]
+  {μ' : MeasureTheory.Measure Ω'} [MeasureTheory.IsProbabilityMeasure μ'] {ι : Type u_3} {l : Filter ι}
+  [l.IsCountablyGenerated] {D V C : ι → Ω → ℝ} {c σ : ℝ} {Y : Ω' → ℝ} (hσ : (0 : ℝ) < σ)
+  (hY : ProbabilityTheory.HasLaw Y (ProbabilityTheory.gaussianReal (0 : ℝ) (σ ^ (2 : ℕ)).toNNReal) μ')
+  (hD : MeasureTheory.TendstoInDistribution D l Y (fun x => μ) μ')
+  (hV : MeasureTheory.TendstoInMeasure μ V l fun x => σ) (hVm : ∀ (i : ι), AEMeasurable (V i) μ)
+  (hC : MeasureTheory.TendstoInMeasure μ C l fun x => c) (hCm : ∀ (i : ι), AEMeasurable (C i) μ) :
+  Filter.Tendsto (fun i => μ.real {ω | |D i ω| ≤ C i ω * V i ω}) l
+    (nhds ((ProbabilityTheory.gaussianReal (0 : ℝ) (1 : NNReal)).real {z | |z| ≤ c}))
+```
+
+### `Telescopic.tendsto_coverage`
+<!-- Telescopic.tendsto_coverage | 3319836777 | 6547812010436203528 -->
+
+**Coverage of an estimate with an error bar.** Let `T R` be estimates of `θ` and `s R` their
+error bars. If `√R (T R - θ)` converges in distribution to a normal variable with mean 0 and
+variance `σ²`, where `σ > 0`, if `√R (s R)` converges in probability to `σ`, and if the multipliers
+`c R` converge to `c`, then the probability that the interval `T R ± c R * s R` contains `θ`
+converges to `P(|Z| ≤ c)` for `Z` standard normal.
+
+```lean
+Telescopic.tendsto_coverage.{u_1, u_2} {Ω : Type u_1} {Ω' : Type u_2} [MeasurableSpace Ω] [MeasurableSpace Ω']
+  {μ : MeasureTheory.Measure Ω} [MeasureTheory.IsProbabilityMeasure μ] {μ' : MeasureTheory.Measure Ω'}
+  [MeasureTheory.IsProbabilityMeasure μ'] {T s : ℕ → Ω → ℝ} {c : ℕ → ℝ} {θ c' σ : ℝ} {Y : Ω' → ℝ} (hσ : (0 : ℝ) < σ)
+  (hY : ProbabilityTheory.HasLaw Y (ProbabilityTheory.gaussianReal (0 : ℝ) (σ ^ (2 : ℕ)).toNNReal) μ')
+  (hT : MeasureTheory.TendstoInDistribution (fun R ω => √↑R * (T R ω - θ)) Filter.atTop Y (fun x => μ) μ')
+  (hs : MeasureTheory.TendstoInMeasure μ (fun R ω => √↑R * s R ω) Filter.atTop fun x => σ)
+  (hsm : ∀ (R : ℕ), AEMeasurable (s R) μ) (hc : Filter.Tendsto c Filter.atTop (nhds c')) :
+  Filter.Tendsto (fun R => μ.real {ω | |T R ω - θ| ≤ c R * s R ω}) Filter.atTop
+    (nhds ((ProbabilityTheory.gaussianReal (0 : ℝ) (1 : NNReal)).real {z | |z| ≤ c'}))
+```
+
+### `Telescopic.tendsto_coverage_sampleMean`
+<!-- Telescopic.tendsto_coverage_sampleMean | 2450092464127729709 | 17152275873182103439 -->
+
+**The interval of the code in the limit.** Let the replicates be independent and identically
+distributed with the mean `θ` and a finite and positive variance. If the multipliers `c R`
+converge to `c`, then the probability that the interval of the first `R` replicates, their mean
+plus and minus `c R` times their standard error, contains `θ` converges to `P(|Z| ≤ c)` for `Z`
+standard normal. In Mathlib the variance of a variable without a finite second moment is 0, so the
+condition `Var[a 0; μ] ≠ 0` says that the variance is finite and positive.
+
+```lean
+Telescopic.tendsto_coverage_sampleMean.{u_1} {Ω : Type u_1} [MeasurableSpace Ω] {μ : MeasureTheory.Measure Ω}
+  [MeasureTheory.IsProbabilityMeasure μ] {a : ℕ → Ω → ℝ} (hind : ProbabilityTheory.iIndepFun a μ)
+  (hident : ∀ (r : ℕ), ProbabilityTheory.IdentDistrib (a r) (a (0 : ℕ)) μ μ)
+  (hv : ProbabilityTheory.variance (a (0 : ℕ)) μ ≠ (0 : ℝ)) {θ : ℝ} (hθ : ∫ (ω : Ω), a (0 : ℕ) ω ∂μ = θ) {c : ℕ → ℝ}
+  {c' : ℝ} (hc : Filter.Tendsto c Filter.atTop (nhds c')) :
+  Filter.Tendsto
+    (fun R =>
+      μ.real
+        {ω |
+          |Telescopic.mean (Telescopic.firstReplicates a R ω) - θ| ≤
+            c R * Telescopic.standardError (Telescopic.firstReplicates a R ω)})
+    Filter.atTop (nhds ((ProbabilityTheory.gaussianReal (0 : ℝ) (1 : NNReal)).real {z | |z| ≤ c'}))
+```
+
+Rests on: `Telescopic.mean`, `Telescopic.firstReplicates`, `Telescopic.standardError`, `Telescopic.sampleVariance`, `Telescopic.spread`
+
+## Telescopic.Errors.Student
+
+### `Telescopic.studentRatio`
+<!-- Telescopic.studentRatio | 13290357784847575188 | 1631875230769106346 -->
+
+The ratio of the mean to the standard error. For standard normal values it is the statistic of
+Student's t. It is 0 where the standard error is 0.
+
+```lean
+Telescopic.studentRatio.{u_1} {I : Type u_1} [Fintype I] (z : I → ℝ) : ℝ :=
+  Telescopic.mean z / Telescopic.standardError z
+```
+
+Rests on: `Telescopic.mean`, `Telescopic.standardError`, `Telescopic.sampleVariance`, `Telescopic.spread`
+
+### `Telescopic.normalReplicates`
+<!-- Telescopic.normalReplicates | 2142024354461809506 | 9017709475581630832 -->
+
+The joint law of independent standard normal values, one for each replicate.
+
+```lean
+Telescopic.normalReplicates.{u_2} (I : Type u_2) [Fintype I] : MeasureTheory.Measure (I → ℝ) :=
+  MeasureTheory.Measure.pi fun x => ProbabilityTheory.gaussianReal (0 : ℝ) (1 : NNReal)
+```
+
+### `Telescopic.absStudentLaw`
+<!-- Telescopic.absStudentLaw | 9703043337529001210 | 6382536849822335705 -->
+
+The law of the absolute value of `studentRatio` for `R` independent standard normal values. For
+`R ≥ 2` this is the law of `|T|` for `T` with Student's t distribution with `R - 1` degrees of
+freedom, a classical fact that is not proved here.
+
+```lean
+Telescopic.absStudentLaw (R : ℕ) : MeasureTheory.Measure ℝ :=
+  MeasureTheory.Measure.map (fun z => |Telescopic.studentRatio z|) (Telescopic.normalReplicates (Fin R))
+```
+
+Rests on: `Telescopic.studentRatio`, `Telescopic.mean`, `Telescopic.standardError`, `Telescopic.sampleVariance`, `Telescopic.spread`, `Telescopic.normalReplicates`
+
+### `Telescopic.studentMultiplier`
+<!-- Telescopic.studentMultiplier | 4218133357773866550 | 16175933873593767637 -->
+
+The multiplier of the code for the confidence level `ℓ`, with `0 < ℓ < 1`, and `R ≥ 2`
+replicates: the `ℓ`-quantile of `|T|`, where `T` has Student's t distribution with `R - 1` degrees
+of freedom. As this distribution is symmetric and has no atoms, it is the quantile of `T` at
+`(1 + ℓ) / 2`.
+
+```lean
+Telescopic.studentMultiplier (ℓ : ℝ) (R : ℕ) : ℝ :=
+  Telescopic.lawQuantile (Telescopic.absStudentLaw R) ℓ
+```
+
+Rests on: `Telescopic.lawQuantile`, `Telescopic.absStudentLaw`, `Telescopic.studentRatio`, `Telescopic.mean`, `Telescopic.standardError`, `Telescopic.sampleVariance`, `Telescopic.spread`, `Telescopic.normalReplicates`
+
+### `Telescopic.normalMultiplier`
+<!-- Telescopic.normalMultiplier | 17659194332091028275 | 6347702947871372718 -->
+
+The multiplier of the normal distribution for the confidence level `ℓ`: the `ℓ`-quantile of
+`|Z|` for `Z` standard normal.
+
+```lean
+Telescopic.normalMultiplier (ℓ : ℝ) : ℝ :=
+  Telescopic.lawQuantile (MeasureTheory.Measure.map (fun z => |z|) (ProbabilityTheory.gaussianReal (0 : ℝ) (1 : NNReal)))
+  ℓ
+```
+
+Rests on: `Telescopic.lawQuantile`
+
+### `Telescopic.measureReal_abs_sub_le_of_normal`
+<!-- Telescopic.measureReal_abs_sub_le_of_normal | 3184792074497479084 | 14988822138101183316 -->
+
+**The coverage for normal replicates with any multiplier.** Let `R ≥ 2` replicates be
+independent and normal with the mean `θ` and the variance `v > 0`. Then the interval of the mean
+plus and minus `c` standard errors contains `θ` with the probability `P(|T| ≤ c)`, where `T` has
+Student's t distribution with `R - 1` degrees of freedom (see `absStudentLaw`). The number `c` is
+fixed before the run.
+
+```lean
+Telescopic.measureReal_abs_sub_le_of_normal.{u_2} {Ω : Type u_2} [MeasurableSpace Ω] {μ : MeasureTheory.Measure Ω}
+  {R : ℕ} (hR : (2 : ℕ) ≤ R) {a : Fin R → Ω → ℝ} (hind : ProbabilityTheory.iIndepFun a μ) {θ : ℝ} {v : NNReal}
+  (hv : v ≠ (0 : NNReal)) (ha : ∀ (r : Fin R), ProbabilityTheory.HasLaw (a r) (ProbabilityTheory.gaussianReal θ v) μ)
+  (c : ℝ) :
+  μ.real {ω | |(Telescopic.mean fun r => a r ω) - θ| ≤ c * Telescopic.standardError fun r => a r ω} =
+    (Telescopic.absStudentLaw R).real (Set.Iic c)
+```
+
+Rests on: `Telescopic.mean`, `Telescopic.standardError`, `Telescopic.sampleVariance`, `Telescopic.spread`, `Telescopic.absStudentLaw`, `Telescopic.studentRatio`, `Telescopic.normalReplicates`
+
+### `Telescopic.measureReal_interval_of_normal`
+<!-- Telescopic.measureReal_interval_of_normal | 16518780547123790937 | 268903692847670783 -->
+
+**Exact intervals for normal replicates.** Let `R ≥ 2` replicates be independent and normal
+with the mean `θ` and the variance `v > 0`. Then the interval of the code at the confidence level
+`ℓ`, with `0 < ℓ < 1`, contains `θ` with the probability `ℓ`.
+
+```lean
+Telescopic.measureReal_interval_of_normal.{u_2} {Ω : Type u_2} [MeasurableSpace Ω] {μ : MeasureTheory.Measure Ω} {R : ℕ}
+  (hR : (2 : ℕ) ≤ R) {a : Fin R → Ω → ℝ} (hind : ProbabilityTheory.iIndepFun a μ) {θ : ℝ} {v : NNReal}
+  (hv : v ≠ (0 : NNReal)) (ha : ∀ (r : Fin R), ProbabilityTheory.HasLaw (a r) (ProbabilityTheory.gaussianReal θ v) μ)
+  {ℓ : ℝ} (h0 : (0 : ℝ) < ℓ) (h1 : ℓ < (1 : ℝ)) :
+  μ.real
+      {ω |
+        |(Telescopic.mean fun r => a r ω) - θ| ≤
+          Telescopic.studentMultiplier ℓ R * Telescopic.standardError fun r => a r ω} =
+    ℓ
+```
+
+Rests on: `Telescopic.mean`, `Telescopic.studentMultiplier`, `Telescopic.lawQuantile`, `Telescopic.absStudentLaw`, `Telescopic.studentRatio`, `Telescopic.standardError`, `Telescopic.sampleVariance`, `Telescopic.spread`, `Telescopic.normalReplicates`
+
+### `Telescopic.measureReal_abs_le_normalMultiplier`
+<!-- Telescopic.measureReal_abs_le_normalMultiplier | 10676075906345252612 | 4935022153192056129 -->
+
+For `0 < ℓ < 1`, a standard normal variable `Z` satisfies `|Z| ≤ normalMultiplier ℓ` with the
+probability `ℓ`.
+
+```lean
+Telescopic.measureReal_abs_le_normalMultiplier {ℓ : ℝ} (h0 : (0 : ℝ) < ℓ) (h1 : ℓ < (1 : ℝ)) :
+  (ProbabilityTheory.gaussianReal (0 : ℝ) (1 : NNReal)).real {z | |z| ≤ Telescopic.normalMultiplier ℓ} = ℓ
+```
+
+Rests on: `Telescopic.normalMultiplier`, `Telescopic.lawQuantile`
+
+### `Telescopic.measureReal_studentRatio_le`
+<!-- Telescopic.measureReal_studentRatio_le | 1875315201619700092 | 2192310007639482872 -->
+
+**The multiplier as a quantile of `T`.** Let `R ≥ 2` and `0 < ℓ < 1`, and let `T` be the ratio
+of the mean to the standard error of `R` independent standard normal values. Then `T` is at most
+the multiplier with the probability `(1 + ℓ) / 2`, the level at which the code takes the quantile
+of Student's t.
+
+```lean
+Telescopic.measureReal_studentRatio_le {ℓ : ℝ} (h0 : (0 : ℝ) < ℓ) (h1 : ℓ < (1 : ℝ)) {R : ℕ} (hR : (2 : ℕ) ≤ R) :
+  (Telescopic.normalReplicates (Fin R)).real {z | Telescopic.studentRatio z ≤ Telescopic.studentMultiplier ℓ R} =
+    ((1 : ℝ) + ℓ) / (2 : ℝ)
+```
+
+Rests on: `Telescopic.normalReplicates`, `Telescopic.studentRatio`, `Telescopic.mean`, `Telescopic.standardError`, `Telescopic.sampleVariance`, `Telescopic.spread`, `Telescopic.studentMultiplier`, `Telescopic.lawQuantile`, `Telescopic.absStudentLaw`
+
+### `Telescopic.exists_normal_replicates`
+<!-- Telescopic.exists_normal_replicates | 487956973 | 3798261574769213560 -->
+
+**An example that meets the conditions.** For every mean `θ` and every variance `v > 0` there
+is a sequence of independent replicates with this normal law. They are identically distributed,
+with the mean `θ` and a finite and positive variance, as the results on the coverage ask.
+
+```lean
+Telescopic.exists_normal_replicates (θ : ℝ) {v : NNReal} (hv : v ≠ (0 : NNReal)) :
+  ∃ P,
+    ProbabilityTheory.iIndepFun (fun r ω => ω r) P ∧
+      (∀ (r : ℕ), ProbabilityTheory.HasLaw (fun ω => ω r) (ProbabilityTheory.gaussianReal θ v) P) ∧
+        (∀ (r : ℕ), ProbabilityTheory.IdentDistrib (fun ω => ω r) (fun ω => ω (0 : ℕ)) P P) ∧
+          ∫ (ω : ℕ → ℝ), ω (0 : ℕ) ∂P = θ ∧ ProbabilityTheory.variance (fun ω => ω (0 : ℕ)) P ≠ (0 : ℝ)
+```
+
+### `Telescopic.tendsto_studentMultiplier`
+<!-- Telescopic.tendsto_studentMultiplier | 7153366851462369804 | 9565724825997408144 -->
+
+**The multiplier of the code in the limit.** As the number of replicates grows, the multiplier
+at the confidence level `ℓ`, with `0 < ℓ < 1`, converges to the multiplier of the normal
+distribution. The proof applies `tendsto_coverage_sampleMean` to normal replicates.
+
+```lean
+Telescopic.tendsto_studentMultiplier {ℓ : ℝ} (h0 : (0 : ℝ) < ℓ) (h1 : ℓ < (1 : ℝ)) :
+  Filter.Tendsto (Telescopic.studentMultiplier ℓ) Filter.atTop (nhds (Telescopic.normalMultiplier ℓ))
+```
+
+Rests on: `Telescopic.studentMultiplier`, `Telescopic.lawQuantile`, `Telescopic.absStudentLaw`, `Telescopic.studentRatio`, `Telescopic.mean`, `Telescopic.standardError`, `Telescopic.sampleVariance`, `Telescopic.spread`, `Telescopic.normalReplicates`, `Telescopic.normalMultiplier`
+
+### `Telescopic.tendsto_coverage_studentMultiplier`
+<!-- Telescopic.tendsto_coverage_studentMultiplier | 14581195727250083478 | 12997859262780394744 -->
+
+**The interval of the code reaches its confidence level.** Let the replicates be independent
+and identically distributed with the mean `θ` and a finite and positive variance. Then the
+probability that the interval of the first `R` replicates at the confidence level `ℓ`, with
+`0 < ℓ < 1`, contains `θ` converges to `ℓ` as `R` grows. In Mathlib the variance of a variable
+without a finite second moment is 0, so the condition `Var[a 0; μ] ≠ 0` says that the variance is
+finite and positive.
+
+```lean
+Telescopic.tendsto_coverage_studentMultiplier.{u_2} {Ω : Type u_2} [MeasurableSpace Ω] {μ : MeasureTheory.Measure Ω}
+  {a : ℕ → Ω → ℝ} (hind : ProbabilityTheory.iIndepFun a μ)
+  (hident : ∀ (r : ℕ), ProbabilityTheory.IdentDistrib (a r) (a (0 : ℕ)) μ μ)
+  (hv : ProbabilityTheory.variance (a (0 : ℕ)) μ ≠ (0 : ℝ)) {θ : ℝ} (hθ : ∫ (ω : Ω), a (0 : ℕ) ω ∂μ = θ) {ℓ : ℝ}
+  (h0 : (0 : ℝ) < ℓ) (h1 : ℓ < (1 : ℝ)) :
+  Filter.Tendsto
+    (fun R =>
+      μ.real
+        {ω |
+          |Telescopic.mean (Telescopic.firstReplicates a R ω) - θ| ≤
+            Telescopic.studentMultiplier ℓ R * Telescopic.standardError (Telescopic.firstReplicates a R ω)})
+    Filter.atTop (nhds ℓ)
+```
+
+Rests on: `Telescopic.mean`, `Telescopic.firstReplicates`, `Telescopic.studentMultiplier`, `Telescopic.lawQuantile`, `Telescopic.absStudentLaw`, `Telescopic.studentRatio`, `Telescopic.standardError`, `Telescopic.sampleVariance`, `Telescopic.spread`, `Telescopic.normalReplicates`
+
+## Telescopic.Errors.Covariance
+
+### `Telescopic.sampleCovariance`
+<!-- Telescopic.sampleCovariance | 940346424030683648 | 14521380238428730552 -->
+
+The sample covariance of two columns: the sum over the replicates of the products of the
+distances to the two means, divided by the number of replicates less 1.
+
+```lean
+Telescopic.sampleCovariance.{u_1} {I : Type u_1} [Fintype I] (x y : I → ℝ) : ℝ :=
+  (∑ r, (x r - Telescopic.mean x) * (y r - Telescopic.mean y)) / (↑(Fintype.card I) - (1 : ℝ))
+```
+
+Rests on: `Telescopic.mean`
+
+### `Telescopic.unbiasedCovariance`
+<!-- Telescopic.unbiasedCovariance | 6540156091103494919 | 7875222230611401448 -->
+
+The estimate of the code for the covariance of `h_j` and `h_k` under the target. `first r j` is
+the value `a_{r,j}`, and `second` holds the means over the replicates of the values `b_{r,jk}`. The
+code averages `second` with its transpose, which changes nothing when `second` is symmetric.
+
+```lean
+Telescopic.unbiasedCovariance.{u_1, u_2} {I : Type u_1} {K : Type u_2} [Fintype I] (first : I → K → ℝ)
+  (second : K → K → ℝ) (j k : K) : ℝ :=
+  ((second j k + second k j) / (2 : ℝ) - (Telescopic.mean fun r => first r j) * Telescopic.mean fun r => first r k) +
+  (Telescopic.sampleCovariance (fun r => first r j) fun r => first r k) / ↑(Fintype.card I)
+```
+
+Rests on: `Telescopic.mean`, `Telescopic.sampleCovariance`
+
+### `Telescopic.unbiasedVariance`
+<!-- Telescopic.unbiasedVariance | 4857461721405014401 | 11976005049435821478 -->
+
+The estimate of the code for the variance of `h_j` under the target. `second j` is the mean over
+the replicates of the estimates of the expectation of `h_j²`.
+
+```lean
+Telescopic.unbiasedVariance.{u_1, u_2} {I : Type u_1} {K : Type u_2} [Fintype I] (first : I → K → ℝ) (second : K → ℝ)
+  (j : K) : ℝ :=
+  second j - (Telescopic.mean fun r => first r j) ^ (2 : ℕ) +
+  (Telescopic.sampleVariance fun r => first r j) / ↑(Fintype.card I)
+```
+
+Rests on: `Telescopic.mean`, `Telescopic.sampleVariance`, `Telescopic.spread`
+
+### `Telescopic.unbiasedVariance_eq`
+<!-- Telescopic.unbiasedVariance_eq | 14717804127238647949 | 5935592294793563707 -->
+
+The variance estimate of the code is the diagonal of its covariance estimate.
+
+```lean
+Telescopic.unbiasedVariance_eq.{u_1, u_2} {I : Type u_1} {K : Type u_2} [Fintype I] (first : I → K → ℝ)
+  (second : K → K → ℝ) (j : K) :
+  Telescopic.unbiasedVariance first (fun j => second j j) j = Telescopic.unbiasedCovariance first second j j
+```
+
+Rests on: `Telescopic.unbiasedVariance`, `Telescopic.mean`, `Telescopic.sampleVariance`, `Telescopic.spread`, `Telescopic.unbiasedCovariance`, `Telescopic.sampleCovariance`
+
+### `Telescopic.mul_sampleMean_sub_sampleCovariance`
+<!-- Telescopic.mul_sampleMean_sub_sampleCovariance | 6042183378584955403 | 8613354043624477533 -->
+
+**The correction removes the products within a replicate.** For `R ≥ 2` replicates, the product
+of the two means less the sample covariance divided by `R` is the sum of the products `x_r y_s` over
+the pairs of different replicates, divided by their number `R (R - 1)`.
+
+```lean
+Telescopic.mul_sampleMean_sub_sampleCovariance.{u_1} {I : Type u_1} [Fintype I] (hI : (2 : ℕ) ≤ Fintype.card I)
+  (x y : I → ℝ) :
+  Telescopic.mean x * Telescopic.mean y - Telescopic.sampleCovariance x y / ↑(Fintype.card I) =
+    (∑ r, ∑ s ∈ Finset.univ.erase r, x r * y s) / (↑(Fintype.card I) * (↑(Fintype.card I) - (1 : ℝ)))
+```
+
+Rests on: `Telescopic.mean`, `Telescopic.sampleCovariance`
+
+### `Telescopic.integral_mul_sampleMean_sub`
+<!-- Telescopic.integral_mul_sampleMean_sub | 12407199101820843684 | 6017818914634512431 -->
+
+**The product of two expectations.** Let there be `R ≥ 2` replicates whose values `a r` and
+`a' r` are integrable with the means `α` and `α'`, and let `a r` and `a' s` be independent for
+different replicates `r` and `s`. Then the product of the two means over the replicates, less the
+sample covariance divided by `R`, is integrable with the mean `α α'`. Nothing is asked of the
+product of `a r` and `a' r` from one replicate.
+
+```lean
+Telescopic.integral_mul_sampleMean_sub.{u_1, u_3} {I : Type u_1} {Ω : Type u_3} [Fintype I] [MeasurableSpace Ω]
+  {μ : MeasureTheory.Measure Ω} (hI : (2 : ℕ) ≤ Fintype.card I) {a a' : I → Ω → ℝ} {α α' : ℝ}
+  (ha : ∀ (r : I), MeasureTheory.Integrable (a r) μ) (ha' : ∀ (r : I), MeasureTheory.Integrable (a' r) μ)
+  (hind : ∀ (r s : I), r ≠ s → ProbabilityTheory.IndepFun (a r) (a' s) μ) (hα : ∀ (r : I), ∫ (ω : Ω), a r ω ∂μ = α)
+  (hα' : ∀ (r : I), ∫ (ω : Ω), a' r ω ∂μ = α') :
+  MeasureTheory.Integrable
+      (fun ω =>
+        ((Telescopic.mean fun r => a r ω) * Telescopic.mean fun r => a' r ω) -
+          (Telescopic.sampleCovariance (fun r => a r ω) fun r => a' r ω) / ↑(Fintype.card I))
+      μ ∧
+    ∫ (ω : Ω),
+        ((Telescopic.mean fun r => a r ω) * Telescopic.mean fun r => a' r ω) -
+          (Telescopic.sampleCovariance (fun r => a r ω) fun r => a' r ω) / ↑(Fintype.card I) ∂μ =
+      α * α'
+```
+
+Rests on: `Telescopic.mean`, `Telescopic.sampleCovariance`
+
+### `Telescopic.integral_unbiasedCovariance`
+<!-- Telescopic.integral_unbiasedCovariance | 8805799904447486997 | 5682625666685852612 -->
+
+**The covariance estimate is unbiased.** Let there be `R ≥ 2` replicates. Let `a r ω j` be the
+estimate of replicate `r` for the expectation of `h_j`, integrable with the mean `α j`, and let
+`b r ω j k` be its estimate for the expectation of `h_j h_k`, integrable with the mean `β j k`,
+where `β j k = β k j`. Let the vectors `a r` of different replicates be independent. Then the
+estimate of the code for the pair `j, k` is integrable with the mean `β j k - α j α k`. This is the
+covariance of `h_j` and `h_k` under the target when each replicate is unbiased. The values `a r` and
+`b r` of one replicate may depend on each other, and no second moment is needed.
+
+```lean
+Telescopic.integral_unbiasedCovariance.{u_1, u_2, u_3} {I : Type u_1} {K : Type u_2} {Ω : Type u_3} [Fintype I]
+  [MeasurableSpace Ω] {μ : MeasureTheory.Measure Ω} (hI : (2 : ℕ) ≤ Fintype.card I) {a : I → Ω → K → ℝ}
+  {b : I → Ω → K → K → ℝ} {α : K → ℝ} {β : K → K → ℝ}
+  (hind : Pairwise fun x1 x2 => ProbabilityTheory.IndepFun (a x1) (a x2) μ)
+  (ha : ∀ (r : I) (j : K), MeasureTheory.Integrable (fun ω => a r ω j) μ)
+  (hb : ∀ (r : I) (j k : K), MeasureTheory.Integrable (fun ω => b r ω j k) μ)
+  (hα : ∀ (r : I) (j : K), ∫ (ω : Ω), a r ω j ∂μ = α j) (hβ : ∀ (r : I) (j k : K), ∫ (ω : Ω), b r ω j k ∂μ = β j k)
+  (hsymm : ∀ (j k : K), β j k = β k j) (j k : K) :
+  MeasureTheory.Integrable
+      (fun ω => Telescopic.unbiasedCovariance (fun r => a r ω) (fun j k => Telescopic.mean fun r => b r ω j k) j k) μ ∧
+    ∫ (ω : Ω), Telescopic.unbiasedCovariance (fun r => a r ω) (fun j k => Telescopic.mean fun r => b r ω j k) j k ∂μ =
+      β j k - α j * α k
+```
+
+Rests on: `Telescopic.unbiasedCovariance`, `Telescopic.mean`, `Telescopic.sampleCovariance`
+
+### `Telescopic.integral_unbiasedCovariance_eq_covariance`
+<!-- Telescopic.integral_unbiasedCovariance_eq_covariance | 10761966643070071779 | 3242287970805356025 -->
+
+**The covariance under the target.** Let `π` be a probability measure and let `h_j` have finite
+second moments under `π`. Let there be `R ≥ 2` replicates, whose estimates `a r` of `h` and `b r` of
+the products `h_j h_k` are integrable and unbiased. The mean of `a r` is `∫ h ∂π`, and that of `b r`
+is `∫ h_j h_k ∂π`. Let the vectors `a r` of different replicates be independent. Then the estimate
+of the code for the pair `j, k` is integrable, and its mean is the covariance of `h_j` and `h_k`
+under `π`. `IsReplicate.memLp_and_integral` with `q = 1`, applied to `h` and to the products, gives
+the conditions on one replicate. They also hold when a replicate is one draw `x` from `π` with
+`a r = h x` and `b r = h_j(x) h_k(x)`, which the example below proves.
+
+```lean
+Telescopic.integral_unbiasedCovariance_eq_covariance.{u_1, u_2, u_3, u_4} {I : Type u_1} {K : Type u_2} {Ω : Type u_3}
+  [Fintype I] [MeasurableSpace Ω] {μ : MeasureTheory.Measure Ω} [Fintype K] {E : Type u_4} [MeasurableSpace E]
+  {π : MeasureTheory.Measure E} [MeasureTheory.IsProbabilityMeasure π] {h : E → K → ℝ}
+  (hh : ∀ (j : K), MeasureTheory.MemLp (fun x => h x j) (2 : ENNReal) π) (hI : (2 : ℕ) ≤ Fintype.card I)
+  {a : I → Ω → K → ℝ} {b : I → Ω → K → K → ℝ} (hind : Pairwise fun x1 x2 => ProbabilityTheory.IndepFun (a x1) (a x2) μ)
+  (ha : ∀ (r : I), MeasureTheory.Integrable (a r) μ ∧ ∫ (ω : Ω), a r ω ∂μ = ∫ (x : E), h x ∂π)
+  (hb : ∀ (r : I), MeasureTheory.Integrable (b r) μ ∧ ∫ (ω : Ω), b r ω ∂μ = ∫ (x : E) (j : K) (k : K), h x j * h x k ∂π)
+  (j k : K) :
+  MeasureTheory.Integrable
+      (fun ω => Telescopic.unbiasedCovariance (fun r => a r ω) (fun j k => Telescopic.mean fun r => b r ω j k) j k) μ ∧
+    ∫ (ω : Ω), Telescopic.unbiasedCovariance (fun r => a r ω) (fun j k => Telescopic.mean fun r => b r ω j k) j k ∂μ =
+      ProbabilityTheory.covariance (fun x => h x j) (fun x => h x k) π
+```
+
+Rests on: `Telescopic.unbiasedCovariance`, `Telescopic.mean`, `Telescopic.sampleCovariance`
+
+## Telescopic.Errors.Small
+
+### `Telescopic.measureReal_forall_notMem`
+<!-- Telescopic.measureReal_forall_notMem | 680751974 | 9430454290169624057 -->
+
+**A rare event can be absent from a run.** Let the values of the replicates be independent, and
+let each fall in the set `s` with the probability `p`. Then none of `R` replicates falls in `s` with
+the probability `(1 - p) ^ R`.
+
+```lean
+Telescopic.measureReal_forall_notMem.{u_1, u_2, u_3} {I : Type u_1} {Ω : Type u_2} {E : Type u_3} [Fintype I]
+  [MeasurableSpace Ω] [MeasurableSpace E] {μ : MeasureTheory.Measure Ω} {X : I → Ω → E}
+  (hind : ProbabilityTheory.iIndepFun X μ) (hX : ∀ (r : I), AEMeasurable (X r) μ) {s : Set E} (hs : MeasurableSet s)
+  {p : ℝ} (hp : ∀ (r : I), μ.real {ω | X r ω ∈ s} = p) :
+  μ.real {ω | ∀ (r : I), X r ω ∉ s} = ((1 : ℝ) - p) ^ Fintype.card I
+```
+
+### `Telescopic.twoPoint`
+<!-- Telescopic.twoPoint | 12242577442464264035 | 1361614888565878549 -->
+
+The law on the points 0 and 1 that gives 1 the probability `p`.
+
+```lean
+Telescopic.twoPoint (p : ℝ) : MeasureTheory.Measure ℝ :=
+  ENNReal.ofReal ((1 : ℝ) - p) • MeasureTheory.Measure.dirac (0 : ℝ) +
+  ENNReal.ofReal p • MeasureTheory.Measure.dirac (1 : ℝ)
+```
+
+### `Telescopic.exists_coverage_le`
+<!-- Telescopic.exists_coverage_le | 6149895873811479036 | 1135074759487127546 -->
+
+**No number of replicates is enough for every law.** For every `R ≥ 1` and `ε > 0` there is a
+probability `p` strictly between 0 and 1 for which the following holds. The law on the points 0 and
+1 that gives 1 the probability `p` has the mean `p` and the variance `p (1 - p) > 0`. For `R`
+independent replicates with this law, the interval of the mean plus and minus `c` standard errors
+contains `p` with probability at most `ε`, for every multiplier `c`, which may depend on the
+replicates. The probability is an outer measure when `c` is not measurable.
+
+```lean
+Telescopic.exists_coverage_le {R : ℕ} (hR₁ : (1 : ℕ) ≤ R) {ε : ℝ} (hε : (0 : ℝ) < ε) :
+  ∃ p,
+    (0 : ℝ) < p ∧
+      p < (1 : ℝ) ∧
+        ∫ (x : ℝ), x ∂Telescopic.twoPoint p = p ∧
+          ProbabilityTheory.variance id (Telescopic.twoPoint p) = p * ((1 : ℝ) - p) ∧
+            ∀ (c : (Fin R → ℝ) → ℝ),
+              (MeasureTheory.Measure.pi fun x => Telescopic.twoPoint p).real
+                  {x | |Telescopic.mean x - p| ≤ c x * Telescopic.standardError x} ≤
+                ε
+```
+
+Rests on: `Telescopic.twoPoint`, `Telescopic.mean`, `Telescopic.standardError`, `Telescopic.sampleVariance`, `Telescopic.spread`
+
+## Telescopic.Errors.Maximal
+
+### `Telescopic.pastFiltration`
+<!-- Telescopic.pastFiltration | 17006399754485664734 | 13795160131774876758 -->
+
+The events that the first `n` variables of the sequence determine.
+
+```lean
+Telescopic.pastFiltration.{u_1} {Ω : Type u_1} [MeasurableSpace Ω] (X : ℕ → Ω → ℝ) (hX : ∀ (r : ℕ), Measurable (X r)) :
+  MeasureTheory.Filtration ℕ inst✝ :=
+  { seq := fun n => MeasurableSpace.comap (fun ω r => X (↑r) ω) inferInstance, mono' := ⋯, le' := ⋯ }
+```
+
+### `Telescopic.measureReal_exists_abs_sum_le`
+<!-- Telescopic.measureReal_exists_abs_sum_le | 3235262769 | 13717051727133120296 -->
+
+**Kolmogorov's maximal inequality.** Let the variables `X r` be independent, with the mean 0
+and the variance `v`. Then for every `ε > 0`, the probability that the absolute value of some sum of
+the first `j ≤ n` variables reaches `ε` is at most `n v / ε²`.
+
+```lean
+Telescopic.measureReal_exists_abs_sum_le.{u_1} {Ω : Type u_1} [MeasurableSpace Ω] {μ : MeasureTheory.Measure Ω}
+  {X : ℕ → Ω → ℝ} (hX : ∀ (r : ℕ), Measurable (X r)) (h2 : ∀ (r : ℕ), MeasureTheory.MemLp (X r) (2 : ENNReal) μ)
+  (hind : ProbabilityTheory.iIndepFun X μ) (h0 : ∀ (r : ℕ), ∫ (ω : Ω), X r ω ∂μ = (0 : ℝ)) {v : ℝ}
+  (hv : ∀ (r : ℕ), ProbabilityTheory.variance (X r) μ = v) (n : ℕ) {ε : ℝ} (hε : (0 : ℝ) < ε) :
+  μ.real {ω | ∃ j ≤ n, ε ≤ |∑ r ∈ Finset.range j, X r ω|} ≤ ↑n * v / ε ^ (2 : ℕ)
+```
+
+## Telescopic.Errors.Anscombe
+
+### `Telescopic.tendstoInMeasure_sum_sub`
+<!-- Telescopic.tendstoInMeasure_sum_sub | 958091879 | 11195489573386832557 -->
+
+**Sums at a random time.** Let the variables `X r` be independent with the mean 0 and the same
+finite variance. If the numbers `k n` grow without bound and the random numbers `N n / k n` converge
+to 1 in probability, then the sums of the first `N n` and of the first `k n` variables, both divided
+by `√(k n)`, differ by an amount that converges to 0 in probability.
+
+```lean
+Telescopic.tendstoInMeasure_sum_sub.{u_1} {Ω : Type u_1} [MeasurableSpace Ω] {μ : MeasureTheory.Measure Ω}
+  {X : ℕ → Ω → ℝ} (hX : ∀ (r : ℕ), Measurable (X r)) (h2 : ∀ (r : ℕ), MeasureTheory.MemLp (X r) (2 : ENNReal) μ)
+  (hind : ProbabilityTheory.iIndepFun X μ) (h0 : ∀ (r : ℕ), ∫ (ω : Ω), X r ω ∂μ = (0 : ℝ)) {v : ℝ}
+  (hv : ∀ (r : ℕ), ProbabilityTheory.variance (X r) μ = v) {N : ℕ → Ω → ℕ} {k : ℕ → ℕ}
+  (hk : Filter.Tendsto k Filter.atTop Filter.atTop)
+  (hN : MeasureTheory.TendstoInMeasure μ (fun n ω => ↑(N n ω) / ↑(k n)) Filter.atTop fun x => (1 : ℝ)) :
+  MeasureTheory.TendstoInMeasure μ
+    (fun n ω => (√↑(k n))⁻¹ * ∑ r ∈ Finset.range (N n ω), X r ω - (√↑(k n))⁻¹ * ∑ r ∈ Finset.range (k n), X r ω)
+    Filter.atTop fun x => (0 : ℝ)
+```
+
+### `Telescopic.tendsto_coverage_random`
+<!-- Telescopic.tendsto_coverage_random | 1897378503654592044 | 17923033661241118504 -->
+
+**Coverage after a random number of replicates.** Let the replicates be independent and
+identically distributed with the mean `θ` and a finite and positive variance. Let `N n` be random
+numbers of replicates, at least 1 for large `n`, which may depend on the replicates, and let `k n`
+be fixed numbers that grow without bound. If `N n / k n` converges to 1 with probability 1, and the
+multipliers `c R` converge to `c` as `R` grows, then the probability that the interval of the first
+`N n` replicates, with the multiplier `c (N n)`, contains `θ` converges to `P(|Z| ≤ c)` for `Z`
+standard normal.
+
+```lean
+Telescopic.tendsto_coverage_random.{u_1} {Ω : Type u_1} [MeasurableSpace Ω] {μ : MeasureTheory.Measure Ω}
+  {a : ℕ → Ω → ℝ} {θ : ℝ} (ha : ∀ (r : ℕ), Measurable (a r)) (hind : ProbabilityTheory.iIndepFun a μ)
+  (hident : ∀ (r : ℕ), ProbabilityTheory.IdentDistrib (a r) (a (0 : ℕ)) μ μ)
+  (hv : ProbabilityTheory.variance (a (0 : ℕ)) μ ≠ (0 : ℝ)) (hθ : ∫ (ω : Ω), a (0 : ℕ) ω ∂μ = θ) {N : ℕ → Ω → ℕ}
+  (hNm : ∀ (n : ℕ), Measurable (N n)) {k : ℕ → ℕ} (hk : Filter.Tendsto k Filter.atTop Filter.atTop)
+  (hN : ∀ᵐ (ω : Ω) ∂μ, Filter.Tendsto (fun n => ↑(N n ω) / ↑(k n)) Filter.atTop (nhds (1 : ℝ)))
+  (hN1 : ∀ᶠ (n : ℕ) in Filter.atTop, ∀ᵐ (ω : Ω) ∂μ, (1 : ℕ) ≤ N n ω) {c : ℕ → ℝ} {c' : ℝ}
+  (hc : Filter.Tendsto c Filter.atTop (nhds c')) :
+  Filter.Tendsto
+    (fun n =>
+      μ.real
+        {ω |
+          |Telescopic.mean (Telescopic.firstReplicates a (N n ω) ω) - θ| ≤
+            c (N n ω) * Telescopic.standardError (Telescopic.firstReplicates a (N n ω) ω)})
+    Filter.atTop (nhds ((ProbabilityTheory.gaussianReal (0 : ℝ) (1 : NNReal)).real {z | |z| ≤ c'}))
+```
+
+Rests on: `Telescopic.mean`, `Telescopic.firstReplicates`, `Telescopic.standardError`, `Telescopic.sampleVariance`, `Telescopic.spread`
+
+## Telescopic.Errors.Stopping
+
+### `Telescopic.stoppingNumber`
+<!-- Telescopic.stoppingNumber | 8969044533911931621 | 6197246410697730735 -->
+
+The number of replicates at which the run stops: the first `R ≥ R₀` at which the standard error
+of the first `R` replicates is at most `w`, and 0 if there is none.
+
+```lean
+Telescopic.stoppingNumber.{u_1} {Ω : Type u_1} (a : ℕ → Ω → ℝ) (R₀ : ℕ) (w : ℝ) (ω : Ω) : ℕ :=
+  sInf {R | R₀ ≤ R ∧ Telescopic.standardError (Telescopic.firstReplicates a R ω) ≤ w}
+```
+
+Rests on: `Telescopic.standardError`, `Telescopic.sampleVariance`, `Telescopic.spread`, `Telescopic.mean`, `Telescopic.firstReplicates`
+
+### `Telescopic.tendsto_coverage_stoppingNumber`
+<!-- Telescopic.tendsto_coverage_stoppingNumber | 623673303510519621 | 5788912388914154028 -->
+
+**Stopping when the error bar is small, for values without atoms.** Let the replicates be
+independent and identically distributed with the mean `θ` and a finite and positive variance, and
+let no single value have a positive probability. The run stops at the first `N ≥ R₀` at which the
+standard error is at most `w`, with a fixed minimum `R₀ ≥ 2`. If the multipliers `c R` converge to
+`c` as `R` grows, then the probability that the interval of these `N` replicates, with the
+multiplier `c N`, contains `θ` converges to `P(|Z| ≤ c)` for `Z` standard normal, as `w > 0` goes to
+0.
+
+```lean
+Telescopic.tendsto_coverage_stoppingNumber.{u_1} {Ω : Type u_1} [MeasurableSpace Ω] {μ : MeasureTheory.Measure Ω}
+  {a : ℕ → Ω → ℝ} {θ : ℝ} (ha : ∀ (r : ℕ), Measurable (a r)) (hind : ProbabilityTheory.iIndepFun a μ)
+  (hident : ∀ (r : ℕ), ProbabilityTheory.IdentDistrib (a r) (a (0 : ℕ)) μ μ)
+  [MeasureTheory.NullSingletonClass (MeasureTheory.Measure.map (a (0 : ℕ)) μ)]
+  (hv : ProbabilityTheory.variance (a (0 : ℕ)) μ ≠ (0 : ℝ)) (hθ : ∫ (ω : Ω), a (0 : ℕ) ω ∂μ = θ) {R₀ : ℕ}
+  (hR₀ : (2 : ℕ) ≤ R₀) {c : ℕ → ℝ} {c' : ℝ} (hc : Filter.Tendsto c Filter.atTop (nhds c')) :
+  Filter.Tendsto
+    (fun w =>
+      μ.real
+        {ω |
+          |Telescopic.mean (Telescopic.firstReplicates a (Telescopic.stoppingNumber a R₀ w ω) ω) - θ| ≤
+            c (Telescopic.stoppingNumber a R₀ w ω) *
+              Telescopic.standardError (Telescopic.firstReplicates a (Telescopic.stoppingNumber a R₀ w ω) ω)})
+    (nhdsWithin (0 : ℝ) (Set.Ioi (0 : ℝ)))
+    (nhds ((ProbabilityTheory.gaussianReal (0 : ℝ) (1 : NNReal)).real {z | |z| ≤ c'}))
+```
+
+Rests on: `Telescopic.mean`, `Telescopic.stoppingNumber`, `Telescopic.standardError`, `Telescopic.sampleVariance`, `Telescopic.spread`, `Telescopic.firstReplicates`
+
+### `Telescopic.tendsto_coverage_stoppingNumber_of_growing`
+<!-- Telescopic.tendsto_coverage_stoppingNumber_of_growing | 2308657392680227122 | 2640545973673510459 -->
+
+**Stopping when the error bar is small, with a growing minimum.** Let the replicates be
+independent and identically distributed with the mean `θ` and a finite and positive variance. The
+run stops at the first `N ≥ R₀ w` at which the standard error is at most `w`. Let the minimum `R₀ w`
+grow without bound and `R₀ w * w²` go to 0 as `w > 0` goes to 0, as they do when `R₀ w` is `1 / w`
+rounded up. If the multipliers `c R` converge to `c` as `R` grows, then the probability that the
+interval of these `N` replicates, with the multiplier `c N`, contains `θ` converges to
+`P(|Z| ≤ c)` for `Z` standard normal. The values may have atoms.
+
+```lean
+Telescopic.tendsto_coverage_stoppingNumber_of_growing.{u_1} {Ω : Type u_1} [MeasurableSpace Ω]
+  {μ : MeasureTheory.Measure Ω} {a : ℕ → Ω → ℝ} {θ : ℝ} (ha : ∀ (r : ℕ), Measurable (a r))
+  (hind : ProbabilityTheory.iIndepFun a μ) (hident : ∀ (r : ℕ), ProbabilityTheory.IdentDistrib (a r) (a (0 : ℕ)) μ μ)
+  (hv : ProbabilityTheory.variance (a (0 : ℕ)) μ ≠ (0 : ℝ)) (hθ : ∫ (ω : Ω), a (0 : ℕ) ω ∂μ = θ) {R₀ : ℝ → ℕ}
+  (hR₀ : Filter.Tendsto R₀ (nhdsWithin (0 : ℝ) (Set.Ioi (0 : ℝ))) Filter.atTop)
+  (hR₀' : Filter.Tendsto (fun w => ↑(R₀ w) * w ^ (2 : ℕ)) (nhdsWithin (0 : ℝ) (Set.Ioi (0 : ℝ))) (nhds (0 : ℝ)))
+  {c : ℕ → ℝ} {c' : ℝ} (hc : Filter.Tendsto c Filter.atTop (nhds c')) :
+  Filter.Tendsto
+    (fun w =>
+      μ.real
+        {ω |
+          |Telescopic.mean (Telescopic.firstReplicates a (Telescopic.stoppingNumber a (R₀ w) w ω) ω) - θ| ≤
+            c (Telescopic.stoppingNumber a (R₀ w) w ω) *
+              Telescopic.standardError (Telescopic.firstReplicates a (Telescopic.stoppingNumber a (R₀ w) w ω) ω)})
+    (nhdsWithin (0 : ℝ) (Set.Ioi (0 : ℝ)))
+    (nhds ((ProbabilityTheory.gaussianReal (0 : ℝ) (1 : NNReal)).real {z | |z| ≤ c'}))
+```
+
+Rests on: `Telescopic.mean`, `Telescopic.stoppingNumber`, `Telescopic.standardError`, `Telescopic.sampleVariance`, `Telescopic.spread`, `Telescopic.firstReplicates`
+
+### `Telescopic.tendsto_coverage_stoppingNumber_studentMultiplier`
+<!-- Telescopic.tendsto_coverage_stoppingNumber_studentMultiplier | 4429643164181151733 | 3396804793870116477 -->
+
+**The interval of the code after stopping.** Under the conditions of
+`tendsto_coverage_stoppingNumber`, the probability that the interval of the code at the confidence
+level `ℓ`, with `0 < ℓ < 1`, contains `θ` at the number of replicates at which the run stops
+converges to `ℓ` as `w > 0` goes to 0.
+
+```lean
+Telescopic.tendsto_coverage_stoppingNumber_studentMultiplier.{u_1} {Ω : Type u_1} [MeasurableSpace Ω]
+  {μ : MeasureTheory.Measure Ω} {a : ℕ → Ω → ℝ} {θ : ℝ} (ha : ∀ (r : ℕ), Measurable (a r))
+  (hind : ProbabilityTheory.iIndepFun a μ) (hident : ∀ (r : ℕ), ProbabilityTheory.IdentDistrib (a r) (a (0 : ℕ)) μ μ)
+  [MeasureTheory.NullSingletonClass (MeasureTheory.Measure.map (a (0 : ℕ)) μ)]
+  (hv : ProbabilityTheory.variance (a (0 : ℕ)) μ ≠ (0 : ℝ)) (hθ : ∫ (ω : Ω), a (0 : ℕ) ω ∂μ = θ) {R₀ : ℕ}
+  (hR₀ : (2 : ℕ) ≤ R₀) {ℓ : ℝ} (h0 : (0 : ℝ) < ℓ) (h1 : ℓ < (1 : ℝ)) :
+  Filter.Tendsto
+    (fun w =>
+      μ.real
+        {ω |
+          |Telescopic.mean (Telescopic.firstReplicates a (Telescopic.stoppingNumber a R₀ w ω) ω) - θ| ≤
+            Telescopic.studentMultiplier ℓ (Telescopic.stoppingNumber a R₀ w ω) *
+              Telescopic.standardError (Telescopic.firstReplicates a (Telescopic.stoppingNumber a R₀ w ω) ω)})
+    (nhdsWithin (0 : ℝ) (Set.Ioi (0 : ℝ))) (nhds ℓ)
+```
+
+Rests on: `Telescopic.mean`, `Telescopic.stoppingNumber`, `Telescopic.standardError`, `Telescopic.sampleVariance`, `Telescopic.spread`, `Telescopic.firstReplicates`, `Telescopic.studentMultiplier`, `Telescopic.lawQuantile`, `Telescopic.absStudentLaw`, `Telescopic.studentRatio`, `Telescopic.normalReplicates`
+
+### `Telescopic.coverage_stoppingNumber_le`
+<!-- Telescopic.coverage_stoppingNumber_le | 11418333929654205835 | 11069350539232818364 -->
+
+**With atoms and a fixed minimum the rule can fail.** Let the replicates be independent, and let
+each take a value `x ≠ θ` with the probability `p`. The run stops at the first `N ≥ R₀` at which
+the standard error is at most `w`, with `R₀ ≥ 1`. Then the probability that the interval of these
+`N` replicates contains `θ` is at most `1 - p ^ R₀`, for every `w ≥ 0` and all multipliers.
+
+```lean
+Telescopic.coverage_stoppingNumber_le.{u_1} {Ω : Type u_1} [MeasurableSpace Ω] {μ : MeasureTheory.Measure Ω}
+  {a : ℕ → Ω → ℝ} {θ : ℝ} (ha : ∀ (r : ℕ), Measurable (a r)) (hind : ProbabilityTheory.iIndepFun a μ) {x p : ℝ}
+  (hx : x ≠ θ) (hp : ∀ (r : ℕ), μ.real {ω | a r ω = x} = p) {R₀ : ℕ} (hR₀ : (1 : ℕ) ≤ R₀) {w : ℝ} (hw : (0 : ℝ) ≤ w)
+  (c : ℕ → ℝ) :
+  μ.real
+      {ω |
+        |Telescopic.mean (Telescopic.firstReplicates a (Telescopic.stoppingNumber a R₀ w ω) ω) - θ| ≤
+          c (Telescopic.stoppingNumber a R₀ w ω) *
+            Telescopic.standardError (Telescopic.firstReplicates a (Telescopic.stoppingNumber a R₀ w ω) ω)} ≤
+    (1 : ℝ) - p ^ R₀
+```
+
+Rests on: `Telescopic.mean`, `Telescopic.stoppingNumber`, `Telescopic.standardError`, `Telescopic.sampleVariance`, `Telescopic.spread`, `Telescopic.firstReplicates`
+
+## Telescopic.Errors.Largest
+
+### `Telescopic.ae_eventually_forall_le`
+<!-- Telescopic.ae_eventually_forall_le | 2306294432 | 11252343333964594205 -->
+
+**The largest of `R` values is a vanishing share of `R`.** Let `V_0, V_1, ...` be pairwise
+independent and identically distributed, with a finite mean. Then, with probability 1, for every
+`δ > 0` all of `V_0, ..., V_(R-1)` are at most `δ R` once `R` is large enough. For `V = |v|²` this
+says that the largest `|v_r|²` divided by `R` tends to 0 when `|v|²` has a finite mean.
+
+```lean
+Telescopic.ae_eventually_forall_le.{u_1} {Ω : Type u_1} [MeasurableSpace Ω] {μ : MeasureTheory.Measure Ω}
+  {V : ℕ → Ω → ℝ} (hV : MeasureTheory.Integrable (V (0 : ℕ)) μ)
+  (hind : Pairwise (Function.onFun (fun x1 x2 => ProbabilityTheory.IndepFun x1 x2 μ) V))
+  (hid : ∀ (r : ℕ), ProbabilityTheory.IdentDistrib (V r) (V (0 : ℕ)) μ μ) :
+  ∀ᵐ (ω : Ω) ∂μ, ∀ δ > (0 : ℝ), ∀ᶠ (R : ℕ) in Filter.atTop, ∀ r < R, V r ω ≤ δ * ↑R
+```
+
+### `Telescopic.varianceShare`
+<!-- Telescopic.varianceShare | 3063177427459066489 | 7697054330447376210 -->
+
+The largest share of one value in the spread of the values `a`: the largest of the squared
+deviations from the mean, divided by their sum. It is 0 when the spread is at most the allowance
+`n (ρ |a_n|)²` for rounding at some value `a_n`. The code takes `ρ` as 8 times the spacing of
+floating point numbers at 1.
+
+```lean
+Telescopic.varianceShare.{u_2} {N : Type u_2} [Fintype N] (ρ : ℝ) (a : N → ℝ) : ℝ :=
+  if ∀ (n : N), ↑(Fintype.card N) * (ρ * |a n|) ^ (2 : ℕ) < Telescopic.spread a then
+  ⨆ n, (a n - Telescopic.mean a) ^ (2 : ℕ) / Telescopic.spread a
+else (0 : ℝ)
+```
+
+Rests on: `Telescopic.spread`, `Telescopic.mean`
+
+### `Telescopic.heavyTail_iff`
+<!-- Telescopic.heavyTail_iff | 6276313138033143572 | 17000449572579150069 -->
+
+The test for heavy tails of the control variates asks whether the largest share exceeds one
+half.
+
+```lean
+Telescopic.heavyTail_iff.{u_2} {N : Type u_2} [Fintype N] (ρ : ℝ) (a : N → ℝ) :
+  Telescopic.HeavyTail ρ a ↔ (1 / 2 : ℝ) < Telescopic.varianceShare ρ a
+```
+
+Rests on: `Telescopic.HeavyTail`, `Telescopic.spread`, `Telescopic.mean`, `Telescopic.varianceShare`
+
+### `Telescopic.ae_tendsto_varianceShare`
+<!-- Telescopic.ae_tendsto_varianceShare | 996286323044159542 | 387567507429360632 -->
+
+**The largest share of one replicate tends to 0.** Let the values `V_0, V_1, ...` be pairwise
+independent and identically distributed, with a finite variance. Then, with probability 1, the
+largest share of one value in the spread of the first `R` tends to 0 as `R` grows, for every
+allowance `ρ` for rounding. Values without variance have the share 0.
+
+```lean
+Telescopic.ae_tendsto_varianceShare.{u_1} {Ω : Type u_1} [MeasurableSpace Ω] {μ : MeasureTheory.Measure Ω}
+  [MeasureTheory.IsProbabilityMeasure μ] {V : ℕ → Ω → ℝ} (hV : MeasureTheory.MemLp (V (0 : ℕ)) (2 : ENNReal) μ)
+  (hind : Pairwise (Function.onFun (fun x1 x2 => ProbabilityTheory.IndepFun x1 x2 μ) V))
+  (hid : ∀ (r : ℕ), ProbabilityTheory.IdentDistrib (V r) (V (0 : ℕ)) μ μ) (ρ : ℝ) :
+  ∀ᵐ (ω : Ω) ∂μ, Filter.Tendsto (fun R => Telescopic.varianceShare ρ fun r => V (↑r) ω) Filter.atTop (nhds (0 : ℝ))
+```
+
+Rests on: `Telescopic.varianceShare`, `Telescopic.spread`, `Telescopic.mean`
+
+## Telescopic.Errors.Normal
+
+### `Telescopic.rowDot`
+<!-- Telescopic.rowDot | 6912278309685919230 | 8617476566939990210 -->
+
+The row `(1, z)` of the design times the coefficients `w`.
+
+```lean
+Telescopic.rowDot.{u_2} {K : Type u_2} [Fintype K] (z : K → ℝ) (w : Option K → ℝ) : ℝ :=
+  ∑ j, j.elim (1 : ℝ) z * w j
+```
+
+### `Telescopic.rowSq`
+<!-- Telescopic.rowSq | 11410856114935498371 | 4720511156590405197 -->
+
+The squared length `1 + ∑ k, z_k²` of the row `(1, z)` of the design.
+
+```lean
+Telescopic.rowSq.{u_2} {K : Type u_2} [Fintype K] (z : K → ℝ) : ℝ :=
+  ∑ j, j.elim (1 : ℝ) z ^ (2 : ℕ)
+```
+
+### `Telescopic.IsCutoffSolve.normal`
+<!-- Telescopic.IsCutoffSolve.normal | 8631106648748577933 | 18428504524462960652 -->
+
+**The normal equations.** Let `solve` compute least squares through a pseudo-inverse with the
+relative cutoff `ε`. Suppose that the squared length of the design times `w` is between `l |w|²` and
+`L |w|²` for every `w`, and that `ε² L < l`. Then the residual of the solution is orthogonal to
+every column of the design, for all values `y`.
+
+```lean
+Telescopic.IsCutoffSolve.normal.{u_1, u_2} {N : Type u_1} {K : Type u_2} [Fintype N] [Fintype K] {ε : ℝ}
+  {solve : (N → K → ℝ) → (N → ℝ) → Option K → ℝ} (hs : Telescopic.IsCutoffSolve ε solve) {z : N → K → ℝ} {l L : ℝ}
+  (hlow : ∀ (w : Option K → ℝ), l * ∑ j, w j ^ (2 : ℕ) ≤ ∑ n, Telescopic.rowDot (z n) w ^ (2 : ℕ))
+  (hup : ∀ (w : Option K → ℝ), ∑ n, Telescopic.rowDot (z n) w ^ (2 : ℕ) ≤ L * ∑ j, w j ^ (2 : ℕ))
+  (hεL : ε ^ (2 : ℕ) * L < l) (y : N → ℝ) (j : Option K) :
+  ∑ n, j.elim (1 : ℝ) (z n) * (y n - Telescopic.rowDot (z n) (solve z y)) = (0 : ℝ)
+```
+
+Rests on: `Telescopic.IsCutoffSolve`, `Telescopic.IsSvd`, `Telescopic.flooredSolve`, `Telescopic.rowDot`
+
+### `Telescopic.normal_without_row`
+<!-- Telescopic.normal_without_row | 7097907988048635361 | 5325594737771345870 -->
+
+**Leaving out a training row.** Let the solution of least squares satisfy the normal equations
+for all values, and let the leverage of the row `i` differ from 1. Subtract from the solution the
+column `i` of the pseudo-inverse times the leave-one-out residual of `i`. The result satisfies the
+normal equations of the training rows without `i`. So it is the fit without this row, which the
+jackknife of the code uses.
+
+```lean
+Telescopic.normal_without_row.{u_1, u_2} {N : Type u_1} {K : Type u_2} [Fintype N] [Fintype K]
+  {solve : (N → K → ℝ) → (N → ℝ) → Option K → ℝ} [DecidableEq N] {z : N → K → ℝ}
+  (h : ∀ (y : N → ℝ) (j : Option K), ∑ n, j.elim (1 : ℝ) (z n) * (y n - Telescopic.rowDot (z n) (solve z y)) = (0 : ℝ))
+  (y : N → ℝ) {i : N} (hi : Telescopic.leverage solve z i ≠ (1 : ℝ)) (j : Option K) :
+  ∑ n with n ≠ i,
+      j.elim (1 : ℝ) (z n) *
+        (y n -
+          Telescopic.rowDot (z n) fun k =>
+            solve z y k - Telescopic.looResidual solve z y i * solve z (Pi.single i (1 : ℝ)) k) =
+    (0 : ℝ)
+```
+
+Rests on: `Telescopic.rowDot`, `Telescopic.leverage`, `Telescopic.looResidual`
+
+## Telescopic.Errors.Weights
+
+### `Telescopic.SettledRows`
+<!-- Telescopic.SettledRows | 6686471673516151085 | 2608872644112991199 -->
+
+The averages over the training rows converge. `x R n` is the row `(a, z)` of the training
+replicate `n` in the set number `R`. `M` holds the limits of the averages of the products of two
+columns of the design `(1, z)`. The residual at `β` has an average product with every column that
+tends to 0, and `V` bounds its average square from some `R` on. The number of training rows tends to
+infinity, and the largest squared row divided by this number tends to 0.
+
+```lean
+Telescopic.SettledRows.{u_1, u_2} {K : Type u_1} [Fintype K] {N : ℕ → Type u_2} [(R : ℕ) → Fintype (N R)]
+  (x : (R : ℕ) → N R → ℝ × (K → ℝ)) (M : Option K → Option K → ℝ) (β : Option K → ℝ) (V : ℝ) : Prop
+Telescopic.SettledRows.mk.{u_1, u_2} {K : Type u_1} [Fintype K] {N : ℕ → Type u_2} [(R : ℕ) → Fintype (N R)]
+  {x : (R : ℕ) → N R → ℝ × (K → ℝ)} {M : Option K → Option K → ℝ} {β : Option K → ℝ} {V : ℝ}
+  (card : Filter.Tendsto (fun R => ↑(Fintype.card (N R))) Filter.atTop Filter.atTop)
+  (gram :
+    ∀ (j k : Option K),
+      Filter.Tendsto (fun R => Telescopic.mean fun n => j.elim (1 : ℝ) (x R n).2 * k.elim (1 : ℝ) (x R n).2)
+        Filter.atTop (nhds (M j k)))
+  (cross :
+    ∀ (j : Option K),
+      Filter.Tendsto
+        (fun R => Telescopic.mean fun n => j.elim (1 : ℝ) (x R n).2 * ((x R n).1 - Telescopic.rowDot (x R n).2 β))
+        Filter.atTop (nhds (0 : ℝ)))
+  (resid :
+    ∀ᶠ (R : ℕ) in Filter.atTop, (Telescopic.mean fun n => ((x R n).1 - Telescopic.rowDot (x R n).2 β) ^ (2 : ℕ)) ≤ V)
+  (small :
+    ∀ δ > (0 : ℝ), ∀ᶠ (R : ℕ) in Filter.atTop, ∀ (n : N R), Telescopic.rowSq (x R n).2 ≤ δ * ↑(Fintype.card (N R))) :
+  Telescopic.SettledRows x M β V
+```
+
+Rests on: `Telescopic.mean`, `Telescopic.rowDot`, `Telescopic.rowSq`
+
+### `Telescopic.quad`
+<!-- Telescopic.quad | 3056752242909046884 | 4675715665166479304 -->
+
+The quadratic form of `M` at `w`.
+
+```lean
+Telescopic.quad.{u_1} {K : Type u_1} [Fintype K] (M : Option K → Option K → ℝ) (w : Option K → ℝ) : ℝ :=
+  ∑ j, ∑ k, M j k * (w j * w k)
+```
+
+### `Telescopic.Drops`
+<!-- Telescopic.Drops | 2084176532675376168 | 8092791877168881907 -->
+
+The tests of the code that depend on the tails and on the fit: a column of `z` has a heavy
+tail, a leverage exceeds `1 - η`, or the leave-one-out error of the fit is not below that of the
+mean alone. The weights are then 0.
+
+```lean
+Telescopic.Drops.{u_1, u_2} {K : Type u_1} [Fintype K] {N : Type u_2} [Fintype N] [DecidableEq N]
+  (solve : (N → K → ℝ) → (N → ℝ) → Option K → ℝ) (ρ η : ℝ) (x : N → ℝ × (K → ℝ)) : Prop :=
+  (∃ j, Telescopic.HeavyTail ρ fun n => (x n).2 j) ∨
+  (∃ n, (1 : ℝ) - η < Telescopic.leverage solve (fun n => (x n).2) n) ∨
+    (Telescopic.spread fun n => (x n).1) / ↑(Fintype.card N) *
+        (↑(Fintype.card N) / (↑(Fintype.card N) - (1 : ℝ))) ^ (2 : ℕ) ≤
+      Telescopic.mean fun n => Telescopic.looResidual solve (fun n => (x n).2) (fun n => (x n).1) n ^ (2 : ℕ)
+```
+
+Rests on: `Telescopic.HeavyTail`, `Telescopic.spread`, `Telescopic.mean`, `Telescopic.leverage`, `Telescopic.looResidual`
+
+### `Telescopic.SettledRows.tendsto_solve`
+<!-- Telescopic.SettledRows.tendsto_solve | 14043995407217351842 | 9148891101569165082 -->
+
+**The least-squares coefficients converge.** Let the rows satisfy `SettledRows`. Let `l > 0` and
+`l |w|² ≤ quad M w ≤ L |w|²` for every `w`. From some `R` on, let `solve` compute least squares
+through a pseudo-inverse with the relative cutoff `ε`, where `ε² L < l`. Then the coefficients of
+the training rows converge to `β`.
+
+```lean
+Telescopic.SettledRows.tendsto_solve.{u_1, u_2} {K : Type u_1} [Fintype K] {N : ℕ → Type u_2} [(R : ℕ) → Fintype (N R)]
+  {x : (R : ℕ) → N R → ℝ × (K → ℝ)} {M : Option K → Option K → ℝ} {β : Option K → ℝ} {V : ℝ}
+  (h : Telescopic.SettledRows x M β V) {l L ε : ℝ} (hl : (0 : ℝ) < l)
+  (hlow : ∀ (w : Option K → ℝ), l * ∑ j, w j ^ (2 : ℕ) ≤ Telescopic.quad M w)
+  (hup : ∀ (w : Option K → ℝ), Telescopic.quad M w ≤ L * ∑ j, w j ^ (2 : ℕ)) (hεL : ε ^ (2 : ℕ) * L < l)
+  {solve : (R : ℕ) → (N R → K → ℝ) → (N R → ℝ) → Option K → ℝ}
+  (hs : ∀ᶠ (R : ℕ) in Filter.atTop, Telescopic.IsCutoffSolve ε (solve R)) (j : Option K) :
+  Filter.Tendsto (fun R => solve R (fun n => (x R n).2) (fun n => (x R n).1) j) Filter.atTop (nhds (β j))
+```
+
+Rests on: `Telescopic.SettledRows`, `Telescopic.mean`, `Telescopic.rowDot`, `Telescopic.rowSq`, `Telescopic.quad`, `Telescopic.IsCutoffSolve`, `Telescopic.IsSvd`, `Telescopic.flooredSolve`
+
+### `Telescopic.SettledRows.eventually_leverage_le`
+<!-- Telescopic.SettledRows.eventually_leverage_le | 6933198775197889632 | 17324507431390838247 -->
+
+**The leverages tend to 0.** Let the rows satisfy `SettledRows`. Let `l > 0` and
+`l |w|² ≤ quad M w ≤ L |w|²` for every `w`. From some `R` on, let `solve` compute least squares
+through a pseudo-inverse with the relative cutoff `ε`, where `ε² L < l`. Then, for every `δ > 0` and
+from some `R` on, every leverage is at most `δ` in absolute value.
+
+```lean
+Telescopic.SettledRows.eventually_leverage_le.{u_1, u_2} {K : Type u_1} [Fintype K] {N : ℕ → Type u_2}
+  [(R : ℕ) → Fintype (N R)] {x : (R : ℕ) → N R → ℝ × (K → ℝ)} {M : Option K → Option K → ℝ} {β : Option K → ℝ} {V : ℝ}
+  (h : Telescopic.SettledRows x M β V) {l L ε : ℝ} (hl : (0 : ℝ) < l)
+  (hlow : ∀ (w : Option K → ℝ), l * ∑ j, w j ^ (2 : ℕ) ≤ Telescopic.quad M w)
+  (hup : ∀ (w : Option K → ℝ), Telescopic.quad M w ≤ L * ∑ j, w j ^ (2 : ℕ)) (hεL : ε ^ (2 : ℕ) * L < l)
+  {solve : (R : ℕ) → (N R → K → ℝ) → (N R → ℝ) → Option K → ℝ}
+  (hs : ∀ᶠ (R : ℕ) in Filter.atTop, Telescopic.IsCutoffSolve ε (solve R)) [(R : ℕ) → DecidableEq (N R)] {δ : ℝ}
+  (hδ : (0 : ℝ) < δ) :
+  ∀ᶠ (R : ℕ) in Filter.atTop, ∀ (n : N R), |Telescopic.leverage (solve R) (fun n => (x R n).2) n| ≤ δ
+```
+
+Rests on: `Telescopic.SettledRows`, `Telescopic.mean`, `Telescopic.rowDot`, `Telescopic.rowSq`, `Telescopic.quad`, `Telescopic.IsCutoffSolve`, `Telescopic.IsSvd`, `Telescopic.flooredSolve`, `Telescopic.leverage`
+
+### `Telescopic.SettledRows.eventually_not_drops`
+<!-- Telescopic.SettledRows.eventually_not_drops | 10092501488886634168 | 3825038002959650673 -->
+
+**The code keeps the weights from some point on.** Let the rows satisfy `SettledRows`. Let
+`l > 0` and `l |w|² ≤ quad M w ≤ L |w|²` for every `w`. From some `R` on, let `solve` compute least
+squares through a pseudo-inverse with the relative cutoff `ε`, where `ε² L < l`. Let `η < 1`, and
+let some weight in `β` differ from 0. Then from some `R` on no column of `z` has a heavy tail, no
+leverage exceeds `1 - η`, and the leave-one-out error of the fit is below that of the mean alone.
+
+```lean
+Telescopic.SettledRows.eventually_not_drops.{u_1, u_2} {K : Type u_1} [Fintype K] {N : ℕ → Type u_2}
+  [(R : ℕ) → Fintype (N R)] {x : (R : ℕ) → N R → ℝ × (K → ℝ)} {M : Option K → Option K → ℝ} {β : Option K → ℝ} {V : ℝ}
+  (h : Telescopic.SettledRows x M β V) {l L ε : ℝ} (hl : (0 : ℝ) < l)
+  (hlow : ∀ (w : Option K → ℝ), l * ∑ j, w j ^ (2 : ℕ) ≤ Telescopic.quad M w)
+  (hup : ∀ (w : Option K → ℝ), Telescopic.quad M w ≤ L * ∑ j, w j ^ (2 : ℕ)) (hεL : ε ^ (2 : ℕ) * L < l)
+  {solve : (R : ℕ) → (N R → K → ℝ) → (N R → ℝ) → Option K → ℝ}
+  (hs : ∀ᶠ (R : ℕ) in Filter.atTop, Telescopic.IsCutoffSolve ε (solve R)) [(R : ℕ) → DecidableEq (N R)] (ρ : ℝ) {η : ℝ}
+  (hη : η < (1 : ℝ)) {k : K} (hk : β (some k) ≠ (0 : ℝ)) :
+  ∀ᶠ (R : ℕ) in Filter.atTop, ¬Telescopic.Drops (solve R) ρ η (x R)
+```
+
+Rests on: `Telescopic.SettledRows`, `Telescopic.mean`, `Telescopic.rowDot`, `Telescopic.rowSq`, `Telescopic.quad`, `Telescopic.IsCutoffSolve`, `Telescopic.IsSvd`, `Telescopic.flooredSolve`, `Telescopic.Drops`, `Telescopic.HeavyTail`, `Telescopic.spread`, `Telescopic.leverage`, `Telescopic.looResidual`
+
+### `Telescopic.SettledRows.eventually_sum_sq_change_le`
+<!-- Telescopic.SettledRows.eventually_sum_sq_change_le | 12103239333548504351 | 15448837138533544678 -->
+
+**The part that the jackknife adds is small.** Let the rows satisfy `SettledRows`. Let `l > 0`
+and `l |w|² ≤ quad M w ≤ L |w|²` for every `w`. From some `R` on, let `solve` compute least squares
+through a pseudo-inverse with the relative cutoff `ε`, where `ε² L < l`. Without the training row
+`n`, the coefficients of `z` change by minus the column `n` of the pseudo-inverse times the
+leave-one-out residual. For a vector `S` take the product of `S` with these changes. For every
+`δ > 0`, the sum of its square over the training rows is at most `δ |S|²` from some point on, for
+all `S` at once.
+
+```lean
+Telescopic.SettledRows.eventually_sum_sq_change_le.{u_1, u_2} {K : Type u_1} [Fintype K] {N : ℕ → Type u_2}
+  [(R : ℕ) → Fintype (N R)] {x : (R : ℕ) → N R → ℝ × (K → ℝ)} {M : Option K → Option K → ℝ} {β : Option K → ℝ} {V : ℝ}
+  (h : Telescopic.SettledRows x M β V) {l L ε : ℝ} (hl : (0 : ℝ) < l)
+  (hlow : ∀ (w : Option K → ℝ), l * ∑ j, w j ^ (2 : ℕ) ≤ Telescopic.quad M w)
+  (hup : ∀ (w : Option K → ℝ), Telescopic.quad M w ≤ L * ∑ j, w j ^ (2 : ℕ)) (hεL : ε ^ (2 : ℕ) * L < l)
+  {solve : (R : ℕ) → (N R → K → ℝ) → (N R → ℝ) → Option K → ℝ}
+  (hs : ∀ᶠ (R : ℕ) in Filter.atTop, Telescopic.IsCutoffSolve ε (solve R)) [(R : ℕ) → DecidableEq (N R)] {δ : ℝ}
+  (hδ : (0 : ℝ) < δ) :
+  ∀ᶠ (R : ℕ) in Filter.atTop,
+    ∀ (S : K → ℝ),
+      ∑ n,
+          ((∑ k, S k * solve R (fun n => (x R n).2) (Pi.single n (1 : ℝ)) (some k)) *
+              Telescopic.looResidual (solve R) (fun n => (x R n).2) (fun n => (x R n).1) n) ^
+            (2 : ℕ) ≤
+        δ * ∑ k, S k ^ (2 : ℕ)
+```
+
+Rests on: `Telescopic.SettledRows`, `Telescopic.mean`, `Telescopic.rowDot`, `Telescopic.rowSq`, `Telescopic.quad`, `Telescopic.IsCutoffSolve`, `Telescopic.IsSvd`, `Telescopic.flooredSolve`, `Telescopic.looResidual`, `Telescopic.leverage`
+
+## Telescopic.Errors.Folds
+
+### `Telescopic.ControlRows`
+<!-- Telescopic.ControlRows | 3365548527451802423 | 4543018886267566431 -->
+
+**The conditions on the rows.** The rows `X r = (a_r, z_r)` of the replicates are independent
+and have the same law, with finite second moments. `θ` is the mean of `a`, and `z` has mean 0. The
+vector `b` is the best weight, for which the error `a - θ - z · b` is uncorrelated with every column
+of `z`, and `σ² > 0` is its variance. The constants `l > 0` and `L` bound the mean of the square of
+`w₀ + z · w` by `l |(w₀, w)|²` from below and by `L |(w₀, w)|²` from above. The lower bound says
+that the covariance matrix of `z` is invertible.
+
+```lean
+Telescopic.ControlRows.{u_1, u_2} {K : Type u_1} {Ω : Type u_2} [Fintype K] [MeasurableSpace Ω]
+  (μ : MeasureTheory.Measure Ω) (X : ℕ → Ω → ℝ × (K → ℝ)) (θ : ℝ) (b : K → ℝ) (σ l L : ℝ) : Prop
+Telescopic.ControlRows.mk.{u_1, u_2} {K : Type u_1} {Ω : Type u_2} [Fintype K] [MeasurableSpace Ω]
+  {μ : MeasureTheory.Measure Ω} {X : ℕ → Ω → ℝ × (K → ℝ)} {θ : ℝ} {b : K → ℝ} {σ l L : ℝ}
+  (measurable : ∀ (r : ℕ), Measurable (X r)) (indep : ProbabilityTheory.iIndepFun X μ)
+  (ident : ∀ (r : ℕ), ProbabilityTheory.IdentDistrib (X r) (X (0 : ℕ)) μ μ)
+  (memLp : MeasureTheory.MemLp (X (0 : ℕ)) (2 : ENNReal) μ) (mean_fst : ∫ (ω : Ω), (X (0 : ℕ) ω).1 ∂μ = θ)
+  (mean_snd : ∀ (k : K), ∫ (ω : Ω), (X (0 : ℕ) ω).2 k ∂μ = (0 : ℝ))
+  (normal : ∀ (k : K), ∫ (ω : Ω), (X (0 : ℕ) ω).2 k * ((X (0 : ℕ) ω).1 - θ - ∑ i, (X (0 : ℕ) ω).2 i * b i) ∂μ = (0 : ℝ))
+  (resid : ∫ (ω : Ω), ((X (0 : ℕ) ω).1 - θ - ∑ i, (X (0 : ℕ) ω).2 i * b i) ^ (2 : ℕ) ∂μ = σ ^ (2 : ℕ))
+  (pos : (0 : ℝ) < σ) (low_pos : (0 : ℝ) < l)
+  (low : ∀ (w : Option K → ℝ), l * ∑ j, w j ^ (2 : ℕ) ≤ ∫ (ω : Ω), Telescopic.rowDot (X (0 : ℕ) ω).2 w ^ (2 : ℕ) ∂μ)
+  (up : ∀ (w : Option K → ℝ), ∫ (ω : Ω), Telescopic.rowDot (X (0 : ℕ) ω).2 w ^ (2 : ℕ) ∂μ ≤ L * ∑ j, w j ^ (2 : ℕ)) :
+  Telescopic.ControlRows μ X θ b σ l L
+```
+
+Rests on: `Telescopic.rowDot`
+
+### `Telescopic.withIntercept`
+<!-- Telescopic.withIntercept | 12790309703314277685 | 4851035690535524397 -->
+
+The coefficients of `(1, z)` with the intercept `θ` and the weights `b`.
+
+```lean
+Telescopic.withIntercept.{u_1} {K : Type u_1} (θ : ℝ) (b : K → ℝ) (j : Option K) : ℝ :=
+  j.elim θ b
+```
+
+### `Telescopic.positionFold`
+<!-- Telescopic.positionFold | 2387412153943675814 | 6512535928192407862 -->
+
+The fold of the replicate `r` in the code: its position modulo the number `J` of folds.
+
+```lean
+Telescopic.positionFold (J : ℕ) [NeZero J] (r : ℕ) : Fin J :=
+  Fin.ofNat J r
+```
+
+### `Telescopic.infinite_positionFold_ne`
+<!-- Telescopic.infinite_positionFold_ne | 2125170343222028719 | 12588605301944133604 -->
+
+With at least two folds by position, infinitely many replicates lie outside each fold.
+
+```lean
+Telescopic.infinite_positionFold_ne {J : ℕ} [NeZero J] (hJ : (1 : ℕ) < J) (c : Fin J) :
+  {r | Telescopic.positionFold J r ≠ c}.Infinite
+```
+
+Rests on: `Telescopic.positionFold`
+
+### `Telescopic.ae_tendsto_mean_training`
+<!-- Telescopic.ae_tendsto_mean_training | 3516975805522644245 | 16471905921258231670 -->
+
+**The averages over the training rows converge.** Let the rows be independent with the same law,
+and let infinitely many of them lie outside the fold `c`. For every measurable function `g` of a row
+with a finite mean, its average over the rows outside `c` among the first `R` converges to this mean
+with probability 1.
+
+```lean
+Telescopic.ae_tendsto_mean_training.{u_2, u_3, u_4} {Ω : Type u_2} [MeasurableSpace Ω] {C : Type u_3} [DecidableEq C]
+  {fold : ℕ → C} {μ : MeasureTheory.Measure Ω} {E : Type u_4} [MeasurableSpace E] {X : ℕ → Ω → E}
+  (hind : ProbabilityTheory.iIndepFun X μ) (hid : ∀ (r : ℕ), ProbabilityTheory.IdentDistrib (X r) (X (0 : ℕ)) μ μ)
+  {c : C} (hc : {r | fold r ≠ c}.Infinite) {g : E → ℝ} (hg : Measurable g)
+  (hint : MeasureTheory.Integrable (fun ω => g (X (0 : ℕ) ω)) μ) :
+  ∀ᵐ (ω : Ω) ∂μ,
+    Filter.Tendsto (fun R => Telescopic.mean fun s => g (X (↑↑s) ω)) Filter.atTop (nhds (∫ (ω : Ω), g (X (0 : ℕ) ω) ∂μ))
+```
+
+Rests on: `Telescopic.mean`
+
+### `Telescopic.ControlRows.ae_settledRows`
+<!-- Telescopic.ControlRows.ae_settledRows | 17457604591902512192 | 14644207435446212000 -->
+
+**The averages over the training rows of every fold converge.** Under the conditions on the
+rows, and when infinitely many rows lie outside each fold, the training rows of every fold satisfy
+`SettledRows` with probability 1. The limits of the coefficients are `θ` and `b`.
+
+```lean
+Telescopic.ControlRows.ae_settledRows.{u_1, u_2, u_3} {K : Type u_1} {Ω : Type u_2} [Fintype K] [MeasurableSpace Ω]
+  {μ : MeasureTheory.Measure Ω} {X : ℕ → Ω → ℝ × (K → ℝ)} {θ : ℝ} {b : K → ℝ} {σ l L : ℝ}
+  (h : Telescopic.ControlRows μ X θ b σ l L) [MeasureTheory.IsProbabilityMeasure μ] {C : Type u_3} [Finite C]
+  [DecidableEq C] {fold : ℕ → C} (hfold : ∀ (c : C), {r | fold r ≠ c}.Infinite) :
+  ∀ᵐ (ω : Ω) ∂μ,
+    ∀ (c : C),
+      Telescopic.SettledRows (fun x s => X (↑↑s) ω)
+        (fun j k => ∫ (ω : Ω), j.elim (1 : ℝ) (X (0 : ℕ) ω).2 * k.elim (1 : ℝ) (X (0 : ℕ) ω).2 ∂μ)
+        (Telescopic.withIntercept θ b) (σ ^ (2 : ℕ) + (1 : ℝ))
+```
+
+Rests on: `Telescopic.ControlRows`, `Telescopic.rowDot`, `Telescopic.SettledRows`, `Telescopic.mean`, `Telescopic.rowSq`, `Telescopic.withIntercept`
+
+## Telescopic.Errors.Jackknife
+
+### `Telescopic.Rejects`
+<!-- Telescopic.Rejects | 469559097251231725 | 3977555718039637357 -->
+
+The first test of the code: some column of `z` has a mean over the training rows that is far
+from 0 (`FarFromZero t`).
+
+```lean
+Telescopic.Rejects.{u_1, u_2} {K : Type u_1} {N : Type u_2} [Fintype N] (t : ℝ) (x : N → ℝ × (K → ℝ)) : Prop :=
+  ∃ j, Telescopic.FarFromZero t fun n => (x n).2 j
+```
+
+Rests on: `Telescopic.FarFromZero`, `Telescopic.spread`, `Telescopic.mean`
+
+### `Telescopic.keptWeights`
+<!-- Telescopic.keptWeights | 5354284058514335124 | 7712628705981093806 -->
+
+The least-squares weights where `keep` holds for the training rows, and 0 elsewhere.
+
+```lean
+Telescopic.keptWeights.{u_1, u_2} {K : Type u_1} {N : Type u_2} (solve : (N → K → ℝ) → (N → ℝ) → Option K → ℝ)
+  (keep : (N → ℝ × (K → ℝ)) → Prop) (x : N → ℝ × (K → ℝ)) (k : K) : ℝ :=
+  if keep x then solve (fun n => (x n).2) (fun n => (x n).1) (some k) else (0 : ℝ)
+```
+
+### `Telescopic.codeWeights_eq`
+<!-- Telescopic.codeWeights_eq | 84593973841313667 | 15607667340698950077 -->
+
+The weights of the code are the least-squares weights where neither the first test nor one of
+the others rejects, and 0 elsewhere.
+
+```lean
+Telescopic.codeWeights_eq.{u_1, u_2} {K : Type u_1} [Fintype K] {N : Type u_2} [Fintype N] [DecidableEq N]
+  {solve : (N → K → ℝ) → (N → ℝ) → Option K → ℝ} (t ρ η : ℝ) :
+  Telescopic.codeWeights solve t ρ η =
+    Telescopic.keptWeights solve fun x => ¬(Telescopic.Rejects t x ∨ Telescopic.Drops solve ρ η x)
+```
+
+Rests on: `Telescopic.codeWeights`, `Telescopic.FarFromZero`, `Telescopic.spread`, `Telescopic.mean`, `Telescopic.HeavyTail`, `Telescopic.leverage`, `Telescopic.looResidual`, `Telescopic.keptWeights`, `Telescopic.Rejects`, `Telescopic.Drops`
+
+### `Telescopic.SettledRows.tendsto_keptWeights`
+<!-- Telescopic.SettledRows.tendsto_keptWeights | 9930232218881315726 | 9843238044169584786 -->
+
+**The weights converge.** Let the rows satisfy `SettledRows`. Let `l > 0` and
+`l |w|² ≤ quad M w ≤ L |w|²` for every `w`. From some `R` on, let `solve` compute least squares
+through a pseudo-inverse with the relative cutoff `ε`, where `ε² L < l`. Let `η < 1`. Then the
+weights converge to the limits of the least-squares coefficients, whether or not the tests other
+than the first keep them. Where such a limit is not 0, the tests keep the weights from some point
+on. Where it is 0, both choices tend to 0.
+
+```lean
+Telescopic.SettledRows.tendsto_keptWeights.{u_1, u_2} {K : Type u_1} [Fintype K] {N : ℕ → Type u_2}
+  [(R : ℕ) → Fintype (N R)] [(R : ℕ) → DecidableEq (N R)] {x : (R : ℕ) → N R → ℝ × (K → ℝ)}
+  {M : Option K → Option K → ℝ} {β : Option K → ℝ} {V : ℝ} (h : Telescopic.SettledRows x M β V) {l L ε : ℝ}
+  (hl : (0 : ℝ) < l) (hlow : ∀ (w : Option K → ℝ), l * ∑ j, w j ^ (2 : ℕ) ≤ Telescopic.quad M w)
+  (hup : ∀ (w : Option K → ℝ), Telescopic.quad M w ≤ L * ∑ j, w j ^ (2 : ℕ)) (hεL : ε ^ (2 : ℕ) * L < l)
+  {solve : (R : ℕ) → (N R → K → ℝ) → (N R → ℝ) → Option K → ℝ}
+  (hs : ∀ᶠ (R : ℕ) in Filter.atTop, Telescopic.IsCutoffSolve ε (solve R)) (ρ : ℝ) {η : ℝ} (hη : η < (1 : ℝ)) (k : K) :
+  Filter.Tendsto (fun R => Telescopic.keptWeights (solve R) (fun x => ¬Telescopic.Drops (solve R) ρ η x) (x R) k)
+    Filter.atTop (nhds (β (some k)))
+```
+
+Rests on: `Telescopic.SettledRows`, `Telescopic.mean`, `Telescopic.rowDot`, `Telescopic.rowSq`, `Telescopic.quad`, `Telescopic.IsCutoffSolve`, `Telescopic.IsSvd`, `Telescopic.flooredSolve`, `Telescopic.keptWeights`, `Telescopic.Drops`, `Telescopic.HeavyTail`, `Telescopic.spread`, `Telescopic.leverage`, `Telescopic.looResidual`
+
+### `Telescopic.foldSum`
+<!-- Telescopic.foldSum | 3362866346056329475 | 5737832525426320133 -->
+
+The sum of the column `k` of `z` over the replicates of the fold `c`.
+
+```lean
+Telescopic.foldSum.{u_1, u_2, u_3} {K : Type u_1} {I : Type u_2} {J : Type u_3} [Fintype I] [DecidableEq J]
+  (fold : I → J) (x : I → ℝ × (K → ℝ)) (c : J) (k : K) : ℝ :=
+  ∑ s with fold s = c, (x s).2 k
+```
+
+### `Telescopic.foldChange`
+<!-- Telescopic.foldChange | 13544632342976582011 | 8230040137499920814 -->
+
+For a replicate `n` that trains the fold `c`: the sums of `z` over `c` times the column `n` of
+the pseudo-inverse, times the leave-one-out residual of `n`. This is the change of the sum of the
+adjusted values of `c` when `n` leaves the training rows.
+
+```lean
+Telescopic.foldChange.{u_1, u_2, u_3} {K : Type u_1} [Fintype K] {I : Type u_2} {J : Type u_3} [Fintype I]
+  [DecidableEq I] [DecidableEq J] (fold : I → J)
+  (solve : (c : J) → ({ s // fold s ≠ c } → K → ℝ) → ({ s // fold s ≠ c } → ℝ) → Option K → ℝ) (x : I → ℝ × (K → ℝ))
+  (c : J) (n : { s // fold s ≠ c }) : ℝ :=
+  (∑ k, Telescopic.foldSum fold x c k * solve c (fun s => (x ↑s).2) (Pi.single n (1 : ℝ)) (some k)) *
+  Telescopic.looResidual (solve c) (fun s => (x ↑s).2) (fun s => (x ↑s).1) n
+```
+
+Rests on: `Telescopic.foldSum`, `Telescopic.looResidual`, `Telescopic.leverage`
+
+### `Telescopic.pseudoValue`
+<!-- Telescopic.pseudoValue | 14291938058290667632 | 18230263213012125642 -->
+
+**The pseudo-values of the code.** The adjusted value of the replicate `r`, minus the sum of
+`foldChange` over the folds that `r` trains and whose weights are kept.
+
+```lean
+Telescopic.pseudoValue.{u_1, u_2, u_3} {K : Type u_1} [Fintype K] {I : Type u_2} {J : Type u_3} [Fintype I]
+  [DecidableEq I] [Fintype J] [DecidableEq J] (fold : I → J)
+  (solve : (c : J) → ({ s // fold s ≠ c } → K → ℝ) → ({ s // fold s ≠ c } → ℝ) → Option K → ℝ)
+  (keep : (c : J) → ({ s // fold s ≠ c } → ℝ × (K → ℝ)) → Prop) (x : I → ℝ × (K → ℝ)) (r : I) : ℝ :=
+  Telescopic.adjusted fold (fun c => Telescopic.keptWeights (solve c) (keep c)) x r -
+  ∑ c,
+    if h : fold r ≠ c then if keep c fun s => x ↑s then Telescopic.foldChange fold solve x c ⟨r, h⟩ else (0 : ℝ)
+    else (0 : ℝ)
+```
+
+Rests on: `Telescopic.adjusted`, `Telescopic.keptWeights`, `Telescopic.foldChange`, `Telescopic.foldSum`, `Telescopic.looResidual`, `Telescopic.leverage`
+
+### `Telescopic.fixedValue`
+<!-- Telescopic.fixedValue | 3841109512914596611 | 1804404813533670315 -->
+
+The value `a_r - z_r · b` of a replicate at the fixed weights `b`.
+
+```lean
+Telescopic.fixedValue.{u_1} {K : Type u_1} [Fintype K] (b : K → ℝ) (x : ℝ × (K → ℝ)) : ℝ :=
+  x.1 - ∑ k, x.2 k * b k
+```
+
+### `Telescopic.sum_sq_pseudoValue_sub_le`
+<!-- Telescopic.sum_sq_pseudoValue_sub_le | 3742959580477501977 | 5245307780866330331 -->
+
+**The distance of the pseudo-values from the values at fixed weights.** Let the squared error of
+the weights of every fold be at most `δ₁`. For every fold let the squares of `foldChange` add up to
+at most `δ₂` times the squared length of the sums of `z` over the fold. Then the squared distances
+between the pseudo-values and the values at the weights `b` add up to at most
+`2 δ₁ ∑ |z_r|² + 2 J δ₂ ∑ |S_c|²`, for `J` folds with the sums `S_c`.
+
+```lean
+Telescopic.sum_sq_pseudoValue_sub_le.{u_1, u_2, u_3} {K : Type u_1} [Fintype K] {I : Type u_2} {J : Type u_3}
+  [Fintype I] [DecidableEq I] [Fintype J] [DecidableEq J] {fold : I → J}
+  {solve : (c : J) → ({ s // fold s ≠ c } → K → ℝ) → ({ s // fold s ≠ c } → ℝ) → Option K → ℝ}
+  {keep : (c : J) → ({ s // fold s ≠ c } → ℝ × (K → ℝ)) → Prop} {b : K → ℝ} {x : I → ℝ × (K → ℝ)} {δ₁ δ₂ : ℝ}
+  (h₁ : ∀ (c : J), ∑ k, (Telescopic.keptWeights (solve c) (keep c) (fun s => x ↑s) k - b k) ^ (2 : ℕ) ≤ δ₁)
+  (h₂ :
+    ∀ (c : J),
+      ∑ n, Telescopic.foldChange fold solve x c n ^ (2 : ℕ) ≤ δ₂ * ∑ k, Telescopic.foldSum fold x c k ^ (2 : ℕ)) :
+  ∑ r, (Telescopic.pseudoValue fold solve keep x r - Telescopic.fixedValue b (x r)) ^ (2 : ℕ) ≤
+    (2 : ℝ) * (δ₁ * ∑ r, ∑ k, (x r).2 k ^ (2 : ℕ)) +
+      (2 : ℝ) * (↑(Fintype.card J) * (δ₂ * ∑ c, ∑ k, Telescopic.foldSum fold x c k ^ (2 : ℕ)))
+```
+
+Rests on: `Telescopic.keptWeights`, `Telescopic.foldChange`, `Telescopic.foldSum`, `Telescopic.looResidual`, `Telescopic.leverage`, `Telescopic.pseudoValue`, `Telescopic.adjusted`, `Telescopic.fixedValue`
+
+## Telescopic.Errors.Close
+
+### `Telescopic.tendstoInMeasure_zero_of_abs_le`
+<!-- Telescopic.tendstoInMeasure_zero_of_abs_le | 2457597161 | 4085443288321070766 -->
+
+**A bound in the mean and a vanishing factor.** Let the nonnegative quantities `U R` have means
+of at most `C`. Suppose that for every `δ > 0`, with probability 1, `|T R| ≤ δ U R` from some `R`
+on. Then `T R` tends to 0 in probability.
+
+```lean
+Telescopic.tendstoInMeasure_zero_of_abs_le.{u_1} {Ω : Type u_1} [MeasurableSpace Ω] {μ : MeasureTheory.Measure Ω}
+  [MeasureTheory.IsProbabilityMeasure μ] {T U : ℕ → Ω → ℝ} (hT : ∀ (R : ℕ), Measurable (T R))
+  (hU : ∀ (R : ℕ), Measurable (U R)) (hU0 : ∀ (R : ℕ) (ω : Ω), (0 : ℝ) ≤ U R ω)
+  (hUi : ∀ (R : ℕ), MeasureTheory.Integrable (U R) μ) {C : ℝ} (hC : ∀ (R : ℕ), ∫ (ω : Ω), U R ω ∂μ ≤ C)
+  (h : ∀ δ > (0 : ℝ), ∀ᵐ (ω : Ω) ∂μ, ∀ᶠ (R : ℕ) in Filter.atTop, |T R ω| ≤ δ * U R ω) :
+  MeasureTheory.TendstoInMeasure μ T Filter.atTop fun x => (0 : ℝ)
+```
+
+### `Telescopic.tendsto_coverage_of_close`
+<!-- Telescopic.tendsto_coverage_of_close | 14488388755655044190 | 4008976842961707322 -->
+
+**Coverage of an estimate that is close to a mean.** Let `v 0, v 1, ...` be independent with
+the same law, with the mean `θ` and a finite variance that is not 0. Let `T R` be estimates with
+`√R (T R - v̄_R) → 0` in probability, where `v̄_R` is the mean of the first `R` values. Let `p R` be
+`R` numbers whose average squared distance from the first `R` values tends to 0 in probability.
+Let the multipliers `c R` converge to `c'`. Then the probability that the interval `T R ± c R se`
+contains `θ` converges to `P(|Z| ≤ c')` for `Z` standard normal, where `se` is the standard error
+of the mean of the numbers `p R`.
+
+```lean
+Telescopic.tendsto_coverage_of_close.{u_1} {Ω : Type u_1} [MeasurableSpace Ω] {μ : MeasureTheory.Measure Ω}
+  [MeasureTheory.IsProbabilityMeasure μ] {v : ℕ → Ω → ℝ} (hv : MeasureTheory.MemLp (v (0 : ℕ)) (2 : ENNReal) μ)
+  (hind : ProbabilityTheory.iIndepFun v μ) (hid : ∀ (r : ℕ), ProbabilityTheory.IdentDistrib (v r) (v (0 : ℕ)) μ μ)
+  (hvar : ProbabilityTheory.variance (v (0 : ℕ)) μ ≠ (0 : ℝ)) {T : ℕ → Ω → ℝ} {p : (R : ℕ) → Ω → Fin R → ℝ}
+  (hTm : ∀ (R : ℕ), Measurable (T R)) (hpm : ∀ (R : ℕ), Measurable (p R))
+  (hT :
+    MeasureTheory.TendstoInMeasure μ (fun R ω => √↑R * (T R ω - Telescopic.mean (Telescopic.firstReplicates v R ω)))
+      Filter.atTop fun x => (0 : ℝ))
+  (hp :
+    MeasureTheory.TendstoInMeasure μ (fun R ω => (∑ r, (p R ω r - v (↑r) ω) ^ (2 : ℕ)) / ↑R) Filter.atTop fun x =>
+      (0 : ℝ))
+  {c : ℕ → ℝ} {c' : ℝ} (hc : Filter.Tendsto c Filter.atTop (nhds c')) :
+  Filter.Tendsto (fun R => μ.real {ω | |T R ω - ∫ (ω : Ω), v (0 : ℕ) ω ∂μ| ≤ c R * Telescopic.standardError (p R ω)})
+    Filter.atTop (nhds ((ProbabilityTheory.gaussianReal (0 : ℝ) (1 : NNReal)).real {z | |z| ≤ c'}))
+```
+
+Rests on: `Telescopic.mean`, `Telescopic.firstReplicates`, `Telescopic.standardError`, `Telescopic.sampleVariance`, `Telescopic.spread`
+
+## Telescopic.Errors.Distance
+
+### `Telescopic.firstRows`
+<!-- Telescopic.firstRows | 10910927153364799486 | 10013374535497749892 -->
+
+The rows of the first `R` replicates.
+
+```lean
+Telescopic.firstRows.{u_1, u_2} {K : Type u_1} {Ω : Type u_2} (X : ℕ → Ω → ℝ × (K → ℝ)) (R : ℕ) (ω : Ω) (r : Fin R) :
+  ℝ × (K → ℝ) :=
+  X (↑r) ω
+```
+
+### `Telescopic.FoldSolver`
+<!-- Telescopic.FoldSolver | 15634771371780546978 | 3425021807732850311 -->
+
+A solver for the training rows of every fold, for every number `R` of replicates.
+
+```lean
+Telescopic.FoldSolver.{u_3, u_4} {C : Type u_3} (K : Type u_4) (fold : ℕ → C) : Type (max u_3 u_4) :=
+  (R : ℕ) → (c : C) → ({ s // fold ↑s ≠ c } → K → ℝ) → ({ s // fold ↑s ≠ c } → ℝ) → Option K → ℝ
+```
+
+### `Telescopic.SolvesFolds`
+<!-- Telescopic.SolvesFolds | 9096037258024707483 | 6384544583446157920 -->
+
+The solver computes least squares through a pseudo-inverse with the relative cutoff `ε`, for
+every fold that has at least one training row.
+
+```lean
+Telescopic.SolvesFolds.{u_1, u_3} {K : Type u_1} {C : Type u_3} [Fintype K] [DecidableEq C] {fold : ℕ → C} (ε : ℝ)
+  (solve : Telescopic.FoldSolver K fold) : Prop :=
+  ∀ (R : ℕ) (c : C), Nonempty { s // fold ↑s ≠ c } → Telescopic.IsCutoffSolve ε (solve R c)
+```
+
+Rests on: `Telescopic.FoldSolver`, `Telescopic.IsCutoffSolve`, `Telescopic.IsSvd`, `Telescopic.flooredSolve`
+
+### `Telescopic.exists_solvesFolds`
+<!-- Telescopic.exists_solvesFolds | 7760086840197981603 | 1365488050436173403 -->
+
+Such a solver exists.
+
+```lean
+Telescopic.exists_solvesFolds.{u_3, u_4} {C : Type u_3} [DecidableEq C] (K : Type u_4) [Fintype K] (fold : ℕ → C)
+  (ε : ℝ) : ∃ solve, Telescopic.SolvesFolds ε solve
+```
+
+Rests on: `Telescopic.FoldSolver`, `Telescopic.SolvesFolds`, `Telescopic.IsCutoffSolve`, `Telescopic.IsSvd`, `Telescopic.flooredSolve`
+
+### `Telescopic.FoldRule`
+<!-- Telescopic.FoldRule | 13918763977968790450 | 7076779354031804948 -->
+
+A rule for every fold and every number `R` of replicates that decides from the training rows
+whether the weights are kept.
+
+```lean
+Telescopic.FoldRule.{u_3, u_4} {C : Type u_3} (K : Type u_4) (fold : ℕ → C) : Type (max u_3 u_4) :=
+  (R : ℕ) → (c : C) → ({ s // fold ↑s ≠ c } → ℝ × (K → ℝ)) → Prop
+```
+
+### `Telescopic.adjustedEstimate`
+<!-- Telescopic.adjustedEstimate | 8510124528365479649 | 12384172763081843238 -->
+
+The adjusted estimate from the first `R` replicates, with the least-squares weights for the
+folds whose training rows satisfy `keep` and the weights 0 for the others.
+
+```lean
+Telescopic.adjustedEstimate.{u_1, u_3} {K : Type u_1} {C : Type u_3} [Fintype K] {fold : ℕ → C}
+  (solve : Telescopic.FoldSolver K fold) (keep : Telescopic.FoldRule K fold) (R : ℕ) (x : Fin R → ℝ × (K → ℝ)) : ℝ :=
+  Telescopic.crossFitEstimate (fun s => fold ↑s) (fun c => Telescopic.keptWeights (solve R c) (keep R c)) x
+```
+
+Rests on: `Telescopic.FoldSolver`, `Telescopic.FoldRule`, `Telescopic.crossFitEstimate`, `Telescopic.adjusted`, `Telescopic.keptWeights`
+
+### `Telescopic.adjustedError`
+<!-- Telescopic.adjustedError | 6548055462504228751 | 17229297699723966502 -->
+
+The jackknife standard error from the first `R` replicates: the standard error of the mean of
+the pseudo-values.
+
+```lean
+Telescopic.adjustedError.{u_1, u_3} {K : Type u_1} {C : Type u_3} [Fintype K] [DecidableEq C] {fold : ℕ → C} [Fintype C]
+  (solve : Telescopic.FoldSolver K fold) (keep : Telescopic.FoldRule K fold) (R : ℕ) (x : Fin R → ℝ × (K → ℝ)) : ℝ :=
+  Telescopic.standardError (Telescopic.pseudoValue (fun s => fold ↑s) (solve R) (keep R) x)
+```
+
+Rests on: `Telescopic.FoldSolver`, `Telescopic.FoldRule`, `Telescopic.standardError`, `Telescopic.sampleVariance`, `Telescopic.spread`, `Telescopic.mean`, `Telescopic.pseudoValue`, `Telescopic.adjusted`, `Telescopic.keptWeights`, `Telescopic.foldChange`, `Telescopic.foldSum`, `Telescopic.looResidual`, `Telescopic.leverage`
+
+### `Telescopic.foldSize`
+<!-- Telescopic.foldSize | 11978654932091832025 | 16020581486849392955 -->
+
+One plus the squared lengths of the sums of `z` over the folds, divided by `R`. Its mean stays
+bounded as `R` grows, and it bounds the errors that the weights cause.
+
+```lean
+Telescopic.foldSize.{u_1, u_3} {K : Type u_1} {C : Type u_3} [Fintype K] [DecidableEq C] [Fintype C] (fold : ℕ → C)
+  (R : ℕ) (x : Fin R → ℝ × (K → ℝ)) : ℝ :=
+  (1 : ℝ) + (∑ c, ∑ k, Telescopic.foldSum (fun s => fold ↑s) x c k ^ (2 : ℕ)) / ↑R
+```
+
+Rests on: `Telescopic.foldSum`
+
+### `Telescopic.ControlRows.ae_eventually_close`
+<!-- Telescopic.ControlRows.ae_eventually_close | 151301840689916857 | 1844297985457222257 -->
+
+**The estimate and the pseudo-values are close to independent values.** Let the rows satisfy
+`ControlRows`, and let infinitely many replicates lie outside each fold. Let `solve` compute least
+squares through a pseudo-inverse with a relative cutoff `ε` such that `ε² L < l`, and let `η < 1`.
+Keep the weights of a fold unless a training row makes a column of `z` heavy-tailed, a leverage
+exceeds `1 - η`, or the leave-one-out error of the fit is not below that of the mean alone. With
+probability 1, for every `δ > 0` and from some `R` on, two quantities are at most `δ` times
+`foldSize`. The first is `√R` times the distance between the adjusted estimate and the mean of
+`a_r - z_r · b`. The second is the average squared distance between the pseudo-values and the values
+`a_r - z_r · b`.
+
+```lean
+Telescopic.ControlRows.ae_eventually_close.{u_1, u_2, u_3} {K : Type u_1} {Ω : Type u_2} {C : Type u_3} [Fintype K]
+  [MeasurableSpace Ω] [DecidableEq C] {μ : MeasureTheory.Measure Ω} [MeasureTheory.IsProbabilityMeasure μ]
+  {X : ℕ → Ω → ℝ × (K → ℝ)} {θ : ℝ} {b : K → ℝ} {σ l L : ℝ} {fold : ℕ → C} (h : Telescopic.ControlRows μ X θ b σ l L)
+  [Fintype C] (hfold : ∀ (c : C), {r | fold r ≠ c}.Infinite) {ε : ℝ} (hεL : ε ^ (2 : ℕ) * L < l)
+  {solve : Telescopic.FoldSolver K fold} (hs : Telescopic.SolvesFolds ε solve) (ρ : ℝ) {η : ℝ} (hη : η < (1 : ℝ))
+  {keep : Telescopic.FoldRule K fold}
+  (hkeep : ∀ (R : ℕ) (c : C), keep R c = fun x => ¬Telescopic.Drops (solve R c) ρ η x) :
+  ∀ᵐ (ω : Ω) ∂μ,
+    ∀ δ > (0 : ℝ),
+      ∀ᶠ (R : ℕ) in Filter.atTop,
+        |√↑R *
+                (Telescopic.adjustedEstimate solve keep R (Telescopic.firstRows X R ω) -
+                  Telescopic.mean fun r => Telescopic.fixedValue b (Telescopic.firstRows X R ω r))| ≤
+            δ * Telescopic.foldSize fold R (Telescopic.firstRows X R ω) ∧
+          (∑ r,
+                (Telescopic.pseudoValue (fun s => fold ↑s) (solve R) (keep R) (Telescopic.firstRows X R ω) r -
+                    Telescopic.fixedValue b (Telescopic.firstRows X R ω r)) ^
+                  (2 : ℕ)) /
+              ↑R ≤
+            δ * Telescopic.foldSize fold R (Telescopic.firstRows X R ω)
+```
+
+Rests on: `Telescopic.ControlRows`, `Telescopic.rowDot`, `Telescopic.FoldSolver`, `Telescopic.SolvesFolds`, `Telescopic.IsCutoffSolve`, `Telescopic.IsSvd`, `Telescopic.flooredSolve`, `Telescopic.FoldRule`, `Telescopic.Drops`, `Telescopic.HeavyTail`, `Telescopic.spread`, `Telescopic.mean`, `Telescopic.leverage`, `Telescopic.looResidual`, `Telescopic.adjustedEstimate`, `Telescopic.crossFitEstimate`, `Telescopic.adjusted`, `Telescopic.keptWeights`, `Telescopic.firstRows`, `Telescopic.fixedValue`, `Telescopic.foldSize`, `Telescopic.foldSum`, `Telescopic.pseudoValue`, `Telescopic.foldChange`
+
+## Telescopic.Errors.FalseAlarm
+
+### `Telescopic.testValue`
+<!-- Telescopic.testValue | 13204078715536105980 | 7621167130662905947 -->
+
+The largest values of the first test, as the code takes them: a function `T` of the number of
+training rows of the fold. In the code `T n` is a quantile of Student's t distribution with `n - 1`
+degrees of freedom.
+
+```lean
+Telescopic.testValue.{u_3} {C : Type u_3} [DecidableEq C] (fold : ℕ → C) (T : ℕ → ℝ) (R : ℕ) (c : C) : ℝ :=
+  T (Fintype.card { s // fold ↑s ≠ c })
+```
+
+### `Telescopic.ControlRows.eventually_measure_rejects_le`
+<!-- Telescopic.ControlRows.eventually_measure_rejects_le | 2959710818982907659 | 2234869294137037819 -->
+
+**The first test seldom rejects.** Let the rows satisfy `ControlRows`, and let infinitely many
+replicates lie outside each fold. Let the largest values `T n` of the test for `n` training rows
+converge to `τ` as `n` grows. For every `δ > 0` and from some `R` on, the probability that the test
+for a mean of `z` far from 0 rejects some fold is at most `J q P(|Z| > τ) + δ`, for `J` folds, `q`
+columns of `z` and `Z` standard normal. The code takes the quantiles for which `P(|Z| > τ)` is
+`10⁻³ / (J q)`, so that the first part is `10⁻³`.
+
+```lean
+Telescopic.ControlRows.eventually_measure_rejects_le.{u_1, u_2, u_3} {K : Type u_1} {Ω : Type u_2} {C : Type u_3}
+  [Fintype K] [MeasurableSpace Ω] [DecidableEq C] {μ : MeasureTheory.Measure Ω} [MeasureTheory.IsProbabilityMeasure μ]
+  {X : ℕ → Ω → ℝ × (K → ℝ)} {θ : ℝ} {b : K → ℝ} {σ l L : ℝ} {fold : ℕ → C} (h : Telescopic.ControlRows μ X θ b σ l L)
+  [Fintype C] (hfold : ∀ (c : C), {r | fold r ≠ c}.Infinite) {T : ℕ → ℝ} {τ : ℝ}
+  (hT : Filter.Tendsto T Filter.atTop (nhds τ)) {δ : ℝ} (hδ : (0 : ℝ) < δ) :
+  ∀ᶠ (R : ℕ) in Filter.atTop,
+    μ.real {ω | ∃ c, Telescopic.Rejects (Telescopic.testValue fold T R c) fun s => X (↑↑s) ω} ≤
+      ↑(Fintype.card C) * ↑(Fintype.card K) * (ProbabilityTheory.gaussianReal (0 : ℝ) (1 : NNReal)).real {z | τ < |z|} +
+        δ
+```
+
+Rests on: `Telescopic.ControlRows`, `Telescopic.rowDot`, `Telescopic.Rejects`, `Telescopic.FarFromZero`, `Telescopic.spread`, `Telescopic.mean`, `Telescopic.testValue`
+
+## Telescopic.Errors.Adjusted
+
+### `Telescopic.codeKeeps`
+<!-- Telescopic.codeKeeps | 10024994734572523934 | 16862704659657982357 -->
+
+**The decisions of the code.** The weights of the fold `c` are kept if its training rows pass
+the test for a mean of `z` far from 0, with the largest value `t R c`, and the other tests
+(`Drops`).
+
+```lean
+Telescopic.codeKeeps.{u_1, u_3} {K : Type u_1} {C : Type u_3} [Fintype K] [DecidableEq C] {fold : ℕ → C}
+  (solve : Telescopic.FoldSolver K fold) (t : ℕ → C → ℝ) (ρ η : ℝ) : Telescopic.FoldRule K fold :=
+  ¬(Telescopic.Rejects (t R c) x ∨ Telescopic.Drops (solve R c) ρ η x)
+```
+
+Rests on: `Telescopic.FoldSolver`, `Telescopic.FoldRule`, `Telescopic.Rejects`, `Telescopic.FarFromZero`, `Telescopic.spread`, `Telescopic.mean`, `Telescopic.Drops`, `Telescopic.HeavyTail`, `Telescopic.leverage`, `Telescopic.looResidual`
+
+### `Telescopic.adjustedEstimate_codeKeeps`
+<!-- Telescopic.adjustedEstimate_codeKeeps | 12259211296212995196 | 1716659762719523704 -->
+
+With these decisions the adjusted estimate is the cross-fitted estimate with `codeWeights`.
+
+```lean
+Telescopic.adjustedEstimate_codeKeeps.{u_1, u_3} {K : Type u_1} {C : Type u_3} [Fintype K] [DecidableEq C]
+  {fold : ℕ → C} (solve : Telescopic.FoldSolver K fold) (t : ℕ → C → ℝ) (ρ η : ℝ) (R : ℕ) :
+  Telescopic.adjustedEstimate solve (Telescopic.codeKeeps solve t ρ η) R =
+    Telescopic.crossFitEstimate (fun s => fold ↑s) fun c => Telescopic.codeWeights (solve R c) (t R c) ρ η
+```
+
+Rests on: `Telescopic.FoldSolver`, `Telescopic.adjustedEstimate`, `Telescopic.FoldRule`, `Telescopic.crossFitEstimate`, `Telescopic.adjusted`, `Telescopic.keptWeights`, `Telescopic.codeKeeps`, `Telescopic.Rejects`, `Telescopic.FarFromZero`, `Telescopic.spread`, `Telescopic.mean`, `Telescopic.Drops`, `Telescopic.HeavyTail`, `Telescopic.leverage`, `Telescopic.looResidual`, `Telescopic.codeWeights`
+
+### `Telescopic.ControlRows.tendsto_coverage_adjusted`
+<!-- Telescopic.ControlRows.tendsto_coverage_adjusted | 11141424348439707220 | 5920377702496579485 -->
+
+**The interval without the first test.** Let the rows satisfy `ControlRows`, and let infinitely
+many replicates lie outside each fold. Let `solve` compute least squares through a pseudo-inverse
+with a relative cutoff `ε > 0` such that `ε² L < l`, and let `η < 1`. The weights of a fold are kept
+or set to 0 by the tests of the code, except the test for a mean of `z` far from 0. Let the
+multipliers `c R` converge to `c'`. Then the probability that the interval of the adjusted estimate
+with the jackknife standard error contains `θ` converges to `P(|Z| ≤ c')` for `Z` standard
+normal.
+
+```lean
+Telescopic.ControlRows.tendsto_coverage_adjusted.{u_1, u_2, u_3} {K : Type u_1} {Ω : Type u_2} {C : Type u_3}
+  [Fintype K] [MeasurableSpace Ω] [DecidableEq C] {μ : MeasureTheory.Measure Ω} [MeasureTheory.IsProbabilityMeasure μ]
+  {X : ℕ → Ω → ℝ × (K → ℝ)} {θ : ℝ} {b : K → ℝ} {σ l L : ℝ} {fold : ℕ → C} (h : Telescopic.ControlRows μ X θ b σ l L)
+  [Fintype C] (hfold : ∀ (c : C), {r | fold r ≠ c}.Infinite) {ε : ℝ} (hε : (0 : ℝ) < ε) (hεL : ε ^ (2 : ℕ) * L < l)
+  {solve : Telescopic.FoldSolver K fold} (hs : Telescopic.SolvesFolds ε solve) (ρ : ℝ) {η : ℝ} (hη : η < (1 : ℝ))
+  {c : ℕ → ℝ} {c' : ℝ} (hc : Filter.Tendsto c Filter.atTop (nhds c')) :
+  Filter.Tendsto
+    (fun R =>
+      μ.real
+        {ω |
+          |Telescopic.adjustedEstimate solve (fun R c x => ¬Telescopic.Drops (solve R c) ρ η x) R
+                  (Telescopic.firstRows X R ω) -
+                θ| ≤
+            c R *
+              Telescopic.adjustedError solve (fun R c x => ¬Telescopic.Drops (solve R c) ρ η x) R
+                (Telescopic.firstRows X R ω)})
+    Filter.atTop (nhds ((ProbabilityTheory.gaussianReal (0 : ℝ) (1 : NNReal)).real {z | |z| ≤ c'}))
+```
+
+Rests on: `Telescopic.ControlRows`, `Telescopic.rowDot`, `Telescopic.FoldSolver`, `Telescopic.SolvesFolds`, `Telescopic.IsCutoffSolve`, `Telescopic.IsSvd`, `Telescopic.flooredSolve`, `Telescopic.adjustedEstimate`, `Telescopic.FoldRule`, `Telescopic.crossFitEstimate`, `Telescopic.adjusted`, `Telescopic.keptWeights`, `Telescopic.Drops`, `Telescopic.HeavyTail`, `Telescopic.spread`, `Telescopic.mean`, `Telescopic.leverage`, `Telescopic.looResidual`, `Telescopic.firstRows`, `Telescopic.adjustedError`, `Telescopic.standardError`, `Telescopic.sampleVariance`, `Telescopic.pseudoValue`, `Telescopic.foldChange`, `Telescopic.foldSum`
+
+### `Telescopic.ControlRows.eventually_abs_coverage_code_sub_le`
+<!-- Telescopic.ControlRows.eventually_abs_coverage_code_sub_le | 7779905359459031133 | 17259155535833006347 -->
+
+**The interval of the code.** Let the rows satisfy `ControlRows`, and let infinitely many
+replicates lie outside each fold. Let `solve` compute least squares through a pseudo-inverse with a
+relative cutoff `ε > 0` such that `ε² L < l`, and let `η < 1`. Let the multipliers `c R` converge to
+`c'`. The estimate takes the weights of the code (`codeWeights`), and its standard error is that of
+the mean of the pseudo-values. Then, for every `δ > 0` and from some `R` on, the coverage of the
+interval differs from `P(|Z| ≤ c')` by at most `δ` plus the probability that the test for a mean of
+`z` far from 0 rejects some fold. Here `Z` is standard normal. The largest values `t R c` of the
+test can be any numbers.
+
+```lean
+Telescopic.ControlRows.eventually_abs_coverage_code_sub_le.{u_1, u_2, u_3} {K : Type u_1} {Ω : Type u_2} {C : Type u_3}
+  [Fintype K] [MeasurableSpace Ω] [DecidableEq C] {μ : MeasureTheory.Measure Ω} [MeasureTheory.IsProbabilityMeasure μ]
+  {X : ℕ → Ω → ℝ × (K → ℝ)} {θ : ℝ} {b : K → ℝ} {σ l L : ℝ} {fold : ℕ → C} (h : Telescopic.ControlRows μ X θ b σ l L)
+  [Fintype C] (hfold : ∀ (c : C), {r | fold r ≠ c}.Infinite) {ε : ℝ} (hε : (0 : ℝ) < ε) (hεL : ε ^ (2 : ℕ) * L < l)
+  {solve : Telescopic.FoldSolver K fold} (hs : Telescopic.SolvesFolds ε solve) (t : ℕ → C → ℝ) (ρ : ℝ) {η : ℝ}
+  (hη : η < (1 : ℝ)) {c : ℕ → ℝ} {c' : ℝ} (hc : Filter.Tendsto c Filter.atTop (nhds c')) {δ : ℝ} (hδ : (0 : ℝ) < δ) :
+  ∀ᶠ (R : ℕ) in Filter.atTop,
+    |μ.real
+            {ω |
+              |Telescopic.crossFitEstimate (fun s => fold ↑s) (fun c => Telescopic.codeWeights (solve R c) (t R c) ρ η)
+                      (Telescopic.firstRows X R ω) -
+                    θ| ≤
+                c R *
+                  Telescopic.adjustedError solve (Telescopic.codeKeeps solve t ρ η) R (Telescopic.firstRows X R ω)} -
+          (ProbabilityTheory.gaussianReal (0 : ℝ) (1 : NNReal)).real {z | |z| ≤ c'}| ≤
+      δ + μ.real {ω | ∃ c, Telescopic.Rejects (t R c) fun s => X (↑↑s) ω}
+```
+
+Rests on: `Telescopic.ControlRows`, `Telescopic.rowDot`, `Telescopic.FoldSolver`, `Telescopic.SolvesFolds`, `Telescopic.IsCutoffSolve`, `Telescopic.IsSvd`, `Telescopic.flooredSolve`, `Telescopic.crossFitEstimate`, `Telescopic.adjusted`, `Telescopic.codeWeights`, `Telescopic.FarFromZero`, `Telescopic.spread`, `Telescopic.mean`, `Telescopic.HeavyTail`, `Telescopic.leverage`, `Telescopic.looResidual`, `Telescopic.firstRows`, `Telescopic.adjustedError`, `Telescopic.FoldRule`, `Telescopic.standardError`, `Telescopic.sampleVariance`, `Telescopic.pseudoValue`, `Telescopic.keptWeights`, `Telescopic.foldChange`, `Telescopic.foldSum`, `Telescopic.codeKeeps`, `Telescopic.Rejects`, `Telescopic.Drops`
+
+### `Telescopic.ControlRows.eventually_abs_coverage_code_sub_le_level`
+<!-- Telescopic.ControlRows.eventually_abs_coverage_code_sub_le_level | 12018139253118037705 | 9004156318439571006 -->
+
+**The interval of the code with the size of its first test.** Under the conditions of
+`eventually_abs_coverage_code_sub_le`, let the largest value of the test for a mean of `z` far from
+0 be `T n` for `n` training rows, and let `T n` converge to `τ`. Then, for every `δ > 0` and from
+some `R` on, the coverage of the interval differs from `P(|Z| ≤ c')` by at most `δ` plus
+`J q P(|Z| > τ)`, for `J` folds and `q` columns of `z`. `AdjustedExample.lean` applies this theorem
+to rows that satisfy all conditions, and `Invertible.lean` shows when `ControlRows` holds.
+
+```lean
+Telescopic.ControlRows.eventually_abs_coverage_code_sub_le_level.{u_1, u_2, u_3} {K : Type u_1} {Ω : Type u_2}
+  {C : Type u_3} [Fintype K] [MeasurableSpace Ω] [DecidableEq C] {μ : MeasureTheory.Measure Ω}
+  [MeasureTheory.IsProbabilityMeasure μ] {X : ℕ → Ω → ℝ × (K → ℝ)} {θ : ℝ} {b : K → ℝ} {σ l L : ℝ} {fold : ℕ → C}
+  (h : Telescopic.ControlRows μ X θ b σ l L) [Fintype C] (hfold : ∀ (c : C), {r | fold r ≠ c}.Infinite) {ε : ℝ}
+  (hε : (0 : ℝ) < ε) (hεL : ε ^ (2 : ℕ) * L < l) {solve : Telescopic.FoldSolver K fold}
+  (hs : Telescopic.SolvesFolds ε solve) {T : ℕ → ℝ} {τ : ℝ} (hT : Filter.Tendsto T Filter.atTop (nhds τ)) (ρ : ℝ)
+  {η : ℝ} (hη : η < (1 : ℝ)) {c : ℕ → ℝ} {c' : ℝ} (hc : Filter.Tendsto c Filter.atTop (nhds c')) {δ : ℝ}
+  (hδ : (0 : ℝ) < δ) :
+  ∀ᶠ (R : ℕ) in Filter.atTop,
+    |μ.real
+            {ω |
+              |Telescopic.crossFitEstimate (fun s => fold ↑s)
+                      (fun c => Telescopic.codeWeights (solve R c) (Telescopic.testValue fold T R c) ρ η)
+                      (Telescopic.firstRows X R ω) -
+                    θ| ≤
+                c R *
+                  Telescopic.adjustedError solve (Telescopic.codeKeeps solve (Telescopic.testValue fold T) ρ η) R
+                    (Telescopic.firstRows X R ω)} -
+          (ProbabilityTheory.gaussianReal (0 : ℝ) (1 : NNReal)).real {z | |z| ≤ c'}| ≤
+      δ +
+        ↑(Fintype.card C) * ↑(Fintype.card K) * (ProbabilityTheory.gaussianReal (0 : ℝ) (1 : NNReal)).real {z | τ < |z|}
+```
+
+Rests on: `Telescopic.ControlRows`, `Telescopic.rowDot`, `Telescopic.FoldSolver`, `Telescopic.SolvesFolds`, `Telescopic.IsCutoffSolve`, `Telescopic.IsSvd`, `Telescopic.flooredSolve`, `Telescopic.crossFitEstimate`, `Telescopic.adjusted`, `Telescopic.codeWeights`, `Telescopic.FarFromZero`, `Telescopic.spread`, `Telescopic.mean`, `Telescopic.HeavyTail`, `Telescopic.leverage`, `Telescopic.looResidual`, `Telescopic.testValue`, `Telescopic.firstRows`, `Telescopic.adjustedError`, `Telescopic.FoldRule`, `Telescopic.standardError`, `Telescopic.sampleVariance`, `Telescopic.pseudoValue`, `Telescopic.keptWeights`, `Telescopic.foldChange`, `Telescopic.foldSum`, `Telescopic.codeKeeps`, `Telescopic.Rejects`, `Telescopic.Drops`
+
+### `Telescopic.ControlRows.eventually_abs_coverage_code_sub_level_le`
+<!-- Telescopic.ControlRows.eventually_abs_coverage_code_sub_level_le | 15919081170321316138 | 1493989236554534079 -->
+
+**The interval of the code at its level.** Under the conditions of
+`eventually_abs_coverage_code_sub_le`, let the multiplier be `studentMultiplier ℓ R`, and let the
+largest value of the first test for `n` training rows be `studentMultiplier (1 - α / (J q)) n`, for
+`J` folds and `q` columns of `z`, with `0 < ℓ < 1` and `0 < α < 1`. Then, for every `δ > 0` and from
+some `R` on, the coverage of the interval differs from `ℓ` by at most `δ + α`. The code takes
+`α = 10⁻³`.
+
+```lean
+Telescopic.ControlRows.eventually_abs_coverage_code_sub_level_le.{u_1, u_2, u_3} {K : Type u_1} {Ω : Type u_2}
+  {C : Type u_3} [Fintype K] [MeasurableSpace Ω] [DecidableEq C] {μ : MeasureTheory.Measure Ω}
+  [MeasureTheory.IsProbabilityMeasure μ] {X : ℕ → Ω → ℝ × (K → ℝ)} {θ : ℝ} {b : K → ℝ} {σ l L : ℝ} {fold : ℕ → C}
+  (h : Telescopic.ControlRows μ X θ b σ l L) [Nonempty K] [Fintype C] [Nonempty C]
+  (hfold : ∀ (c : C), {r | fold r ≠ c}.Infinite) {ε : ℝ} (hε : (0 : ℝ) < ε) (hεL : ε ^ (2 : ℕ) * L < l)
+  {solve : Telescopic.FoldSolver K fold} (hs : Telescopic.SolvesFolds ε solve) (ρ : ℝ) {η : ℝ} (hη : η < (1 : ℝ))
+  {α ℓ : ℝ} (hα : α ∈ Set.Ioo (0 : ℝ) (1 : ℝ)) (hℓ : ℓ ∈ Set.Ioo (0 : ℝ) (1 : ℝ)) {T : ℕ → ℝ}
+  (hT : T = Telescopic.studentMultiplier ((1 : ℝ) - α / (↑(Fintype.card C) * ↑(Fintype.card K)))) {δ : ℝ}
+  (hδ : (0 : ℝ) < δ) :
+  ∀ᶠ (R : ℕ) in Filter.atTop,
+    |μ.real
+            {ω |
+              |Telescopic.crossFitEstimate (fun s => fold ↑s)
+                      (fun c => Telescopic.codeWeights (solve R c) (Telescopic.testValue fold T R c) ρ η)
+                      (Telescopic.firstRows X R ω) -
+                    θ| ≤
+                Telescopic.studentMultiplier ℓ R *
+                  Telescopic.adjustedError solve (Telescopic.codeKeeps solve (Telescopic.testValue fold T) ρ η) R
+                    (Telescopic.firstRows X R ω)} -
+          ℓ| ≤
+      δ + α
+```
+
+Rests on: `Telescopic.ControlRows`, `Telescopic.rowDot`, `Telescopic.FoldSolver`, `Telescopic.SolvesFolds`, `Telescopic.IsCutoffSolve`, `Telescopic.IsSvd`, `Telescopic.flooredSolve`, `Telescopic.studentMultiplier`, `Telescopic.lawQuantile`, `Telescopic.absStudentLaw`, `Telescopic.studentRatio`, `Telescopic.mean`, `Telescopic.standardError`, `Telescopic.sampleVariance`, `Telescopic.spread`, `Telescopic.normalReplicates`, `Telescopic.crossFitEstimate`, `Telescopic.adjusted`, `Telescopic.codeWeights`, `Telescopic.FarFromZero`, `Telescopic.HeavyTail`, `Telescopic.leverage`, `Telescopic.looResidual`, `Telescopic.testValue`, `Telescopic.firstRows`, `Telescopic.adjustedError`, `Telescopic.FoldRule`, `Telescopic.pseudoValue`, `Telescopic.keptWeights`, `Telescopic.foldChange`, `Telescopic.foldSum`, `Telescopic.codeKeeps`, `Telescopic.Rejects`, `Telescopic.Drops`
+
+## Telescopic.Errors.Invertible
+
+### `Telescopic.exists_controlRows`
+<!-- Telescopic.exists_controlRows | 14379371759855341835 | 8392447192912552530 -->
+
+**The conditions on the rows hold** for some best weight `b` and some constants `σ`, `l` and `L`
+in the following case. The rows `(a_r, z_r)` are independent with the same law and have finite
+second moments, and `z` has mean 0. The covariance matrix of `z` is invertible, which means that no
+combination `z · v` with `v ≠ 0` has the second moment 0. And no affine function of `z` equals `a`
+with probability 1. The rows of `AdjustedExample.lean` satisfy these conditions.
+
+```lean
+Telescopic.exists_controlRows.{u_1, u_2} {K : Type u_1} {Ω : Type u_2} [Fintype K] [MeasurableSpace Ω]
+  {μ : MeasureTheory.Measure Ω} [MeasureTheory.IsProbabilityMeasure μ] {X : ℕ → Ω → ℝ × (K → ℝ)}
+  (hX : ∀ (r : ℕ), Measurable (X r)) (hind : ProbabilityTheory.iIndepFun X μ)
+  (hid : ∀ (r : ℕ), ProbabilityTheory.IdentDistrib (X r) (X (0 : ℕ)) μ μ)
+  (hmem : MeasureTheory.MemLp (X (0 : ℕ)) (2 : ENNReal) μ) (hz : ∀ (k : K), ∫ (ω : Ω), (X (0 : ℕ) ω).2 k ∂μ = (0 : ℝ))
+  (hcov : ∀ (v : K → ℝ), v ≠ (0 : K → ℝ) → (0 : ℝ) < ∫ (ω : Ω), (∑ k, (X (0 : ℕ) ω).2 k * v k) ^ (2 : ℕ) ∂μ)
+  (ha : ∀ (θ : ℝ) (b : K → ℝ), ¬∀ᵐ (ω : Ω) ∂μ, (X (0 : ℕ) ω).1 = θ + ∑ k, (X (0 : ℕ) ω).2 k * b k) :
+  ∃ b σ l L, Telescopic.ControlRows μ X (∫ (ω : Ω), (X (0 : ℕ) ω).1 ∂μ) b σ l L
+```
+
+Rests on: `Telescopic.ControlRows`, `Telescopic.rowDot`
+
+## Telescopic.Errors.AdjustedExample
+
+### `Telescopic.Example.coinSign`
+<!-- Telescopic.Example.coinSign | 2527276828484933648 | 18384254093706182554 -->
+
+The value `1` or `-1` of a coin.
+
+```lean
+Telescopic.Example.coinSign (x : Bool) : ℝ :=
+  if x = true then (1 : ℝ) else (-1 : ℝ)
+```
+
+### `Telescopic.Example.coins`
+<!-- Telescopic.Example.coins | 6321389679444530575 | 7428177929421011356 -->
+
+The law of two independent fair coins.
+
+```lean
+Telescopic.Example.coins : MeasureTheory.Measure (Bool × Bool) :=
+  (4 : ENNReal)⁻¹ • MeasureTheory.Measure.count
+```
+
+### `Telescopic.Example.coinRow`
+<!-- Telescopic.Example.coinRow | 7794093226087226102 | 17508277674193809715 -->
+
+The row `(a, z)` of a replicate: the sum of its coins and the first coin.
+
+```lean
+Telescopic.Example.coinRow (x : Bool × Bool) : ℝ × (Unit → ℝ) :=
+  (Telescopic.Example.coinSign x.1 + Telescopic.Example.coinSign x.2, fun x_1 => Telescopic.Example.coinSign x.1)
+```
+
+Rests on: `Telescopic.Example.coinSign`
+
+### `Telescopic.Example.ae_tendsto_varianceShare_coins`
+<!-- Telescopic.Example.ae_tendsto_varianceShare_coins | 1536646359920477605 | 5596672552629415453 -->
+
+The largest share of one replicate in the variance of these estimates `a` tends to 0 with
+probability 1.
+
+```lean
+Telescopic.Example.ae_tendsto_varianceShare_coins (ρ : ℝ) :
+  ∀ᵐ (ω : ℕ → Bool × Bool) ∂MeasureTheory.Measure.infinitePi fun x => Telescopic.Example.coins,
+    Filter.Tendsto (fun R => Telescopic.varianceShare ρ fun r => (Telescopic.Example.coinRow (ω ↑r)).1) Filter.atTop
+      (nhds (0 : ℝ))
+```
+
+Rests on: `Telescopic.varianceShare`, `Telescopic.spread`, `Telescopic.mean`, `Telescopic.Example.coinRow`, `Telescopic.Example.coinSign`, `Telescopic.Example.coins`
+
+### `Telescopic.Example.eventually_abs_coverage_coins_sub_le`
+<!-- Telescopic.Example.eventually_abs_coverage_coins_sub_le | 4048383166118717926 | 10296876717361572084 -->
+
+**The interval of the code for these rows.** With four folds by position, a relative cutoff `ε`
+between 0 and 1, largest values `T n` of the first test that converge to `τ`, and multipliers that
+converge to `c'`, the coverage differs from `P(|Z| ≤ c')` by at most `δ + 4 P(|Z| > τ)` from some
+number of replicates on, for every `δ > 0`.
+
+```lean
+Telescopic.Example.eventually_abs_coverage_coins_sub_le {ε : ℝ} (hε : (0 : ℝ) < ε) (hε1 : ε < (1 : ℝ))
+  {solve : Telescopic.FoldSolver Unit (Telescopic.positionFold (4 : ℕ))} (hs : Telescopic.SolvesFolds ε solve)
+  {T : ℕ → ℝ} {τ : ℝ} (hT : Filter.Tendsto T Filter.atTop (nhds τ)) (ρ : ℝ) {η : ℝ} (hη : η < (1 : ℝ)) {c : ℕ → ℝ}
+  {c' : ℝ} (hc : Filter.Tendsto c Filter.atTop (nhds c')) {δ : ℝ} (hδ : (0 : ℝ) < δ) :
+  ∀ᶠ (R : ℕ) in Filter.atTop,
+    |(MeasureTheory.Measure.infinitePi fun x => Telescopic.Example.coins).real
+            {ω |
+              |(Telescopic.crossFitEstimate (fun s => Telescopic.positionFold (4 : ℕ) ↑s)
+                      (fun c =>
+                        Telescopic.codeWeights (solve R c)
+                          (Telescopic.testValue (Telescopic.positionFold (4 : ℕ)) T R c) ρ η)
+                      fun r => Telescopic.Example.coinRow (ω ↑r)) -
+                    (0 : ℝ)| ≤
+                c R *
+                  Telescopic.adjustedError solve
+                    (Telescopic.codeKeeps solve (Telescopic.testValue (Telescopic.positionFold (4 : ℕ)) T) ρ η) R
+                    fun r => Telescopic.Example.coinRow (ω ↑r)} -
+          (ProbabilityTheory.gaussianReal (0 : ℝ) (1 : NNReal)).real {z | |z| ≤ c'}| ≤
+      δ + (4 : ℝ) * (ProbabilityTheory.gaussianReal (0 : ℝ) (1 : NNReal)).real {z | τ < |z|}
+```
+
+Rests on: `Telescopic.FoldSolver`, `Telescopic.positionFold`, `Telescopic.SolvesFolds`, `Telescopic.IsCutoffSolve`, `Telescopic.IsSvd`, `Telescopic.flooredSolve`, `Telescopic.Example.coins`, `Telescopic.crossFitEstimate`, `Telescopic.adjusted`, `Telescopic.codeWeights`, `Telescopic.FarFromZero`, `Telescopic.spread`, `Telescopic.mean`, `Telescopic.HeavyTail`, `Telescopic.leverage`, `Telescopic.looResidual`, `Telescopic.testValue`, `Telescopic.Example.coinRow`, `Telescopic.Example.coinSign`, `Telescopic.adjustedError`, `Telescopic.FoldRule`, `Telescopic.standardError`, `Telescopic.sampleVariance`, `Telescopic.pseudoValue`, `Telescopic.keptWeights`, `Telescopic.foldChange`, `Telescopic.foldSum`, `Telescopic.codeKeeps`, `Telescopic.Rejects`, `Telescopic.Drops`
+
+## Telescopic.Errors.Isotonic
+
+### `Telescopic.IsIsotonicRegression`
+<!-- Telescopic.IsIsotonicRegression | 6182208244314518451 | 16902977953776196135 -->
+
+`p` is an isotonic regression of `g` if it is non-decreasing and no non-decreasing `q` has a
+smaller sum of squared distances `∑ i, (g i - q i) ^ 2`. Every entry has the same weight.
+
+```lean
+Telescopic.IsIsotonicRegression.{u_1} {ι : Type u_1} [Fintype ι] [Preorder ι] (g p : ι → ℝ) : Prop
+Telescopic.IsIsotonicRegression.mk.{u_1} {ι : Type u_1} [Fintype ι] [Preorder ι] {g p : ι → ℝ} (monotone : Monotone p)
+  (sum_le : ∀ (q : ι → ℝ), Monotone q → ∑ i, (g i - p i) ^ (2 : ℕ) ≤ ∑ i, (g i - q i) ^ (2 : ℕ)) :
+  Telescopic.IsIsotonicRegression g p
+```
+
+### `Telescopic.exists_isIsotonicRegression`
+<!-- Telescopic.exists_isIsotonicRegression | 11230572340122160905 | 15630702921969814873 -->
+
+**The isotonic regression exists**, for every `g` on a finite ordered set. The non-decreasing
+functions form a closed convex set, and a point has a nearest point in such a set.
+
+```lean
+Telescopic.exists_isIsotonicRegression.{u_1} {ι : Type u_1} [Fintype ι] [Preorder ι] (g : ι → ℝ) :
+  ∃ p, Telescopic.IsIsotonicRegression g p
+```
+
+Rests on: `Telescopic.IsIsotonicRegression`
+
+### `Telescopic.IsIsotonicRegression.unique`
+<!-- Telescopic.IsIsotonicRegression.unique | 9711268934017555756 | 14718760540189242714 -->
+
+**The isotonic regression is unique.**
+
+```lean
+Telescopic.IsIsotonicRegression.unique.{u_1} {ι : Type u_1} [Fintype ι] [Preorder ι] {g p q : ι → ℝ}
+  (hp : Telescopic.IsIsotonicRegression g p) (hq : Telescopic.IsIsotonicRegression g q) : p = q
+```
+
+Rests on: `Telescopic.IsIsotonicRegression`
+
+### `Telescopic.IsIsotonicRegression.abs_sub_le`
+<!-- Telescopic.IsIsotonicRegression.abs_sub_le | 1380479027184516825 | 1295204469475646460 -->
+
+**Isotonic regression does not increase the largest error.** If `F` is non-decreasing and `g` is
+within `δ` of `F` at every index, so is the isotonic regression `p` of `g`. With `δ` the largest
+distance from `g` to `F`, this says that the largest distance from `p` to `F` is no larger.
+
+Proof: clip `p` to the band from `F - δ` to `F + δ`. The result is non-decreasing, and it is closer
+to `g` wherever it differs from `p`. So it does not differ from `p`.
+
+```lean
+Telescopic.IsIsotonicRegression.abs_sub_le.{u_1} {ι : Type u_1} [Fintype ι] [Preorder ι] {g p : ι → ℝ}
+  (hp : Telescopic.IsIsotonicRegression g p) {F : ι → ℝ} (hF : Monotone F) {δ : ℝ} (hg : ∀ (i : ι), |g i - F i| ≤ δ)
+  (i : ι) : |p i - F i| ≤ δ
+```
+
+Rests on: `Telescopic.IsIsotonicRegression`
+
+### `Telescopic.IsIsotonicRegression.le_last`
+<!-- Telescopic.IsIsotonicRegression.le_last | 12807257369012121251 | 1365402581173241596 -->
+
+At the largest index the isotonic regression is at least as large as the sequence itself. So the
+last projected cumulative weight is at least the total weight.
+
+```lean
+Telescopic.IsIsotonicRegression.le_last.{u_1} {ι : Type u_1} [Fintype ι] [PartialOrder ι] {g p : ι → ℝ}
+  (hp : Telescopic.IsIsotonicRegression g p) {a : ι} (ha : ∀ (i : ι), i ≤ a) : g a ≤ p a
+```
+
+Rests on: `Telescopic.IsIsotonicRegression`
+
+### `Telescopic.isotonicRegression`
+<!-- Telescopic.isotonicRegression | 14888131581994902780 | 9807300953589876201 -->
+
+The isotonic regression of `g`, the array that `isotonic_regression(g).x` stands for.
+
+```lean
+Telescopic.isotonicRegression.{u_1} {ι : Type u_1} [Fintype ι] [Preorder ι] (g : ι → ℝ) : ι → ℝ :=
+  ⋯.choose
+```
+
+Rests on: `Telescopic.IsIsotonicRegression`
+
+### `Telescopic.clippedRegression`
+<!-- Telescopic.clippedRegression | 10446220525318069032 | 11287546942130956873 -->
+
+The isotonic regression of `g`, clipped to `[0, 1]`. It is the array `cdf` in
+`weighted_quantile` when `g` holds the cumulative weights.
+
+```lean
+Telescopic.clippedRegression.{u_1} {ι : Type u_1} [Fintype ι] [Preorder ι] (g : ι → ℝ) (i : ι) : ℝ :=
+  max (0 : ℝ) (min (1 : ℝ) (Telescopic.isotonicRegression g i))
+```
+
+Rests on: `Telescopic.isotonicRegression`, `Telescopic.IsIsotonicRegression`
+
+### `Telescopic.abs_clippedRegression_sub_le`
+<!-- Telescopic.abs_clippedRegression_sub_le | 4573427332919715480 | 13406687198264989928 -->
+
+**The projection and the clipping together.** If `F` is non-decreasing with values in `[0, 1]`
+and `g` is within `δ` of `F` at every index, so is the clipped isotonic regression of `g`.
+
+```lean
+Telescopic.abs_clippedRegression_sub_le.{u_1} {ι : Type u_1} [Fintype ι] [Preorder ι] {g F : ι → ℝ} (hF : Monotone F)
+  (h0 : ∀ (i : ι), (0 : ℝ) ≤ F i) (h1 : ∀ (i : ι), F i ≤ (1 : ℝ)) {δ : ℝ} (hg : ∀ (i : ι), |g i - F i| ≤ δ) (i : ι) :
+  |Telescopic.clippedRegression g i - F i| ≤ δ
+```
+
+Rests on: `Telescopic.clippedRegression`, `Telescopic.isotonicRegression`, `Telescopic.IsIsotonicRegression`
+
+## Telescopic.Errors.Uniform
+
+### `Telescopic.ae_tendstoUniformly_measure`
+<!-- Telescopic.ae_tendstoUniformly_measure | 2972267307 | 12037714201032756049 -->
+
+**Uniform convergence for random measures on the line.** Let `ξ 0, ξ 1, ...` be pairwise
+independent with the same law, and let `ν` turn each of them into a finite measure on the line, in a
+measurable way. Let the total mass of `ν (ξ 0)` have a finite mean. Then, with probability 1, the
+average over `r < R` of the distribution functions of `ν (ξ r)` converges as `R → ∞` to its mean,
+uniformly over the line. No distribution function has to be continuous.
+
+Proof: the strong law of large numbers holds at the same time for countably many sets. For each
+`ε > 0` finitely many half-lines and the whole line control the distribution function at all points
+up to `2 ε`, since every distribution function is non-decreasing.
+
+```lean
+Telescopic.ae_tendstoUniformly_measure.{u_1, u_2} {Ω : Type u_1} {S : Type u_2} [MeasurableSpace Ω] [MeasurableSpace S]
+  {μ : MeasureTheory.Measure Ω} {ν : S → MeasureTheory.Measure ℝ} (hν : Measurable ν)
+  [∀ (a : S), MeasureTheory.IsFiniteMeasure (ν a)] {ξ : ℕ → Ω → S}
+  (hindep : Pairwise fun i j => ProbabilityTheory.IndepFun (ξ i) (ξ j) μ)
+  (hident : ∀ (r : ℕ), ProbabilityTheory.IdentDistrib (ξ r) (ξ (0 : ℕ)) μ μ)
+  (hint : MeasureTheory.Integrable (fun ω => (ν (ξ (0 : ℕ) ω)).real Set.univ) μ) :
+  ∀ᵐ (ω : Ω) ∂μ,
+    TendstoUniformly (fun R t => (∑ r ∈ Finset.range R, (ν (ξ r ω)).real (Set.Iic t)) / ↑R)
+      (fun t => ∫ (ω : Ω), (ν (ξ (0 : ℕ) ω)).real (Set.Iic t) ∂μ) Filter.atTop
+```
+
+### `Telescopic.signedCdf`
+<!-- Telescopic.signedCdf | 8874530565799625527 | 3916061883391262874 -->
+
+The distribution function of a signed measure with finitely many atoms: the sum of the weights
+`w i` of the atoms `i` in `s` whose value `x i` is at most `t`. It can decrease in `t`.
+
+```lean
+Telescopic.signedCdf.{u_3} {ι : Type u_3} (s : Finset ι) (x w : ι → ℝ) (t : ℝ) : ℝ :=
+  ∑ i ∈ s with x i ≤ t, w i
+```
+
+### `Telescopic.ae_tendstoUniformly_signedCdf`
+<!-- Telescopic.ae_tendstoUniformly_signedCdf | 5537841317924738487 | 14620305524596231559 -->
+
+**The pooled distribution function converges uniformly.** Replicate `r` is a function of a
+random element `ξ r`, such as its two paths. It gives a finite set `s` of atoms from a countable
+index set, with the values `x i` on the line and the signed weights `w i`. The atoms, and their
+number, are random. The theorem assumes:
+
+* the `ξ r` are pairwise independent and have the same law,
+* the events `i ∈ s`, the values and the weights are measurable functions of `ξ r`,
+* the total absolute weight `∑ i ∈ s, |w i|` has a finite mean,
+* the distribution function of one replicate at `t` has the mean `F t`, for every `t`.
+
+Then, with probability 1, the average of the distribution functions of the first `R` replicates
+converges to `F` uniformly over the line as `R → ∞`. `F` need not be continuous.
+
+Proof: the distribution function of the positive weights and that of the negative weights each
+converge uniformly to their means, and `F` is the difference of these means.
+
+```lean
+Telescopic.ae_tendstoUniformly_signedCdf.{u_1, u_2, u_3} {Ω : Type u_1} {S : Type u_2} [MeasurableSpace Ω]
+  [MeasurableSpace S] {μ : MeasureTheory.Measure Ω} {ι : Type u_3} [Countable ι] {s : S → Finset ι} {x w : S → ι → ℝ}
+  (hs : ∀ (i : ι), MeasurableSet {a | i ∈ s a}) (hx : ∀ (i : ι), Measurable fun a => x a i)
+  (hw : ∀ (i : ι), Measurable fun a => w a i) {ξ : ℕ → Ω → S}
+  (hindep : Pairwise fun i j => ProbabilityTheory.IndepFun (ξ i) (ξ j) μ)
+  (hident : ∀ (r : ℕ), ProbabilityTheory.IdentDistrib (ξ r) (ξ (0 : ℕ)) μ μ)
+  (hV : MeasureTheory.Integrable (fun ω => ∑ i ∈ s (ξ (0 : ℕ) ω), |w (ξ (0 : ℕ) ω) i|) μ) {F : ℝ → ℝ}
+  (hF : ∀ (t : ℝ), ∫ (ω : Ω), Telescopic.signedCdf (s (ξ (0 : ℕ) ω)) (x (ξ (0 : ℕ) ω)) (w (ξ (0 : ℕ) ω)) t ∂μ = F t) :
+  ∀ᵐ (ω : Ω) ∂μ,
+    TendstoUniformly
+      (fun R t => (∑ r ∈ Finset.range R, Telescopic.signedCdf (s (ξ r ω)) (x (ξ r ω)) (w (ξ r ω)) t) / ↑R) F
+      Filter.atTop
+```
+
+Rests on: `Telescopic.signedCdf`
+
+## Telescopic.Errors.Quantile
+
+### `Telescopic.mergedWeight`
+<!-- Telescopic.mergedWeight | 11646068830372463639 | 12238590211197307468 -->
+
+The weight of the distinct value `v` after the atoms with equal values are merged. It is the
+entry for `v` of the array `mass` in `weighted_quantile`. The distinct values are the elements of
+`s.image x`, in the order of the real numbers.
+
+```lean
+Telescopic.mergedWeight.{u_1} {ι : Type u_1} (s : Finset ι) (x w : ι → ℝ) (v : ↥(Finset.image x s)) : ℝ :=
+  ∑ i ∈ s with x i = ↑v, w i
+```
+
+### `Telescopic.cumulativeWeight`
+<!-- Telescopic.cumulativeWeight | 3552217265151047768 | 2931807134297467178 -->
+
+The cumulative weight at the distinct value `u`, the sum of the merged weights of all distinct
+values up to `u`. It is the entry for `u` of the array `np.cumsum(mass)`.
+
+```lean
+Telescopic.cumulativeWeight.{u_1} {ι : Type u_1} (s : Finset ι) (x w : ι → ℝ) (u : ↥(Finset.image x s)) : ℝ :=
+  ∑ v with v ≤ u, Telescopic.mergedWeight s x w v
+```
+
+Rests on: `Telescopic.mergedWeight`
+
+### `Telescopic.weightedQuantile`
+<!-- Telescopic.weightedQuantile | 4357901628733061762 | 745254439358213127 -->
+
+The `β`-quantile of the signed measure with the atoms `x i` and the weights `w i` for `i ∈ s`,
+as `weighted_quantile` computes it. It is the smallest distinct value `u` at which the cumulative
+weights, after isotonic regression and clipping to `[0, 1]`, are at least `β`. If there is no such
+value, it is the largest distinct value. The code refuses an empty set of atoms, for which the
+number here is 0.
+
+```lean
+Telescopic.weightedQuantile.{u_1} {ι : Type u_1} (s : Finset ι) (x w : ι → ℝ) (β : ℝ) : ℝ :=
+  sInf
+  {u |
+    ∃ (hu : u ∈ Finset.image x s),
+      β ≤ Telescopic.clippedRegression (Telescopic.cumulativeWeight s x w) ⟨u, hu⟩ ∨ ∀ v ∈ Finset.image x s, v ≤ u}
+```
+
+Rests on: `Telescopic.clippedRegression`, `Telescopic.isotonicRegression`, `Telescopic.IsIsotonicRegression`, `Telescopic.cumulativeWeight`, `Telescopic.mergedWeight`
+
+### `Telescopic.isLeast_weightedQuantile`
+<!-- Telescopic.isLeast_weightedQuantile | 11790346933660542981 | 16506075266385389736 -->
+
+**Some value always qualifies.** If the weights sum to 1 and `β ≤ 1`, the reported quantile is
+the smallest distinct value whose clipped cumulative weight is at least `β`. The last clipped weight
+is 1, so the code never has to fall back on the largest value in exact arithmetic.
+
+```lean
+Telescopic.isLeast_weightedQuantile.{u_1} {ι : Type u_1} {s : Finset ι} {x w : ι → ℝ} {β : ℝ}
+  (hw : ∑ i ∈ s, w i = (1 : ℝ)) (hβ : β ≤ (1 : ℝ)) :
+  IsLeast
+    {u | ∃ (hu : u ∈ Finset.image x s), β ≤ Telescopic.clippedRegression (Telescopic.cumulativeWeight s x w) ⟨u, hu⟩}
+    (Telescopic.weightedQuantile s x w β)
+```
+
+Rests on: `Telescopic.clippedRegression`, `Telescopic.isotonicRegression`, `Telescopic.IsIsotonicRegression`, `Telescopic.cumulativeWeight`, `Telescopic.mergedWeight`, `Telescopic.weightedQuantile`
+
+### `Telescopic.weightedQuantile_mem_Ioc`
+<!-- Telescopic.weightedQuantile_mem_Ioc | 8792253441259461080 | 2788903038912512712 -->
+
+**The error of a quantile.** Let `F` be non-decreasing with values in `[0, 1]`, and let the
+distribution function of the atoms be within `δ` of `F` at every point. If `F a + δ < β` and
+`β + 3 δ ≤ F b`, the reported `β`-quantile lies in `(a, b]`. The weights need not sum to 1.
+
+Proof: the clipped weights are within `δ` of `F`. So no value up to `a` qualifies. The largest atom
+up to `b` has the same cumulative weight as `b` itself, so it qualifies.
+
+```lean
+Telescopic.weightedQuantile_mem_Ioc.{u_1} {ι : Type u_1} {s : Finset ι} {x w : ι → ℝ} {β : ℝ} {F : ℝ → ℝ}
+  (hF : Monotone F) (h0 : ∀ (t : ℝ), (0 : ℝ) ≤ F t) (h1 : ∀ (t : ℝ), F t ≤ (1 : ℝ)) {δ a b : ℝ}
+  (hδ : ∀ (t : ℝ), |Telescopic.signedCdf s x w t - F t| ≤ δ) (ha : F a + δ < β) (hb : β + (3 : ℝ) * δ ≤ F b) :
+  Telescopic.weightedQuantile s x w β ∈ Set.Ioc a b
+```
+
+Rests on: `Telescopic.signedCdf`, `Telescopic.weightedQuantile`, `Telescopic.clippedRegression`, `Telescopic.isotonicRegression`, `Telescopic.IsIsotonicRegression`, `Telescopic.cumulativeWeight`, `Telescopic.mergedWeight`
+
+### `Telescopic.eventually_weightedQuantile_mem`
+<!-- Telescopic.eventually_weightedQuantile_mem | 5802739674279426367 | 9853809956924842445 -->
+
+**Uniform convergence gives convergence of the quantiles.** Let `F` be non-decreasing with
+values in `[0, 1]`, below `β` to the left of `q₁` and above `β` to the right of `q₂`. Let the
+distribution functions of a sequence of signed measures with finitely many atoms converge to `F`
+uniformly. Then for every `ε > 0` the reported `β`-quantiles lie in `(q₁ - ε, q₂ + ε]` from some
+index on.
+
+```lean
+Telescopic.eventually_weightedQuantile_mem.{u_1} {ι : Type u_1} {s : ℕ → Finset ι} {x w : ℕ → ι → ℝ} {F : ℝ → ℝ}
+  (hF : Monotone F) (h0 : ∀ (t : ℝ), (0 : ℝ) ≤ F t) (h1 : ∀ (t : ℝ), F t ≤ (1 : ℝ))
+  (hlim : TendstoUniformly (fun n => Telescopic.signedCdf (s n) (x n) (w n)) F Filter.atTop) {β q₁ q₂ : ℝ}
+  (hlt : ∀ t < q₁, F t < β) (hgt : ∀ t > q₂, β < F t) {ε : ℝ} (hε : (0 : ℝ) < ε) :
+  ∀ᶠ (n : ℕ) in Filter.atTop, Telescopic.weightedQuantile (s n) (x n) (w n) β ∈ Set.Ioc (q₁ - ε) (q₂ + ε)
+```
+
+Rests on: `Telescopic.signedCdf`, `Telescopic.weightedQuantile`, `Telescopic.clippedRegression`, `Telescopic.isotonicRegression`, `Telescopic.IsIsotonicRegression`, `Telescopic.cumulativeWeight`, `Telescopic.mergedWeight`
+
+### `Telescopic.pooledQuantile`
+<!-- Telescopic.pooledQuantile | 5998101020587316555 | 1838212484113476846 -->
+
+The `β`-quantile that `Result.quantile` reports for the first `R` of the replicates
+`ξ 0, ξ 1, ...`. Replicate `r` has the atoms `i ∈ s (ξ r)` with values `x (ξ r) i` and weights
+`w (ξ r) i`. All atoms are pooled, with their weights divided by `R`.
+
+```lean
+Telescopic.pooledQuantile.{u_1, u_2} {ι : Type u_1} {S : Type u_2} (s : S → Finset ι) (x w : S → ι → ℝ) (β : ℝ)
+  (ξ : ℕ → S) (R : ℕ) : ℝ :=
+  Telescopic.weightedQuantile ((Finset.range R).sigma fun r => s (ξ r)) (fun p => x (ξ p.fst) p.snd)
+  (fun p => w (ξ p.fst) p.snd / ↑R) β
+```
+
+Rests on: `Telescopic.weightedQuantile`, `Telescopic.clippedRegression`, `Telescopic.isotonicRegression`, `Telescopic.IsIsotonicRegression`, `Telescopic.cumulativeWeight`, `Telescopic.mergedWeight`
+
+### `Telescopic.ae_eventually_pooledQuantile_mem`
+<!-- Telescopic.ae_eventually_pooledQuantile_mem | 12373338393678323831 | 3585601257683196232 -->
+
+**The reported quantile approaches the quantiles of the target.** Let the replicates satisfy the
+conditions of `ae_tendstoUniformly_signedCdf`, where the mean of the distribution function of one
+replicate is that of `π`. Let the distribution function of `π` be below `β` to the left of `q₁`
+and above `β` to the right of `q₂`. Then, with probability 1, for every `ε > 0` the reported
+`β`-quantile of the first `R` replicates lies in `(q₁ - ε, q₂ + ε]` for all large `R`.
+
+```lean
+Telescopic.ae_eventually_pooledQuantile_mem.{u_1, u_2, u_3} {ι : Type u_1} {S : Type u_2} {Ω : Type u_3}
+  [MeasurableSpace Ω] [MeasurableSpace S] {μ : MeasureTheory.Measure Ω} [Countable ι] {s : S → Finset ι}
+  {x w : S → ι → ℝ} {ξ : ℕ → Ω → S} {π : MeasureTheory.Measure ℝ} (hs : ∀ (i : ι), MeasurableSet {a | i ∈ s a})
+  (hx : ∀ (i : ι), Measurable fun a => x a i) (hw : ∀ (i : ι), Measurable fun a => w a i)
+  (hindep : Pairwise fun i j => ProbabilityTheory.IndepFun (ξ i) (ξ j) μ)
+  (hident : ∀ (r : ℕ), ProbabilityTheory.IdentDistrib (ξ r) (ξ (0 : ℕ)) μ μ)
+  (hV : MeasureTheory.Integrable (fun ω => ∑ i ∈ s (ξ (0 : ℕ) ω), |w (ξ (0 : ℕ) ω) i|) μ)
+  (hF :
+    ∀ (t : ℝ),
+      ∫ (ω : Ω), Telescopic.signedCdf (s (ξ (0 : ℕ) ω)) (x (ξ (0 : ℕ) ω)) (w (ξ (0 : ℕ) ω)) t ∂μ =
+        (ProbabilityTheory.cdf π) t)
+  {β q₁ q₂ : ℝ} (hlt : ∀ t < q₁, (ProbabilityTheory.cdf π) t < β) (hgt : ∀ t > q₂, β < (ProbabilityTheory.cdf π) t) :
+  ∀ᵐ (ω : Ω) ∂μ,
+    ∀ ε > (0 : ℝ),
+      ∀ᶠ (R : ℕ) in Filter.atTop, Telescopic.pooledQuantile s x w β (fun r => ξ r ω) R ∈ Set.Ioc (q₁ - ε) (q₂ + ε)
+```
+
+Rests on: `Telescopic.signedCdf`, `Telescopic.pooledQuantile`, `Telescopic.weightedQuantile`, `Telescopic.clippedRegression`, `Telescopic.isotonicRegression`, `Telescopic.IsIsotonicRegression`, `Telescopic.cumulativeWeight`, `Telescopic.mergedWeight`
+
+### `Telescopic.ae_tendsto_pooledQuantile`
+<!-- Telescopic.ae_tendsto_pooledQuantile | 8744475808634862364 | 427877187183443022 -->
+
+**The reported quantile is consistent.** Let the replicates satisfy the conditions of
+`ae_tendstoUniformly_signedCdf`, where the mean of the distribution function of one replicate is
+that of `π`. Let the distribution function of `π` be below `β` to the left of `q` and above `β` to
+the right of `q`. Nothing is asked at `q` itself, where `π` may have an atom. Then, with
+probability 1, the reported `β`-quantile of the first `R` replicates converges to `q` as
+`R → ∞`.
+
+```lean
+Telescopic.ae_tendsto_pooledQuantile.{u_1, u_2, u_3} {ι : Type u_1} {S : Type u_2} {Ω : Type u_3} [MeasurableSpace Ω]
+  [MeasurableSpace S] {μ : MeasureTheory.Measure Ω} [Countable ι] {s : S → Finset ι} {x w : S → ι → ℝ} {ξ : ℕ → Ω → S}
+  {π : MeasureTheory.Measure ℝ} (hs : ∀ (i : ι), MeasurableSet {a | i ∈ s a})
+  (hx : ∀ (i : ι), Measurable fun a => x a i) (hw : ∀ (i : ι), Measurable fun a => w a i)
+  (hindep : Pairwise fun i j => ProbabilityTheory.IndepFun (ξ i) (ξ j) μ)
+  (hident : ∀ (r : ℕ), ProbabilityTheory.IdentDistrib (ξ r) (ξ (0 : ℕ)) μ μ)
+  (hV : MeasureTheory.Integrable (fun ω => ∑ i ∈ s (ξ (0 : ℕ) ω), |w (ξ (0 : ℕ) ω) i|) μ)
+  (hF :
+    ∀ (t : ℝ),
+      ∫ (ω : Ω), Telescopic.signedCdf (s (ξ (0 : ℕ) ω)) (x (ξ (0 : ℕ) ω)) (w (ξ (0 : ℕ) ω)) t ∂μ =
+        (ProbabilityTheory.cdf π) t)
+  {β q : ℝ} (hlt : ∀ t < q, (ProbabilityTheory.cdf π) t < β) (hgt : ∀ t > q, β < (ProbabilityTheory.cdf π) t) :
+  ∀ᵐ (ω : Ω) ∂μ, Filter.Tendsto (Telescopic.pooledQuantile s x w β fun r => ξ r ω) Filter.atTop (nhds q)
+```
+
+Rests on: `Telescopic.signedCdf`, `Telescopic.pooledQuantile`, `Telescopic.weightedQuantile`, `Telescopic.clippedRegression`, `Telescopic.isotonicRegression`, `Telescopic.IsIsotonicRegression`, `Telescopic.cumulativeWeight`, `Telescopic.mergedWeight`
+
+## Telescopic.Errors.QuantileRun
+
+### `Telescopic.atomIndex`
+<!-- Telescopic.atomIndex | 6427944791387064872 | 17864359499314073019 -->
+
+The atoms of one replicate with meeting time `τ`. The first kind is one atom for each averaged
+time `l ∈ S`. The second and the third kind are one atom each for every time `t` with `L ≤ t < τ`
+whose weight `c_t` is positive. The engine stores no atoms for times with `c_t = 0`.
+
+```lean
+Telescopic.atomIndex (S : Finset ℕ) (L τ : ℕ) : Finset (ℕ ⊕ ℕ ⊕ ℕ) :=
+  S.disjSum
+  ({t ∈ Finset.Ico L τ | (0 : ℕ) < Telescopic.lagCount S L t}.disjSum
+    ({t ∈ Finset.Ico L τ | (0 : ℕ) < Telescopic.lagCount S L t}))
+```
+
+Rests on: `Telescopic.lagCount`
+
+### `Telescopic.atomValue`
+<!-- Telescopic.atomValue | 16134718420961720374 | 11348608455002897966 -->
+
+The values of the atoms: `h (X l)`, `h (X t)` and `h (Y (t - L))`. With `h` a coordinate, these
+are the values that `Result.quantile` sorts.
+
+```lean
+Telescopic.atomValue.{u_1} {E : Type u_1} (L : ℕ) (x y : ℕ → E) (h : E → ℝ) : ℕ ⊕ ℕ ⊕ ℕ → ℝ :=
+  match x✝ with
+| Sum.inl l => h (x l)
+| Sum.inr (Sum.inl t) => h (x t)
+| Sum.inr (Sum.inr t) => h (y (t - L))
+```
+
+### `Telescopic.atomWeight`
+<!-- Telescopic.atomWeight | 4235998821268440631 | 8650071957121937051 -->
+
+The weights of the atoms: `1 / |S|` for `X l`, `c_t` for `X t`, and `-c_t` for `Y (t - L)`.
+
+```lean
+Telescopic.atomWeight (S : Finset ℕ) (L : ℕ) : ℕ ⊕ ℕ ⊕ ℕ → ℝ :=
+  match x✝ with
+| Sum.inl val => (↑S.card)⁻¹
+| Sum.inr (Sum.inl t) => ↑(Telescopic.lagCount S L t) / ↑S.card
+| Sum.inr (Sum.inr t) => -(↑(Telescopic.lagCount S L t) / ↑S.card)
+```
+
+Rests on: `Telescopic.lagCount`
+
+### `Telescopic.sum_atoms`
+<!-- Telescopic.sum_atoms | 2498425338096137427 | 5564084698565829998 -->
+
+**The atoms give the estimate.** For every function `g` on the line, the sum of `g` over the
+values of the atoms, with their weights, is the estimate of `g ∘ h` from the replicate.
+
+```lean
+Telescopic.sum_atoms.{u_1} {E : Type u_1} (S : Finset ℕ) (L τ : ℕ) (x y : ℕ → E) (h : E → ℝ) (g : ℝ → ℝ) :
+  ∑ i ∈ Telescopic.atomIndex S L τ, Telescopic.atomWeight S L i * g (Telescopic.atomValue L x y h i) =
+    Telescopic.estimate S L τ x y fun z => g (h z)
+```
+
+Rests on: `Telescopic.atomIndex`, `Telescopic.lagCount`, `Telescopic.atomWeight`, `Telescopic.atomValue`, `Telescopic.estimate`, `Telescopic.lagDiff`
+
+### `Telescopic.sum_atomWeight`
+<!-- Telescopic.sum_atomWeight | 8055069454066073032 | 12873946373886548510 -->
+
+The weights of the atoms of one replicate sum to 1. So do the pooled weights of `R ≥ 1`
+replicates divided by `R`, and `isLeast_weightedQuantile` applies.
+
+```lean
+Telescopic.sum_atomWeight {S : Finset ℕ} (hS : S.Nonempty) (L τ : ℕ) :
+  ∑ i ∈ Telescopic.atomIndex S L τ, Telescopic.atomWeight S L i = (1 : ℝ)
+```
+
+Rests on: `Telescopic.atomIndex`, `Telescopic.lagCount`, `Telescopic.atomWeight`
+
+### `Telescopic.sum_abs_atomWeight_le`
+<!-- Telescopic.sum_abs_atomWeight_le | 2955893992612516668 | 6245377900904332474 -->
+
+The total absolute weight of one replicate is at most `1 + 2 τ`.
+
+```lean
+Telescopic.sum_abs_atomWeight_le (S : Finset ℕ) (L τ : ℕ) :
+  ∑ i ∈ Telescopic.atomIndex S L τ, |Telescopic.atomWeight S L i| ≤ (1 : ℝ) + (2 : ℝ) * ↑τ
+```
+
+Rests on: `Telescopic.atomIndex`, `Telescopic.lagCount`, `Telescopic.atomWeight`
+
+### `Telescopic.pathTime`
+<!-- Telescopic.pathTime | 3338230105925834082 | 1467999739595492442 -->
+
+The meeting time of a pair of paths, as a natural number. It is 0 for a pair that never meets,
+an event of probability 0 in the theorems below.
+
+```lean
+Telescopic.pathTime.{u_1} {E : Type u_1} (L : ℕ) (p : ℕ → E × E) : ℕ :=
+  (Telescopic.meetingTime L (fun t p => p t) p).toNat
+```
+
+Rests on: `Telescopic.meetingTime`
+
+### `Telescopic.runQuantile`
+<!-- Telescopic.runQuantile | 4950424446637097029 | 2983574331311737700 -->
+
+The `β`-quantile of `h` that `Result.quantile` reports from the first `R` replicates, where
+`W r t` is the pair of replicate `r` at time `t`.
+
+```lean
+Telescopic.runQuantile.{u_1, u_2} {E : Type u_1} {Ω : Type u_2} (S : Finset ℕ) (L : ℕ) (h : E → ℝ) (β : ℝ)
+  (W : ℕ → ℕ → Ω → E × E) (R : ℕ) (ω : Ω) : ℝ :=
+  Telescopic.pooledQuantile (fun p => Telescopic.atomIndex S L (Telescopic.pathTime L p))
+  (fun p => Telescopic.atomValue L (fun t => (p t).1) (fun t => (p (t + L)).2) h) (fun x => Telescopic.atomWeight S L) β
+  (fun r t => W r t ω) R
+```
+
+Rests on: `Telescopic.pooledQuantile`, `Telescopic.weightedQuantile`, `Telescopic.clippedRegression`, `Telescopic.isotonicRegression`, `Telescopic.IsIsotonicRegression`, `Telescopic.cumulativeWeight`, `Telescopic.mergedWeight`, `Telescopic.atomIndex`, `Telescopic.lagCount`, `Telescopic.pathTime`, `Telescopic.meetingTime`, `Telescopic.atomValue`, `Telescopic.atomWeight`
+
+### `Telescopic.ae_eventually_runQuantile_mem`
+<!-- Telescopic.ae_eventually_runQuantile_mem | 3559910724411252222 | 9862244557885611073 -->
+
+**The quantiles of a run approach those of the target.** The assumptions are:
+
+* the pairs of paths of the replicates are pairwise independent, and each has the law `ν`,
+* `RunConverges` holds for the law `ν`, so the law of the chain converges to the target `π` in total
+  variation and the pair meets with probability 1 (`Convergence/Summary.lean` derives this for each
+  kernel),
+* the sum over `t` of `ℙ(τ > t)`, which is the mean of the meeting time, is finite,
+* `S` is nonempty and `h` is measurable,
+* the distribution function of `h` under `π` is below `β` to the left of `q₁` and above `β` to the
+  right of `q₂`.
+
+Then, with probability 1, for every `ε > 0` the reported `β`-quantile of `h` from the first `R`
+replicates lies in `(q₁ - ε, q₂ + ε]` for all large `R`.
+
+```lean
+Telescopic.ae_eventually_runQuantile_mem.{u_1, u_2} {E : Type u_1} [MeasurableSpace E] {L : ℕ} [MeasurableEq E]
+  {Ω : Type u_2} [MeasurableSpace Ω] {μ : MeasureTheory.Measure Ω} {P : ProbabilityTheory.Kernel E E}
+  [ProbabilityTheory.IsMarkovKernel P] {π₀ π : MeasureTheory.Measure E} [MeasureTheory.IsProbabilityMeasure π₀]
+  [MeasureTheory.IsProbabilityMeasure π] {ν : MeasureTheory.Measure (ℕ → E × E)} [MeasureTheory.IsProbabilityMeasure ν]
+  {W : ℕ → ℕ → Ω → E × E} {S : Finset ℕ} (hS : S.Nonempty) {h : E → ℝ} (hh : Measurable h)
+  (hindep : Pairwise fun i j => ProbabilityTheory.IndepFun (fun ω t => W i t ω) (fun ω t => W j t ω) μ)
+  (hlaw : ∀ (r : ℕ), MeasureTheory.MeasurePreserving (fun ω t => W r t ω) μ ν)
+  (hrun : Telescopic.RunConverges P π₀ π L ν fun t p => p t)
+  (htail : ∑' (t : ℕ), ν {p | ↑t < Telescopic.meetingTime L (fun t p => p t) p} ≠ ⊤) {β q₁ q₂ : ℝ}
+  (hlt : ∀ t < q₁, (ProbabilityTheory.cdf (MeasureTheory.Measure.map h π)) t < β)
+  (hgt : ∀ t > q₂, β < (ProbabilityTheory.cdf (MeasureTheory.Measure.map h π)) t) :
+  ∀ᵐ (ω : Ω) ∂μ,
+    ∀ ε > (0 : ℝ), ∀ᶠ (R : ℕ) in Filter.atTop, Telescopic.runQuantile S L h β W R ω ∈ Set.Ioc (q₁ - ε) (q₂ + ε)
+```
+
+Rests on: `Telescopic.RunConverges`, `Telescopic.variation`, `Telescopic.chainLaw`, `Telescopic.meetingTime`, `Telescopic.replicateEstimate`, `Telescopic.estimate`, `Telescopic.lagCount`, `Telescopic.lagDiff`, `Telescopic.pathX`, `Telescopic.pathY`, `Telescopic.runQuantile`, `Telescopic.pooledQuantile`, `Telescopic.weightedQuantile`, `Telescopic.clippedRegression`, `Telescopic.isotonicRegression`, `Telescopic.IsIsotonicRegression`, `Telescopic.cumulativeWeight`, `Telescopic.mergedWeight`, `Telescopic.atomIndex`, `Telescopic.pathTime`, `Telescopic.atomValue`, `Telescopic.atomWeight`
+
+### `Telescopic.ae_tendsto_runQuantile`
+<!-- Telescopic.ae_tendsto_runQuantile | 5888792978813586700 | 3525532306194602369 -->
+
+**The quantiles of a run are consistent.** Under the assumptions of
+`ae_eventually_runQuantile_mem`, let the distribution function of `h` under the target be below `β`
+to the left of `q` and above `β` to the right of `q`. Then, with probability 1, the reported
+`β`-quantile of `h` from the first `R` replicates converges to `q` as `R → ∞`. At `q` itself the law
+of `h` may have an atom.
+
+```lean
+Telescopic.ae_tendsto_runQuantile.{u_1, u_2} {E : Type u_1} [MeasurableSpace E] {L : ℕ} [MeasurableEq E] {Ω : Type u_2}
+  [MeasurableSpace Ω] {μ : MeasureTheory.Measure Ω} {P : ProbabilityTheory.Kernel E E}
+  [ProbabilityTheory.IsMarkovKernel P] {π₀ π : MeasureTheory.Measure E} [MeasureTheory.IsProbabilityMeasure π₀]
+  [MeasureTheory.IsProbabilityMeasure π] {ν : MeasureTheory.Measure (ℕ → E × E)} [MeasureTheory.IsProbabilityMeasure ν]
+  {W : ℕ → ℕ → Ω → E × E} {S : Finset ℕ} (hS : S.Nonempty) {h : E → ℝ} (hh : Measurable h)
+  (hindep : Pairwise fun i j => ProbabilityTheory.IndepFun (fun ω t => W i t ω) (fun ω t => W j t ω) μ)
+  (hlaw : ∀ (r : ℕ), MeasureTheory.MeasurePreserving (fun ω t => W r t ω) μ ν)
+  (hrun : Telescopic.RunConverges P π₀ π L ν fun t p => p t)
+  (htail : ∑' (t : ℕ), ν {p | ↑t < Telescopic.meetingTime L (fun t p => p t) p} ≠ ⊤) {β q : ℝ}
+  (hlt : ∀ t < q, (ProbabilityTheory.cdf (MeasureTheory.Measure.map h π)) t < β)
+  (hgt : ∀ t > q, β < (ProbabilityTheory.cdf (MeasureTheory.Measure.map h π)) t) :
+  ∀ᵐ (ω : Ω) ∂μ, Filter.Tendsto (fun R => Telescopic.runQuantile S L h β W R ω) Filter.atTop (nhds q)
+```
+
+Rests on: `Telescopic.RunConverges`, `Telescopic.variation`, `Telescopic.chainLaw`, `Telescopic.meetingTime`, `Telescopic.replicateEstimate`, `Telescopic.estimate`, `Telescopic.lagCount`, `Telescopic.lagDiff`, `Telescopic.pathX`, `Telescopic.pathY`, `Telescopic.runQuantile`, `Telescopic.pooledQuantile`, `Telescopic.weightedQuantile`, `Telescopic.clippedRegression`, `Telescopic.isotonicRegression`, `Telescopic.IsIsotonicRegression`, `Telescopic.cumulativeWeight`, `Telescopic.mergedWeight`, `Telescopic.atomIndex`, `Telescopic.pathTime`, `Telescopic.atomValue`, `Telescopic.atomWeight`
+
+## Telescopic.Errors.QuantileExample
+
+### `Telescopic.Example.exists_quantile_from_point`
+<!-- Telescopic.Example.exists_quantile_from_point | 9218550221092122960 | 11074492389068787684 -->
+
+**The assumptions hold together.** The target has the density `1 / 2 + u` on `[0, 1]`, and the
+kernel is the independence kernel with uniform proposals. Each pair starts with both chains at
+`u₀`. For every lag `L ≥ 1` there is a law `ν` of a replicate for which independent draws
+`ω 0, ω 1, ...` have this property: for every nonempty set `S` of averaged times and every `q` with
+`0 < q < 1`, the reported `(q + q²) / 2`-quantile converges to `q` with probability 1.
+
+```lean
+Telescopic.Example.exists_quantile_from_point (u₀ : ↑unitInterval) {L : ℕ} (hL : (1 : ℕ) ≤ L) :
+  ∃ ν,
+    ∃ (_ : MeasureTheory.IsProbabilityMeasure ν),
+      (Telescopic.IsReplicate Telescopic.Example.tiltStep Telescopic.Example.tiltPair (MeasureTheory.Measure.dirac u₀) L
+          ν fun t p => p t) ∧
+        ∀ (S : Finset ℕ),
+          S.Nonempty →
+            ∀ q ∈ Set.Ioo (0 : ℝ) (1 : ℝ),
+              ∀ᵐ (ω : ℕ → ℕ → ↑unitInterval × ↑unitInterval) ∂MeasureTheory.Measure.infinitePi fun x => ν,
+                Filter.Tendsto
+                  (fun R =>
+                    Telescopic.runQuantile S L Subtype.val ((q + q ^ (2 : ℕ)) / (2 : ℝ)) (fun r t ω => ω r t) R ω)
+                  Filter.atTop (nhds q)
+```
+
+Rests on: `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.Example.tiltStep`, `Telescopic.independence`, `Telescopic.metropolis`, `Telescopic.moved`, `Telescopic.settle`, `Telescopic.Example.tilt`, `Telescopic.Example.tiltPair`, `Telescopic.sharedIndependence`, `Telescopic.coupledMetropolis`, `Telescopic.sharedUniform`, `Telescopic.both`, `Telescopic.common`, `Telescopic.runQuantile`, `Telescopic.pooledQuantile`, `Telescopic.weightedQuantile`, `Telescopic.clippedRegression`, `Telescopic.isotonicRegression`, `Telescopic.IsIsotonicRegression`, `Telescopic.cumulativeWeight`, `Telescopic.mergedWeight`, `Telescopic.atomIndex`, `Telescopic.lagCount`, `Telescopic.pathTime`, `Telescopic.meetingTime`, `Telescopic.atomValue`, `Telescopic.atomWeight`
+
+## Telescopic.Diagnostics.Silent
+
+### `Telescopic.IsRun`
+<!-- Telescopic.IsRun | 15414466877610058905 | 8204505595409732256 -->
+
+`W` is a run of the kernels `K 0`, `K 1`, and so on from the initial law `π₀`: given all states
+up to time `t`, the next state is drawn by `K t` from the state at time `t`.
+
+```lean
+Telescopic.IsRun.{u, u_1} {S : Type u} {Ω : Type u_1} [MeasurableSpace S] [MeasurableSpace Ω]
+  (K : ℕ → ProbabilityTheory.Kernel S S) (π₀ : MeasureTheory.Measure S) (μ : MeasureTheory.Measure Ω) (W : ℕ → Ω → S) :
+  Prop
+Telescopic.IsRun.mk.{u, u_1} {S : Type u} {Ω : Type u_1} [MeasurableSpace S] [MeasurableSpace Ω]
+  {K : ℕ → ProbabilityTheory.Kernel S S} {π₀ : MeasureTheory.Measure S} {μ : MeasureTheory.Measure Ω} {W : ℕ → Ω → S}
+  (measurable : ∀ (t : ℕ), Measurable (W t)) (zero : MeasureTheory.Measure.map (W (0 : ℕ)) μ = π₀)
+  (step :
+    ∀ (t : ℕ),
+      MeasureTheory.Measure.map (fun ω => (fun i => W (↑i) ω, W (t + (1 : ℕ)) ω)) μ =
+        (MeasureTheory.Measure.map (fun ω i => W (↑i) ω) μ).compProd ((K t).comap (fun x => x ⟨t, ⋯⟩) ⋯)) :
+  Telescopic.IsRun K π₀ μ W
+```
+
+### `Telescopic.MovesWithin`
+<!-- Telescopic.MovesWithin | 16145581770382119505 | 4892383649458075616 -->
+
+The moves of `K` that stay in `A` are moves of `K'` too: from a state in `A`, `K` goes to any
+part of `A` with at most the probability that `K'` has.
+
+```lean
+Telescopic.MovesWithin.{u} {S : Type u} [MeasurableSpace S] (A : Set S) (K K' : ProbabilityTheory.Kernel S S) : Prop :=
+  ∀ x ∈ A, (K x).restrict A ≤ K' x
+```
+
+### `Telescopic.IsRun.prob_path_le`
+<!-- Telescopic.IsRun.prob_path_le | 6062218968855198117 | 10914786785093124963 -->
+
+**A run of `n` steps.** Let `W` be a run of the kernels `K t` and `W'` one of the kernels
+`K' t` with the same initial law, where the moves of `K t` that stay in `A` are moves of `K' t`.
+Then every event `D` about the states up to time `n` has nearly the same probability for both runs.
+The two probabilities differ by at most the probability that one of the states
+`W 0`, ..., `W n` is outside `A`. So a rule that reads these states and is silent on `W'` with
+probability `1 - α` is silent on `W` with at least this probability minus that one.
+
+```lean
+Telescopic.IsRun.prob_path_le.{u, u_1, u_2} {S : Type u} {Ω : Type u_1} {Ω' : Type u_2} [MeasurableSpace S]
+  [MeasurableSpace Ω] [MeasurableSpace Ω'] {K K' : ℕ → ProbabilityTheory.Kernel S S} {π₀ : MeasureTheory.Measure S}
+  {μ : MeasureTheory.Measure Ω} {μ' : MeasureTheory.Measure Ω'} {W : ℕ → Ω → S} {W' : ℕ → Ω' → S} {A : Set S}
+  [MeasureTheory.IsProbabilityMeasure π₀] [∀ (t : ℕ), ProbabilityTheory.IsMarkovKernel (K t)]
+  [∀ (t : ℕ), ProbabilityTheory.IsMarkovKernel (K' t)] (h : Telescopic.IsRun K π₀ μ W)
+  (h' : Telescopic.IsRun K' π₀ μ' W') (hA : MeasurableSet A) (hKA : ∀ (t : ℕ), Telescopic.MovesWithin A (K t) (K' t))
+  {n : ℕ} {D : Set (↥(Finset.Iic n) → S)} (hD : MeasurableSet D) :
+  μ {ω | (fun i => W (↑i) ω) ∈ D} ≤ μ' {ω | (fun i => W' (↑i) ω) ∈ D} + μ {ω | ∃ t ≤ n, W t ω ∉ A} ∧
+    μ' {ω | (fun i => W' (↑i) ω) ∈ D} ≤ μ {ω | (fun i => W (↑i) ω) ∈ D} + μ {ω | ∃ t ≤ n, W t ω ∉ A}
+```
+
+Rests on: `Telescopic.IsRun`, `Telescopic.MovesWithin`
+
+### `Telescopic.IsRun.prob_replicates_le`
+<!-- Telescopic.IsRun.prob_replicates_le | 7058840401797747268 | 14686396086939599372 -->
+
+**`R` replicates.** Let the runs `W r` of the kernels `K t` be independent, and likewise the
+runs `W' r` of the kernels `K' t`, all with the initial law `π₀`. Let the moves of `K t` that stay
+in `A` be moves of `K' t`. Then every event `D` about all states of all runs has nearly the same
+probability for both sets of runs. The two probabilities differ by at most the sum over the runs of
+the probability that `W r` has a state outside `A` at some time. A run that stops counts as one
+whose kernels keep the state from the stop on, as in `stopAt`, so only the states up to the stop
+count.
+
+```lean
+Telescopic.IsRun.prob_replicates_le.{u, u_1, u_2, u_3} {S : Type u} {Ω : Type u_1} {Ω' : Type u_2} [MeasurableSpace S]
+  [MeasurableSpace Ω] [MeasurableSpace Ω'] {K K' : ℕ → ProbabilityTheory.Kernel S S} {π₀ : MeasureTheory.Measure S}
+  {μ : MeasureTheory.Measure Ω} {μ' : MeasureTheory.Measure Ω'} {A : Set S} {ι : Type u_3} [Fintype ι]
+  [MeasureTheory.IsProbabilityMeasure π₀] [∀ (t : ℕ), ProbabilityTheory.IsMarkovKernel (K t)]
+  [∀ (t : ℕ), ProbabilityTheory.IsMarkovKernel (K' t)] {W : ι → ℕ → Ω → S} {W' : ι → ℕ → Ω' → S}
+  (h : ∀ (r : ι), Telescopic.IsRun K π₀ μ (W r)) (h' : ∀ (r : ι), Telescopic.IsRun K' π₀ μ' (W' r))
+  (hind : ProbabilityTheory.iIndepFun (fun r ω t => W r t ω) μ)
+  (hind' : ProbabilityTheory.iIndepFun (fun r ω t => W' r t ω) μ') (hA : MeasurableSet A)
+  (hKA : ∀ (t : ℕ), Telescopic.MovesWithin A (K t) (K' t)) {D : Set (ι → ℕ → S)} (hD : MeasurableSet D) :
+  μ {ω | (fun r t => W r t ω) ∈ D} ≤ μ' {ω | (fun r t => W' r t ω) ∈ D} + ∑ r, μ {ω | ∃ t, W r t ω ∉ A} ∧
+    μ' {ω | (fun r t => W' r t ω) ∈ D} ≤ μ {ω | (fun r t => W r t ω) ∈ D} + ∑ r, μ {ω | ∃ t, W r t ω ∉ A}
+```
+
+Rests on: `Telescopic.IsRun`, `Telescopic.MovesWithin`
+
+### `Telescopic.IsRun.prob_leave_le`
+<!-- Telescopic.IsRun.prob_leave_le | 2769433255929489834 | 939784318331938800 -->
+
+**The chance of leaving.** Let a run start in `A`, and from every state in `A` let each kernel
+`K t` leave `A` with probability at most `ε`. Then a run of `n` steps leaves `A` with probability at
+most `n ε`.
+
+```lean
+Telescopic.IsRun.prob_leave_le.{u, u_1} {S : Type u} {Ω : Type u_1} [MeasurableSpace S] [MeasurableSpace Ω]
+  {K : ℕ → ProbabilityTheory.Kernel S S} {π₀ : MeasureTheory.Measure S} {μ : MeasureTheory.Measure Ω} {W : ℕ → Ω → S}
+  {A : Set S} [MeasureTheory.IsProbabilityMeasure π₀] [∀ (t : ℕ), ProbabilityTheory.IsSFiniteKernel (K t)]
+  (h : Telescopic.IsRun K π₀ μ W) (hA : MeasurableSet A) (h0 : π₀ Aᶜ = (0 : ENNReal)) {ε : ENNReal}
+  (hε : ∀ (t : ℕ), ∀ x ∈ A, ((K t) x) Aᶜ ≤ ε) (n : ℕ) : μ {ω | ∃ t ≤ n, W t ω ∉ A} ≤ ↑n * ε
+```
+
+Rests on: `Telescopic.IsRun`
+
+### `Telescopic.exists_isRun`
+<!-- Telescopic.exists_isRun | 6645997891126751579 | 3293590795388937901 -->
+
+Runs exist for all Markov kernels and every initial law.
+
+```lean
+Telescopic.exists_isRun.{u} {S : Type u} [MeasurableSpace S] (K : ℕ → ProbabilityTheory.Kernel S S)
+  [∀ (t : ℕ), ProbabilityTheory.IsMarkovKernel (K t)] (π₀ : MeasureTheory.Measure S)
+  [MeasureTheory.IsProbabilityMeasure π₀] : ∃ μ, Telescopic.IsRun K π₀ μ fun t ω => ω t
+```
+
+Rests on: `Telescopic.IsRun`
+
+### `Telescopic.exists_independent_runs`
+<!-- Telescopic.exists_independent_runs | 10744965069967404127 | 10519219899416430994 -->
+
+Independent runs exist, for every number of them. So the conditions of `prob_replicates_le` can
+hold for all Markov kernels.
+
+```lean
+Telescopic.exists_independent_runs.{u} {S : Type u} [MeasurableSpace S] (ι : Type)
+  (K : ℕ → ProbabilityTheory.Kernel S S) [∀ (t : ℕ), ProbabilityTheory.IsMarkovKernel (K t)]
+  (π₀ : MeasureTheory.Measure S) [MeasureTheory.IsProbabilityMeasure π₀] :
+  ∃ Ω x μ W, (∀ (r : ι), Telescopic.IsRun K π₀ μ (W r)) ∧ ProbabilityTheory.iIndepFun (fun r ω t => W r t ω) μ
+```
+
+Rests on: `Telescopic.IsRun`
+
+## Telescopic.Diagnostics.Restricted
+
+### `Telescopic.confined`
+<!-- Telescopic.confined | 9447349665490027939 | 14615536881971706118 -->
+
+The kernel `K` with every move that ends outside `A` replaced by staying put.
+
+```lean
+Telescopic.confined.{u_1} {S : Type u_1} [MeasurableSpace S] (A : Set S) (K : ProbabilityTheory.Kernel S S) :
+  ProbabilityTheory.Kernel S S :=
+  Telescopic.moved K fun p => if p.2 ∈ A then p.2 else p.1
+```
+
+Rests on: `Telescopic.moved`
+
+### `Telescopic.confined_compl`
+<!-- Telescopic.confined_compl | 18443019613131308414 | 6069386418833316329 -->
+
+From a state in `A`, the confined kernel stays in `A` with probability one.
+
+```lean
+Telescopic.confined_compl.{u_1} {S : Type u_1} [MeasurableSpace S] {A : Set S} (hA : MeasurableSet A)
+  (K : ProbabilityTheory.Kernel S S) [ProbabilityTheory.IsSFiniteKernel K] {x : S} (hx : x ∈ A) :
+  ((Telescopic.confined A K) x) Aᶜ = (0 : ENNReal)
+```
+
+Rests on: `Telescopic.confined`, `Telescopic.moved`
+
+### `Telescopic.movesWithin_confined`
+<!-- Telescopic.movesWithin_confined | 6280223957913054684 | 16158390823447737080 -->
+
+The confined kernel makes the moves of `K` that stay in `A`.
+
+```lean
+Telescopic.movesWithin_confined.{u_1} {S : Type u_1} [MeasurableSpace S] {A : Set S} (hA : MeasurableSet A)
+  (K : ProbabilityTheory.Kernel S S) [ProbabilityTheory.IsSFiniteKernel K] :
+  Telescopic.MovesWithin A K (Telescopic.confined A K)
+```
+
+Rests on: `Telescopic.MovesWithin`, `Telescopic.confined`, `Telescopic.moved`
+
+### `Telescopic.isReversible_confined`
+<!-- Telescopic.isReversible_confined | 17388742330152697876 | 8547405145166724400 -->
+
+If `K` is reversible with respect to `π`, then the confined kernel is reversible with respect to
+`π` restricted to `A`.
+
+```lean
+Telescopic.isReversible_confined.{u_1} {S : Type u_1} [MeasurableSpace S] {A : Set S} (hA : MeasurableSet A)
+  {K : ProbabilityTheory.Kernel S S} [ProbabilityTheory.IsSFiniteKernel K] {π : MeasureTheory.Measure S}
+  (h : K.IsReversible π) : (Telescopic.confined A K).IsReversible (π.restrict A)
+```
+
+Rests on: `Telescopic.confined`, `Telescopic.moved`
+
+### `Telescopic.rejectOutside`
+<!-- Telescopic.rejectOutside | 4972755182601588016 | 15086289381856121298 -->
+
+The acceptance ratio `r`, set to zero for a proposal outside `A`.
+
+```lean
+Telescopic.rejectOutside.{u_1, u_2} {S : Type u_1} {V : Type u_2} (A : Set S) (next : S × V → S) (r : S × V → ENNReal)
+  (e : S × V) : ENNReal :=
+  if next e ∈ A then r e else (0 : ENNReal)
+```
+
+### `Telescopic.confined_metropolis`
+<!-- Telescopic.confined_metropolis | 6086750682949434636 | 5326920838132086131 -->
+
+A Metropolis-Hastings kernel that cannot leave `A` is the same kernel with the ratio zero for
+proposals outside `A`.
+
+```lean
+Telescopic.confined_metropolis.{u_1, u_2} {S : Type u_1} {V : Type u_2} [MeasurableSpace S] [MeasurableSpace V]
+  {A : Set S} (hA : MeasurableSet A) (κ : ProbabilityTheory.Kernel S V) {next : S × V → S} {r : S × V → ENNReal}
+  (hnext : Measurable next) (hr : Measurable r) :
+  Telescopic.confined A (Telescopic.metropolis κ next r) =
+    Telescopic.metropolis κ next (Telescopic.rejectOutside A next r)
+```
+
+Rests on: `Telescopic.confined`, `Telescopic.moved`, `Telescopic.metropolis`, `Telescopic.settle`, `Telescopic.rejectOutside`
+
+### `Telescopic.metropolis_indicator`
+<!-- Telescopic.metropolis_indicator | 2119427062009982770 | 1491523443142725911 -->
+
+Let the target have the density `f` and the proposal the density `q`. The ratio for the density
+that is `f` in `A` and zero outside is, from a state in `A`, the ratio for `f` set to zero for a
+proposal outside `A`. So from there the step of the code for the restricted target is the step for
+`f` that cannot leave `A`.
+
+```lean
+Telescopic.metropolis_indicator.{u_1} {S : Type u_1} [MeasurableSpace S] {A : Set S} (hA : MeasurableSet A)
+  (κ : ProbabilityTheory.Kernel S S) [ProbabilityTheory.IsSFiniteKernel κ] {f : S → ENNReal} (hf : Measurable f)
+  {q : S × S → ENNReal} (hq : Measurable q) {x : S} (hx : x ∈ A) :
+  (Telescopic.metropolis κ Prod.snd fun e => A.indicator f e.2 * q (e.2, e.1) / (A.indicator f e.1 * q e)) x =
+    (Telescopic.confined A (Telescopic.metropolis κ Prod.snd fun e => f e.2 * q (e.2, e.1) / (f e.1 * q e))) x
+```
+
+Rests on: `Telescopic.metropolis`, `Telescopic.moved`, `Telescopic.settle`, `Telescopic.confined`
+
+### `Telescopic.movesWithin_coupledMetropolis`
+<!-- Telescopic.movesWithin_coupledMetropolis | 1528596553757119854 | 4152166958956931878 -->
+
+The coupled step for the ratio that is zero outside `A` makes the moves of the coupled step for
+`r` that keep both chains in `A`.
+
+```lean
+Telescopic.movesWithin_coupledMetropolis.{u_1, u_2} {S : Type u_1} {V : Type u_2} [MeasurableSpace S]
+  [MeasurableSpace V] {A : Set S} (hA : MeasurableSet A) (Γ : ProbabilityTheory.Kernel (S × S) (V × V))
+  {next : S × V → S} {r : S × V → ENNReal} (hnext : Measurable next) (hr : Measurable r) :
+  Telescopic.MovesWithin (A ×ˢ A) (Telescopic.coupledMetropolis Γ next r)
+    (Telescopic.coupledMetropolis Γ next (Telescopic.rejectOutside A next r))
+```
+
+Rests on: `Telescopic.MovesWithin`, `Telescopic.coupledMetropolis`, `Telescopic.moved`, `Telescopic.sharedUniform`, `Telescopic.both`, `Telescopic.settle`, `Telescopic.rejectOutside`
+
+### `Telescopic.movesWithin_mixture`
+<!-- Telescopic.movesWithin_mixture | 14292006252040385335 | 3160325900043863592 -->
+
+A mixture of kernels draws a component whatever the state. If the moves of every component
+`K (θ, ·)` that stay in `A` are moves of `K' (θ, ·)`, then the same holds for the mixtures. With
+`A ×ˢ A` for `A` this covers the coupled step of a mixture, whose two chains take the same
+component.
+
+```lean
+Telescopic.movesWithin_mixture.{u_1, u_5} {S : Type u_1} [MeasurableSpace S] {A : Set S} {Θ : Type u_5}
+  [MeasurableSpace Θ] (hA : MeasurableSet A) {ρ : MeasureTheory.Measure Θ} [MeasureTheory.SFinite ρ]
+  {K K' : ProbabilityTheory.Kernel (Θ × S) S} (h : ∀ (θ : Θ), ∀ x ∈ A, (K (θ, x)).restrict A ≤ K' (θ, x)) :
+  Telescopic.MovesWithin A (Telescopic.mixture ρ K) (Telescopic.mixture ρ K')
+```
+
+Rests on: `Telescopic.MovesWithin`, `Telescopic.mixture`
+
+### `Telescopic.movesWithin_laneStep`
+<!-- Telescopic.movesWithin_laneStep | 18048654899709633694 | 281016353175966993 -->
+
+One iteration of the engine on a pair keeps the property. If the moves of `P` that stay in `A`
+are moves of `P'`, and the moves of `Q` that keep both chains in `A` are moves of `Q'`, then the
+same holds for the iterations with `P` and `Q` and with `P'` and `Q'`, at every time and every
+lag.
+
+```lean
+Telescopic.movesWithin_laneStep.{u_1} {S : Type u_1} [MeasurableSpace S] {A : Set S} [MeasurableEq S]
+  (hA : MeasurableSet A) {P P' : ProbabilityTheory.Kernel S S} [ProbabilityTheory.IsMarkovKernel P]
+  [ProbabilityTheory.IsMarkovKernel P'] {Q Q' : ProbabilityTheory.Kernel (S × S) (S × S)}
+  (hP : Telescopic.MovesWithin A P P') (hQ : Telescopic.MovesWithin (A ×ˢ A) Q Q') (L t : ℕ) :
+  Telescopic.MovesWithin (A ×ˢ A) (Telescopic.laneStep P Q L t) (Telescopic.laneStep P' Q' L t)
+```
+
+Rests on: `Telescopic.MovesWithin`, `Telescopic.laneStep`
+
+### `Telescopic.IsRun.isReplicate`
+<!-- Telescopic.IsRun.isReplicate | 8215815266321070237 | 4347202427489249690 -->
+
+A run of the engine's iterations, started from a pair whose two states each have the law `π₀`,
+is a replicate in the sense of `IsReplicate`.
+
+```lean
+Telescopic.IsRun.isReplicate.{u_1, u_3} {S : Type u_1} {Ω : Type u_3} [MeasurableSpace S] [MeasurableSpace Ω]
+  [MeasurableEq S] {P : ProbabilityTheory.Kernel S S} {Q : ProbabilityTheory.Kernel (S × S) (S × S)}
+  [ProbabilityTheory.IsMarkovKernel P] [ProbabilityTheory.IsMarkovKernel Q] {π₀ : MeasureTheory.Measure S}
+  {ρ : MeasureTheory.Measure (S × S)} [MeasureTheory.IsProbabilityMeasure ρ]
+  (h1 : MeasureTheory.Measure.map Prod.fst ρ = π₀) (h2 : MeasureTheory.Measure.map Prod.snd ρ = π₀) {L : ℕ}
+  {μ : MeasureTheory.Measure Ω} {W : ℕ → Ω → S × S} (h : Telescopic.IsRun (Telescopic.laneStep P Q L) ρ μ W) :
+  Telescopic.IsReplicate P Q π₀ L μ W
+```
+
+Rests on: `Telescopic.IsRun`, `Telescopic.laneStep`, `Telescopic.IsReplicate`
+
+### `Telescopic.stopAt`
+<!-- Telescopic.stopAt | 10884096288619554682 | 16179447525544815259 -->
+
+The kernel `K t` for a run that stops: from a state in the stopping set `D t` the state stays
+what it is. The engine stops a pair at the first time `t ≥ max L m` with equal states, and at
+`max_iter`.
+
+```lean
+Telescopic.stopAt.{u_1} {S : Type u_1} [MeasurableSpace S] {D : ℕ → Set S} (hD : ∀ (t : ℕ), MeasurableSet (D t))
+  (K : ℕ → ProbabilityTheory.Kernel S S) (t : ℕ) : ProbabilityTheory.Kernel S S :=
+  ProbabilityTheory.Kernel.piecewise ⋯ ProbabilityTheory.Kernel.id (K t)
+```
+
+### `Telescopic.prob_diagnostic_le`
+<!-- Telescopic.prob_diagnostic_le | 7655833128890049930 | 11680927145943302271 -->
+
+**Every diagnostic has nearly the same probability under the restricted target.** Let `W r` be
+`R` independent replicates of the package for a Metropolis-Hastings kernel with the ratio `r`, whose
+coupled step draws the two proposals from any coupling `Γ` of the proposal `κ` and uses one uniform
+for both chains. Let `W' r` be the same for the ratio set to zero for proposals outside `A`, the
+kernel for the target restricted to `A`. Both have the same law of the initial pair, and a pair
+stops by the same rule `D`. Let `F` be any event about all pairs of states of all replicates, such
+as the event that a warning fires or that an interval misses the value under the restricted target.
+Its probabilities under the two targets differ by at most the sum over the replicates of the
+probability that one of the two chains is outside `A` at some time up to the stop of its pair.
+
+```lean
+Telescopic.prob_diagnostic_le.{u_1, u_2, u_3, u_4, u_5} {S : Type u_1} {V : Type u_2} {Ω : Type u_3} {Ω' : Type u_4}
+  [MeasurableSpace S] [MeasurableSpace V] [MeasurableSpace Ω] [MeasurableSpace Ω'] {A : Set S} {ι : Type u_5}
+  [Fintype ι] [MeasurableEq S] {μ : MeasureTheory.Measure Ω} {μ' : MeasureTheory.Measure Ω'}
+  {ρ : MeasureTheory.Measure (S × S)} [MeasureTheory.IsProbabilityMeasure ρ] (hA : MeasurableSet A)
+  {κ : ProbabilityTheory.Kernel S V} [ProbabilityTheory.IsMarkovKernel κ] {Γ : ProbabilityTheory.Kernel (S × S) (V × V)}
+  [ProbabilityTheory.IsMarkovKernel Γ] (hΓ : Telescopic.Couples κ Γ) {next : S × V → S} {r : S × V → ENNReal}
+  (hnext : Measurable next) (hr : Measurable r) (L : ℕ) {D : ℕ → Set (S × S)} (hD : ∀ (t : ℕ), MeasurableSet (D t))
+  {W : ι → ℕ → Ω → S × S} {W' : ι → ℕ → Ω' → S × S}
+  (hW :
+    ∀ (i : ι),
+      Telescopic.IsRun
+        (Telescopic.stopAt hD
+          (Telescopic.laneStep (Telescopic.metropolis κ next r) (Telescopic.coupledMetropolis Γ next r) L))
+        ρ μ (W i))
+  (hW' :
+    ∀ (i : ι),
+      Telescopic.IsRun
+        (Telescopic.stopAt hD
+          (Telescopic.laneStep (Telescopic.metropolis κ next (Telescopic.rejectOutside A next r))
+            (Telescopic.coupledMetropolis Γ next (Telescopic.rejectOutside A next r)) L))
+        ρ μ' (W' i))
+  (hind : ProbabilityTheory.iIndepFun (fun i ω t => W i t ω) μ)
+  (hind' : ProbabilityTheory.iIndepFun (fun i ω t => W' i t ω) μ') {F : Set (ι → ℕ → S × S)} (hF : MeasurableSet F) :
+  μ {ω | (fun i t => W i t ω) ∈ F} ≤ μ' {ω | (fun i t => W' i t ω) ∈ F} + ∑ i, μ {ω | ∃ t, W i t ω ∉ A ×ˢ A} ∧
+    μ' {ω | (fun i t => W' i t ω) ∈ F} ≤ μ {ω | (fun i t => W i t ω) ∈ F} + ∑ i, μ {ω | ∃ t, W i t ω ∉ A ×ˢ A}
+```
+
+Rests on: `Telescopic.Couples`, `Telescopic.IsRun`, `Telescopic.stopAt`, `Telescopic.laneStep`, `Telescopic.metropolis`, `Telescopic.moved`, `Telescopic.settle`, `Telescopic.coupledMetropolis`, `Telescopic.sharedUniform`, `Telescopic.both`, `Telescopic.rejectOutside`
+
+## Telescopic.Diagnostics.Absent
+
+### `Telescopic.prob_all_zero_le`
+<!-- Telescopic.prob_all_zero_le | 2912046227 | 12265930082311918398 -->
+
+**Replicates that are all 0.** Let the estimates `H r` of `R` replicates be independent and at
+most 1, each with the mean `p`, such as the estimates of the probability `p` of a region when every
+pair meets in time with probability 1. Let `δ < 1`. Then all of them are within `δ` of 0 with
+probability at most `((1 - p) / (1 - δ)) ^ R`. With `δ = 0` this is `(1 - p) ^ R`, the chance that
+the `marginal` warning computes. The code takes `δ = 10⁻⁹` to allow for rounding.
+
+```lean
+Telescopic.prob_all_zero_le.{u_1, u_2} {ι : Type u_1} {Ω : Type u_2} [Fintype ι] [MeasurableSpace Ω]
+  {μ : MeasureTheory.Measure Ω} [MeasureTheory.IsProbabilityMeasure μ] {H : ι → Ω → ℝ}
+  (hind : ProbabilityTheory.iIndepFun H μ) (hH : ∀ (r : ι), MeasureTheory.Integrable (H r) μ)
+  (h1 : ∀ (r : ι), ∀ᵐ (ω : Ω) ∂μ, H r ω ≤ (1 : ℝ)) {p : ℝ} (hp : ∀ (r : ι), ∫ (ω : Ω), H r ω ∂μ = p) {δ : ℝ}
+  (hδ : δ < (1 : ℝ)) : μ.real {ω | ∀ (r : ι), |H r ω| ≤ δ} ≤ (((1 : ℝ) - p) / ((1 : ℝ) - δ)) ^ Fintype.card ι
+```
+
+### `Telescopic.prob_all_one_le`
+<!-- Telescopic.prob_all_one_le | 1314226710 | 12977376242730923802 -->
+
+**Replicates that are all 1.** Let the estimates `H r` of `R` replicates be independent and at
+least 0, each with the mean `p`. Let `δ < 1`. Then all of them are within `δ` of 1 with probability
+at most `(p / (1 - δ)) ^ R`, which is `p ^ R` with `δ = 0`.
+
+```lean
+Telescopic.prob_all_one_le.{u_1, u_2} {ι : Type u_1} {Ω : Type u_2} [Fintype ι] [MeasurableSpace Ω]
+  {μ : MeasureTheory.Measure Ω} [MeasureTheory.IsProbabilityMeasure μ] {H : ι → Ω → ℝ}
+  (hind : ProbabilityTheory.iIndepFun H μ) (hH : ∀ (r : ι), MeasureTheory.Integrable (H r) μ)
+  (h0 : ∀ (r : ι), ∀ᵐ (ω : Ω) ∂μ, (0 : ℝ) ≤ H r ω) {p : ℝ} (hp : ∀ (r : ι), ∫ (ω : Ω), H r ω ∂μ = p) {δ : ℝ}
+  (hδ : δ < (1 : ℝ)) : μ.real {ω | ∀ (r : ι), |H r ω - (1 : ℝ)| ≤ δ} ≤ (p / ((1 : ℝ) - δ)) ^ Fintype.card ι
+```
+
+### `Telescopic.map_count_eq_binomial`
+<!-- Telescopic.map_count_eq_binomial | 326381424 | 18095065134792968372 -->
+
+The number of events among `R` independent ones that each have the probability `p` has the
+binomial law.
+
+```lean
+Telescopic.map_count_eq_binomial.{u_1, u_2} {ι : Type u_1} {Ω : Type u_2} [Fintype ι] [MeasurableSpace Ω]
+  {μ : MeasureTheory.Measure Ω} [MeasureTheory.IsProbabilityMeasure μ] {E : ι → Set Ω}
+  (hE : ∀ (r : ι), MeasurableSet (E r)) (hind : ProbabilityTheory.iIndepSet E μ) {p : ↑unitInterval}
+  (hp : ∀ (r : ι), μ.real (E r) = ↑p) :
+  MeasureTheory.Measure.map (fun ω => {r | ω ∈ E r}.ncard) μ = ProbabilityTheory.binomial (Fintype.card ι) p
+```
+
+## Telescopic.Diagnostics.UpperLimit
+
+### `Telescopic.measureReal_tail_lt_le`
+<!-- Telescopic.measureReal_tail_lt_le | 4063305471 | 5983600531119288491 -->
+
+For a probability measure `ν` on the whole numbers, the number drawn from `ν` is one whose lower
+tail `ν {0, ..., k}` is below `α` with probability at most `α`.
+
+```lean
+Telescopic.measureReal_tail_lt_le (ν : MeasureTheory.Measure ℕ) [MeasureTheory.IsProbabilityMeasure ν] {α : ℝ}
+  (hα : (0 : ℝ) ≤ α) : ν.real {k | ν.real (Set.Iic k) < α} ≤ α
+```
+
+### `Telescopic.lowerTail`
+<!-- Telescopic.lowerTail | 3955759120120644203 | 18086534494886814758 -->
+
+The probability of at most `k` events among `R` independent ones of probability `q`.
+
+```lean
+Telescopic.lowerTail (R k : ℕ) (q : ℝ) : ℝ :=
+  ∑ i ∈ Finset.range (k + (1 : ℕ)), ↑(R.choose i) * q ^ i * ((1 : ℝ) - q) ^ (R - i)
+```
+
+### `Telescopic.upperLimit`
+<!-- Telescopic.upperLimit | 16352069053180391855 | 14625812602506609534 -->
+
+The one-sided upper limit of Clopper and Pearson at the level `1 - α`: the largest `q` in
+`[0, 1]` under which at most `k` events among `R` have a probability of at least `α`.
+
+```lean
+Telescopic.upperLimit (α : ℝ) (R k : ℕ) : ℝ :=
+  sSup {q | q ∈ Set.Icc (0 : ℝ) (1 : ℝ) ∧ α ≤ Telescopic.lowerTail R k q}
+```
+
+Rests on: `Telescopic.lowerTail`
+
+### `Telescopic.upperLimit_eq_iff`
+<!-- Telescopic.upperLimit_eq_iff | 2732629372852455206 | 8313393836302174664 -->
+
+The upper limit is the number that the code computes. For `k < R` it is the one point `q` of
+`[0, 1]` where the probability of at most `k` events is equal to `α`.
+
+```lean
+Telescopic.upperLimit_eq_iff {α : ℝ} (hα : α ∈ Set.Ioo (0 : ℝ) (1 : ℝ)) {R k : ℕ} (hk : k < R) {q : ℝ}
+  (hq : q ∈ Set.Icc (0 : ℝ) (1 : ℝ)) : Telescopic.upperLimit α R k = q ↔ Telescopic.lowerTail R k q = α
+```
+
+Rests on: `Telescopic.upperLimit`, `Telescopic.lowerTail`
+
+### `Telescopic.upperLimit_self`
+<!-- Telescopic.upperLimit_self | 13918892535615114977 | 5013295284995538457 -->
+
+When all `R` events occur, the upper limit is 1, for every `α ≤ 1`.
+
+```lean
+Telescopic.upperLimit_self {α : ℝ} (hα : α ≤ (1 : ℝ)) (R : ℕ) : Telescopic.upperLimit α R R = (1 : ℝ)
+```
+
+Rests on: `Telescopic.upperLimit`, `Telescopic.lowerTail`
+
+### `Telescopic.upperLimit_zero`
+<!-- Telescopic.upperLimit_zero | 4249455682587799240 | 17554405993941904715 -->
+
+When none of `R ≥ 1` events occurs, the upper limit is `1 - α ^ (1 / R)`.
+
+```lean
+Telescopic.upperLimit_zero {α : ℝ} (hα : α ∈ Set.Ioo (0 : ℝ) (1 : ℝ)) {R : ℕ} (hR : (0 : ℕ) < R) :
+  Telescopic.upperLimit α R (0 : ℕ) = (1 : ℝ) - α ^ ((1 : ℝ) / ↑R)
+```
+
+Rests on: `Telescopic.upperLimit`, `Telescopic.lowerTail`
+
+### `Telescopic.upperLimit_covers`
+<!-- Telescopic.upperLimit_covers | 4139118099559564788 | 16860462880526083313 -->
+
+**The upper limit covers.** Let `E r` be `R` independent events of the same probability `p`,
+such as the event that the pair of the replicate `r` is still unmet `k` steps after the lag. Let `K`
+be the number of events that occur, or any larger count. Then the upper limit from `K` is at least
+`p` with probability at least `1 - α`. The code takes `α = 0.05`.
+
+```lean
+Telescopic.upperLimit_covers.{u_1, u_2} {ι : Type u_1} {Ω : Type u_2} [Fintype ι] [MeasurableSpace Ω]
+  {μ : MeasureTheory.Measure Ω} [MeasureTheory.IsProbabilityMeasure μ] {E : ι → Set Ω}
+  (hE : ∀ (r : ι), MeasurableSet (E r)) (hind : ProbabilityTheory.iIndepSet E μ) {p : ↑unitInterval}
+  (hp : ∀ (r : ι), μ.real (E r) = ↑p) {K : Ω → ℕ} (hK : ∀ (ω : Ω), {r | ω ∈ E r}.ncard ≤ K ω) {α : ℝ}
+  (hα : (0 : ℝ) ≤ α) : (1 : ℝ) - α ≤ μ.real {ω | ↑p ≤ Telescopic.upperLimit α (Fintype.card ι) (K ω)}
+```
+
+Rests on: `Telescopic.upperLimit`, `Telescopic.lowerTail`
+
+## Telescopic.Diagnostics.Tail
+
+### `Telescopic.logExcess`
+<!-- Telescopic.logExcess | 2658884039932812 | 16739013419093743552 -->
+
+The mean of `log (T / u)` over the outcomes with `T > u`.
+
+```lean
+Telescopic.logExcess.{u_1} {Ω : Type u_1} [MeasurableSpace Ω] (μ : MeasureTheory.Measure Ω) (T : Ω → ℝ) (u : ℝ) : ℝ :=
+  ∫ (ω : Ω), Real.log (T ω / u) ∂μ[|{ω | u < T ω}]
+```
+
+### `Telescopic.tailIndex`
+<!-- Telescopic.tailIndex | 16215971348204993546 | 14614128968102765044 -->
+
+The tail index of `T` at the threshold `u`: one over the mean of `log (T / u)` over the outcomes
+with `T > u`. Hill's estimate from the `k` largest values of a sample without ties is this index for
+the sample, with the threshold that `k` of the values exceed.
+
+```lean
+Telescopic.tailIndex.{u_1} {Ω : Type u_1} [MeasurableSpace Ω] (μ : MeasureTheory.Measure Ω) (T : Ω → ℝ) (u : ℝ) : ℝ :=
+  (Telescopic.logExcess μ T u)⁻¹
+```
+
+Rests on: `Telescopic.logExcess`
+
+### `Telescopic.logExcess_le`
+<!-- Telescopic.logExcess_le | 13458161124398454417 | 3251540553768288352 -->
+
+**The index from the mean excess.** Let `T` have a finite mean and let `u > 0`. Then one over
+the tail index at `u` is at most the mean of `T - u` over the outcomes with `T > u`, divided by
+`u`.
+
+```lean
+Telescopic.logExcess_le.{u_1} {Ω : Type u_1} [MeasurableSpace Ω] {μ : MeasureTheory.Measure Ω} {T : Ω → ℝ} {u : ℝ}
+  (hTm : Measurable T) (hT : MeasureTheory.Integrable T μ) (hu : (0 : ℝ) < u) :
+  Telescopic.logExcess μ T u ≤ (∫ (ω : Ω), T ω - u ∂μ[|{ω | u < T ω}]) / u
+```
+
+Rests on: `Telescopic.logExcess`
+
+### `Telescopic.log_le_tailIndex_exponential`
+<!-- Telescopic.log_le_tailIndex_exponential | 13425995553876421197 | 10000764173674387078 -->
+
+**Exponential tails do not cross the threshold.** Let `P(T > t) = exp(-λ t)` for `t ≥ 0`. Let a
+share `s` of the mass lie above `u`, that is `P(T > u) = s < 1`. Then the tail index at `u` is at
+least `log (1 / s)`, whatever the rate `λ`. At `s = 1 / 10` this is above 2.
+
+```lean
+Telescopic.log_le_tailIndex_exponential.{u_1} {Ω : Type u_1} [MeasurableSpace Ω] {μ : MeasureTheory.Measure Ω}
+  {T : Ω → ℝ} {u : ℝ} [MeasureTheory.IsProbabilityMeasure μ] (hTm : Measurable T) {lam : ℝ} (hlam : (0 : ℝ) < lam)
+  (h : ∀ (t : ℝ), (0 : ℝ) ≤ t → μ.real {ω | t < T ω} = Real.exp (-lam * t)) (hu : (0 : ℝ) < u) :
+  Real.log ((1 : ℝ) / μ.real {ω | u < T ω}) ≤ Telescopic.tailIndex μ T u
+```
+
+Rests on: `Telescopic.tailIndex`, `Telescopic.logExcess`
+
+### `Telescopic.two_lt_log_ten`
+<!-- Telescopic.two_lt_log_ten | 3774432738 | 7161732202907254304 -->
+
+At the share `1 / 10` that the code takes, `log (1 / s)` is above the threshold 2.
+
+```lean
+Telescopic.two_lt_log_ten : (2 : ℝ) < Real.log ((1 : ℝ) / (1 / 10 : ℝ))
+```
+
+### `Telescopic.tailIndex_pareto`
+<!-- Telescopic.tailIndex_pareto | 14659131618274761259 | 17494090462372214502 -->
+
+**The index of a Pareto tail.** Let `P(T > t) = (t / t₀) ^ (-a)` for `t ≥ t₀`, with `t₀ > 0` and
+`a > 0`. Then the tail index at every threshold `u ≥ t₀` is `a`.
+
+```lean
+Telescopic.tailIndex_pareto.{u_1} {Ω : Type u_1} [MeasurableSpace Ω] {μ : MeasureTheory.Measure Ω} {T : Ω → ℝ} {u : ℝ}
+  [MeasureTheory.IsProbabilityMeasure μ] (hTm : Measurable T) {a t₀ : ℝ} (ha : (0 : ℝ) < a) (ht₀ : (0 : ℝ) < t₀)
+  (h : ∀ (t : ℝ), t₀ ≤ t → μ.real {ω | t < T ω} = (t / t₀) ^ (-a)) (hu : t₀ ≤ u) : Telescopic.tailIndex μ T u = a
+```
+
+Rests on: `Telescopic.tailIndex`, `Telescopic.logExcess`
+
+### `Telescopic.log_mul_le_tailIndex_geometric`
+<!-- Telescopic.log_mul_le_tailIndex_geometric | 2398217153916180500 | 3810625253159519334 -->
+
+**Geometric tails.** Let `N` take the values 1, 2, and so on with `P(N > n) = ρ ^ n` for a `ρ`
+in `(0, 1)`, as the number of steps `τ - L` does when every step after the lag meets with
+probability `1 - ρ`. Let `s` be the share `P(N > n)` above the threshold `n ≥ 1`. Then the tail
+index of `N` at `n` is at least `log (1 / s) * 2 ρ / (1 + ρ)`. The factor `2 ρ / (1 + ρ)` comes from
+the spacing of the whole numbers and is close to 1 for slow meetings. At `s = 1 / 10` and for
+`ρ ≥ 4 / 5` the bound is above 2. For a small `ρ` the index of `N` can be below 2, as in
+`Example.exists_light_tail_below_two`. The code reads `τ - L + 1`, which is `N + 1`, and
+`log_mul_le_tailIndex_meeting` is about that value.
+
+```lean
+Telescopic.log_mul_le_tailIndex_geometric.{u_1} {Ω : Type u_1} [MeasurableSpace Ω] {μ : MeasureTheory.Measure Ω}
+  [MeasureTheory.IsProbabilityMeasure μ] {N : Ω → ℕ} (hN : Measurable N) {ρ : ℝ} (hρ : ρ ∈ Set.Ioo (0 : ℝ) (1 : ℝ))
+  (h : ∀ (n : ℕ), μ.real {ω | n < N ω} = ρ ^ n) {n : ℕ} (hn : (1 : ℕ) ≤ n) :
+  Real.log ((1 : ℝ) / μ.real {ω | n < N ω}) * ((2 : ℝ) * ρ / ((1 : ℝ) + ρ)) ≤
+    Telescopic.tailIndex μ (fun ω => ↑(N ω)) ↑n
+```
+
+Rests on: `Telescopic.tailIndex`, `Telescopic.logExcess`
+
+### `Telescopic.log_mul_le_tailIndex_meeting`
+<!-- Telescopic.log_mul_le_tailIndex_meeting | 13481296428440571023 | 1765380824433583713 -->
+
+**Geometric meeting times as the code reads them.** Let `N`, the number of steps `τ - L`, be as
+in `log_mul_le_tailIndex_geometric`. The code reads the value `N + 1`. Let `s` be the share
+`P(N > n)` of these values above the threshold `n + 1`, with `n ≥ 1`. Then the tail index of `N + 1`
+at `n + 1` is at least `log (1 / s) * 2 ρ / (1 + ρ)`, which is above 2 at `s = 1 / 10` for
+`ρ ≥ 4 / 5`. The added 1 raises the index.
+
+```lean
+Telescopic.log_mul_le_tailIndex_meeting.{u_1} {Ω : Type u_1} [MeasurableSpace Ω] {μ : MeasureTheory.Measure Ω}
+  [MeasureTheory.IsProbabilityMeasure μ] {N : Ω → ℕ} (hN : Measurable N) {ρ : ℝ} (hρ : ρ ∈ Set.Ioo (0 : ℝ) (1 : ℝ))
+  (h : ∀ (n : ℕ), μ.real {ω | n < N ω} = ρ ^ n) {n : ℕ} (hn : (1 : ℕ) ≤ n) :
+  Real.log ((1 : ℝ) / μ.real {ω | n < N ω}) * ((2 : ℝ) * ρ / ((1 : ℝ) + ρ)) ≤
+    Telescopic.tailIndex μ (fun ω => ↑(N ω) + (1 : ℝ)) (↑n + (1 : ℝ))
+```
+
+Rests on: `Telescopic.tailIndex`, `Telescopic.logExcess`
+
+## Telescopic.Diagnostics.TailLimit
+
+### `Telescopic.descending`
+<!-- Telescopic.descending | 8682508280185684895 | 10361470905124201960 -->
+
+The first `n` values of `x`, sorted from the largest to the smallest.
+
+```lean
+Telescopic.descending (x : ℕ → ℝ) (n : ℕ) : List ℝ :=
+  (List.map x (List.range n)).mergeSort fun a b => decide (b ≤ a)
+```
+
+### `Telescopic.hillThreshold`
+<!-- Telescopic.hillThreshold | 4041903317430637727 | 15965749707543915166 -->
+
+The `k + 1`-th largest of the first `n` values, which the code takes as the threshold.
+
+```lean
+Telescopic.hillThreshold (x : ℕ → ℝ) (n k : ℕ) : ℝ :=
+  (Telescopic.descending x n).getD k (0 : ℝ)
+```
+
+Rests on: `Telescopic.descending`
+
+### `Telescopic.hillEstimate`
+<!-- Telescopic.hillEstimate | 4539593796318119783 | 4686697615720006209 -->
+
+Hill's estimate from the `k` largest of the first `n` values, as the code computes it: one over
+the average of the logarithms of these values divided by the threshold. Where the average is 0, the
+code returns `inf` and this definition 0. The code returns `nan` where ties make the smallest value
+the threshold, which this definition leaves out.
+
+```lean
+Telescopic.hillEstimate (x : ℕ → ℝ) (n k : ℕ) : ℝ :=
+  ((List.map (fun y => Real.log (y / Telescopic.hillThreshold x n k)) (List.take k (Telescopic.descending x n))).sum /
+    ↑k)⁻¹
+```
+
+Rests on: `Telescopic.hillThreshold`, `Telescopic.descending`
+
+### `Telescopic.tendsto_hill`
+<!-- Telescopic.tendsto_hill | 3248204668365774678 | 5291460495509035537 -->
+
+**The limit of Hill's estimate for a fixed share.** Let `T i` be independent positive values of
+one law, with `log T` integrable above `u`. Let the code use the `k n` largest of `n` values, where
+`k n / n` tends to a share `s` in `(0, 1)`, and let `u` be the point that a share `s` of the law
+exceeds. This means that `P(T > v)` is above `s` for `v < u` and below `s` for `v > u`. Let `T`
+exceed `u` with positive probability. Then with probability 1 the estimate tends to the tail index
+at `u` times `s / P(T > u)`. For a law without atoms the last factor is 1. Where a share of more
+than `1 - s` of the law lies at its smallest value, the code returns `nan`, and this limit does not
+describe it.
+
+```lean
+Telescopic.tendsto_hill.{u_1} {Ω : Type u_1} [MeasurableSpace Ω] {μ : MeasureTheory.Measure Ω}
+  [MeasureTheory.IsProbabilityMeasure μ] {T : ℕ → Ω → ℝ} (hT : ∀ (i : ℕ), Measurable (T i))
+  (h0 : ∀ (i : ℕ), ∀ᵐ (ω : Ω) ∂μ, (0 : ℝ) < T i ω) (hind : Pairwise fun i j => ProbabilityTheory.IndepFun (T i) (T j) μ)
+  (hid : ∀ (i : ℕ), ProbabilityTheory.IdentDistrib (T i) (T (0 : ℕ)) μ μ) {k : ℕ → ℕ} {s u : ℝ}
+  (hs : s ∈ Set.Ioo (0 : ℝ) (1 : ℝ)) (hu : (0 : ℝ) < u)
+  (hk : Filter.Tendsto (fun n => ↑(k n) / ↑n) Filter.atTop (nhds s))
+  (hbelow : ∀ v < u, s < μ.real {ω | v < T (0 : ℕ) ω}) (habove : ∀ (v : ℝ), u < v → μ.real {ω | v < T (0 : ℕ) ω} < s)
+  (hint : MeasureTheory.Integrable (fun ω => max (0 : ℝ) (Real.log (T (0 : ℕ) ω / u))) μ)
+  (hpos : μ.real {ω | u < T (0 : ℕ) ω} ≠ (0 : ℝ)) :
+  ∀ᵐ (ω : Ω) ∂μ,
+    Filter.Tendsto (fun n => Telescopic.hillEstimate (fun i => T i ω) n (k n)) Filter.atTop
+      (nhds (s / μ.real {ω | u < T (0 : ℕ) ω} * Telescopic.tailIndex μ (T (0 : ℕ)) u))
+```
+
+Rests on: `Telescopic.hillEstimate`, `Telescopic.hillThreshold`, `Telescopic.descending`, `Telescopic.tailIndex`, `Telescopic.logExcess`
+
+### `Telescopic.tendsto_tenth`
+<!-- Telescopic.tendsto_tenth | 1955808336 | 14166896022914069137 -->
+
+The count of values that the `tail` warning reads, a tenth of `n` rounded down, is a share that
+tends to `1 / 10`.
+
+```lean
+Telescopic.tendsto_tenth : Filter.Tendsto (fun n => ↑(n / (10 : ℕ)) / ↑n) Filter.atTop (nhds (1 / 10 : ℝ))
+```
+
+### `Telescopic.tendsto_hill_exponential`
+<!-- Telescopic.tendsto_hill_exponential | 11823135457020754546 | 17894401608854539133 -->
+
+**For an exponential tail the limit is above the threshold.** Let `T i` be independent values of
+one law with `P(T > t) = exp(-λ t)`. Then Hill's estimate from the largest tenth of `n` values tends
+with probability 1 to a limit above 2, whatever the rate `λ`.
+
+```lean
+Telescopic.tendsto_hill_exponential.{u_1} {Ω : Type u_1} [MeasurableSpace Ω] {μ : MeasureTheory.Measure Ω}
+  [MeasureTheory.IsProbabilityMeasure μ] {T : ℕ → Ω → ℝ} (hT : ∀ (i : ℕ), Measurable (T i))
+  (hind : Pairwise fun i j => ProbabilityTheory.IndepFun (T i) (T j) μ)
+  (hid : ∀ (i : ℕ), ProbabilityTheory.IdentDistrib (T i) (T (0 : ℕ)) μ μ) {lam : ℝ} (hlam : (0 : ℝ) < lam)
+  (h : ∀ (t : ℝ), (0 : ℝ) ≤ t → μ.real {ω | t < T (0 : ℕ) ω} = Real.exp (-lam * t)) :
+  ∃ a,
+    (2 : ℝ) < a ∧
+      ∀ᵐ (ω : Ω) ∂μ,
+        Filter.Tendsto (fun n => Telescopic.hillEstimate (fun i => T i ω) n (n / (10 : ℕ))) Filter.atTop (nhds a)
+```
+
+Rests on: `Telescopic.hillEstimate`, `Telescopic.hillThreshold`, `Telescopic.descending`
+
+## Telescopic.Diagnostics.Example
+
+### `Telescopic.Example.exists_silent_run`
+<!-- Telescopic.Example.exists_silent_run | 15886734456376165090 | 11615875143387412689 -->
+
+An example of a missed region. The chain on two states changes its state with probability `δ`
+at every step, so its target gives each state the mass `1 / 2` (`invariant_flipChain`). A run of
+`n` steps from the state `true` exists. For every rule that is silent when all `n + 1` states are
+`true`, it is silent with probability at least `1 - n δ`. With `δ = 10⁻⁶` and a thousand steps this
+is 0.999, although the run has missed half of the target.
+
+```lean
+Telescopic.Example.exists_silent_run (δ : ↑unitInterval) :
+  ∃ μ,
+    (Telescopic.IsRun (fun x => Telescopic.Example.flipChain δ) (MeasureTheory.Measure.dirac true) μ fun t ω => ω t) ∧
+      ∀ (n : ℕ) (D : Set (↥(Finset.Iic n) → Bool)),
+        (fun x => true) ∈ D → (1 : ENNReal) ≤ μ {ω | (fun i => ω ↑i) ∈ D} + ↑n * ENNReal.ofReal ↑δ
+```
+
+Rests on: `Telescopic.IsRun`, `Telescopic.Example.flipChain`
+
+### `Telescopic.Example.exists_independent_events`
+<!-- Telescopic.Example.exists_independent_events | 517830159 | 11178868772412817498 -->
+
+Independent events of the same probability exist, for every number of them and every probability
+`p`. With them the conditions of `upperLimit_covers` hold, and with the estimates `H r` that are 1
+on `E r` and 0 elsewhere also those of `prob_all_zero_le` and `prob_all_one_le`.
+
+```lean
+Telescopic.Example.exists_independent_events (ι : Type) (p : ↑unitInterval) :
+  ∃ Ω x μ E,
+    MeasureTheory.IsProbabilityMeasure μ ∧
+      (∀ (r : ι), MeasurableSet (E r)) ∧
+        ProbabilityTheory.iIndepSet E μ ∧
+          (∀ (r : ι), μ.real (E r) = ↑p) ∧ ProbabilityTheory.iIndepFun (fun r => (E r).indicator (1 : Ω → ℝ)) μ
+```
+
+## Telescopic.Diagnostics.ExampleTail
+
+### `Telescopic.Example.exists_exponential_and_pareto`
+<!-- Telescopic.Example.exists_exponential_and_pareto | 16986065830136571429 | 10865037416625258741 -->
+
+An example for the exponential and the Pareto tails. For every rate there is a value `T` with an
+exponential tail, and for every exponent `a > 0` the value `exp(T)` with the rate `a` has the Pareto
+tail `P(exp(T) > t) = t ^ (-a)` for `t ≥ 1`. Its tail index is `a` at every threshold `u ≥ 1`.
+
+```lean
+Telescopic.Example.exists_exponential_and_pareto {a : ℝ} (ha : (0 : ℝ) < a) :
+  ∃ μ,
+    MeasureTheory.IsProbabilityMeasure μ ∧
+      (∀ (t : ℝ), (0 : ℝ) ≤ t → μ.real {x | t < id x} = Real.exp (-a * t)) ∧
+        (∀ (t : ℝ), (1 : ℝ) ≤ t → μ.real {x | t < Real.exp x} = (t / (1 : ℝ)) ^ (-a)) ∧
+          ∀ (u : ℝ), (1 : ℝ) ≤ u → Telescopic.tailIndex μ Real.exp u = a
+```
+
+Rests on: `Telescopic.tailIndex`, `Telescopic.logExcess`
+
+### `Telescopic.Example.apart`
+<!-- Telescopic.Example.apart | 4859715545952800892 | 2604080564926210197 -->
+
+The probability that a pair is still apart after a step, in the example below.
+
+```lean
+Telescopic.Example.apart : ℝ :=
+  (39 / 125 : ℝ)
+```
+
+### `Telescopic.Example.exists_light_tail_below_two`
+<!-- Telescopic.Example.exists_light_tail_below_two | 18098531192088289084 | 3508180286237815664 -->
+
+An example of a light tail that Hill's estimate reads as a heavy one. The values are geometric
+with `P(N > n) = 0.312 ^ n`, and all their moments are finite. For independent values of this law,
+Hill's estimate from the largest tenth tends with probability 1 to a limit below 2. So an estimate
+below 2 does not show an infinite variance. The code reads `τ - L + 1`. It has this law when a pair
+has equal states at the lag with probability 0.688, and then at each later step with the same
+probability. For a pair with different states at the lag the value is larger by 1, which this
+example does not cover.
+
+```lean
+Telescopic.Example.exists_light_tail_below_two :
+  ∃ Ω x μ N,
+    MeasureTheory.IsProbabilityMeasure μ ∧
+      (∀ (i : ℕ), Measurable (N i)) ∧
+        ProbabilityTheory.iIndepFun N μ ∧
+          (∀ (i n : ℕ), μ.real {ω | n < N i ω} = 0.312 ^ n) ∧
+            ∃ a < (2 : ℝ),
+              ∀ᵐ (ω : Ω) ∂μ,
+                Filter.Tendsto (fun n => Telescopic.hillEstimate (fun i => ↑(N i ω)) n (n / (10 : ℕ))) Filter.atTop
+                  (nhds a)
+```
+
+Rests on: `Telescopic.hillEstimate`, `Telescopic.hillThreshold`, `Telescopic.descending`
+
+## Telescopic.Tuning.Share
+
+### `Telescopic.effectiveShare`
+<!-- Telescopic.effectiveShare | 15960046908391687364 | 17962195280153409339 -->
+
+The effective share of the weights `w` under the proposal `ν`: `(E w)² / E w²`. The weights need
+not be normalized.
+
+```lean
+Telescopic.effectiveShare.{u_1} {X : Type u_1} [MeasurableSpace X] (ν : MeasureTheory.Measure X) (w : X → NNReal) : ℝ :=
+  (∫ (x : X), ↑(w x) ∂ν) ^ (2 : ℕ) / ∫ (x : X), ↑(w x) ^ (2 : ℕ) ∂ν
+```
+
+### `Telescopic.stationaryAcceptance`
+<!-- Telescopic.stationaryAcceptance | 8005045416169248602 | 8501137203758202708 -->
+
+The probability that the independence kernel with the proposal `ν` and the weights `w` accepts a
+proposal, for a state `x` drawn from its target. The target has the density `w / E w` with respect
+to `ν`, and the step accepts `y` with probability `min 1 (w y / w x)`.
+
+```lean
+Telescopic.stationaryAcceptance.{u_1} {X : Type u_1} [MeasurableSpace X] (ν : MeasureTheory.Measure X)
+  (w : X → NNReal) : ENNReal :=
+  (∫⁻ (x : X), ∫⁻ (y : X), min (1 : ENNReal) (↑(w y) / ↑(w x)) ∂ν ∂ν.withDensity fun x => ↑(w x)) / ∫⁻ (x : X), ↑(w x) ∂ν
+```
+
+### `Telescopic.pairAcceptance`
+<!-- Telescopic.pairAcceptance | 11838656024378058570 | 15371614990682768689 -->
+
+The same probability for a state `x` drawn from the proposal. The code averages it over pairs of
+consecutive draws.
+
+```lean
+Telescopic.pairAcceptance.{u_1} {X : Type u_1} [MeasurableSpace X] (ν : MeasureTheory.Measure X) (w : X → NNReal) :
+  ENNReal :=
+  ∫⁻ (x : X), ∫⁻ (y : X), min (1 : ENNReal) (↑(w y) / ↑(w x)) ∂ν ∂ν
+```
+
+### `Telescopic.effectiveShare_mem`
+<!-- Telescopic.effectiveShare_mem | 10021641493467485245 | 1134309678999788280 -->
+
+The effective share of weights with a positive mean and a finite second moment is in
+`(0, 1]`.
+
+```lean
+Telescopic.effectiveShare_mem.{u_1} {X : Type u_1} [MeasurableSpace X] {ν : MeasureTheory.Measure X} {w : X → NNReal}
+  [MeasureTheory.IsProbabilityMeasure ν] (h2 : MeasureTheory.MemLp (fun x => ↑(w x)) (2 : ENNReal) ν)
+  (hm : (0 : ℝ) < ∫ (x : X), ↑(w x) ∂ν) : Telescopic.effectiveShare ν w ∈ Set.Ioc (0 : ℝ) (1 : ℝ)
+```
+
+Rests on: `Telescopic.effectiveShare`
+
+### `Telescopic.div_le_effectiveShare`
+<!-- Telescopic.div_le_effectiveShare | 2393953488712085676 | 5356599821351777433 -->
+
+Weights that are at most `B` have an effective share of at least `E w / B`, which is `1 / B` for
+weights with the mean 1.
+
+```lean
+Telescopic.div_le_effectiveShare.{u_1} {X : Type u_1} [MeasurableSpace X] {ν : MeasureTheory.Measure X} {w : X → NNReal}
+  [MeasureTheory.IsProbabilityMeasure ν] (h2 : MeasureTheory.MemLp (fun x => ↑(w x)) (2 : ENNReal) ν)
+  (hm : (0 : ℝ) < ∫ (x : X), ↑(w x) ∂ν) {B : ℝ} (hB : ∀ (x : X), ↑(w x) ≤ B) :
+  (∫ (x : X), ↑(w x) ∂ν) / B ≤ Telescopic.effectiveShare ν w
+```
+
+Rests on: `Telescopic.effectiveShare`
+
+### `Telescopic.integral_sq_eq_share`
+<!-- Telescopic.integral_sq_eq_share | 15502661245592536337 | 8050623391629352686 -->
+
+**The share and the chi-square distance.** For weights with a positive mean and a finite second
+moment, the mean of `(w / E w - 1)²` under the proposal is `1 / s - 1`.
+
+```lean
+Telescopic.integral_sq_eq_share.{u_1} {X : Type u_1} [MeasurableSpace X] {ν : MeasureTheory.Measure X} {w : X → NNReal}
+  [MeasureTheory.IsProbabilityMeasure ν] (h2 : MeasureTheory.MemLp (fun x => ↑(w x)) (2 : ENNReal) ν)
+  (hm : (0 : ℝ) < ∫ (x : X), ↑(w x) ∂ν) :
+  ∫ (x : X), (↑(w x) / ∫ (x : X), ↑(w x) ∂ν - (1 : ℝ)) ^ (2 : ℕ) ∂ν = (1 : ℝ) / Telescopic.effectiveShare ν w - (1 : ℝ)
+```
+
+Rests on: `Telescopic.effectiveShare`
+
+### `Telescopic.le_stationaryAcceptance`
+<!-- Telescopic.le_stationaryAcceptance | 2421737516863923045 | 10822407857913899178 -->
+
+**The acceptance from the effective share.** Let the weights of an independence kernel have a
+positive mean and a finite second moment, and let `s` be their effective share. At stationarity the
+kernel accepts a proposal with probability at least `s / 2`, and with probability at least
+`1 - √((1 / s - 1) / 2)`. So at `s = 0.9` the chain accepts more than 76% of the proposals.
+
+```lean
+Telescopic.le_stationaryAcceptance.{u_1} {X : Type u_1} [MeasurableSpace X] {ν : MeasureTheory.Measure X}
+  {w : X → NNReal} [MeasureTheory.IsProbabilityMeasure ν] (hw : Measurable w)
+  (h2 : MeasureTheory.MemLp (fun x => ↑(w x)) (2 : ENNReal) ν) (hm : (0 : ℝ) < ∫ (x : X), ↑(w x) ∂ν) :
+  ENNReal.ofReal (Telescopic.effectiveShare ν w / (2 : ℝ)) ≤ Telescopic.stationaryAcceptance ν w ∧
+    ENNReal.ofReal ((1 : ℝ) - √(((1 : ℝ) / Telescopic.effectiveShare ν w - (1 : ℝ)) / (2 : ℝ))) ≤
+      Telescopic.stationaryAcceptance ν w
+```
+
+Rests on: `Telescopic.effectiveShare`, `Telescopic.stationaryAcceptance`
+
+### `Telescopic.stationaryAcceptance_eq_independence`
+<!-- Telescopic.stationaryAcceptance_eq_independence | 15320928744493533886 | 15485172216799550493 -->
+
+**The acceptance is that of the kernel.** When the proposal gives no mass to single points, the
+stationary acceptance is the probability that one step of the library's `independence` with the
+ratio `w y / w x` changes a state drawn from the target.
+
+```lean
+Telescopic.stationaryAcceptance_eq_independence.{u_1} {X : Type u_1} [MeasurableSpace X] {ν : MeasureTheory.Measure X}
+  {w : X → NNReal} [MeasureTheory.IsProbabilityMeasure ν] [MeasurableSingletonClass X]
+  [MeasureTheory.NullSingletonClass ν] (hw : Measurable w) :
+  Telescopic.stationaryAcceptance ν w =
+    (∫⁻ (x : X), ((Telescopic.independence ν fun e => ↑(w e.2) / ↑(w e.1)) x) {x}ᶜ ∂ν.withDensity fun x => ↑(w x)) /
+      ∫⁻ (x : X), ↑(w x) ∂ν
+```
+
+Rests on: `Telescopic.stationaryAcceptance`, `Telescopic.independence`, `Telescopic.metropolis`, `Telescopic.moved`, `Telescopic.settle`
+
+### `Telescopic.stationaryAcceptance_le_pairAcceptance`
+<!-- Telescopic.stationaryAcceptance_le_pairAcceptance | 7975911937695601837 | 5309201456566324528 -->
+
+**The reported acceptance.** Let the weights have a positive and finite mean. The mean
+acceptance from one draw of the proposal to another, which the code estimates from its draws, is at
+least the acceptance of the kernel at stationarity. The two can differ because the target puts more
+mass on states with a large weight, which accept less.
+
+```lean
+Telescopic.stationaryAcceptance_le_pairAcceptance.{u_1} {X : Type u_1} [MeasurableSpace X] {ν : MeasureTheory.Measure X}
+  {w : X → NNReal} [MeasureTheory.IsProbabilityMeasure ν] (hw : Measurable w)
+  (h1 : MeasureTheory.Integrable (fun x => ↑(w x)) ν) (hm : (0 : ℝ) < ∫ (x : X), ↑(w x) ∂ν) :
+  Telescopic.stationaryAcceptance ν w ≤ Telescopic.pairAcceptance ν w
+```
+
+Rests on: `Telescopic.stationaryAcceptance`, `Telescopic.pairAcceptance`
+
+### `Telescopic.tendsto_sample_share`
+<!-- Telescopic.tendsto_sample_share | 1356888395608081228 | 6678668279316593838 -->
+
+**The share from draws.** For independent draws `x i` of the proposal, the number
+`(∑ w)² / (n ∑ w²)` that the code computes tends to the effective share with probability 1, when the
+weights have a positive mean and a finite second moment.
+
+```lean
+Telescopic.tendsto_sample_share.{u_1, u_2} {X : Type u_1} [MeasurableSpace X] {ν : MeasureTheory.Measure X}
+  {w : X → NNReal} [MeasureTheory.IsProbabilityMeasure ν] (hw : Measurable w)
+  (h2 : MeasureTheory.MemLp (fun x => ↑(w x)) (2 : ENNReal) ν) (hm : (0 : ℝ) < ∫ (x : X), ↑(w x) ∂ν) {Ω : Type u_2}
+  [MeasurableSpace Ω] {μ : MeasureTheory.Measure Ω} {x : ℕ → Ω → X} (hx : ∀ (i : ℕ), Measurable (x i))
+  (hlaw : ∀ (i : ℕ), MeasureTheory.Measure.map (x i) μ = ν)
+  (hind : Pairwise fun i j => ProbabilityTheory.IndepFun (x i) (x j) μ) :
+  ∀ᵐ (ω : Ω) ∂μ,
+    Filter.Tendsto
+      (fun n => (∑ i ∈ Finset.range n, ↑(w (x i ω))) ^ (2 : ℕ) / (↑n * ∑ i ∈ Finset.range n, ↑(w (x i ω)) ^ (2 : ℕ)))
+      Filter.atTop (nhds (Telescopic.effectiveShare ν w))
+```
+
+Rests on: `Telescopic.effectiveShare`
+
+## Telescopic.Tuning.Floor
+
+### `Telescopic.floorWeight`
+<!-- Telescopic.floorWeight | 7945115639158820467 | 5054470806552714088 -->
+
+The weight of the component `j`: a share `1 - φ` of its estimated mass `z j`, and an equal part
+of the share `φ`.
+
+```lean
+Telescopic.floorWeight.{u_1} {J : Type u_1} [Fintype J] (φ : ENNReal) (z : J → ENNReal) (j : J) : ENNReal :=
+  ((1 : ENNReal) - φ) * z j + φ / ↑(Fintype.card J)
+```
+
+### `Telescopic.sum_floorWeight`
+<!-- Telescopic.sum_floorWeight | 12162779177729175740 | 428672620915874941 -->
+
+The weights add up to 1 when the estimated masses do and `φ ≤ 1`.
+
+```lean
+Telescopic.sum_floorWeight.{u_1} {J : Type u_1} [Fintype J] [Nonempty J] {φ : ENNReal} (hφ : φ ≤ (1 : ENNReal))
+  {z : J → ENNReal} (hz : ∑ j, z j = (1 : ENNReal)) : ∑ j, Telescopic.floorWeight φ z j = (1 : ENNReal)
+```
+
+Rests on: `Telescopic.floorWeight`
+
+### `Telescopic.weight_le_of_floor`
+<!-- Telescopic.weight_le_of_floor | 1198555036 | 15781795546657600433 -->
+
+**The floor bounds the importance weights.** Let the density `f` of the target be at most `M`
+times the sum of the densities `q j` of the `J` components, and let the mixture give each component
+a weight `b j` of at least `φ / J`, with `0 < φ < ∞`. Then the importance weight of the target over
+the mixture is at most `M J / φ` everywhere, whatever the weights are beyond the floor.
+
+```lean
+Telescopic.weight_le_of_floor.{u_1, u_2} {J : Type u_1} {X : Type u_2} [Fintype J] {φ M : ENNReal}
+  (hφ : φ ≠ (0 : ENNReal)) (hφ' : φ ≠ ⊤) {b : J → ENNReal} (hb : ∀ (j : J), φ / ↑(Fintype.card J) ≤ b j)
+  {q : J → X → ENNReal} {f : X → ENNReal} (hf : ∀ (x : X), f x ≤ M * ∑ j, q j x) (x : X) :
+  f x / ∑ j, b j * q j x ≤ M * ↑(Fintype.card J) / φ
+```
+
+### `Telescopic.floor_tail_le`
+<!-- Telescopic.floor_tail_le | 3959819626371952679 | 5056448672244693048 -->
+
+**The floor gives a geometric tail.** Let the target have the normalized density `f` with
+respect to `lam`, at most `M` times the sum of the densities of the `J` components, and let the
+proposal `ν` be their mixture with weights of at least `φ / J`. For the independence kernel with
+this proposal and chains that share the proposal and the uniform, a pair has not met `n` steps
+after the lag with probability at most `(1 - φ / (M J)) ^ n`.
+
+```lean
+Telescopic.floor_tail_le.{u_1, u_2, u_3} {J : Type u_1} {X : Type u_2} {Ω : Type u_3} [Fintype J] [MeasurableSpace X]
+  [MeasurableSpace Ω] [MeasurableEq X] {lam : MeasureTheory.Measure X} {φ M : ENNReal} (hφ : φ ≠ (0 : ENNReal))
+  (hφ' : φ ≠ ⊤) {b : J → ENNReal} (hb : ∀ (j : J), φ / ↑(Fintype.card J) ≤ b j) {q : J → X → ENNReal}
+  (hq : ∀ (j : J), Measurable (q j)) {f : X → ENNReal} (hfm : Measurable f) (hf1 : ∫⁻ (x : X), f x ∂lam = (1 : ENNReal))
+  (hf : ∀ (x : X), f x ≤ M * ∑ j, q j x) {ν : MeasureTheory.Measure X} [MeasureTheory.IsProbabilityMeasure ν]
+  (hν : ν = lam.withDensity fun x => ∑ j, b j * q j x) {π₀ : MeasureTheory.Measure X}
+  [MeasureTheory.IsProbabilityMeasure π₀] {L : ℕ} {μ : MeasureTheory.Measure Ω} {W : ℕ → Ω → X × X} {w : X → ENNReal}
+  (hw : w = fun x => f x / ∑ j, b j * q j x)
+  (hW :
+    Telescopic.IsReplicate (Telescopic.independence ν fun e => w e.2 / w e.1)
+      (Telescopic.sharedIndependence ν fun e => w e.2 / w e.1) π₀ L μ W)
+  (n : ℕ) : μ {ω | ↑(n + L) < Telescopic.meetingTime L W ω} ≤ ((1 : ENNReal) - φ / (M * ↑(Fintype.card J))) ^ n
+```
+
+Rests on: `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.independence`, `Telescopic.metropolis`, `Telescopic.moved`, `Telescopic.settle`, `Telescopic.sharedIndependence`, `Telescopic.coupledMetropolis`, `Telescopic.sharedUniform`, `Telescopic.both`, `Telescopic.common`, `Telescopic.meetingTime`
+
+## Telescopic.Tuning.Jitter
+
+### `Telescopic.leapAngle`
+<!-- Telescopic.leapAngle | 9122059200312298202 | 8513328151948348546 -->
+
+The angle `θ` of one leapfrog step of size `ε` in a Gaussian direction of frequency `w`, with
+`cos θ = 1 - (ε w)² / 2`.
+
+```lean
+Telescopic.leapAngle (w ε : ℝ) : ℝ :=
+  Real.arccos ((1 : ℝ) - (ε * w) ^ (2 : ℕ) / (2 : ℝ))
+```
+
+### `Telescopic.gaussianLeap`
+<!-- Telescopic.gaussianLeap | 7685837331714146982 | 7893626335436261254 -->
+
+One leapfrog step of size `ε` for the density `exp(-w² x² / 2)` on the real line, whose gradient
+of the logarithm is `-w² x`.
+
+```lean
+Telescopic.gaussianLeap (w ε : ℝ) : ℝ × ℝ → ℝ × ℝ :=
+  Telescopic.leap (ε • ContinuousLinearMap.id ℝ ℝ) fun x => -(ε * w ^ (2 : ℕ) * x)
+```
+
+Rests on: `Telescopic.leap`
+
+### `Telescopic.leapAngle_eq`
+<!-- Telescopic.leapAngle_eq | 15829551947183050232 | 7743663290518923846 -->
+
+The angle is twice the arcsine of `ε w / 2`, for a stable step.
+
+```lean
+Telescopic.leapAngle_eq {w ε : ℝ} (h0 : (0 : ℝ) ≤ ε * w) (h2 : ε * w ≤ (2 : ℝ)) :
+  Telescopic.leapAngle w ε = (2 : ℝ) * Real.arcsin (ε * w / (2 : ℝ))
+```
+
+Rests on: `Telescopic.leapAngle`
+
+### `Telescopic.iterate_gaussianLeap`
+<!-- Telescopic.iterate_gaussianLeap | 11385269655086269579 | 13386044326811365692 -->
+
+**The end of a trajectory.** Let `0 < ε w < 2`. After `n` leapfrog steps from the position `x`
+and the momentum `p`, the position is `cos (n θ) x + ε sin (n θ) / sin θ p`. So the trajectory
+multiplies the starting position by `cos (n θ)` and adds a term that depends on the momentum
+alone.
+
+```lean
+Telescopic.iterate_gaussianLeap {w ε : ℝ} (h0 : (0 : ℝ) < ε * w) (h2 : ε * w < (2 : ℝ)) (n : ℕ) (x p : ℝ) :
+  ((Telescopic.gaussianLeap w ε)^[n] (x, p)).1 =
+    Real.cos (↑n * Telescopic.leapAngle w ε) * x +
+      ε * Real.sin (↑n * Telescopic.leapAngle w ε) / Real.sin (Telescopic.leapAngle w ε) * p
+```
+
+Rests on: `Telescopic.gaussianLeap`, `Telescopic.leap`, `Telescopic.leapAngle`
+
+### `Telescopic.iterate_gaussianLeap_sub`
+<!-- Telescopic.iterate_gaussianLeap_sub | 11605607023668717556 | 3137514809920752417 -->
+
+Two chains that share their momentum start at `x` and `y`. The difference of their positions
+after `n` leapfrog steps is `cos (n θ) (x - y)`.
+
+```lean
+Telescopic.iterate_gaussianLeap_sub {w ε : ℝ} (h0 : (0 : ℝ) < ε * w) (h2 : ε * w < (2 : ℝ)) (n : ℕ) (x y p : ℝ) :
+  ((Telescopic.gaussianLeap w ε)^[n] (x, p)).1 - ((Telescopic.gaussianLeap w ε)^[n] (y, p)).1 =
+    Real.cos (↑n * Telescopic.leapAngle w ε) * (x - y)
+```
+
+Rests on: `Telescopic.gaussianLeap`, `Telescopic.leap`, `Telescopic.leapAngle`
+
+### `Telescopic.exists_resonance`
+<!-- Telescopic.exists_resonance | 4499302603509051276 | 14324508162431036647 -->
+
+**Without jitter a trajectory can leave the distance of the chains unchanged.** For every
+frequency `w > 0` and every number of steps `n ≥ 2` there is a stable step size for which the
+distance of two chains that share their momentum is the same after the `n` steps as before.
+
+```lean
+Telescopic.exists_resonance {w : ℝ} (hw : (0 : ℝ) < w) {n : ℕ} (hn : (2 : ℕ) ≤ n) :
+  ∃ ε,
+    (0 : ℝ) < ε * w ∧
+      ε * w < (2 : ℝ) ∧
+        ∀ (x y p : ℝ),
+          |((Telescopic.gaussianLeap w ε)^[n] (x, p)).1 - ((Telescopic.gaussianLeap w ε)^[n] (y, p)).1| = |x - y|
+```
+
+Rests on: `Telescopic.gaussianLeap`, `Telescopic.leap`
+
+### `Telescopic.jitterStep`
+<!-- Telescopic.jitterStep | 8969380303977740487 | 16873938976584637432 -->
+
+The step size of a trajectory, `ε (1 + j (2 u - 1))`, from the uniform number `u`.
+
+```lean
+Telescopic.jitterStep (ε j : ℝ) (u : ↑unitInterval) : ℝ :=
+  ε * ((1 : ℝ) + j * ((2 : ℝ) * ↑u - (1 : ℝ)))
+```
+
+### `Telescopic.integral_cos_sq_lt_one`
+<!-- Telescopic.integral_cos_sq_lt_one | 14236089889653689898 | 11713459496092095391 -->
+
+**The jitter removes the resonance.** Let the jitter satisfy `0 < j < 1` and let every step size
+that it can give be stable in the direction of frequency `w > 0`, that is `ε (1 + j) w < 2`. Then
+for every number of steps `n ≥ 1` the mean of `cos² (n θ)` over the uniform number of the jitter is
+below 1.
+
+```lean
+Telescopic.integral_cos_sq_lt_one {ε j w : ℝ} (hε : (0 : ℝ) < ε) (hw : (0 : ℝ) < w) (hj : j ∈ Set.Ioo (0 : ℝ) (1 : ℝ))
+  (hmax : ε * ((1 : ℝ) + j) * w < (2 : ℝ)) {n : ℕ} (hn : (1 : ℕ) ≤ n) :
+  ∫ (u : ↑unitInterval), Real.cos (↑n * Telescopic.leapAngle w (Telescopic.jitterStep ε j u)) ^ (2 : ℕ) < (1 : ℝ)
+```
+
+Rests on: `Telescopic.leapAngle`, `Telescopic.jitterStep`
+
+### `Telescopic.integral_sub_sq_lt`
+<!-- Telescopic.integral_sub_sq_lt | 1002719583706495173 | 1495219170343383788 -->
+
+**The mean square distance falls.** Under the same conditions, two chains at different positions
+that share the momentum and the uniform number of the jitter have, after a trajectory, a mean square
+distance below the square of their distance before it. The mean is over the uniform number and holds
+for every momentum. By `iterate_gaussianLeap_sub` the factor is the mean of `cos² (n θ)`, which does
+not depend on the positions.
+
+```lean
+Telescopic.integral_sub_sq_lt {ε j w : ℝ} (hε : (0 : ℝ) < ε) (hw : (0 : ℝ) < w) (hj : j ∈ Set.Ioo (0 : ℝ) (1 : ℝ))
+  (hmax : ε * ((1 : ℝ) + j) * w < (2 : ℝ)) {n : ℕ} (hn : (1 : ℕ) ≤ n) {x y : ℝ} (hxy : x ≠ y) (p : ℝ) :
+  ∫ (u : ↑unitInterval),
+      (((Telescopic.gaussianLeap w (Telescopic.jitterStep ε j u))^[n] (x, p)).1 -
+          ((Telescopic.gaussianLeap w (Telescopic.jitterStep ε j u))^[n] (y, p)).1) ^
+        (2 : ℕ) <
+    (x - y) ^ (2 : ℕ)
+```
+
+Rests on: `Telescopic.gaussianLeap`, `Telescopic.leap`, `Telescopic.jitterStep`
+
+## Telescopic.Tuning.Example
+
+### `Telescopic.Example.tiltWeight`
+<!-- Telescopic.Example.tiltWeight | 15975768887783706351 | 11626346596847165661 -->
+
+The weight `1 / 2 + u` as a nonnegative real number.
+
+```lean
+Telescopic.Example.tiltWeight (u : ↑unitInterval) : NNReal :=
+  Nonneg.mk ((1 / 2 : ℝ) + ↑u) ⋯
+```
+
+### `Telescopic.Example.effectiveShare_tilt`
+<!-- Telescopic.Example.effectiveShare_tilt | 8882107760837021069 | 991912568418433595 -->
+
+An example for the effective share. Uniform draws on `[0, 1]` with the weights `1 / 2 + u` have
+the effective share `12 / 13`. So the independence kernel with this proposal accepts at stationarity
+with probability at least `1 - √(1 / 24)`, which is above 0.79.
+
+```lean
+Telescopic.Example.effectiveShare_tilt :
+  Telescopic.effectiveShare MeasureTheory.volume Telescopic.Example.tiltWeight = (12 / 13 : ℝ) ∧
+    ENNReal.ofReal ((1 : ℝ) - √(1 / 24 : ℝ)) ≤
+      Telescopic.stationaryAcceptance MeasureTheory.volume Telescopic.Example.tiltWeight
+```
+
+Rests on: `Telescopic.effectiveShare`, `Telescopic.Example.tiltWeight`, `Telescopic.stationaryAcceptance`
+
+### `Telescopic.Example.middle`
+<!-- Telescopic.Example.middle | 13166583265598287122 | 18083829224965525182 -->
+
+The middle of `[0, 1]`.
+
+```lean
+Telescopic.Example.middle : ↑unitInterval :=
+  ⟨(1 / 2 : ℝ), Telescopic.Example.middle._proof_1⟩
+```
+
+### `Telescopic.Example.half`
+<!-- Telescopic.Example.half | 9922530103455556862 | 10358502564823057002 -->
+
+The density of the uniform law on one half of `[0, 1]`: the lower half for `false`, and the
+upper half for `true`.
+
+```lean
+Telescopic.Example.half (j : Bool) : ↑unitInterval → ENNReal :=
+  (if j = true then Set.Ici Telescopic.Example.middle else Set.Iio Telescopic.Example.middle).indicator fun x =>
+  (2 : ENNReal)
+```
+
+Rests on: `Telescopic.Example.middle`
+
+### `Telescopic.Example.wrongMass`
+<!-- Telescopic.Example.wrongMass | 11407657773197139870 | 11693556530073592909 -->
+
+The estimated masses of the two halves, all on the lower one. The target has the mass `5 / 8` on
+the upper one.
+
+```lean
+Telescopic.Example.wrongMass (j : Bool) : ENNReal :=
+  if j = true then (0 : ENNReal) else (1 : ENNReal)
+```
+
+### `Telescopic.Example.flooredMixture`
+<!-- Telescopic.Example.flooredMixture | 11802355586475357854 | 18236267640286547512 -->
+
+The mixture of the two halves with the weight floor `1 / 10` and the wrong estimated masses. It
+gives the upper half the weight `1 / 20`.
+
+```lean
+Telescopic.Example.flooredMixture (u : ↑unitInterval) : ENNReal :=
+  ∑ j, Telescopic.floorWeight (1 / 10 : ENNReal) Telescopic.Example.wrongMass j * Telescopic.Example.half j u
+```
+
+Rests on: `Telescopic.floorWeight`, `Telescopic.Example.wrongMass`, `Telescopic.Example.half`, `Telescopic.Example.middle`
+
+### `Telescopic.Example.flooredWeight`
+<!-- Telescopic.Example.flooredWeight | 18227678422461367683 | 12784284658658007126 -->
+
+The importance weight of the target `1 / 2 + u` over the mixture.
+
+```lean
+Telescopic.Example.flooredWeight (u : ↑unitInterval) : ENNReal :=
+  Telescopic.Example.tilt u / Telescopic.Example.flooredMixture u
+```
+
+Rests on: `Telescopic.Example.tilt`, `Telescopic.Example.flooredMixture`, `Telescopic.floorWeight`, `Telescopic.Example.wrongMass`, `Telescopic.Example.half`, `Telescopic.Example.middle`
+
+### `Telescopic.Example.exists_floored`
+<!-- Telescopic.Example.exists_floored | 2702257788255062448 | 1350488195064254179 -->
+
+An example for the weight floor. The target has the density `1 / 2 + u`, and the proposal is the
+mixture `flooredMixture`, whose estimated masses are wrong. For every start and every lag there is a
+replicate with a shared proposal and uniform, and its pair has not met `n` steps after the lag with
+probability at most `(14 / 15) ^ n`.
+
+```lean
+Telescopic.Example.exists_floored (π₀ : MeasureTheory.Measure ↑unitInterval) [MeasureTheory.IsProbabilityMeasure π₀]
+  (L : ℕ) :
+  ∃ μ,
+    (Telescopic.IsReplicate
+        (Telescopic.independence (MeasureTheory.volume.withDensity Telescopic.Example.flooredMixture) fun e =>
+          Telescopic.Example.flooredWeight e.2 / Telescopic.Example.flooredWeight e.1)
+        (Telescopic.sharedIndependence (MeasureTheory.volume.withDensity Telescopic.Example.flooredMixture) fun e =>
+          Telescopic.Example.flooredWeight e.2 / Telescopic.Example.flooredWeight e.1)
+        π₀ L μ fun t ω => ω t) ∧
+      ∀ (n : ℕ), μ {ω | ↑(n + L) < Telescopic.meetingTime L (fun t ω => ω t) ω} ≤ (14 / 15 : ENNReal) ^ n
+```
+
+Rests on: `Telescopic.IsReplicate`, `Telescopic.laneStep`, `Telescopic.independence`, `Telescopic.metropolis`, `Telescopic.moved`, `Telescopic.settle`, `Telescopic.Example.flooredMixture`, `Telescopic.floorWeight`, `Telescopic.Example.wrongMass`, `Telescopic.Example.half`, `Telescopic.Example.middle`, `Telescopic.Example.flooredWeight`, `Telescopic.Example.tilt`, `Telescopic.sharedIndependence`, `Telescopic.coupledMetropolis`, `Telescopic.sharedUniform`, `Telescopic.both`, `Telescopic.common`, `Telescopic.meetingTime`

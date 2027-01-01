@@ -55,6 +55,14 @@ longer cover the code.
 | `diagnostics.tv_bound`, `diagnostics.w1_bound` | `lagSteps` | average $\max(0, \lceil(\tau - L - t)/L\rceil)$, and the sum of as many distances $\lVert X_{t+jL} - Y_{t+(j-1)L}\rVert$ |
 | `control_variates._stein_terms`, `_cross_fit` | `steinTerms`, `crossFitEstimate` | multiplies the replicate's Stein terms by weights that depend on the other folds alone, and takes the folds from the positions of the replicates |
 | `control_variates._guarded_least_squares`, the tests of a fold in `_cross_fit` | `codeWeights` | fits by a pseudo-inverse with a relative cutoff, and keeps or drops the weights by tests on the training rows alone |
+| `results._estimate` | `standardError`, `studentMultiplier` | takes the sample variance with the divisor $R - 1$ and the Student quantile with $R - 1$ degrees of freedom |
+| `estimators.unbiased_covariance`, `.unbiased_variance` | `unbiasedCovariance`, `unbiasedVariance` | adds the sample covariance divided by $R$ to the plug-in |
+| `estimators.weighted_quantile` | `weightedQuantile`, `clippedRegression` | merges equal values, projects the cumulative weights with unit weights, clips, and takes the first value that reaches the level |
+| `control_variates._with_errors` | `adjustedError`, `codeKeeps` | reports the standard error of the jackknife pseudo-values |
+| `diagnostics.hill`, `diagnostics.variance_share` | `hillEstimate`, `varianceShare` | reads the largest values against the next one, and the largest squared deviation over their sum |
+| `late_fraction_upper` | `upperLimit` | is the one-sided Clopper-Pearson limit at 95% |
+| `_Leapfrog._step_sizes` | `jitterStep` | draws the step size uniformly on $\epsilon(1 \pm j)$ |
+| `warps._laplace_marginal._weigh` | `effectiveShare` | divides the squared sum of the weights by their number times the sum of squares |
 | `warps.laplace._FLOOR` | `measure_share_le` | the share $s$ of a Student-t density in the fitted marginal inside its grid |
 
 ## The estimator
@@ -115,9 +123,8 @@ its silence does not establish a finite variance for an $h$ with few moments.
 
 - floating-point arithmetic, integer overflow and the random number generators;
 - `max_iter`, which [The meeting times](#the-meeting-times) covers;
-- the average over replicates and its error bars, and choices made before the run such as
-  tuned step sizes;
-- covariances and quantiles;
+- the average over replicates, its error bars, covariances and quantiles, which
+  [Many replicates](#many-replicates) covers;
 - whether the meeting times of a given run have the tails assumed.
 
 ## The kernels
@@ -197,7 +204,8 @@ every averaged time.
 
 ### What the proofs on the meeting times leave out
 
-- the error of the averages over replicates, and the tail index;
+- the estimates of these quantities from a run, of which [Diagnostics](#diagnostics) covers the
+  fraction of late pairs and the tail index;
 - how fast the chains of `RandomWalk`, `MALA`, `HMC` and `Gibbs` meet on a given target, for which
   the results on rejections and on rare crossings give lower bounds on $P(\tau > n + L)$;
 - the equality of the largest error over 1-Lipschitz functions with the 1-Wasserstein distance;
@@ -254,8 +262,66 @@ the scale that the kernel runs on.
 
 ### What the proofs on control variates leave out
 
-- what a finite number of lines and a quadrature with a tolerance can miss;
+- whether the gradient and the density of a given target meet the condition, which the package
+  does not test;
 - whether the Stein terms of a given target have the moments;
-- the jackknife standard error and its interval;
+- the jackknife standard error and its interval, which [Many replicates](#many-replicates)
+  covers;
 - the adjusted estimate of a run with a cap;
 - the pseudo-inverse of the library, taken to solve least squares with a positive relative cutoff.
+
+## Many replicates
+
+The replicates are independent with the same law. $R$ is their number, $\bar H$ the mean of their
+estimates and $Z$ a standard normal variable. A *level* is the confidence level of an interval.
+
+| Result | Theorem | Covers |
+|---|---|---|
+| $\bar H$ has the mean of one replicate and the variance $\sigma^2/R$, which the square of the standard error estimates without bias. Both converge with probability 1. | `integral_sampleMean`, `variance_sampleMean`, `integral_standardError_sq`, `ae_tendsto_sampleMean`, `ae_tendsto_sampleVariance` | `estimate` |
+| The coverage of the interval tends to its level when the variance is finite and positive. For normal replicates it is the level at every $R \ge 2$. | `tendsto_coverage_studentMultiplier`, `measureReal_interval_of_normal` | `estimate` |
+| No $R$ is enough for every law of finite variance. | `exists_coverage_le`, `measureReal_forall_notMem` | Error bars from replicates |
+| Let a run stop at the first $R$, from a smallest one on, whose error bar is at most $w$. The coverage tends to the level as $w \to 0$ if the variance is finite and positive, and either the law of a replicate has no atoms or the smallest $R$ grows without bound, more slowly than $1/w^2$. With atoms and a fixed smallest $R$ it can stay below. | `tendsto_coverage_stoppingNumber_studentMultiplier`, `tendsto_coverage_stoppingNumber_of_growing`, `coverage_stoppingNumber_le` | Theory, Fixed $R$ |
+| The estimate of a covariance is unbiased for $R \ge 2$, and needs finite means alone. | `integral_unbiasedCovariance`, `integral_unbiasedCovariance_eq_covariance`, `unbiasedVariance_eq` | `cov`, `var` |
+| The reported quantiles converge to those of the target with probability 1, when the chain converges, the meeting time has a finite mean and the target has one quantile at the level. The isotonic regression and the clipping do not increase the largest error. | `ae_tendsto_runQuantile`, `ae_eventually_runQuantile_mem`, `abs_clippedRegression_sub_le` | `quantile`, `credible_interval` |
+| After control variates, the coverage of the jackknife interval tends to its level, up to the size $10^{-3}$ of the test for a mean of $z$ far from 0. The Stein terms have mean 0 and finite variances, their covariance matrix is invertible, and $h$ is not an affine function of them on the replicates. | `ControlRows.eventually_abs_coverage_code_sub_level_le`, `exists_controlRows` | `estimate`, `mean` with control variates |
+| The conditions can hold together. | `exists_normal_replicates`, `Example.exists_quantile_from_point`, `Example.eventually_abs_coverage_coins_sub_le` | |
+
+### What the proofs on many replicates leave out
+
+- the coverage at a given $R$, and any rate;
+- that the ratio in `studentMultiplier` has Student's t law, a classical fact that the code uses;
+- rules for stopping that read the estimate;
+- an interval after control variates for an $h$ that the Stein terms give exactly;
+- the error bars of histograms, and the choice of their bins;
+- quantiles of a run with a cap.
+
+## Diagnostics
+
+A diagnostic warns or reports and changes no estimate. These results say what it can show.
+
+| Result | Theorem | Covers |
+|---|---|---|
+| Let $\epsilon$ be the sum over the replicates of the probability that a pair has a state outside a region $A$. Every event about the states has the same probability, up to $\epsilon$, as for a run with the target restricted to $A$. So no diagnostic of a run shows that it missed the rest. | `prob_diagnostic_le`, `IsRun.prob_replicates_le`, `movesWithin_mixture` | every warning, for a fixed tuning report |
+| The upper limit of the fraction of late pairs is at least the true probability with probability 0.95, also when pairs that a cap stopped count as late. With no late pair it is $1 - 0.05^{1/R}$. | `upperLimit_covers`, `upperLimit_eq_iff`, `upperLimit_zero` | `late_fraction_upper` |
+| $R$ replicates with estimates in $[0, 1]$ of mean $p$ are all 0 with probability at most $(1 - p)^R$, and all 1 with probability at most $p^R$. | `prob_all_zero_le`, `prob_all_one_le` | the `marginal` warning |
+| The largest share of one replicate in the variance tends to 0 when the variance is finite. | `ae_tendsto_varianceShare` | the `variance` warning |
+| Hill's estimate from the largest tenth tends to the exponent of a tail that is an exact power beyond the threshold, and to more than 2 for every exponential tail. For a geometric tail the bound has a factor that is close to 1 for slow meetings. A light tail can read below 2. | `tendsto_hill`, `tailIndex_pareto`, `log_le_tailIndex_exponential`, `log_mul_le_tailIndex_meeting`, `Example.exists_light_tail_below_two` | the `tail` warning |
+
+### What the proofs on diagnostics leave out
+
+- the `late`, `tuning`, `wide` and `slow` warnings, whose thresholds
+  [`defaults.md`](../docs/design/defaults.md#the-thresholds-of-the-warnings) explains;
+- how often a warning fires at a given $R$;
+- sweeps of `Gibbs`, and trajectories of `HMC` that pass outside $A$ and return, in the first row.
+
+## Tuning
+
+The constants of a run are fixed before it, so they change its cost and leave its mean the same.
+These results support a few of them, and [`defaults.md`](../docs/design/defaults.md) gives the reason
+for each of the others.
+
+| Result | Theorem | Covers |
+|---|---|---|
+| An effective share $s$ of the importance weights is $1/(1 + \chi^2)$. The independence step then accepts, at stationarity, with probability at least $s/2$ and at least $1 - \sqrt{(1/s - 1)/2}$. The share from $n$ draws tends to $s$. | `integral_sq_eq_share`, `le_stationaryAcceptance`, `tendsto_sample_share` | `GOOD_FIT`, `POOR_FIT`, the detectors of warps |
+| Let the target's density be at most $M$ times the sum of the densities of $J$ components. A share $\varphi$ spread evenly over the components bounds the weights by $MJ/\varphi$, whatever masses were estimated, and the tail of the meeting time is at most geometric. | `weight_le_of_floor`, `floor_tail_le` | `weight_floor` |
+| On a Gaussian direction, trajectories of one step size can leave the distance of two chains unchanged. With a jitter $0 < j < 1$ the mean square distance falls when $(1 + j)\epsilon\omega < 2$. | `exists_resonance`, `integral_sub_sq_lt` | `HMC(jitter=)` |

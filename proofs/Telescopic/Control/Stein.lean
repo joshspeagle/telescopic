@@ -128,8 +128,8 @@ theorem integral_steinTerms_of_log_lines (hf : Integrable f) (hpos : ∀ᵐ u, 0
 /-- `isWeakDeriv_of_segments` for the coordinates and for pairs of points drawn from a law `ν`. The
 law must give a positive probability to every set of positive Lebesgue measure, as it does when the
 two points are independent draws from densities that are positive everywhere. If a pair drawn from
-`ν` passes the check of `SegmentIntegral` with probability 1, then `f G_j` is the weak derivative
-of `f` along every coordinate `j`. The other conditions are that `f` is integrable and positive
+`ν` satisfies `SegmentIntegral` with probability 1, then `f G_j` is the weak derivative of `f`
+along every coordinate `j`. The other conditions are that `f` is integrable and positive
 almost everywhere and that the Stein terms are integrable under `f`. -/
 theorem isWeakDeriv_of_segments_ae {ν : Measure (EuclideanSpace ℝ ι × EuclideanSpace ℝ ι)}
     (hν : volume ≪ ν) (hf : Integrable f) (hpos : ∀ᵐ u, 0 < f u)
