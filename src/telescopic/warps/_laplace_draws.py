@@ -162,7 +162,7 @@ def _closer(grids: list[_Grids], seed: int, largest: int) -> _Built | str:
     # do, by the rate at which a settled chain accepts their draws. The one that leaves less
     # interaction between its groups comes first, or has the smaller grids where neither leaves
     # more than _INTERACT. The other is not tried where it leaves _CLEARLY times as much or
-    # more, or where the rate of the first is high enough.
+    # more, where the rate of the first is high enough, or where both are one and the same grid.
     if len(grids[0].surface.theta) == 1:
         return _joined(grids[0], seed, largest)
     groups = [_groups(each.apart, largest) for each in grids]
@@ -172,7 +172,9 @@ def _closer(grids: list[_Grids], seed: int, largest: int) -> _Built | str:
     if first == _RISES:
         return first
     if not isinstance(first, str) and (
-        left[two] >= _CLEARLY * left[one] or first.fit.acceptance * _ENOUGH >= 1
+        left[two] >= _CLEARLY * left[one]
+        or first.fit.acceptance * _ENOUGH >= 1
+        or len(groups[0]) == len(groups[1]) == 1
     ):
         return first
     second = _joined(grids[two], seed, largest)

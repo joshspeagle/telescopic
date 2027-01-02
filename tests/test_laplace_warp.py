@@ -1521,6 +1521,8 @@ def test_an_axis_of_the_precisions_sum_moves_the_drivers_of_its_group_alone():
         # for the precisions, and a clear case either way, unless the clear one gives no warp.
         ((0.04, 0.04), ((-1.0, 0.92), (-0.9, 1.0)), [0], 0),
         ((0.0501, 0.01), ((-1.0, 0.5), (-0.9, 0.95)), [1], 1),
+        # One grid holds all axes in both.
+        ((0.2, 0.3), ((-1.0, 0.5), (-1.0, 0.5)), [0], 0),
         ((3.0, 0.01), ((-0.9, 0.55), (-1.0, 0.5)), [1], 1),
         ((0.01, 3.0), ((-1.0, 0.5), (-0.9, 0.55)), [0], 0),
         ((3.0, 0.01), ((-0.9, 0.55), "none"), [1, 0], 0),
