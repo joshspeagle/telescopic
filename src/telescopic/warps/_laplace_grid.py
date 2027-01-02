@@ -34,7 +34,8 @@ _BEYOND = 5e-4
 # own changes leaves out is more than this, in nats.
 _CORNERS = 1.5
 _INTERACT = 0.05
-# The most numbers in the factors of a grid, 1 GB of them.
+# The most numbers in the factors of a grid, 1 GB of them. The warp takes several times that
+# while it is built.
 _MOST = 2**27
 # The looks past an end, each 1.25 times as far out, and the rise that shows other mass.
 _LOOKS = 12

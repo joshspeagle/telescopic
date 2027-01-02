@@ -100,7 +100,8 @@ All notable changes to this project are documented here. The format follows
   takes, from their states. Without one, the new strategy `pilot` tunes a mixture of `HMC`
   trajectories of two lengths, MALA and an independence proposal from their last states.
   A warp that fits its own draws but leaves out a place where chains of the warm-up were, as
-  around a narrow peak, no longer counts as a close fit.
+  around a narrow peak, no longer counts as a close fit, and is used only where pairs of
+  `pilot` do not meet soon.
 - `estimate` also takes control variates where the kernel is a `Mixture` whose first
   component is a `Pullback`, or a `Pullback` within another, on the scale of their warps.
 - `telescopic.warps` is now a package of several modules, with the same import paths.

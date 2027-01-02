@@ -35,13 +35,11 @@ _NUDGE = 1e-2
 # second of these at a draw, where the curvature may lie near 0.
 _LEAST = 0.05
 _LARGE = 4.0
-# Draws of two warps that are accepted at rates closer than this factor count as equal: where
-# the number of drivers is chosen, and where a larger group is worth its grid.
+# Draws of two warps that are accepted at rates closer than this factor count as equal where the
+# number of drivers is chosen.
 _NEAR = 1.05
-# The rate at which a larger group can gain too little for its grid, and the most axes that the
-# search puts on one. A grid of four took 830,000 gradients on the motorcycle model of
-# telescopic.testsuite and did not raise the rate of two grids of two.
-_CLOSE = 0.8
+# The most axes that the search puts on one grid. A grid of four took 830,000 gradients on the
+# motorcycle model of telescopic.testsuite and did not raise the rate of two grids of two.
 _MOST_JOINED = 3
 # The climb to the maximum of the drivers' marginal starts at one of so many draws, those of
 # highest density, and the warps of so many sets are checked for mass that they miss.
@@ -147,22 +145,15 @@ def _laplace_block_from_draws(
 
 
 def _joined(grids: _Grids, seed: int, largest: int) -> _Built | str:
-    # The warp whose grids hold the axes that interact: in groups of two and so on up to the
-    # largest, for as long as its draws are not accepted most of the time and larger groups
-    # raise their rate. The draws are the same for every grouping.
-    groups = [[i] for i in range(len(grids.axes))]
-    built = _build(grids, np.random.default_rng(seed), groups)
-    for most in range(2, largest + 1):
-        if isinstance(built, str) or built.fit.acceptance >= _CLOSE:
+    # The warp whose grids hold the axes that interact, in groups of at most the largest, or of
+    # fewer where there is no such warp. The rate at which draws of a warp are accepted does not
+    # say whether its axes may be apart: on the pilots model of telescopic.testsuite it was 0.81
+    # with each on its own, and the runs missed 40% of the lowest 5% of a scale. The draws are
+    # the same for every grouping.
+    for most in range(largest, 0, -1):
+        built = _build(grids, np.random.default_rng(seed), _groups(grids.apart, most))
+        if not isinstance(built, str):
             break
-        wider = _groups(grids.apart, most)
-        if wider == groups:
-            continue
-        other = _build(grids, np.random.default_rng(seed), wider)
-        least = built.fit.log_overlap + math.log(_NEAR)
-        if isinstance(other, str) or other.fit.log_overlap < least:
-            break
-        built, groups = other, wider
     return built
 
 

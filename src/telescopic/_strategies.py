@@ -87,10 +87,10 @@ LOST_MASS = 1.0
 # A warp found after the warm-up is not used where a settled chain accepts its proposals less
 # often than this: it then waits for 100 of them or more on average.
 RARELY = 0.01
-# A warp whose fit is not good is not used where this share of the pairs of the kernel without
-# one meet in so many gradient evaluations of each chain. On an item response model and an
-# occupancy model 95% do, and the variance at equal cost is a half of that through the warp or
-# less; on a model of correlated effects half do, and the rest take far longer (#294).
+# Where this share of the pairs of the kernel without a warp meet in so many gradient evaluations
+# of each chain, a warp that leaves out a place where chains were is not used, and the search for
+# one ends early. On an item response model and an occupancy model 95% do; on a model of
+# correlated effects half do, and the rest take far longer (#294).
 SOON = 1000
 SOON_SHARE = 0.875
 # With more leapfrog steps to a whole trajectory, they would pay for fewer than 100 steps, so
@@ -315,10 +315,11 @@ class _Choice:
     def after_warm_up(self, starts: FloatArray, detect_warps: bool) -> _Plan | None:
         # The strategy where no warp was found and no mode whose Gaussian fits: a warm-up of
         # Hamiltonian chains goes toward the target's bulk, and a Laplace block warp is looked
-        # for there. Without one, more such chains fit a kernel from its last states. A warp that
-        # fits well is used even if that kernel's pairs meet soon: they can where it hardly visits
-        # the tail of a scale. None, with the fallback recorded, where the density or its
-        # gradient cannot be used on the way, or no step size can.
+        # for there. Without one, more such chains fit a kernel from its last states. Unless it
+        # leaves out a place where chains were, a warp is used even if that kernel's pairs meet
+        # soon: they can where it hardly visits the tail of a scale. None, with the fallback
+        # recorded, where the density or its gradient cannot be used on the way, or no step size
+        # can.
         generator = replicate_generator(self.plan_root, TUNING, BLOCK_STREAM + 2)
         try:
             states, log_probs = warm_up(self.target, starts[:WARM_CHAINS], generator)
@@ -379,14 +380,13 @@ class _Choice:
             warp, reason, fit = _laplace_block_from_draws(
                 self.target, np.concatenate(ends), seen, generator, soon
             )
-            if warp is not None and self._misses(warp, fit, states[late:], log_probs[late:]):
-                fit = fit._replace(effective=0.0)
-                reason = f"it leaves out a place where the warm-up's chains were: {reason}"
             if warp is not None and fit.acceptance < RARELY:
                 warp, reason = None, f"its fit is poor: {reason}"
-            elif warp is not None and fit.effective < GOOD_FIT and soon():
-                why = "its fit is not close, and pairs meet soon without it"
-                warp, reason = None, f"{why}: {reason}"
+            elif warp is not None and self._misses(warp, fit, states[late:], log_probs[late:]):
+                fit = fit._replace(effective=0.0)
+                reason = f"it leaves out a place where the warm-up's chains were: {reason}"
+                if soon():
+                    warp, reason = None, f"pairs meet soon without it, and {reason}"
             plan = None if warp is None else self._through(warp, fit, points, generator)
         except (ValueError, ArithmeticError) as error:
             plan, warp, reason = None, None, f"the search raised {type(error).__name__}: {error}"
@@ -399,7 +399,8 @@ class _Choice:
         # mean weight the one that the draws show. With an effective share s, a draw of the
         # target has more than t times the mean weight with a probability of at most 1 / (s t),
         # by Markov's inequality, so here of 0.002, and so more than 1 in 16 of the states are
-        # there with one of at most 0.03. Fewer may lie far out in a tail.
+        # there with one of at most 0.03. Fewer may lie far out in a tail. The draws of a fit
+        # that is not good have such weights all over the target.
         if fit.effective < GOOD_FIT:
             return False
         # A warp takes the memory of a matrix per state.

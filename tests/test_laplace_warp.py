@@ -2,6 +2,7 @@ import math
 import pickle
 import re
 import warnings
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -1379,6 +1380,19 @@ def test_two_drivers_that_interact_share_a_grid(turn):
     assert fit.effective > 0.9
 
 
+@pytest.mark.parametrize("largest", [3, 2, 1, 0])
+def test_axes_that_interact_share_a_grid_in_the_largest_groups_that_give_a_warp(
+    monkeypatch, largest
+):
+    def build(grids, rng, groups):
+        return "too large" if max(map(len, groups)) > largest else groups
+
+    monkeypatch.setattr(_laplace_draws, "_build", build)
+    grids = SimpleNamespace(apart=np.array([[0, 2, 1], [2, 0, 1], [1, 1, 0.0]]))
+    expected = ["too large", [[0], [1], [2]], [[0, 1], [2]], [[0, 1, 2]]][largest]
+    assert _laplace_draws._joined(grids, 0, 3) == expected
+
+
 @pytest.mark.parametrize(("share", "found"), [(1e-3, True), (0.05, False)])
 def test_after_a_warm_up_a_small_second_maximum_off_the_grid_is_allowed(share, found):
     # Two drivers, each the scale of five Gaussians, are a mixture of N(0, W) and, with this
@@ -1639,8 +1653,16 @@ def test_three_scales_are_found_where_rounding_ends_the_grid_of_one():
     assert modes.found.all()
     warp, _, fit = _laplace_block_from_draws(target, draws, states[-1], rng)
     np.testing.assert_array_equal(warp.drivers, [15, 16, 17])
-    # Grids of one and two axes are enough at this rate.
-    assert fit.acceptance > _laplace_draws._CLOSE
+    # s_a and s_y interact, so they share a grid. With a grid for each 9 in 10 draws were
+    # accepted, and the lowest 5% of s_a under the warp had 1.3 to 1.4 times that mass.
+    assert [list(group) for group in warp.groups] == [[0, 2], [1]]
+    u = rng.standard_normal((50_000, 18))
+    x = warp.u_to_x(u)
+    log_w = target.log_prob(x) + warp.log_det_jacobian(u) + 0.5 * (u**2).sum(1)
+    w = np.exp(log_w - log_w.max())
+    low = x[:, 15] < np.quantile(x[:, 15], 0.05)
+    np.testing.assert_allclose(w[low].mean() / w.mean(), 1, atol=0.1)
+    assert fit.effective > 0.9
 
 
 def test_a_block_is_refused_where_a_few_chains_sit_in_another_mode(four_scales):
@@ -2068,7 +2090,7 @@ def test_a_mode_search_that_found_none_is_a_note(monkeypatch):
     ("outcome", "soon", "strategy", "note"),
     [
         (0.01, False, "warped_laplace", "found LaplaceBlockWarp"),
-        (0.01, True, "pilot", "no Laplace block warp: after a warm-up, its fit is not close"),
+        (0.01, True, "warped_laplace", "found LaplaceBlockWarp"),
         (
             0.009,
             False,
@@ -2083,7 +2105,7 @@ def test_a_mode_search_that_found_none_is_a_note(monkeypatch):
             "no Laplace block warp: after a warm-up, the search raised OverflowError: math range",
         ),
     ],
-    ids=["accepted", "pairs meet without it", "rarely accepted", "none", "raises"],
+    ids=["accepted", "though pairs meet without it", "rarely accepted", "none", "raises"],
 )
 def test_auto_uses_the_pilots_kernel_where_a_warm_up_leads_to_no_block(
     monkeypatch, outcome, soon, strategy, note
@@ -2174,14 +2196,16 @@ def test_a_warp_that_leaves_out_a_place_where_the_chains_were_is_not_close():
     assert not misses(states, _Fit(0.4, 0.5, 0.0))
 
 
-def test_auto_leaves_aside_a_warp_of_a_narrow_peak_alone(monkeypatch):
-    # Through such a warp 7 of 15 runs ended 5 to 18 standard errors off. Whether the search
-    # finds it depends on rounding, so it is given.
+@pytest.mark.parametrize("soon", [True, False])
+def test_auto_does_not_rely_on_a_warp_of_a_narrow_peak_alone(monkeypatch, soon):
+    # Through such a warp 7 of 15 runs ended 5 to 18 standard errors off. It gives way to the
+    # kernel without one, or where the pairs of that one do not meet soon has steps without the
+    # warp beside its own. Whether the search finds it depends on rounding, so it is given.
     warp, fit = _peak_warp()
     monkeypatch.setattr(
         _strategies, "_laplace_block_from_draws", lambda *args: (warp, "a block", fit)
     )
-    monkeypatch.setattr(_strategies._Choice, "meets_soon", lambda *args: True)
+    monkeypatch.setattr(_strategies._Choice, "meets_soon", lambda *args: soon)
     target = Target(lambda x: _peak(x)[0], log_prob_and_grad=_peak, vectorize=True)
     choice = _choice(target)
     bulk, misses, seen = choice._block_in_the_bulk, choice._misses, []
@@ -2190,8 +2214,13 @@ def test_auto_leaves_aside_a_warp_of_a_narrow_peak_alone(monkeypatch):
     )
     monkeypatch.setattr(choice, "_misses", lambda *args: seen.append(args[2]) or misses(*args))
     starts = 2 * np.random.default_rng(1).standard_normal((32, 3))
-    *_, strategy = choice.after_warm_up(starts, True)
-    assert strategy == "pilot"
+    kernel, *_, strategy = choice.after_warm_up(starts, True)
+    if soon:
+        assert strategy == "pilot"
+    else:
+        assert strategy == "warped_laplace"
+        np.testing.assert_allclose(kernel.weights, [0.9, 0.1])
+        assert isinstance(kernel.kernels[1], HMC)
     assert any("leaves out a place where the warm-up's chains were" in n for n in choice.notes)
     # The check looks at the last quarter of the warm-up.
     states, late = seen
