@@ -35,7 +35,8 @@ _BEYOND = 5e-4
 # own changes leaves out is more than this, in nats.
 _CORNERS = 1.5
 _INTERACT = 0.05
-# An interaction that is only the error of the modes that Newton's method finds.
+# An interaction below this leaves nothing to gain. Where the block is not Gaussian, the error of
+# the modes that Newton's method finds is up to about 1e-4 of it.
 _NONE = 1e-6
 # The most numbers in the factors of a grid, 1 GB of them. The warp takes several times that
 # while it is built.
@@ -195,22 +196,28 @@ def _axes(surface: _Surface) -> FloatArray:
 
 class _Grids:
     # The grids of one set of drivers, from the maximum of their marginal, each computed once:
-    # warps of the same drivers with other groups of their axes share most of them.
-    # With add_precisions, those of groups add up the precisions, and not the modes and factors.
-    # That sum is exact where each factor of the target has the drivers of one group at most, so
-    # each axis is then that of one driver: one that moved a second driver a little as well
-    # would change the whole precision of its effects, which is large, and where the second
-    # driver is large a small one is left of it.
+    # warps of the same drivers with other groups of their axes share most of them. What the
+    # groups give adds up in the modes and factors, or with add_precisions in the precisions,
+    # which is exact where each factor of the target has the drivers of one group at most. An
+    # axis of a group then moves no other driver: one that did, however little, would change the
+    # whole precision of that driver's effects, of which little is left where it is large.
     def __init__(
         self, surface: _Surface, allowed: float = _BEYOND, add_precisions: bool = False
     ) -> None:
         # At most about the mass allowed may lie past an end of a side that comes early.
-        self.surface, self.axes, self._allowed = surface, _axes(surface), allowed
-        self.add_precisions = add_precisions
-        if add_precisions:
-            self.axes = np.diag(np.linalg.norm(self.axes, axis=1))
-        self._sides: dict[tuple[int, float], _Side] = {}
+        self.surface, self._allowed, self.add_precisions = surface, allowed, add_precisions
+        self._axes = _axes(surface)
+        self._sides: dict[tuple[bytes, float], _Side] = {}
         self._grids: dict[tuple[int, ...], tuple[_Modes, int]] = {}
+
+    def axes(self, group: list[int]) -> FloatArray:
+        """The directions of a group's grid, in columns."""
+        if not self.add_precisions:
+            return self._axes[:, group]
+        out = np.zeros((len(self._axes), len(group)))
+        rows = self._axes[group]
+        out[group] = np.linalg.cholesky(rows @ rows.T)
+        return out
 
     @functools.cached_property
     def apart(self) -> FloatArray:
@@ -219,33 +226,43 @@ class _Grids:
 
     def sides(self, group: list[int]) -> list[_Side]:
         """The nodes along each axis of a group."""
-        first = _FIRST_STEP[len(group)]
-        for i in group:
-            if (i, first) not in self._sides:
-                self._sides[i, first] = _axis(self.surface, self.axes[:, i], first, self._allowed)
-        return [self._sides[i, first] for i in group]
+        first, out = _FIRST_STEP[len(group)], []
+        for axis in self.axes(group).T:
+            key = axis.tobytes(), first
+            if key not in self._sides:
+                self._sides[key] = _axis(self.surface, axis, first, self._allowed)
+            out.append(self._sides[key])
+        return out
 
     def grid(self, group: list[int]) -> tuple[_Modes, int]:
         """The block at the nodes of a group's grid, and how many of them were tried."""
         key = tuple(group)
         if key not in self._grids:
-            grid, tried = _grid(self.surface, self.sides(group), self.axes[:, group])
+            grid, tried = _grid(self.surface, self.sides(group), self.axes(group))
             self._grids[key] = grid, int(tried.sum())
         return self._grids[key]
 
 
-def _closer(surface: _Surface, allowed: float) -> _Grids:
+def _closer(surface: _Surface, allowed: float, most: int) -> _Grids:
     # The grids whose sum is the closer one: that of the precisions, or that of the modes and
-    # factors, which costs less to add up and is exact where the axes do not interact. Two axes
-    # that interact by 1 or more share a grid if they can, and count as 1. An interaction far
-    # below _INTERACT still tells the two apart: on a model of two crossed effects, the draws of
-    # the first were 88% effective and those of the second 41%, which was off by 1e-4 here.
+    # factors, which costs less to add up. Two axes that interact by 1 or more share a grid if
+    # they can, and count as 1, but what stays apart in groups of at most so many axes may not be
+    # worse. An interaction far below _INTERACT still tells the two apart: on a model of two
+    # crossed effects, the draws of the first were 88% effective and those of the second 41%,
+    # which was off by 1e-4 here.
     grids = _Grids(surface, allowed)
-    if len(grids.axes) > 1 and grids.apart.max() > _NONE:
+    if len(surface.theta) > 1 and grids.apart.max() > _NONE:
         other = _Grids(surface, allowed, add_precisions=True)
-        if np.minimum(other.apart, 1).sum() < np.minimum(grids.apart, 1).sum():
+        closer = np.minimum(other.apart, 1).sum() < np.minimum(grids.apart, 1).sum()
+        if closer and _left(other.apart, most) <= max(_left(grids.apart, most), 3 * _INTERACT):
             return other
     return grids
+
+
+def _left(apart: FloatArray, most: int) -> float:
+    # The interaction that is left between the groups.
+    inside = sum(float(apart[np.ix_(group, group)].sum()) for group in _groups(apart, most))
+    return (float(apart.sum()) - inside) / 2
 
 
 def _groups(apart: FloatArray, most: int) -> list[list[int]]:
@@ -270,8 +287,8 @@ def _interactions(grids: _Grids) -> FloatArray:
     # Gaussian from that of the sums, about the variance of the log weights that they cost. A
     # corner, or an axis, without a mode says nothing of the error and counts as 1, which puts
     # the two on one grid; one corner counts as at most 25, so that it cannot hide the rest.
-    surface, axes = grids.surface, grids.axes
-    k = len(axes)
+    surface, k = grids.surface, len(grids.surface.theta)
+    axes = np.hstack([grids.axes([i]) for i in range(k)])
     out = np.zeros((k, k))
     # The two ways along each axis, as far as there is a mode.
     ways = np.concatenate([-axes.T, axes.T])
@@ -305,10 +322,6 @@ def _sum_error(
     center: _Modes, one: _Modes, two: _Modes, corner: _Modes, add_precisions: bool
 ) -> float:
     # The error at a corner of the sum of the changes from the center to two places.
-    def fields(modes: _Modes) -> tuple[FloatArray, FloatArray, FloatArray]:
-        diagonal = np.diagonal(modes.factor[0])
-        return modes.mode[0], np.log(diagonal), modes.factor[0] / diagonal
-
     if add_precisions:
         here, *others = (each.factor[0] @ each.factor[0].T for each in (center, one, two))
         try:
@@ -322,6 +335,11 @@ def _sum_error(
         )
         mode = center.mode[0] + np.linalg.solve(factor.T, np.linalg.solve(factor, slope))
     else:
+
+        def fields(modes: _Modes) -> tuple[FloatArray, FloatArray, FloatArray]:
+            diagonal = np.diagonal(modes.factor[0])
+            return modes.mode[0], np.log(diagonal), modes.factor[0] / diagonal
+
         mode, log_diagonal, entries = (
             a + b - c for a, b, c in zip(fields(one), fields(two), fields(center), strict=True)
         )
@@ -340,7 +358,7 @@ def _build(
     # The warp of one set of drivers, or why there is none. groups splits the axes into groups
     # with a grid of their own each; by default one grid holds them all.
     surface = grids.surface
-    split = [list(range(len(grids.axes)))] if groups is None else groups
+    split = [list(range(len(surface.theta)))] if groups is None else groups
     sides = [grids.sides(group) for group in split]
     every = list(chain.from_iterable(sides))
     unsure = [side.unsure for side in every if side.unsure]
@@ -376,12 +394,14 @@ def _warp(grids: _Grids, groups: list[list[int]], modes: list[_Modes]) -> Laplac
         factors = np.linalg.cholesky(precision[:, order][:, :, order])
     ends = np.cumsum([len(grid.found) for grid in modes])
     nodes: dict[int, FloatArray] = {}
+    axes = np.empty((len(surface.theta),) * 2)
     values: list[tuple[FloatArray, FloatArray, FloatArray]] = []
     for group, grid, factor in zip(
         groups, modes, np.split(_drop_noise(factors), ends[:-1]), strict=True
     ):
         sides = grids.sides(group)
         nodes.update((i, side.nodes) for i, side in zip(group, sides, strict=True))
+        axes[:, group] = grids.axes(group)
         shape = tuple(len(side.nodes) for side in sides)
         values.append(
             (
@@ -393,7 +413,7 @@ def _warp(grids: _Grids, groups: list[list[int]], modes: list[_Modes]) -> Laplac
     args = (
         surface.conditional.drivers,
         surface.theta,
-        grids.axes,
+        axes,
         [nodes[i] for i in sorted(nodes)],
     )
     block = surface.conditional.block[order]

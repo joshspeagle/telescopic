@@ -501,7 +501,7 @@ class _Choice:
                     center, cov, proposal = pilot.mean, widths, fitted
             beside = self._beside(warp.u_to_x(typical))
             if beside is None and not fit.effective:
-                # A warp that leaves mass out does not serve alone.
+                # A warp that a check refused does not serve alone.
                 return None
         warped = self.warped(warp, center, points, cov, proposal, LAPLACE_WEIGHTS, starts, beside)
         if warped is None:

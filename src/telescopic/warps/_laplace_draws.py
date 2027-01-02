@@ -93,7 +93,7 @@ def _laplace_block_from_draws(
             surface = _highest(target, some, highest, spread)
             rate[k] = -math.inf
             if surface is not None:
-                grids[k] = _closer(surface, _ALLOWED)
+                grids[k] = _closer(surface, _ALLOWED, _MOST_JOINED)
                 built = _joined(grids[k], seed, 2)
                 if not isinstance(built, str):
                     rate[k] = built.fit.log_overlap

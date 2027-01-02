@@ -12,8 +12,9 @@ from telescopic._types import BoolArray, FloatArray, IndexArray
 
 _threadpools = importlib.import_module("threadpoolctl").ThreadpoolController()
 _CHUNK_NUMBERS = 2**18
-# The least that L_jj^2 may be as a share of the sum of the sizes of the terms of P_jj. Rounding
-# errors of these terms of e, relative to their sizes, are at most about e over this share in L.
+# The most that (sum_i |L^-1_ji| sqrt(s_i))^2 may be for a coordinate j is one over this, with s_i
+# the sum of the sizes of the terms of P_ii. Rounding errors of these terms of e, relative to
+# their sizes, are at most about e times that in L_jj.
 _LEAST = 1e-10
 # A triangular matrix of at most this size is inverted whole.
 _WHOLE = 16
@@ -61,12 +62,13 @@ class _PrecisionSum:
                 upper = each.factor.transpose(0, 2, 1)
                 own = each.factor @ upper
                 precision += own
-                size = size + _diagonal(own)
+                size += _diagonal(own)
                 slope += each.factor @ (upper @ self._column(each.mean - self._center.mean))
             factor = _cholesky(precision)
             inverse = _inverse(factor)
             away = inverse.transpose(0, 2, 1) @ (inverse @ slope)
-            good = (_diagonal(factor) ** 2 > _LEAST * size).all(axis=1)
+            reach = np.abs(inverse) @ np.sqrt(size)[:, :, None]
+            good = (_LEAST * reach**2 < 1).all(axis=(1, 2))
             good &= np.isfinite(away).all(axis=(1, 2))
         return _Gaussian(self._center.mean + away[:, :r, 0], factor), good
 

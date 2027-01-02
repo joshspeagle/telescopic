@@ -36,6 +36,7 @@ from telescopic.warps import (
     detect_laplace_block_warp,
     laplace,
 )
+from telescopic.warps._precision_sum import _PrecisionSum
 
 # Targets with exact answers, and warps on given nodes.
 
@@ -1477,6 +1478,52 @@ def test_precisions_are_added_along_the_axes_of_the_drivers():
     assert fit.effective > 0.9
 
 
+def test_an_axis_of_the_precisions_sum_moves_the_drivers_of_its_group_alone():
+    # The modes and factors add up along the axes of all drivers, and the precisions along those
+    # of the covariance of a group's own drivers.
+    model = Scales(6, 5, 4)
+    x = np.vstack([np.zeros(model.ndim), _searched(model)[1]])
+    surface = _laplace_draws._highest(model.target, model.drivers, x, np.ones(model.ndim))
+    every = _laplace_grid._Grids(surface).axes([0, 1, 2])
+    axes = _laplace_grid._Grids(surface, add_precisions=True).axes([0, 2])
+    cov = every @ every.T
+    assert abs(cov[0, 2]) > 0.01 * np.sqrt(cov[0, 0] * cov[2, 2])
+    np.testing.assert_allclose(axes @ axes.T, cov * np.outer([1, 0, 1], [1, 0, 1]), atol=1e-12)
+
+
+@pytest.mark.parametrize(("most", "precisions"), [(2, False), (3, True)])
+def test_the_closer_sum_is_the_one_that_leaves_less_between_the_groups(
+    monkeypatch, most, precisions
+):
+    # The precisions' sum is exact but for two pairs that share an axis. Each counts as 1, and
+    # both are on one grid only where three axes may share it.
+    of_precisions, of_factors = np.zeros((4, 4)), 0.9 * (1 - np.eye(4))
+    of_precisions[0, 1:3] = of_precisions[1:3, 0] = 5
+    monkeypatch.setattr(
+        _laplace_grid,
+        "_interactions",
+        lambda grids: of_precisions if grids.add_precisions else of_factors,
+    )
+    monkeypatch.setattr(_laplace_grid, "_axes", lambda surface: np.eye(4))
+    surface = SimpleNamespace(theta=np.zeros(4))
+    assert _laplace_grid._closer(surface, 1e-2, most).add_precisions == precisions
+
+
+@pytest.mark.parametrize(("size", "good"), [(1e-2, True), (1e-3, False)])
+def test_a_sum_of_precisions_that_rounding_can_spoil_is_refused(size, good):
+    # L^-1 holds 0.88 / size^2, though no L_jj^2 is below 5e-7 of the terms of P_jj.
+    factor = np.array([[1, 0, 0], [1.1, size, 0], [0.5, 0.8, size]])
+    rows, cols = np.tril_indices(3)
+    entries = (factor / np.diag(factor))[rows, cols]
+    entries[rows == cols] = np.log(np.diag(factor))
+    columns = np.concatenate([np.zeros(4), entries])
+    gaussian, found = _PrecisionSum(columns, rows, cols, 3).sum([columns[None]])
+    assert found.tolist() == [good]
+    # Rounding takes 2.6e-5 of the last entry where the sum is refused.
+    if good:
+        np.testing.assert_allclose(gaussian.factor[0, :3, :3], factor, rtol=1e-6, atol=1e-15)
+
+
 @pytest.mark.parametrize("rows", [0, 1])
 def test_a_warp_that_adds_precisions_takes_an_empty_batch(rows):
     warp = WARPS["3 drivers, precisions add up"]()
@@ -2469,6 +2516,18 @@ def test_a_warp_is_used_alone_where_the_steps_beside_it_cannot_be_tuned(monkeypa
     assert report.rhat.max() < 1.1  # refitted all the same
     [note] = choice.notes
     assert "steps without it could not be tuned (ValueError: no step size)" in note
+
+
+def test_a_refused_warp_is_not_used_alone(monkeypatch):
+    # As above, with a fit whose effective share a check has set to 0.
+    def refuse(**options):
+        raise ValueError("no step size")
+
+    monkeypatch.setattr(_strategies, "HMC", refuse)
+    choice = _choice(_student_t(None, 3))
+    points = np.random.default_rng(0).standard_normal((32, 3))
+    fit = _Fit(0.0, 0.5, 0.0)
+    assert choice._through(_identity_warp(3), fit, points, np.random.default_rng(1)) is None
 
 
 def test_the_steps_beside_a_warp_free_a_chain_where_it_fits_badly():

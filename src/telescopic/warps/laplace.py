@@ -126,15 +126,15 @@ class LaplaceBlockWarp(_FusedWarp):
         q(t) = \prod_g q_g(t_g),
 
     for :math:`f` each of :math:`m`, :math:`\log L_{ii}` and :math:`L_{ij} / L_{jj}`. This is
-    exact where the target is a product over the groups. With ``add_precisions``,
-    :math:`f` is :math:`P = L L^\top` and :math:`P m` instead. This is exact at the
-    nodes where the block's density is a product of Gaussian factors, each with a precision and
-    a precision times a mean that depend on one :math:`t_g` at most. So it is where groups of
-    effects, with a scale each, share their mean or their data, as long as ``axes`` does not
-    mix the drivers of two groups: one that moves with another's axis, however little, changes
-    the whole precision of its effects. The first sum holds such effects in the wrong place where one
-    scale is small: it adds the moves that the other scales give to them at its center. The map
-    stays a bijection with the Jacobian above in every case.
+    exact where the target is a product over the groups. Where groups of effects, with a scale
+    each, share their mean or their data, it puts the effects of a small scale in the wrong
+    place, since it adds the moves that the other scales give to them at its center. With
+    ``add_precisions``, :math:`f` is :math:`P = L L^\top` and :math:`P m` for the block instead.
+    This is exact at the nodes for such effects, and wherever the block's density is a product
+    of Gaussian factors whose precision, and precision times mean, each depend on one
+    :math:`t_g` at most. No column of ``axes`` may then move the drivers of two groups: one that
+    moves a driver of a second group, however little, changes the whole precision of that
+    driver's effects. The map stays a bijection with the Jacobian above in every case.
 
     Parameters
     ----------
