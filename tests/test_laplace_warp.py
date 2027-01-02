@@ -11,6 +11,7 @@ from threadpoolctl import threadpool_limits
 
 from references import GERMINATED, SOWN, assert_z_scores, gaussian_log_prob
 from telescopic import CoupledSampler, Target, _strategies, auto, examples, sample, testsuite
+from telescopic._linalg import symmetric_eigen
 from telescopic._random import root_seed, tuning_draws
 from telescopic._warmup import _climbs, warm_up
 from telescopic.auto import Auto
@@ -208,7 +209,7 @@ def _random_warp(k, r, *, sparse=False, drivers=None, block=None):
     )
 
 
-def _random_groups(groups, r, *, drivers=None):
+def _random_groups(groups, r, *, drivers=None, add_precisions=False, vary=1.0):
     # As _random_warp, each group of the directions with a grid of its own. The groups agree
     # at the node 0.
     k = sum(len(each) for each in groups)
@@ -218,7 +219,7 @@ def _random_groups(groups, r, *, drivers=None):
     modes, factors, log_marginals = [], [], []
     for each in groups:
         t = _grid([nodes[i] for i in each])
-        shape, size = (5,) * len(each), np.tanh(np.abs(t)).sum(axis=1)
+        shape, size = (5,) * len(each), vary * np.tanh(np.abs(t)).sum(axis=1)
         turn = size[:, None, None] * 0.1 * rng.standard_normal((len(t), r, r))
         scale = np.exp(size[:, None] * 0.15 * rng.standard_normal((len(t), r)))
         modes.append((mode + size[:, None] * rng.standard_normal((len(t), r))).reshape(*shape, r))
@@ -234,11 +235,13 @@ def _random_groups(groups, r, *, drivers=None):
         factors,
         log_marginals,
         groups=groups,
+        add_precisions=add_precisions,
     )
 
 
 # One to four drivers on one grid, first or not, with dense and sparse factors, and the block in
-# a permuted order in two; and more of them, in groups with a grid each.
+# a permuted order in two; and more of them, in groups with a grid each, whose modes and factors
+# add up or whose precisions do. The precisions' sum is not positive definite at every point.
 WARPS = {
     "1 driver, dense": lambda: _random_warp(1, 3, drivers=[2]),
     "1 driver, sparse, permuted": lambda: _random_warp(
@@ -254,6 +257,12 @@ WARPS = {
     "7 drivers in groups": lambda: _random_groups([[3, 0], [1], [6, 2, 4], [5]], 3),
     "9 drivers, a grid each": lambda: _random_groups([[i] for i in range(9)], 3),
     "8 drivers, two grids": lambda: _random_groups([[3, 0, 5, 7], [6, 2, 4, 1]], 2),
+    "3 drivers, precisions add up": lambda: _random_groups(
+        [[0], [1], [2]], 4, drivers=[3, 0, 6], add_precisions=True
+    ),
+    "5 drivers in groups, precisions add up": lambda: _random_groups(
+        [[3, 0], [1], [2, 4]], 19, add_precisions=True, vary=0.5
+    ),
 }
 every_warp = pytest.mark.parametrize("make", WARPS.values(), ids=WARPS)
 
@@ -361,6 +370,81 @@ def test_a_pickled_warp_is_the_same_map():
     np.testing.assert_array_equal(copy.u_to_x(u), warp.u_to_x(u))
     assert repr(copy) == repr(warp)
     assert repr(warp) == "LaplaceBlockWarp(drivers=[0, 1, 2], ndim=6, nodes=5 x 5 + 5)"
+    warp = _random_groups([[2, 0], [1]], 3, add_precisions=True)
+    copy = pickle.loads(pickle.dumps(warp))
+    assert copy.add_precisions
+    np.testing.assert_array_equal(copy.u_to_x(u), warp.u_to_x(u))
+
+
+def _shared_mean(s):
+    # The block's Gaussian given the log scales s: a mean mu ~ N(0, 10), effects
+    # b_j ~ N(mu, e^(2 s_0)) and c_j ~ N(mu, e^(2 s_1)), and a measurement of each effect. Its
+    # mode, its factor and the log of the marginal of s ~ N(0, I).
+    r = 8
+    y = 3 * np.random.default_rng(5).standard_normal(r - 1)
+    precision, slope = np.diag(np.r_[0.1, np.full(r - 1, 2.0)]), np.r_[0.0, 2 * y]
+    for j in range(1, r):
+        pull = np.zeros(r)
+        pull[[0, j]] = -1, 1
+        precision += np.exp(-2 * s[int(j > 4)]) * np.outer(pull, pull)
+    mode = np.linalg.solve(precision, slope)
+    factor = np.linalg.cholesky(precision)
+    height = 0.5 * slope @ mode - np.log(np.diag(factor)).sum() - s @ [4, 3] - 0.5 * s @ s
+    return mode, factor, height
+
+
+@pytest.mark.parametrize("add_precisions", [True, False])
+def test_precisions_add_up_where_the_effects_of_two_scales_share_a_mean(add_precisions):
+    # From a grid for each scale, the block is exact where both are at nodes, off the axes of
+    # the grids too. The sum of the changes in the modes and factors is not: where s_0 is -4,
+    # the effects are held to within 0.02 of the mean, and it puts them many times that off.
+    t = np.linspace(-4, 4, 9)
+    along = [
+        [_shared_mean(np.array(at)) for at in side]
+        for side in ([(v, 0) for v in t], [(0, v) for v in t])
+    ]
+    values = [[np.array(each) for each in zip(*side, strict=True)] for side in along]
+    warp = LaplaceBlockWarp(
+        [0, 1],
+        np.zeros(2),
+        np.eye(2),
+        [t, t],
+        *([each[i] for each in values] for i in range(3)),
+        groups=[[0], [1]],
+        add_precisions=add_precisions,
+    )
+    s = _grid([t, t])
+    exact = [_shared_mean(each) for each in s]
+    fields = warp._at(s)
+    off = np.array(
+        [
+            np.abs(factor.T @ (mode - m)).max()
+            for (mode, factor, _), m in zip(exact, fields.mode, strict=True)
+        ]
+    )
+    log_det = np.array([np.log(np.diag(factor)).sum() for _, factor, _ in exact])
+    if add_precisions:
+        assert off.max() < 1e-6
+        np.testing.assert_allclose(fields.log_det, log_det, atol=1e-9)
+    else:
+        assert off.max() > 20
+
+
+def test_precisions_that_do_not_add_up_to_one_leave_the_sum_of_the_factors():
+    # Each driver halves the standard deviation of one effect; with both at 0.1 of the center's
+    # precision, P_0 + P_1 - P_c = (0.1 + 0.1 - 1) P_c.
+    t = np.linspace(-2, 2, 5)
+    factors = np.exp(0.5 * np.log(10) * t / 2)[:, None, None]
+    given = [0, 1], np.zeros(2), np.eye(2), [t, t], [np.zeros((5, 1))] * 2, [factors] * 2
+    both, plain = (
+        LaplaceBlockWarp(*given, [-(t**2) / 2] * 2, groups=[[0], [1]], add_precisions=each)
+        for each in (True, False)
+    )
+    s = np.array([[-2.0, -2.0], [2.0, 2.0], [-2.0, 2.0]])
+    fields = both._at(s)
+    np.testing.assert_array_equal(fields.summed, [False, True, True])
+    np.testing.assert_allclose(np.exp(2 * fields.log_det), [0.01, 19, 9.1], rtol=1e-12)
+    np.testing.assert_allclose(np.exp(2 * plain._at(s).log_det), [0.01, 100, 1], rtol=1e-12)
 
 
 def test_groups_give_the_product_of_the_warps_of_independent_parts():
@@ -993,14 +1077,13 @@ def _searched(model):
     return _settled(states), states[-1], rng
 
 
-@pytest.mark.parametrize(
-    ("sizes", "accepted"), [((8,), 0.95), ((12, 10), 0.95), ((6, 5, 5), 0.95)]
-)
+@pytest.mark.parametrize(("sizes", "accepted"), [((8,), 0.95), ((12, 10), 0.95), ((6, 5, 5), 0.9)])
 def test_the_search_after_a_warm_up_finds_how_many_drivers_there_are(sizes, accepted):
-    # The groups share the mean, so their scales interact: three go on one grid.
+    # The groups share the mean. Their precisions add up, so each scale has a grid of its own.
     model = Scales(*sizes)
     warp, _, fit = _laplace_block_from_draws(model.target, *_searched(model))
     np.testing.assert_array_equal(warp.drivers, model.drivers)
+    assert warp.add_precisions == (len(sizes) > 1)
     assert fit.acceptance >= accepted
 
 
@@ -1377,6 +1460,27 @@ def test_two_drivers_that_interact_share_a_grid(turn):
     assert [each.tolist() for each in warp.groups] == (
         [[0, 1], [2], [3]] if turn else [[0], [1], [2], [3]]
     )
+    assert fit.effective > 0.9
+
+
+def test_modes_and_factors_add_up_where_two_scales_act_on_the_same_effects():
+    # Ten effects b_j ~ N(0, e^(2 s_0 + 2 a_j s_1)), a_j = 1 for half and -1 for the rest: log L
+    # is linear in the scales, and the precision is no sum.
+    sign = np.repeat([1, -1], 5)
+
+    def both(x):
+        size = x[:, :1] + sign * x[:, 1:2]
+        z = x[:, 2:] * np.exp(-size)
+        pull = np.column_stack([(z**2 - 1).sum(1), (sign * (z**2 - 1)).sum(1)])
+        log_p = -0.5 * (x[:, :2] ** 2).sum(1) - size.sum(1) - 0.5 * (z**2).sum(1)
+        return log_p, np.hstack([pull - x[:, :2], -z * np.exp(-size)])
+
+    target = Target(lambda x: both(x)[0], log_prob_and_grad=both, vectorize=True)
+    x = np.random.default_rng(0).standard_normal((256, 12))
+    x[:, 2:] *= np.exp(x[:, :1] + sign * x[:, 1:2])
+    warp, _, fit = _laplace_block_from_draws(target, x, x[:16], np.random.default_rng(1))
+    np.testing.assert_array_equal(warp.drivers, [0, 1])
+    assert not warp.add_precisions
     assert fit.effective > 0.9
 
 
@@ -2430,3 +2534,23 @@ def test_automatic_estimates_on_a_model_of_two_scales_are_unbiased():
         return np.array(z)
 
     assert_z_scores(z_scores, 200, 32)
+
+
+def test_eigenvalues_are_found_where_the_library_does_not_converge(monkeypatch):
+    # NumPy's divide and conquer failed on an 88 x 88 Hessian of the model election88, and the
+    # run then went without a warp.
+    a = np.random.default_rng(1).standard_normal((3, 2, 6, 6))
+    a = a + a.swapaxes(-1, -2)
+    expected = np.linalg.eigvalsh(a)
+
+    def fails(matrices):
+        raise np.linalg.LinAlgError("Eigenvalues did not converge")
+
+    monkeypatch.setattr(np.linalg, "eigh", fails)
+    values, vectors = symmetric_eigen(a)
+    np.testing.assert_allclose(values, expected, rtol=1e-10)
+    np.testing.assert_allclose((vectors * values[..., None, :]) @ vectors.swapaxes(-1, -2), a)
+    assert symmetric_eigen(a[0, 0])[1].shape == (6, 6)
+    a[0, 0, 0, 0] = np.nan
+    with pytest.raises(np.linalg.LinAlgError):
+        symmetric_eigen(a)

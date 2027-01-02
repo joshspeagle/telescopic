@@ -7,6 +7,7 @@ from collections.abc import Callable
 
 import numpy as np
 
+from telescopic._linalg import symmetric_eigen
 from telescopic._types import FloatArray, IndexArray
 from telescopic.target import Target
 from telescopic.warps._laplace_grid import (
@@ -147,9 +148,9 @@ def _laplace_block_from_draws(
 def _joined(grids: _Grids, seed: int, largest: int) -> _Built | str:
     # The warp whose grids hold the axes that interact, in groups of at most the largest, or of
     # fewer where there is no such warp. The rate at which draws of a warp are accepted does not
-    # say whether its axes may be apart: on the pilots model of telescopic.testsuite it was 0.81
-    # with each on its own, and the runs missed 40% of the lowest 5% of a scale. The draws are
-    # the same for every grouping.
+    # say whether its axes may be apart: on the pilots model of telescopic.testsuite, with the
+    # modes and factors added up, it was 0.81 with each on its own, and the runs missed 40% of
+    # the lowest 5% of a scale. The draws are the same for every grouping.
     for most in range(largest, 0, -1):
         built = _build(grids, np.random.default_rng(seed), _groups(grids.apart, most))
         if not isinstance(built, str):
@@ -171,7 +172,7 @@ def _drivers(target: Target, draws: FloatArray, spread: FloatArray) -> list[int]
     # The covariance of the coordinates at each draw, and of the log curvatures with them. A
     # direction in which the density hardly bends, or bends up as along the ridge on which a
     # scale and its effects grow together, counts as wide as the draws are.
-    values, vectors = np.linalg.eigh(hessian)
+    values, vectors = symmetric_eigen(hessian)
     cov = (vectors / np.maximum(values, 1.0)[:, None, :]) @ vectors.transpose(0, 2, 1)
     cross = slopes @ cov
     variance = (cross * slopes).sum(axis=2)

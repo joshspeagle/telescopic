@@ -9,6 +9,7 @@ from typing import NamedTuple
 import numpy as np
 from scipy.special import logsumexp
 
+from telescopic._linalg import symmetric_eigen
 from telescopic._types import BoolArray, FloatArray, IndexArray
 from telescopic.kernels.independence import MultivariateT
 from telescopic.target import Target
@@ -178,7 +179,7 @@ class _Conditional:
             root, hessian = root[usable], hessian[usable]
             if not len(live):
                 break
-            values, vectors = np.linalg.eigh(hessian)
+            values, vectors = symmetric_eigen(hessian)
             # Away from a maximum, the size of the curvature still gives an ascent step. Where the
             # density is concave, the step is Newton's own, however small a curvature: the common
             # mean of a centered block bends 1e-6 times as much as its effects.
@@ -312,7 +313,7 @@ class _Surface:
             self.curvature[np.ix_(free, free)] = curvature / np.outer(
                 self.unit[free], self.unit[free]
             )
-            size, vectors = np.linalg.eigh(curvature)
+            size, vectors = symmetric_eigen(curvature)
             move = vectors @ ((vectors.T @ slope) / np.maximum(np.abs(size), 0.05))
             move *= min(1.0, 3.0 / max(float(np.abs(move).max()), 1e-300))
             if size[0] > 0 and slope @ move < 0.05:
