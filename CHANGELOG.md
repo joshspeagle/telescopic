@@ -164,6 +164,11 @@ All notable changes to this project are documented here. The format follows
   mostly without a warning, beside a deep funnel in 5 dimensions or more, where the search
   finds only one of them, and where the strategy is `warped_block`. `Auto(modes=...)` keeps the
   modes that you know.
+- `find_modes`, and with it the automatic mode, could take one curved mode for two or more and
+  give wrong means, at times without a warning. From a wide start, a search along a curved
+  ridge ran out of iterations beside the maximum, and the point where it stopped counted as a
+  mode. Such a search now goes on, up to 5 times. A ridge far narrower than it is long can
+  still give more than one mode.
 - The draws that check the dimension and the bounds no longer come from the stream of
   replicate 0. No result changes.
 - With a `max_iter` below `k + lag`, `late_fraction` and the `late` warning counted
