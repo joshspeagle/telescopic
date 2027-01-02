@@ -84,13 +84,13 @@ FIT_DRAWS = 256
 GOOD_FIT = 0.5
 POOR_FIT = 0.2
 LOST_MASS = 1.0
-# A warp found after the warm-up is not used where a settled chain accepts its proposals less
-# often than this: it then waits for 100 of them or more on average.
+# The fit of a warp found after the warm-up is poor where a settled chain accepts its proposals
+# less often than this: it then waits for 100 of them or more on average.
 RARELY = 0.01
 # Where this share of the pairs of the kernel without a warp meet in so many gradient evaluations
-# of each chain, a warp that leaves out a place where chains were is not used, and the search for
-# one ends early. On an item response model and an occupancy model 95% do; on a model of
-# correlated effects half do, and the rest take far longer (#294).
+# of each chain, a warp that leaves out a place where chains were or whose fit is poor is not
+# used, and the search for one ends early. On an item response model and an occupancy model 95%
+# do; on a model of correlated effects half do, and the rest take far longer (#294).
 SOON = 1000
 SOON_SHARE = 0.875
 # With more leapfrog steps to a whole trajectory, they would pay for fewer than 100 steps, so
@@ -380,11 +380,13 @@ class _Choice:
             warp, reason, fit = _laplace_block_from_draws(
                 self.target, np.concatenate(ends), seen, generator, soon
             )
+            against = ""
             if warp is not None and fit.acceptance < RARELY:
-                warp, reason = None, f"its fit is poor: {reason}"
+                against = "its fit is poor"
             elif warp is not None and self._misses(warp, fit, states[late:], log_probs[late:]):
-                fit = fit._replace(effective=0.0)
-                reason = f"it leaves out a place where the warm-up's chains were: {reason}"
+                against = "it leaves out a place where the warm-up's chains were"
+            if against:
+                fit, reason = fit._replace(effective=0.0), f"{against}: {reason}"
                 if soon():
                     warp, reason = None, f"pairs meet soon without it, and {reason}"
             plan = None if warp is None else self._through(warp, fit, points, generator)

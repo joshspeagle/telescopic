@@ -789,18 +789,19 @@ with 1 to 32 leapfrog steps each. It costs about 84,000 gradient evaluations. Wh
 the chains still climb in log-density at the end, as where the scales of a target differ
 much, the number of iterations is doubled, up to 2,560 and 680,000 evaluations. Auto then
 looks for a Laplace block again, now from the states of the warm-up and with as many
-drivers as make its warp fit better. It uses the block's warp (`warped_laplace`) when a settled
-chain accepts at least 0.01 of 1,024 independent draws of its fit. A warp can fit a narrow peak
-exactly and leave out the rest of the mass around it, which its own draws cannot show but the
-chains of the warm-up can. Where at least half of those draws are effective and more than 1 in 16
-of the late states lie in such a place, Auto uses the warp only if fewer than 7 in 8 of 16 pairs
-of the kernel of `pilot` meet within 1,000 gradient evaluations of each chain (of 0.85 MALA and
-0.15 `Independence`, where the trajectories of that kernel would be longer than 20 leapfrog
-steps). Where the fit of a Laplace block's warp is not close, in this search or the first,
-adaptive Metropolis chains in $u$ also fit the mean and variance of each coordinate, and the
-kernel takes them if its proposals are then accepted sooner, unless the chains were caught in a
-place of little mass. A tenth of the steps are then Hamiltonian ones without the warp, which move
-a chain where the warp fits
+drivers as make its warp fit better. It uses the block's warp (`warped_laplace`) unless the warp
+is a poor one and pairs of `pilot` meet soon. A warp is poor where a settled chain accepts less
+than 0.01 of 1,024 independent draws of its fit. It is also poor where it fits a narrow peak
+exactly and leaves out the rest of the mass around it, which its own draws cannot show but the
+chains of the warm-up can: at least half of its draws are effective, and more than 1 in 16 of the
+late states of the chains lie in such a place. Pairs meet soon where 7 in 8 of 16 pairs of the
+kernel of `pilot` do within 1,000 gradient evaluations of each chain (of 0.85 MALA and 0.15
+`Independence`, where the trajectories of that kernel would be longer than 20 leapfrog steps).
+Where the fit of a Laplace block's warp is not close, in this search or the first, adaptive
+Metropolis chains in $u$ also fit the mean and variance of each coordinate, and the kernel takes
+them if its proposals are then accepted sooner, unless the chains were caught in a place of
+little mass. A tenth of the steps are then Hamiltonian ones without the warp, which move a chain
+where the warp fits
 badly and its own steps are hardly ever accepted. Without such a warp it
 uses `pilot`, whose pairs can meet late, and the notes say why there is none. For `pilot`, 32
 more Hamiltonian chains run from the last states for 200 iterations, up to four times while

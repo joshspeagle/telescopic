@@ -2091,11 +2091,12 @@ def test_a_mode_search_that_found_none_is_a_note(monkeypatch):
     [
         (0.01, False, "warped_laplace", "found LaplaceBlockWarp"),
         (0.01, True, "warped_laplace", "found LaplaceBlockWarp"),
+        (0.009, False, "warped_laplace", "found LaplaceBlockWarp"),
         (
             0.009,
-            False,
+            True,
             "pilot",
-            "no Laplace block warp: after a warm-up, its fit is poor: a block",
+            "no Laplace block warp: after a warm-up, pairs meet soon without it, and its fit is poor",
         ),
         (None, False, "pilot", "no Laplace block warp: after a warm-up, nothing here"),
         (
@@ -2105,7 +2106,14 @@ def test_a_mode_search_that_found_none_is_a_note(monkeypatch):
             "no Laplace block warp: after a warm-up, the search raised OverflowError: math range",
         ),
     ],
-    ids=["accepted", "though pairs meet without it", "rarely accepted", "none", "raises"],
+    ids=[
+        "accepted",
+        "though pairs meet without it",
+        "rarely accepted",
+        "and pairs meet without it",
+        "none",
+        "raises",
+    ],
 )
 def test_auto_uses_the_pilots_kernel_where_a_warm_up_leads_to_no_block(
     monkeypatch, outcome, soon, strategy, note
