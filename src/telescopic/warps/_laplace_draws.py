@@ -11,13 +11,14 @@ from telescopic._linalg import symmetric_eigen
 from telescopic._types import FloatArray, IndexArray
 from telescopic.target import Target
 from telescopic.warps._laplace_grid import (
+    _INTERACT,
     _MOST,
     _RISES,
     _build,
     _Built,
-    _closer,
     _Grids,
     _groups,
+    _left,
 )
 from telescopic.warps._laplace_marginal import (
     _NO_FIT,
@@ -40,6 +41,10 @@ _LARGE = 4.0
 # Draws of two warps that are accepted at rates closer than this factor count as equal where the
 # number of drivers is chosen.
 _NEAR = 1.05
+# Of the two ways to add up grids, the one that leaves so many times the interaction of the other
+# between its groups is not tried. Of 194 random models it decided 1 in 4, and 2 of those wrongly,
+# where the other way was accepted more than _NEAR times as often.
+_CLEARLY = 4.0
 # The most axes that the search puts on one grid. A grid of four took 830,000 gradients on the
 # motorcycle model of telescopic.testsuite and did not raise the rate of two grids of two.
 _MOST_JOINED = 3
@@ -71,7 +76,8 @@ def _laplace_block_from_draws(
     # The warp of as many drivers as it takes, or None, with the reason and its fit. The draws
     # are near the bulk of the target, as after a warm-up; the checks look for mass that the warp
     # misses from the points seen. soon says whether pairs meet soon without a warp: where 1, 2
-    # and 4 drivers give none, the search then ends. Its gradients are not counted in the reason.
+    # and 4 of more than 8 drivers give none, the search then ends. Its gradients are not counted
+    # in the reason.
     spread = draws.std(axis=0)
     if not np.all(spread > 0):
         return None, "a coordinate of the draws has no spread", _NO_FIT
@@ -82,7 +88,7 @@ def _laplace_block_from_draws(
             return None, "no coordinate is seen to change the curvature of the others", _NO_FIT
         highest = draws[np.argsort(-target.log_prob(draws), kind="stable")[:_TRIED]]
         seed = int(rng.integers(2**63))
-        grids: dict[int, _Grids] = {}
+        grids: dict[int, list[_Grids]] = {}
         rate: dict[int, float] = {}
 
         def measure(k: int) -> None:
@@ -93,8 +99,8 @@ def _laplace_block_from_draws(
             surface = _highest(target, some, highest, spread)
             rate[k] = -math.inf
             if surface is not None:
-                grids[k] = _closer(surface, _ALLOWED, _MOST_JOINED)
-                built = _joined(grids[k], seed, 2)
+                grids[k] = [_Grids(surface, _ALLOWED, each) for each in (False, True)]
+                built = _closer(grids[k], seed, 2)
                 if not isinstance(built, str):
                     rate[k] = built.fit.log_overlap
 
@@ -111,7 +117,10 @@ def _laplace_block_from_draws(
         k, top = 1, -math.inf
         measure(k)
         while k < len(order) and (top == -math.inf or rate[k] > top + math.log(_NEAR)):
-            if top == rate[k] == -math.inf and k >= _FEW and pairs_meet():
+            # Where the next set holds all drivers, it decides: where each sets the scale of a
+            # group of its own, no fewer give a warp.
+            nothing = top == rate[k] == -math.inf
+            if nothing and k >= _FEW and len(order) > 2 * k and pairs_meet():
                 why = f"up to {k} drivers give no warp, and pairs meet soon without one"
                 return None, why, _NO_FIT
             top, k = rate[k], min(2 * k, len(order))
@@ -130,7 +139,7 @@ def _laplace_block_from_draws(
         why = "the drivers leave the others no mode"
         # The set chosen first, then the others by that rate.
         for k in sorted(grids, key=lambda k: (k != high, -rate[k]))[:_CHECKED]:
-            built = _joined(grids[k], seed, _MOST_JOINED)
+            built = _closer(grids[k], seed, _MOST_JOINED)
             if isinstance(built, str):
                 found = built
             else:
@@ -144,6 +153,32 @@ def _laplace_block_from_draws(
                 # The mass is far from here, and a warp of other drivers misses it too.
                 break
     return None, why, _NO_FIT
+
+
+def _closer(grids: list[_Grids], seed: int, largest: int) -> _Built | str:
+    # The warp whose modes and factors add up over groups of axes, or the one whose precisions
+    # do, by the rate at which a settled chain accepts their draws. The one that leaves less
+    # interaction between its groups comes first. The other is not tried where it leaves
+    # _CLEARLY times as much or more, where the rate of the first cannot rise by more than the
+    # factor _NEAR, or where one group holds all axes in both, which leaves nothing to add up.
+    groups = [_groups(each.apart, largest) for each in grids]
+    left = [max(_left(grids[i].apart, groups[i]), _INTERACT) for i in range(2)]
+    one, two = sorted(range(2), key=lambda i: left[i])
+    first = _joined(grids[one], seed, largest)
+    if len(grids[0].surface.theta) == 1:
+        return first
+    if not isinstance(first, str) and (
+        left[two] >= _CLEARLY * left[one]
+        or first.fit.acceptance * _NEAR >= 1
+        or len(groups[0]) == len(groups[1]) == 1
+    ):
+        return first
+    second = _joined(grids[two], seed, largest)
+    if isinstance(second, str):
+        return first
+    if isinstance(first, str) or second.fit.log_overlap > first.fit.log_overlap:
+        return second
+    return first
 
 
 def _joined(grids: _Grids, seed: int, largest: int) -> _Built | str:

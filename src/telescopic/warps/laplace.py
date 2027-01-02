@@ -132,7 +132,7 @@ class LaplaceBlockWarp(_FusedWarp):
     ``add_precisions``, :math:`f` is :math:`P = L L^\top` and :math:`P m` for the block instead.
     This is exact at the nodes for such effects, and wherever the block's density is a product
     of Gaussian factors whose precision, and precision times mean, each depend on one
-    :math:`t_g` at most. No column of ``axes`` may then move the drivers of two groups: one that
+    :math:`t_g` at most. For that, no column of ``axes`` may move the drivers of two groups: one that
     moves a driver of a second group, however little, changes the whole precision of that
     driver's effects. The map stays a bijection with the Jacobian above in every case.
 

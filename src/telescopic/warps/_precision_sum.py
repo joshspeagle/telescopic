@@ -14,7 +14,7 @@ _threadpools = importlib.import_module("threadpoolctl").ThreadpoolController()
 _CHUNK_NUMBERS = 2**18
 # The most that (sum_i |L^-1_ji| sqrt(s_i))^2 may be for a coordinate j is one over this, with s_i
 # the sum of the sizes of the terms of P_ii. Rounding errors of these terms of e, relative to
-# their sizes, are at most about e times that in L_jj.
+# their sizes, change L_jj by at most about e times that, relative to it.
 _LEAST = 1e-10
 # A triangular matrix of at most this size is inverted whole.
 _WHOLE = 16

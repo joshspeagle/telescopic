@@ -1079,14 +1079,12 @@ def _searched(model):
     return _settled(states), states[-1], rng
 
 
-@pytest.mark.parametrize(("sizes", "accepted"), [((8,), 0.95), ((12, 10), 0.95), ((6, 5, 5), 0.9)])
-def test_the_search_after_a_warm_up_finds_how_many_drivers_there_are(sizes, accepted):
-    # The groups share the mean. Their precisions add up, so each scale has a grid of its own.
+@pytest.mark.parametrize("sizes", [(8,), (12, 10), (6, 5, 5)])
+def test_the_search_after_a_warm_up_finds_how_many_drivers_there_are(sizes):
     model = Scales(*sizes)
     warp, _, fit = _laplace_block_from_draws(model.target, *_searched(model))
     np.testing.assert_array_equal(warp.drivers, model.drivers)
-    assert warp.add_precisions == (len(sizes) > 1)
-    assert fit.acceptance >= accepted
+    assert fit.acceptance >= 0.95
 
 
 @pytest.mark.parametrize(("sizes", "nodes"), [((5,) * 6, 5000), ((8,) * 8, 2500)])
@@ -1379,9 +1377,15 @@ def test_a_refused_set_of_drivers_gives_way_to_the_next_best(monkeypatch):
     assert (warp, reason, fit.effective) == (None, _laplace_missed._SECOND, 0.0)
 
 
-@pytest.mark.parametrize("soon", [False, True])
-def test_the_search_ends_where_few_drivers_give_no_warp_and_pairs_meet_soon(monkeypatch, soon):
-    target, draws = _funnels(9, 2)
+@pytest.mark.parametrize(
+    ("drivers", "soon", "tried"),
+    [(9, False, [1, 2, 4, 8, 9]), (9, True, [1, 2, 4]), (8, True, [1, 2, 4, 8])],
+)
+def test_the_search_ends_where_few_of_many_drivers_give_no_warp_and_pairs_meet_soon(
+    monkeypatch, drivers, soon, tried
+):
+    # The set that holds all drivers is tried all the same.
+    target, draws = _funnels(drivers, 2)
     sets = []
 
     def highest(target, drivers, *args):
@@ -1391,8 +1395,8 @@ def test_the_search_ends_where_few_drivers_give_no_warp_and_pairs_meet_soon(monk
     rng = np.random.default_rng(0)
     warp, reason, _ = _laplace_block_from_draws(target, draws, draws, rng, lambda: soon)
     assert warp is None
-    assert sets == ([1, 2, 4] if soon else [1, 2, 4, 8, 9])
-    assert ("pairs meet soon" in reason) == soon
+    assert sets == tried
+    assert ("pairs meet soon" in reason) == (tried[-1] < drivers)
 
 
 def test_the_search_allows_a_nan_after_it_ran_the_kernel_without_a_warp(monkeypatch):
@@ -1465,17 +1469,18 @@ def test_two_drivers_that_interact_share_a_grid(turn):
     assert fit.effective > 0.9
 
 
-def test_precisions_are_added_along_the_axes_of_the_drivers():
+def test_precisions_add_up_to_a_good_warp_where_the_scales_are_correlated():
     # Where the data hardly tell the effects of two groups from their mean, their scales are
     # correlated in the marginal. An axis that moves both leaves the sum of the precisions far
-    # off, and the sum of the modes and factors then looked like the closer one.
+    # off.
     model = Scales(6, 5)
-    draws, seen, rng = _searched(model)
-    warp, _, fit = _laplace_block_from_draws(model.target, draws, seen, rng)
-    assert warp.add_precisions
-    np.testing.assert_array_equal(warp.axes, np.diag(np.diag(warp.axes)))
-    assert len(warp.groups) == 2
-    assert fit.effective > 0.9
+    x = np.vstack([np.zeros(model.ndim), _searched(model)[1]])
+    surface = _laplace_draws._highest(model.target, model.drivers, x, np.ones(model.ndim))
+    grids = _laplace_grid._Grids(surface, 1e-2, add_precisions=True)
+    built = _laplace_draws._joined(grids, 0, 3)
+    np.testing.assert_array_equal(built.warp.axes, np.diag(np.diag(built.warp.axes)))
+    assert len(built.warp.groups) == 2
+    assert built.fit.effective > 0.9
 
 
 def test_an_axis_of_the_precisions_sum_moves_the_drivers_of_its_group_alone():
@@ -1491,22 +1496,49 @@ def test_an_axis_of_the_precisions_sum_moves_the_drivers_of_its_group_alone():
     np.testing.assert_allclose(axes @ axes.T, cov * np.outer([1, 0, 1], [1, 0, 1]), atol=1e-12)
 
 
-@pytest.mark.parametrize(("most", "precisions"), [(2, False), (3, True)])
-def test_the_closer_sum_is_the_one_that_leaves_less_between_the_groups(
-    monkeypatch, most, precisions
+@pytest.mark.parametrize(
+    ("apart", "fits", "tried", "chosen"),
+    [
+        # Alike in what they leave between the grids: the one accepted more often, or that exists.
+        ((0.04, 0.04), ((-1.0, 0.5), (-0.9, 0.55)), [0, 1], 1),
+        ((0.04, 0.04), ((-1.0, 0.5), (-1.1, 0.45)), [0, 1], 0),
+        ((0.04, 0.04), ((-1.0, 0.5), "none"), [0, 1], 0),
+        ((0.04, 0.04), ("none", (-9.0, 0.1)), [0, 1], 1),
+        ((0.04, 0.04), ("none", "neither"), [0, 1], 0),
+        # A rate that cannot rise by a factor of 1.05, one grid for all in both, and a clear case
+        # either way, unless the clear one gives no warp.
+        ((0.04, 0.04), ((-1.0, 0.96), (-0.9, 1.0)), [0], 0),
+        ((1.0, 2.0), ((-1.0, 0.5), (-0.9, 0.55)), [0], 0),
+        ((3.0, 0.01), ((-0.9, 0.55), (-1.0, 0.5)), [1], 1),
+        ((0.01, 3.0), ((-1.0, 0.5), (-0.9, 0.55)), [0], 0),
+        ((3.0, 0.01), ((-0.9, 0.55), "none"), [1, 0], 0),
+    ],
+)
+def test_the_sum_whose_draws_are_accepted_more_often_is_used(
+    monkeypatch, apart, fits, tried, chosen
 ):
-    # The precisions' sum is exact but for two pairs that share an axis. Each counts as 1, and
-    # both are on one grid only where three axes may share it.
-    of_precisions, of_factors = np.zeros((4, 4)), 0.9 * (1 - np.eye(4))
-    of_precisions[0, 1:3] = of_precisions[1:3, 0] = 5
+    def built(each):
+        # A warp by the log of its rate, and the share that is accepted.
+        if isinstance(each, str):
+            return each
+        return SimpleNamespace(fit=SimpleNamespace(log_overlap=each[0], acceptance=each[1]))
+
+    # Three axes, of which up to two share a grid, or two where one grid can hold all.
+    k = 2 if apart == (1.0, 2.0) else 3
+    warps, calls = [built(each) for each in fits], []
+    grids = [
+        SimpleNamespace(
+            apart=each * (1 - np.eye(k)), surface=SimpleNamespace(theta=np.zeros(k)), index=i
+        )
+        for i, each in enumerate(apart)
+    ]
     monkeypatch.setattr(
-        _laplace_grid,
-        "_interactions",
-        lambda grids: of_precisions if grids.add_precisions else of_factors,
+        _laplace_draws,
+        "_joined",
+        lambda grids, *args: calls.append(grids.index) or warps[grids.index],
     )
-    monkeypatch.setattr(_laplace_grid, "_axes", lambda surface: np.eye(4))
-    surface = SimpleNamespace(theta=np.zeros(4))
-    assert _laplace_grid._closer(surface, 1e-2, most).add_precisions == precisions
+    assert _laplace_draws._closer(grids, 0, 2) is warps[chosen]
+    assert calls == tried
 
 
 @pytest.mark.parametrize(("size", "good"), [(1e-2, True), (1e-3, False)])
@@ -1640,6 +1672,26 @@ def test_the_mass_of_all_maxima_off_the_grid_counts_and_that_of_one_only_once():
     warp, reason, _ = _laplace_block_from_draws(target, x[:256], x[224:], rng)
     assert warp is None
     assert reason == "the drivers' marginal has another maximum past the end of its grid"
+
+
+def test_a_factor_that_rounding_makes_singular_does_not_end_the_search():
+    # Elimination with pivots leaves a pivot of 0 in this factor, whose rows are 1e34 apart in
+    # size. An error there ended the search on a model whose scale had come to e^-131.
+    factor = np.array([[1, 0, 0], [1, 1, 0], [1e17, 1e34, 1e34]])
+    with pytest.raises(np.linalg.LinAlgError):
+        np.linalg.solve(factor, np.ones(3))
+
+    def both(x):
+        white = x[:, 1:] @ factor
+        log_p = -0.5 * (x[:, 0] ** 2 + (white**2).sum(1))
+        return log_p, -np.column_stack([x[:, 0], white @ factor.T])
+
+    target = Target(lambda x: both(x)[0], log_prob_and_grad=both, vectorize=True)
+    block = _laplace_marginal._Conditional(target, np.array([0]), 4)
+    here = block.modes(np.zeros((1, 1)), np.zeros((1, 3)), np.array([[1, 1, 1e-34]]))
+    there = block.follow(np.ones((1, 1)), here)
+    assert there.found.all()
+    np.testing.assert_allclose(there.factor, here.factor, rtol=1e-6)
 
 
 def test_the_height_of_a_place_that_a_climb_did_not_leave_counts():

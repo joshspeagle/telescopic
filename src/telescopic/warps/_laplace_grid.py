@@ -35,9 +35,6 @@ _BEYOND = 5e-4
 # own changes leaves out is more than this, in nats.
 _CORNERS = 1.5
 _INTERACT = 0.05
-# An interaction below this leaves nothing to gain. Where the block is not Gaussian, the error of
-# the modes that Newton's method finds is up to about 1e-4 of it.
-_NONE = 1e-6
 # The most numbers in the factors of a grid, 1 GB of them. The warp takes several times that
 # while it is built.
 _MOST = 2**27
@@ -243,28 +240,6 @@ class _Grids:
         return self._grids[key]
 
 
-def _closer(surface: _Surface, allowed: float, most: int) -> _Grids:
-    # The grids whose sum is the closer one: that of the precisions, or that of the modes and
-    # factors, which costs less to add up. Two axes that interact by 1 or more share a grid if
-    # they can, and count as 1, but what stays apart in groups of at most so many axes may not be
-    # worse. An interaction far below _INTERACT still tells the two apart: on a model of two
-    # crossed effects, the draws of the first were 88% effective and those of the second 41%,
-    # which was off by 1e-4 here.
-    grids = _Grids(surface, allowed)
-    if len(surface.theta) > 1 and grids.apart.max() > _NONE:
-        other = _Grids(surface, allowed, add_precisions=True)
-        closer = np.minimum(other.apart, 1).sum() < np.minimum(grids.apart, 1).sum()
-        if closer and _left(other.apart, most) <= max(_left(grids.apart, most), 3 * _INTERACT):
-            return other
-    return grids
-
-
-def _left(apart: FloatArray, most: int) -> float:
-    # The interaction that is left between the groups.
-    inside = sum(float(apart[np.ix_(group, group)].sum()) for group in _groups(apart, most))
-    return (float(apart.sum()) - inside) / 2
-
-
 def _groups(apart: FloatArray, most: int) -> list[list[int]]:
     # The axes in groups of at most so many: the pairs that interact most first.
     groups = [[i] for i in range(len(apart))]
@@ -278,6 +253,12 @@ def _groups(apart: FloatArray, most: int) -> list[list[int]]:
         if strongest <= _INTERACT:
             return sorted(groups)
         groups = [each for each in groups if each not in (a, b)] + [sorted(a + b)]
+
+
+def _left(apart: FloatArray, groups: list[list[int]]) -> float:
+    # The interaction of the axes in different groups, over their pairs.
+    inside = sum(float(apart[np.ix_(group, group)].sum()) for group in groups)
+    return (float(apart.sum()) - inside) / 2
 
 
 def _interactions(grids: _Grids) -> FloatArray:

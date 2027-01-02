@@ -133,7 +133,12 @@ class _Conditional:
         for _ in range(_CHORDS):
             log_prob, grad = self.target.log_prob_and_grad(self.join(theta[live], m[live]))
             factor = near.factor[live]
-            white = np.linalg.solve(factor, grad[:, self.block, None])
+            try:
+                white = np.linalg.solve(factor, grad[:, self.block, None])
+            except np.linalg.LinAlgError:
+                # With rows 1e46 apart in size, as at a scale of e^-131, rounding can leave a pivot
+                # of 0 in a factor that is not singular. Newton's steps need no such solution.
+                break
             length = np.linalg.norm(white[:, :, 0], axis=1)
             good = (log_prob > -np.inf) & (length <= 0.5 * last[live])
             live, white, length, factor = live[good], white[good], length[good], factor[good]
