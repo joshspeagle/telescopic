@@ -107,8 +107,9 @@ class Auto(Kernel):
        of warmup chains of both. So it is
        with one mode beside a neck, and with one whose Gaussian has an effective share below
        0.2 where that warp leaves out a second scale.
-    7. ``"unimodal"``: with one mode, MALA with its Laplace covariance, mixed up to 8
-       dimensions with a Student-:math:`t_4` independence proposal at the mode.
+    7. ``"unimodal"``: with one mode, MALA with its Laplace covariance (weight 0.9) and a
+       Student-:math:`t_4` independence proposal at the mode (0.1), which frees a chain that
+       MALA would leave stuck where a tail is lighter than a Gaussian's.
     8. ``"pilot"``: with no warp, and no mode whose Gaussian is the target's shape,
        trajectories of
        :class:`~telescopic.kernels.HMC` of length about 0.5 and 1 in whitened coordinates
@@ -175,13 +176,17 @@ class Auto(Kernel):
     high as another's. In one dimension, and with
     ``detect_warps=False``, ``"pilot"`` is used without this search.
 
-    The Laplace fit of ``"unimodal"`` and ``"multimodal"`` is checked with 32
-    uncoupled chains of its kernel, run for 25 steps from the fitted start. Where some of them
-    do not move in their last 19 steps, or the step size cannot be tuned, the fit of
-    ``"unimodal"`` is not the target's shape, and the warm-up follows.
+    The Laplace fit of ``"unimodal"`` and ``"multimodal"`` is checked with 32 uncoupled
+    chains, run for 25 steps from the fitted start. They are chains of the kernel, or of its
+    MALA component alone for ``"unimodal"``. Where some of them do not move in their last 19
+    steps and the :math:`t_4` proposal has an effective share below 0.5, or the step size
+    cannot be tuned, the fit of ``"unimodal"`` is not the target's shape, and the warm-up
+    follows.
 
-    In every other case the chains that do not move are left out of the start, since pairs
-    that start where the tuned step is almost never accepted do not meet; for
+    Where the fit of ``"unimodal"`` stands, its Gaussian start does too, since the
+    :math:`t_4` proposal frees the chains that start there. In every other case the chains
+    that do not move are left out of the start, since pairs that start where the tuned step
+    is almost never accepted do not meet; for
     ``"multimodal"`` the start is then the states of the chains that moved. A note gives
     their number, and so does a :class:`~telescopic.warnings.ConvergenceWarning` where the
     density at one of them is as high as at some chain that moved: they may sit in a region
@@ -246,7 +251,8 @@ class Auto(Kernel):
     for a Laplace block adds the gradient evaluations of
     :func:`~telescopic.warps.detect_laplace_block_warp` and, beside its log-density
     evaluations, up to 768: 256 for the Gaussian at the mode and 512 to choose the
-    independence proposal. The warm-up costs about 84,000 gradient evaluations, 16.5 for
+    independence proposal. The check of ``"unimodal"`` takes up to 256 more. The warm-up
+    costs about 84,000 gradient evaluations, 16.5 for
     each of the 320 iterations of its 16 chains, and up to 8 times that where most
     chains still climb, or seem to by chance, and the look for a Laplace block after it
     adds its own. The kernel's tuning follows: for ``"warped_block"``,
@@ -261,9 +267,9 @@ class Auto(Kernel):
     narrower than the target.
 
     The strategies but ``"warped_laplace"`` and ``"pilot"``, their constants and the fitted
-    starts are those of the planner of Biprateep Dey (pull request #220 of telescopic),
-    without its own pilot, its control variates, its step-size scan and its strategy for
-    singular necks.
+    starts are those of the planner of Biprateep Dey (pull request #220 of telescopic), but for
+    the weights of ``"unimodal"`` above 4 dimensions, without its own pilot, its control
+    variates, its step-size scan and its strategy for singular necks.
 
     Examples
     --------

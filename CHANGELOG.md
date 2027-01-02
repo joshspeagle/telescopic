@@ -119,6 +119,11 @@ All notable changes to this project are documented here. The format follows
 - The automatic mode checks its Laplace fit with short chains, and goes on to a warm-up
   where they do not move. It leaves such chains out of a fitted start, with a note or a
   warning.
+- The automatic mode's kernel at one mode, `unimodal`, takes a tenth of its steps from a
+  Student-t proposal in every dimension. It took 10% up to 4 dimensions, 5% up to 8 and none
+  above, where a tail lighter than a Gaussian's could hold a chain, and its pair, forever.
+  Chains of MALA alone now check the Gaussian at the mode in every dimension. Where they stop
+  moving, the fit is kept if the Student-t proposal fits well.
 - The automatic mode tunes differently, so a saved run that it tuned in 0.5.0 can resume
   with another kernel, with a warning, or raise. Finish such runs with 0.5.0.
 - The tuning chains run again after a start far narrower than the target, and warn if
