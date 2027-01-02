@@ -122,6 +122,11 @@ All notable changes to this project are documented here. The format follows
 - The automatic mode checks its Laplace fit with short chains, and goes on to a warm-up
   where they do not move. It leaves such chains out of a fitted start, with a note or a
   warning.
+- The automatic mode's kernel at one mode, `unimodal`, takes a tenth of its steps from a
+  Student-t proposal in every dimension. It took 10% up to 4 dimensions, 5% up to 8 and none
+  above, where a tail lighter than a Gaussian's could hold a chain, and its pair, forever.
+  Chains of MALA alone now check the Gaussian at the mode in every dimension. Where they stop
+  moving, the fit is kept if the Student-t proposal fits well.
 - The automatic mode tunes differently, so a saved run that it tuned in 0.5.0 can resume
   with another kernel, with a warning, or raise. Finish such runs with 0.5.0.
 - The tuning chains run again after a start far narrower than the target, and warn if
@@ -162,6 +167,11 @@ All notable changes to this project are documented here. The format follows
   mostly without a warning, beside a deep funnel in 5 dimensions or more, where the search
   finds only one of them, and where the strategy is `warped_block`. `Auto(modes=...)` keeps the
   modes that you know.
+- `find_modes`, and with it the automatic mode, could take one curved mode for two or more and
+  give wrong means, at times without a warning. From a wide start, a search along a curved
+  ridge ran out of iterations beside the maximum, and the point where it stopped counted as a
+  mode. Such a search now goes on, up to 5 times. A ridge far narrower than it is long can
+  still give more than one mode.
 - The draws that check the dimension and the bounds no longer come from the stream of
   replicate 0. No result changes.
 - With a `max_iter` below `k + lag`, `late_fraction` and the `late` warning counted

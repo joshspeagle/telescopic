@@ -76,8 +76,12 @@ CHECKED_STEPS = 100
 DRAW_BLOCK = 256
 # find_modes: two optima of one mode lie within SEPARATION local standard deviations of
 # each other, and an optimum within MAX_DECREMENT of its maximum is a mode (DECISIONS #295).
+# Both distances are those of a quadratic. So a search that stops between CONVERGED and
+# MAX_DECREMENT from its maximum goes on, up to MAX_SEARCHES in all.
 SEPARATION = 2.0
 MAX_DECREMENT = 0.5
+CONVERGED = 0.01
+MAX_SEARCHES = 6
 # A search that comes this close to a mode already kept, in its local standard deviations,
 # stops there.
 REACHED = 0.1
@@ -723,7 +727,9 @@ def find_modes(
     :math:`m` it computes the Laplace covariance :math:`\Sigma`
     (:func:`laplace_covariance`) and keeps :math:`m` as a mode when its Newton decrement
     :math:`\sqrt{g^\top\Sigma g}`, with :math:`g = \nabla\log\pi(m)`, is at most 0.5:
-    a local quadratic puts the maximum within half a standard deviation. Two modes are
+    a local quadratic puts the maximum within half a standard deviation. On a curved
+    ridge the maximum can lie further off, so a search that stops with a decrement between
+    0.01 and 0.5 goes on for ``max_iter`` iterations more, up to 5 times. Two modes are
     the same when each lies within 2 standard deviations of the other under both
     covariances, since two Gaussian bumps closer than that have one maximum; the one of
     higher density is kept. The modes are ranked by their Laplace masses
@@ -759,7 +765,8 @@ def find_modes(
     max_modes : int
         Maximum number of modes to return, at least 1.
     max_iter : int, optional
-        Maximum L-BFGS-B iterations per start, at least 1. Defaults to
+        Maximum L-BFGS-B iterations of one search, at least 1. A start can take up to 6
+        searches, as above. Defaults to
         ``max(100, 2 * d)``: L-BFGS-B, like conjugate gradients, can need about
         :math:`d` iterations to converge on a quadratic.
 
@@ -787,12 +794,12 @@ def find_modes(
 
     Notes
     -----
-    Each start costs at most ``max_iter`` L-BFGS-B iterations, of one gradient evaluation
-    or a few each, and each optimum :math:`2d` gradient evaluations more. A search that
-    comes within 0.1 standard deviations of a mode already kept, without a higher density,
-    stops there. Optima closer
-    than 2 standard deviations are one mode, so a mixture whose components are closer
-    than that gives one mode where it may have two maxima.
+    Each search costs at most ``max_iter`` L-BFGS-B iterations, of one gradient evaluation
+    or a few each, and its end point :math:`2d` gradient evaluations more. A search that comes
+    within 0.1 standard deviations of a mode already kept, without a higher density, stops
+    there. Optima closer than 2 standard deviations are one mode, so a mixture whose
+    components are closer than that gives one mode where it may have two maxima. One mode on a
+    curved ridge far narrower than it is long can still be taken for several.
 
     Examples
     --------
@@ -921,12 +928,10 @@ def _climb_from(target: Target, starts: FloatArray, max_iter: int | None = None)
         if reached(xk):
             raise StopIteration
 
-    for i in np.argsort(-start_log_probs, kind="stable"):
-        if not np.isfinite(start_log_probs[i]):
-            continue
-        # With both tolerances 0, L-BFGS-B stops at max_iter or where it can make no
-        # progress, whatever the units of x or the size of log pi; the decrement decides.
-        best[:] = [starts[i], -np.inf, None]
+    def search() -> None:
+        # From the best point. With both tolerances 0, L-BFGS-B stops at max_iter or where it
+        # can make no progress, whatever the units of x or the size of log pi; the decrement
+        # decides.
         # One BLAS thread: L-BFGS-B's products of d-vectors cost far more in threads
         # than in arithmetic, 40 times the time of the search in 10 dimensions on 4.
         with warnings.catch_warnings(), threadpool_limits(1):
@@ -941,25 +946,41 @@ def _climb_from(target: Target, starts: FloatArray, max_iter: int | None = None)
             )
             minimize(
                 negative,
-                starts[i],
+                best[0],
                 jac=True,
                 method="L-BFGS-B",
                 callback=stop,
                 options={"maxiter": max_iter, "gtol": 0.0, "ftol": 0.0},
             )
-        x, log_prob, gradient = best
-        if reached(x):
+
+    def fit() -> tuple[FloatArray, float]:
+        # The negative Hessian at the best point, and the Newton decrement there: a local
+        # quadratic's distance to its maximum.
+        x, _, gradient = best
+        precision = _negative_hessian(target, x)
+        return precision, _distance(np.linalg.solve(precision, gradient), precision)
+
+    for i in np.argsort(-start_log_probs, kind="stable"):
+        if not np.isfinite(start_log_probs[i]):
             continue
-        if gradient is None:
-            rejected.append(x)
+        best[:] = [starts[i], -np.inf, None]
+        decrement = np.inf
+        # Along a curved ridge a search can stop short, and the maximum then lies further off than
+        # the quadratic says. It goes on, so that one mode is not taken for two (#294).
+        for _ in range(MAX_SEARCHES):
+            search()
+            if best[2] is None or reached(best[0]):
+                break
+            try:
+                precision, decrement = fit()
+            except ValueError:
+                decrement = np.inf
+            if not CONVERGED < decrement <= MAX_DECREMENT:
+                break
+        if best[2] is not None and reached(best[0]):
             continue
-        try:
-            precision = _negative_hessian(target, x)
-        except ValueError:
-            rejected.append(x)
-            continue
-        # The Newton decrement: a local quadratic's distance to its maximum.
-        if _distance(np.linalg.solve(precision, gradient), precision) > MAX_DECREMENT:
+        x, log_prob, _ = best
+        if decrement > MAX_DECREMENT:
             rejected.append(x)
             continue
         same = next(

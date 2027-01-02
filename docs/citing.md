@@ -27,6 +27,8 @@ If you use telescopic, please cite the software, whose citation is in the reposi
 
 The list below collects the works cited in this documentation and in the docstrings of the API reference:
 
+- Andrieu, C., Lee, A. & Vihola, M. (2018). Uniform ergodicity of the iterated conditional
+  SMC and geometric ergodicity of particle Gibbs samplers. Bernoulli 24(2), 842–872.
 - Andrieu, C. & Thoms, J. (2008). A tutorial on adaptive MCMC. Stat. Comput. 18(4),
   343–373.
 - Ardia, D., Hoogerheide, L. F. & van Dijk, H. K. (2009). Adaptive mixture of Student-t

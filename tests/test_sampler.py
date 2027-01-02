@@ -717,7 +717,6 @@ def test_a_fitted_start_outside_the_support_is_not_blamed_on_the_initial_distrib
     [
         (None, RandomWalk(), GENERIC),
         ("random_walk", RandomWalk(), GENERIC),
-        ("unimodal", MALA(), "give lower and upper"),
         # A loaded result holds the kernel's description, and a run with lower and upper
         # already holds the bounds' Pullback.
         ("unimodal", "Mixture([MALA()])", "give lower and upper"),

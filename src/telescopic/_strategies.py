@@ -55,7 +55,7 @@ from telescopic.warps import (
 )
 
 # The constants of the multimodal, unimodal and warped strategies are those of the planner of
-# pull request #220 by biprateep, except where pull request #247 records a change.
+# pull request #220 by biprateep, except where #247 or #294 records a change.
 # Multimodal: MALA and an independence proposal over the modes, its components
 # Student-t_5 at 1.25 times each Laplace covariance with a uniform weight floor of 0.1;
 # the start is a Gaussian mixture over the modes at 1.25 times their covariances.
@@ -64,9 +64,10 @@ MODE_SCALE = 1.25
 WEIGHT_FLOOR = 0.1
 # The shares of the steps of that kernel and of one through a funnel's warp beside it.
 BESIDE_MODES = (0.5, 0.5)
-# Unimodal: MALA with the Laplace covariance, mixed with a Student-t_4 independence
-# proposal at 1.4 times it up to 8 dimensions; the start is a Gaussian at 1.3 times it.
-UNIMODAL_INDEPENDENCE = ((4, 0.10), (8, 0.05))
+# Unimodal: MALA with the Laplace covariance and a Student-t_4 independence proposal at 1.4
+# times it; the start is a Gaussian at 1.3 times it. In a tail lighter than a Gaussian's, MALA
+# alone can hold a chain forever, which the proposal frees in any dimension.
+UNIMODAL_WEIGHTS = (0.9, 0.1)
 UNIMODAL_PROPOSAL_SCALE = 1.4
 UNIMODAL_START_SCALE = 1.3
 # Warped: MALA and an independence proposal through the warp, the start being the last
@@ -172,23 +173,19 @@ class _Choice:
         # from the draws of the start that the pilot chains would have started from (#235, #257:
         # the same variance and meeting times at a lower cost).
         target, d = self.target, modes.shape[1]
-        others: list[Kernel] = []
-        weights: Any = None
         alone = len(modes) == 1 and funnel is None
-        if len(modes) > 1 or funnel is not None:
+        t4 = MultivariateT(modes[0], UNIMODAL_PROPOSAL_SCALE * covs[0], df=4)
+        start: Distribution
+        if alone:
+            start, strategy = Normal(modes[0], UNIMODAL_START_SCALE * covs[0]), "unimodal"
+            independence, weights = Independence(t4), UNIMODAL_WEIGHTS
+        else:
             proposal = MixtureStudentT.from_modes(
                 target, modes, covs=covs, scale=MODE_SCALE, weight_floor=WEIGHT_FLOOR
             )
-            start: Distribution = MixtureStudentT(
-                modes, MODE_SCALE * covs, weights=proposal.weights, df=None
-            )
-            others, weights, strategy = [Independence(proposal)], MULTIMODAL_WEIGHTS, "multimodal"
-        else:
-            start, strategy = Normal(modes[0], UNIMODAL_START_SCALE * covs[0]), "unimodal"
-            weight = next((w for most, w in UNIMODAL_INDEPENDENCE if d <= most), None)
-            if weight is not None:
-                t4 = MultivariateT(modes[0], UNIMODAL_PROPOSAL_SCALE * covs[0], df=4)
-                others, weights = [Independence(t4)], [1 - weight, weight]
+            start = MixtureStudentT(modes, MODE_SCALE * covs, weights=proposal.weights, df=None)
+            independence, weights = Independence(proposal), MULTIMODAL_WEIGHTS
+            strategy = "multimodal"
         starts = _chain_starts(start, self.root, 1)[:, 0]
         # A draw of density 0, as where a bounded support cuts the Laplace start, may never
         # move and would drive the step size to 0: it starts at the mode instead, and so does
@@ -200,13 +197,15 @@ class _Choice:
         kernel: Kernel | None = None
         try:
             mala = MALA(cov=covs[0])._with_tuned_step_size(target, starts, self.root, strict=alone)
-            kernel = Mixture([mala, *others], weights) if others else mala
+            # At one mode, chains of MALA alone check the fit below. The independence component
+            # can move a chain in time for the check even where it is accepted too seldom to serve.
+            kernel = mala if alone else Mixture([mala, independence], weights)
         except _StepSizeError:
             if len(modes) > 1 and funnel is None:
                 raise
             if funnel is not None:  # the proposal over the modes still reaches them
                 self.notes.append("no step size fits at the modes, which a proposal alone visits")
-                kernel = others[0]
+                kernel = independence
         misfit = kernel is None
         if kernel is not None:
             if funnel is not None:
@@ -214,16 +213,22 @@ class _Choice:
                 x[1::2] = [draw(funnel[2], generator, d) for _ in x[1::2]]
             states, stuck = self.warmup(kernel, x)
             misfit = bool(stuck.any())
+            if misfit and alone:
+                # The independence component frees these chains, soon where its proposal fits well.
+                fit = _measure(target, t4, _draws(t4, FIT_DRAWS, generator))
+                misfit = fit.effective < GOOD_FIT
         if kernel is None or (misfit and alone):
-            # The Laplace fit reaches places that its own steps never leave.
+            # The Laplace fit reaches places that its own steps hardly leave.
             self.notes.append("the Gaussian at the mode is not the target's shape")
             return None
         if alone and self.partial is not None:
-            # Chains that all move can still hardly visit the funnel's neck.
+            # Where the fit stands, the chains can still hardly visit the funnel's neck.
             funnel = self._companion(self.partial, points)
             if funnel is not None:
                 return self.laplace(modes, covs, points, funnel)
-        if misfit or funnel is not None:
+        if alone:
+            kernel = Mixture([kernel, independence], weights)
+        elif misfit or funnel is not None:
             start = self.start(states, stuck)
         return kernel, TuningReport(modes[0], covs[0]), start, strategy
 

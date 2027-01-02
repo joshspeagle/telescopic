@@ -48,6 +48,7 @@ The last column of each table uses these words:
 | At most $\max(100, 2d)$ iterations of a search | `tuning.find_modes` | L-BFGS-B can need about $d$ iterations on a quadratic. With 100 iterations, all 16 searches stopped short of the mode of a Gaussian in 100 dimensions with condition number $10^4$. | Argued, Experiment (#295) |
 | Two optima within 2 standard deviations are one mode | `tuning.SEPARATION` | The sum of two equal normal densities with one covariance has a single maximum when they lie closer than that. For unequal bumps, the value is a rule of thumb. | Argued |
 | An optimum with a Newton decrement of at most 0.5 is a mode | `tuning.MAX_DECREMENT` | On a quadratic, the maximum then lies within half a standard deviation. Two optima of one mode lie within 1, which is below the separation of 2. | Argued |
+| A search that stops with a decrement between 0.01 and 0.5 goes on, at most 5 times | `tuning.CONVERGED`, `tuning.MAX_SEARCHES` | On a curved ridge the maximum can lie further off than the quadratic says, and one mode then counted as two. On ridges of one mode, more searches or a smaller decrement cost more gradients. One more search, or a decrement of 0.1, left false modes on sharper ridges. | Argued, Experiment (#294) |
 | A search stops within 0.1 standard deviations of a kept mode | `tuning.REACHED` | Most evaluations of a search go into its last digits, which a mode already kept does not need. A smaller value costs more gradients. | Argued, Convention for 0.1 |
 | At most 6 modes | `auto.Auto`, `tuning.find_modes` (`max_modes`) | Each mode costs a Hessian of $2d$ gradients and one component of the proposal. A mode beyond the limit is dropped with a warning. | Convention |
 | The score of `scan_step_size`: 8 pairs, 8 steps, weights 50, 18, 25, 12 and 80, cuts at 0.08 and 0.2 | `tuning.scan_step_size` | The score is a heuristic for a function that no default calls. On a supernova model its step gave 261 times the inefficiency of dual averaging, and on two Gaussians and a logistic regression its steps were within 17%. | Experiment (#297) |
@@ -146,17 +147,19 @@ importance weights are at most $W$ makes a pair meet with probability at least $
 step, from any two states
 ([`independence_tail_le`, `mul_le_mixture`](../../proofs/README.md#the-meeting-times)). So any
 $w > 0$ gives a geometric tail where the weights are bounded. The results do not say which $w$
-costs least. The sweep does this for a few targets.
+costs least. [A bound](#what-a-change-of-the-weights-can-cost) limits what a change of $w$ can
+cost on any target, and the sweep measures the cost on a few.
 
 | Choice and value | Where | Reason, with its setting | Evidence |
 |---|---|---|---|
-| Several modes: 0.55 MALA, 0.45 independence | `MULTIMODAL_WEIGHTS` | Separated modes are joined by the independence proposals alone, and MALA moves within a mode that the proposal fits poorly. In the sweep, a weight of 0.9 lowers the cost of a mode's probability on all three targets, and raises that of the other coordinates where one mode is a $t_5$ ([details](#sensitivity-of-the-automatic-mode)). | Argued, Experiment (sweep) |
+| Several modes: 0.55 MALA, 0.45 independence | `MULTIMODAL_WEIGHTS` | Separated modes are joined by the independence proposals alone, and MALA moves within a mode that the proposal fits poorly. Tuning does not know which of the two a target needs most. With shares near one half, either part costs at most about twice what it would alone ([the bound](#what-a-change-of-the-weights-can-cost)). In whole runs on 12 targets that the sweep does not use, a weight of 0.675 took 0.7 times the evaluations for a given precision, as a geometric mean. It took twice as many on one of them, and the slowest function takes 1.4 times as many steps around [a mode that is fitted too narrowly](#light-tails-and-narrow-peaks). | Published (Andrieu, Lee & Vihola 2018), Experiment (sweep and #294) |
 | Several modes: proposal and start at 1.25 times the Laplace covariances | `MODE_SCALE` | See the row on `from_modes`. | Argued, Experiment (sweep) |
 | Several modes: uniform share 0.1 | `WEIGHT_FLOOR` | See the row on `from_modes`. The Laplace mass of a $t_5$ mode in 10 dimensions is 0.06 of its mass. | Proved for every share above 0, Experiment (sweep) |
 | Beside a funnel, half of the steps through its warp | `BESIDE_MODES` | With the modes alone, 62 of 62 runs on a funnel beside a Gaussian missed the funnel. On 9 funnels whose noise has two modes, 5 of 27 runs were within 4 standard errors with the modes alone, 27 with the warp alone and 27 with both. Equal shares favor neither part. | Experiment (spec 3.5) for both parts, Convention for the shares |
-| One mode: independence with weight 0.10 up to $d = 4$, 0.05 up to $d = 8$, none above | `UNIMODAL_INDEPENDENCE` | The component frees a chain that MALA leaves stuck in a tail that falls faster than a Gaussian's. Its proposals are accepted less often as $d$ grows. The sweep shows no cost of a weight of 0.05 at $d = 10$, and no record gives a reason for the limits 4 and 8 ([details](#sensitivity-of-the-automatic-mode)). | Argued, Experiment (sweep), Convention for the limits |
-| One mode: Student-$t_4$ at 1.4 times the Laplace covariance | `UNIMODAL_PROPOSAL_SCALE`, and `df=4` in `_Choice.laplace` | The reasons are those of the row on `from_modes`. In the sweep, a factor of 2 in either moves the cost by at most 9%. No record gives a reason for 4 degrees of freedom here and 5 elsewhere. | Argued, Experiment (sweep) |
-| One mode: start at 1.3 times the Laplace covariance | `UNIMODAL_START_SCALE` | A start wider than the mode's Gaussian allows for a target that is wider than it. For a Gaussian target, the density of the start relative to the target has moments of every order below $1.3/0.3 = 4.3$, which the results on unbiasedness use, and below 1.6 at twice the value. Twice the value leaves pairs unmet on the skewed target at $d = 10$ ([details](#sensitivity-of-the-automatic-mode)). | Proved for the moments ([`wide_start`](../../proofs/Telescopic/Convergence/Example.lean)), Experiment (sweep) |
+| One mode: 0.90 MALA, 0.10 independence | `UNIMODAL_WEIGHTS` | Where a tail is lighter than a Gaussian's, a step of MALA overshoots the mode, and a chain can stay there forever. The independence component frees it, since a point that far out has a small importance weight. For the same step of MALA, it raises $\tau + 1$, with $\tau$ the inefficiency, by a factor of at most $1/0.9$ ([the bound](#what-a-change-of-the-weights-can-cost)). A weight of 0.05 frees a chain half as fast. | Published (Roberts & Tweedie 1996 for MALA, Andrieu, Lee & Vihola 2018 for the bound), Experiment (sweep) |
+| One mode: 32 chains of MALA alone check the fit, which stands where the $t_4$ proposal has an effective share of 0.5 | `_Choice.laplace`, `GOOD_FIT` | A chain that stays where it starts shows that the Gaussian at the mode is not the target's shape, and `pilot` then serves. With a share $s$, settled chains accept the proposal with probability at least $s/2$, so it frees a held chain soon and the fit can stand. This saves the warm-up in few dimensions. The chains cannot be those of the whole kernel: its independence component moves some of them even where it is accepted too seldom to serve. With it in the check, 3 of 4 runs on a scale with 49 children in a rotated frame kept the fit, and took over 500 times the evaluations for a given precision of the scale. | Proved for $s/2$ (`Tuning/Share.lean`), Experiment (#294) |
+| One mode: Student-$t_4$ at 1.4 times the Laplace covariance | `UNIMODAL_PROPOSAL_SCALE`, and `df=4` in `_Choice.laplace` | The reasons are those of the row on `from_modes`. In the sweep, a factor of 2 in either moves the cost by at most 12%. No record gives a reason for 4 degrees of freedom here and 5 elsewhere. | Argued, Experiment (sweep) |
+| One mode: start at 1.3 times the Laplace covariance | `UNIMODAL_START_SCALE` | A start wider than the mode's Gaussian allows for a target that is wider than it. For a Gaussian target, the density of the start relative to the target has moments of every order below $1.3/0.3 = 4.3$, which the results on unbiasedness use, and below 1.6 at twice the value. On the skewed target, twice the value raises the mean by 15% to 26%. | Proved for the moments ([`wide_start`](../../proofs/Telescopic/Convergence/Example.lean)), Experiment (sweep) |
 | Through a warp: 0.85 MALA, 0.15 independence, Student-$t_5$ | `WARPED_WEIGHTS`, and `df=5` in `_Choice.warped` | The pullback is close to $\mathcal N(0, I)$, where MALA mixes well, and the $t_5$ has bounded weights. | Argued, Experiment (sweep) |
 | Through a Laplace block warp: 0.5 and 0.5 | `LAPLACE_WEIGHTS` | The pullback is measured to be close to the proposal, so independent proposals are accepted often. The proposal is $\mathcal N(0, I)$ or a $t_5$, by the larger $\mathbb E[\min(w, w')]$ in `FIT_DRAWS` draws. The normal one can have unbounded weights. | Argued, Experiment (sweep) |
 | 256 draws measure a fit | `FIT_DRAWS` | The share from $n$ draws tends to that of the law as $n$ grows. No bound is known on its error at 256. More draws cost one log-density each. | Proved for the limit ([`Tuning/Share.lean`](../../proofs/Telescopic/Tuning/Share.lean)), Convention for 256 |
@@ -168,7 +171,7 @@ costs least. The sweep does this for a few targets.
 | A wait for an accepted proposal counts as at most 200 steps | `LONGEST_WAIT` | The waits compare the proposal of a warp with its refit. A refit whose draws show little mass is dropped where its mean wait exceeds half of this. Other steps of the mixture move a chain before that. A larger value gives more weight to states where a proposal is almost never accepted. | Convention |
 | Where the warp fits poorly, 0.1 of the steps are HMC without it, with 32 leapfrog steps | `BESIDE_WEIGHT`, `BESIDE_LEAPFROGS` | On the motorcycle model, 0.32 and 0.68 of the chains started in the lowest 1% of a scale were still there after 1,000 steps, on two seeds. With these steps, 0.04 were there after 400 on the first seed. | Experiment (spec 3.5) on one model, Convention for the values |
 | 0.1 of the diagonal is mixed into a covariance from few states | `SHRINKAGE` | It keeps the matrix positive definite and lowers the noise of the entries off the diagonal. A larger share ignores more of the correlation. | Argued, Convention for 0.1 |
-| No warp: 0.34 short and 0.34 long trajectories, 0.17 MALA, 0.15 independence | `CAREFUL_WEIGHTS` | Short trajectories and MALA bring pairs together where the scales differ from place to place, and long ones explore. In the sweep, more MALA steps cost less on two funnels ([details](#sensitivity-of-the-automatic-mode)). | Experiment (spec 3.5 and sweep) |
+| No warp: 0.34 short and 0.34 long trajectories, 0.17 MALA, 0.15 independence | `CAREFUL_WEIGHTS` | Short trajectories and MALA bring pairs together where the scales differ from place to place, and long ones explore. In the sweep, more MALA steps cost less on two funnels ([details](#sensitivity-of-the-automatic-mode)). | Experiment (spec 3.5, sweep and #294) |
 | No warp: acceptance rates 0.95 and 0.9 | `CAREFUL_ACCEPTANCE` | With 0.574, chains of MALA hardly moved where a target is steep, and 1 to 3% of the pairs on 7 of 11 synthetic targets did not meet within 20,000 gradients. On easier targets, lower rates shorten the meeting times. | Experiment (spec 3.5 and sweep) |
 | No warp: at most 128 leapfrog steps | `CAREFUL_LEAPFROGS` | A step size that asks for more is a sign of an undeclared edge or of a neck that these steps do not enter. A mixture of MALA and independence steps then serves. | Argued, Convention for 128 |
 | No warp: 200 steps of 32 chains, at most 4 rounds | `CAREFUL_STEPS`, `CAREFUL_ROUNDS` | On a rotated quartic density in 10 dimensions, one round left $\hat R$ at 2.0 to 2.4, and more rounds brought it below 1.03. A round follows while $\hat R > \sqrt 2$ and the largest value falls. | Experiment (spec 3.5) |
@@ -179,6 +182,31 @@ costs least. The sweep does this for a few targets.
 | A mode is dropped below $e^{-(10 + d)}$ of the largest mass, checked by 500 draws | `auto.SMALL_MASS`, `auto.MASS_DRAWS` | The Laplace mass falls short by about half a nat per dimension for a Student-$t$ mode in many dimensions. With a cut at $e^{-10}$, a $t_5$ mode with half of the mass was dropped at $d = 30$. The drop leaves a note. | Experiment (spec 3.5), Argued for the margin of $d$ |
 | The probes for warps start from $\min(16, \max(8, 2d))$ draws | `auto.Auto.tune` | The block detector takes $2d + 1$ gradients at each draw, so the limit bounds its cost at $16(2d + 1)$. Fewer draws miss a dependence that shows at some points alone. | Argued, Convention for 8 and 16 |
 | A mode of curvature above $10^7$ is a funnel's neck, if the probes find a funnel | `auto.NECK_CURVATURE` | Chains that start in a neck stay there. Without the test, a run on a funnel in 4 dimensions gave a mean of $-5.57 \pm 0.20$ in place of 0. The curvature alone also dropped narrow Gaussian modes, so the probes must agree. | Experiment (spec 3.5) for the test, Convention for $10^7$ |
+
+### What a change of the weights can cost
+
+MALA, `HMC` and the independence kernel are reversible, and so is a mixture of them with fixed
+weights $w_i$. Let another mixture of the same kernels have the weights $w'_i$, and let
+$\tau$ and $\tau'$ be the inefficiencies of one function under the two (the asymptotic variance
+of its average, over its variance). Then
+
+$$\tau' + 1 \le \max_i \frac{w_i}{w'_i}\,(\tau + 1)$$
+
+for every target and every function. The reason is that
+$\langle g, (I - P) g\rangle$, half the mean square move of $g$ in a step, is linear in $P$, so the
+second mixture has at least $\min_i w'_i / w_i$ times that of the first. Lemma 32 of Andrieu,
+Lee & Vihola (2018, in the appendix of arXiv:1312.6432) turns this into the bound on the
+variance. Read from the second mixture to the first, the inequality limits what a change can
+gain. It counts steps. Where the steps differ in cost, the factor is also multiplied by the
+ratio of the new mean cost of a step to the old one. It does not bound meeting times.
+
+The table gives the largest factor by which $\tau + 1$ can rise or fall.
+
+| Change | Rise | Fall |
+|---|---:|---:|
+| One mode, weight of the independence proposal from 0 to 0.1 | 1.11 | no limit |
+| Several modes, from 0.45 to 0.675 | 1.7 | 1.5 |
+| Several modes, from 0.45 to 0.9 | 5.5 | 2.0 |
 
 ### Sensitivity of the automatic mode
 
@@ -205,12 +233,11 @@ as the pullback and start from exact draws of it.
 
 | Constant and target | Half | Default | Double |
 |---|---:|---:|---:|
-| One mode, weight 0.10, skewed, $d = 4$ | 2.84 / 3.50 | 2.74 / 3.44 | 2.53 / 3.10 |
-| One mode, weight 0.05, skewed, $d = 8$ | 4.30 / 4.94 | 4.21 / 4.97 | 4.08 / 4.78 |
-| One mode, proposal scale 1.4, skewed, $d = 4$ | 2.73 / 3.46 | 2.74 / 3.44 | 2.93 / 3.62 |
-| One mode, 4 degrees of freedom, skewed, $d = 4$ | 2.82 / 3.47 | 2.74 / 3.44 | 2.68 / 3.18 |
-| One mode, start at 1.3, skewed, $d = 8$ | 4.20 / 4.97 | 4.21 / 4.97 | 5.57 / 4.97 |
-| One mode, start at 1.3, skewed, $d = 10$, weight 0 | 5.05 / 5.70 | 5.24 / 5.70 | 70.35 / 5.70 (21 unmet) |
+| One mode, weight 0.1, skewed, $d = 4$ | 2.84 / 3.50 | 2.74 / 3.44 | 2.53 / 3.10 |
+| One mode, weight 0.1, skewed, $d = 10$ | 5.10 / 5.57 | 5.07 / 5.39 | 4.87 / 5.39 |
+| One mode, proposal scale 1.4, skewed, $d = 10$ | 5.02 / 5.50 | 5.07 / 5.39 | 5.47 / 5.89 |
+| One mode, 4 degrees of freedom, skewed, $d = 10$ | 5.29 / 5.73 | 5.07 / 5.39 | 4.93 / 5.56 |
+| One mode, start at 1.3, skewed, $d = 10$ | 4.67 / 5.39 | 5.07 / 5.39 | 5.83 / 5.39 |
 | Through a warp, weight 0.15, skewed, $d = 10$ | 5.25 / 5.48 | 5.16 / 5.67 | 4.97 / 5.43 |
 | Through a warp, proposal scale 1, skewed, $d = 10$ | 5.71 / 6.29 | 5.16 / 5.67 | 5.39 / 5.91 |
 | Through a warp, 5 degrees of freedom (3 and 10), skewed, $d = 10$ | 5.40 / 5.43 | 5.16 / 5.67 | 5.04 / 5.47 |
@@ -245,16 +272,18 @@ The entries show which constants matter on these targets:
   mode at $d = 10$. The inefficiency of a mode's probability falls by factors of 2.9 and
   1.8. With the $t_5$ mode, that of the other coordinates rises from 8.5 to 15.8, because
   proposals are rarely accepted in its tails and MALA moves the chains there. The default is a
-  compromise between the two kinds of function. 
-- **The weight of the independence proposal with one mode.** The cost is flat. The component
-  matters for rare pairs. On the skewed target at $d = 4$ and weight 0, 1 of 2,000 pairs had
-  not met after 5,000 steps. At $d = 10$, where the default weight is 0, all pairs met from
-  the default start. From a start twice as wide, 21 of 2,000 pairs had not met, and with a
-  weight of 0.05 all had.
-- **The kernel without a warp.** Three times the MALA steps lower the mean gradients until a
-  meeting by factors of 1.5 and 1.6 on the two funnels. The inefficiency does not change by more than its error. Twice the
-  independence steps lower both numbers on these two targets. Lower acceptance rates also lower the cost of a pair there. The default rates were
-  chosen on steeper targets, which the sweep does not contain.
+  compromise between the two kinds of function.
+- **The weight of the independence proposal with one mode.** The cost is flat. Without the
+  component, the numbers on the skewed target at $d = 10$ are 5.24 and 5.70. The component
+  matters for rare pairs. With weight 0, 1 of 2,000 pairs had not met after 5,000 steps at
+  $d = 4$, and more on [targets with lighter tails](#light-tails-and-narrow-peaks).
+- **The kernel without a warp.** On the two funnels, three times the MALA steps lower the mean
+  gradients until a meeting by factors of 1.5 and 1.6. The inefficiency does not change by more
+  than its error. Twice the independence steps lower both numbers, and lower acceptance rates
+  also lower the cost of a pair. On steeper targets, such as models with one to four unknown
+  scales, either change of the weights shortens the meeting times as well. Whole runs
+  then need at least as many evaluations for a given precision. Lower rates lengthen the
+  longest meeting times on some targets (#294).
 - **The proposal through a Laplace block warp.** The mode takes the proposal that is accepted
   more often. On the skewed target at $d = 4$ this is the normal one, whose weights are
   unbounded there. The 99% quantile is 13 with it and 8 with the $t_5$.
@@ -262,6 +291,38 @@ The entries show which constants matter on these targets:
   2.2 times the mean and 2.8 times the inefficiency. With a $t_5$ mode, one half as wide has 1.5 and
   1.9 times. Around one mode, a factor of 2 moves the mean by at most 16%.
 - **The degrees of freedom and the uniform share.** They move the mean by less than 15%.
+
+### Light tails and narrow peaks
+
+The parts `relaxation` and `light_tails` of the same script give these tables. In one dimension
+a kernel is a small matrix on a grid, and its spectral gap needs no random numbers. The first
+two tables give $1/\mathrm{gap}$, in steps. The largest inefficiency of a function is at most
+$2/\mathrm{gap} - 1$. The walls have a density proportional to $\exp(-x^2/2 - x^4/4)$. The narrow
+peak is an equal mixture of $\mathcal N(0, 0.3^2)$ and $\mathcal N(0, 2^2)$. With two modes, the
+second one is normal, at a distance of 10, and holds 0.6 of the mass.
+
+| One mode, weight | 0 | 0.05 | 0.1 | 0.2 |
+|---|---:|---:|---:|---:|
+| Normal | 2.1 | 2.0 | 2.0 | 1.8 |
+| Walls | over $10^{10}$ | 24.1 | 12.2 | 6.2 |
+| Narrow peak | 12.2 | 12.2 | 12.3 | 12.6 |
+
+| Two modes, weight | 0.45 | 0.675 | 0.9 |
+|---|---:|---:|---:|
+| Normal | 2.6 | 1.7 | 1.3 |
+| Walls | 2.8 | 1.9 | 1.4 |
+| Narrow peak | 8.2 | 11.2 | 25.8 |
+
+The Gaussian at the narrow peak misses the wide part, where only MALA moves. So the weight that
+costs least depends on how well the modes are fitted.
+
+In many dimensions, each entry gives the number of 2,000 lag-1 pairs from the fitted start that
+had not met after 5,000 steps, and the 99% quantile of $\tau - 1$:
+
+| Target | Weight 0 | 0.05 | 0.1 | 0.2 |
+|---|---:|---:|---:|---:|
+| Walls in each of 30 coordinates | 15 / 558 | 0 / 70 | 0 / 70 | 0 / 69 |
+| `parallax` of `telescopic.testsuite`, $d = 51$ | 12 / 319 | 0 / 85 | 0 / 82 | 0 / 102 |
 
 ## The detectors of warps
 

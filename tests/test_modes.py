@@ -6,7 +6,7 @@ from scipy.special import logsumexp
 
 from telescopic import Target, examples
 from telescopic._random import TUNING, replicate_generator, root_seed
-from telescopic.initial import Normal, as_initial, draw
+from telescopic.initial import Normal, Uniform, as_initial, draw
 from telescopic.tuning import find_modes, laplace_covariance
 from telescopic.warnings import ConvergenceWarning, InputWarning
 
@@ -227,6 +227,42 @@ def test_find_modes_rejects_an_optimum_short_of_the_maximum(target, start):
         pytest.raises(ValueError, match="none of the 1 optimizations ended at a mode"),
     ):
         find_modes(target, start[None, :], rng=0, n_starts=1, max_iter=1)
+
+
+@pytest.mark.parametrize(("d", "ridge", "width", "seed"), [(8, 100, 100, 4), (32, 1000, 20, 0)])
+def test_find_modes_goes_on_along_a_curved_ridge_to_its_one_mode(d, ridge, width, seed):
+    # Searches that stop short on the ridge x_i = x_0^2, where the decrement is below 0.5, lie
+    # several local standard deviations from the maximum. Each counted as a mode (#294). The
+    # second target needs more than one further search.
+    def grad(x):
+        away = x[:, 1:] - x[:, :1] ** 2
+        first = 2 * (1 - x[:, :1]) + 4 * ridge * x[:, :1] * away.sum(axis=1, keepdims=True)
+        return np.hstack([first, -2 * ridge * away])
+
+    target = Target(
+        lambda x: -((1 - x[:, 0]) ** 2) - ridge * ((x[:, 1:] - x[:, :1] ** 2) ** 2).sum(axis=1),
+        grad=grad,
+        vectorize=True,
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", ConvergenceWarning)  # searches that end far away
+        modes, covs = find_modes(target, Uniform(np.full(d, -width), np.full(d, width)), rng=seed)
+    assert len(modes) == 1
+    # What find_modes promises: a Newton decrement of at most 0.01 where searches may go on, and
+    # the Laplace covariance at the mode itself.
+    slope = grad(modes)[0]
+    assert np.sqrt(slope @ covs[0] @ slope) <= 0.01
+    np.testing.assert_allclose(covs[0], laplace_covariance(target, modes[0]), rtol=1e-9)
+
+
+def test_find_modes_raises_where_the_log_density_is_nan_on_the_way_to_a_mode():
+    target = Target(
+        lambda x: np.where(np.abs(x[:, 0]) < 0.5, np.nan, -0.5 * (x**2).sum(axis=1)),
+        grad=lambda x: -x,
+        vectorize=True,
+    )
+    with pytest.raises(ValueError, match="log_prob returned nan"):
+        find_modes(target, np.array([[3.0, 1.0]]), rng=0, n_starts=1)
 
 
 def test_find_modes_warns_when_an_optimum_ends_on_the_edge_of_the_support():

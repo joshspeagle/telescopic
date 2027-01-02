@@ -18,7 +18,7 @@ from telescopic import (
     tuning,
 )
 from telescopic import sampler as sampler_module
-from telescopic._random import TUNING, replicate_generator, root_seed
+from telescopic._random import TUNING, replicate_generator, root_seed, tuning_draws
 from telescopic.auto import Auto
 from telescopic.diagnostics import issues
 from telescopic.engine import Settings
@@ -64,10 +64,11 @@ def test_auto_chooses_unimodal_mala_at_the_laplace_fit_on_a_gaussian():
     example = examples.gaussian(3)
     sampler = auto_sampler(example)
     assert sampler.tuning.strategy == "unimodal"
-    # Up to 4 dimensions, MALA with the Laplace covariance and a t_4 proposal at the mode.
+    # MALA with the Laplace covariance and a t_4 proposal at the mode.
     mala, independence = sampler.kernel.kernels
     np.testing.assert_allclose(mala.cov, example.cov, rtol=1e-6)
     assert isinstance(independence.proposal, MultivariateT)
+    np.testing.assert_allclose(independence.proposal.cov, 1.4 * mala.cov)
     np.testing.assert_allclose(sampler.kernel.weights, [0.9, 0.1])
     # The start is a Gaussian at 1.3 times the Laplace fit, and replaces the given one.
     assert isinstance(sampler.initial, Normal)
@@ -76,18 +77,55 @@ def test_auto_chooses_unimodal_mala_at_the_laplace_fit_on_a_gaussian():
     np.testing.assert_allclose(sampler.initial.cov, 1.3 * example.cov, rtol=1e-6)
 
 
-def test_auto_gives_the_independence_kernel_less_weight_above_4_dimensions():
-    sampler = auto_sampler(examples.gaussian(5))
-    np.testing.assert_allclose(sampler.kernel.weights, [0.95, 0.05])
-    np.testing.assert_allclose(
-        sampler.kernel.kernels[1].proposal.cov, 1.4 * sampler.kernel.kernels[0].cov
+def test_the_unimodal_kernel_leaves_a_light_tail_where_mala_alone_is_held():
+    # The density falls as exp(-x^4 / 40). Far out, a step of MALA jumps across the mode to where
+    # the density is smaller still, and is never accepted (#294).
+    d = 30
+    sampler = CoupledSampler(
+        lambda x: -(0.5 * x**2 + 0.025 * x**4).sum(axis=-1),
+        Normal(np.zeros(d), np.eye(d)),
+        grad=lambda x: -x - 0.1 * x**3,
+        vectorize=True,
+        rng=0,
     )
-
-
-def test_auto_uses_mala_alone_above_8_dimensions():
-    sampler = auto_sampler(examples.gaussian(9))
+    sampler.tune()
     assert sampler.tuning.strategy == "unimodal"
-    assert isinstance(sampler.kernel, MALA)
+    np.testing.assert_allclose(sampler.kernel.weights, [0.9, 0.1])
+    mala = sampler.kernel.kernels[0]
+    far = np.full((8, d), 10.0)
+    moved = []
+    for kernel in (mala, sampler.kernel):
+        draws = tuning_draws(root_seed(0), len(far), 0)
+        state = kernel.init_state(sampler.target, far)
+        for _ in range(300):
+            state, _ = kernel.step(sampler.target, state, draws)
+        moved.append((state.x != far).any(axis=1))
+    np.testing.assert_array_equal(moved, [[False] * 8, [True] * 8])
+
+
+def test_a_laplace_fit_stands_where_its_proposal_frees_the_chains_that_mala_holds(monkeypatch):
+    # In 2 dimensions the t_4 proposal fits these walls well, so chains that MALA alone holds
+    # need no warm-up (#294).
+    held = []
+    warmup = _strategies._Choice.warmup
+
+    def spy(self, tuned, x):
+        states, stuck = warmup(self, tuned, x)
+        held.append((type(tuned), stuck.any()))
+        return states, stuck
+
+    monkeypatch.setattr(_strategies._Choice, "warmup", spy)
+    sampler = CoupledSampler(
+        lambda x: -(0.5 * x**2 + 0.25 * x**4).sum(axis=-1),
+        Normal(np.zeros(2), np.eye(2)),
+        grad=lambda x: -x - x**3,
+        vectorize=True,
+        rng=0,
+    )
+    sampler.tune()
+    assert held == [(MALA, True)]
+    assert sampler.tuning.strategy == "unimodal"
+    np.testing.assert_allclose(sampler.initial.mean, 0, atol=1e-6)
 
 
 @pytest.mark.parametrize("strategy", ["unimodal", "multimodal"])
@@ -144,7 +182,8 @@ def gamma_product_gradient(x):
 
 def test_a_warm_up_replaces_a_laplace_fit_whose_chains_do_not_move():
     # The start N(2, 2.6 I) of the Laplace fit reaches past the edges of the support, where
-    # chains sat: 88 of 100 pilot pairs never met.
+    # chains of MALA sit: 88 of 100 pilot pairs of MALA alone never met. The independence component
+    # of the kernel would move some of them in time for the check.
     d = 10
     sampler = CoupledSampler(
         gamma_product_density,
