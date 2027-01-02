@@ -42,9 +42,11 @@ _LARGE = 4.0
 # number of drivers is chosen.
 _NEAR = 1.05
 # Of the two ways to add up grids, the one that leaves so many times the interaction of the other
-# between its groups is not tried. Of 194 random models it decided 1 in 4, and 2 of those wrongly,
-# where the other way was accepted more than _NEAR times as often.
+# between its groups is not tried, nor is a second one where the draws of the first are accepted
+# at a rate within a factor of 1.1 of 1. Of 194 random models the first rule decided 1 in 4, and
+# 2 of those wrongly, where the other way was accepted more than _NEAR times as often.
 _CLEARLY = 4.0
+_ENOUGH = 1.1
 # The most axes that the search puts on one grid. A grid of four took 830,000 gradients on the
 # motorcycle model of telescopic.testsuite and did not raise the rate of two grids of two.
 _MOST_JOINED = 3
@@ -118,7 +120,7 @@ def _laplace_block_from_draws(
         measure(k)
         while k < len(order) and (top == -math.inf or rate[k] > top + math.log(_NEAR)):
             # Where the next set holds all drivers, it decides: where each sets the scale of a
-            # group of its own, no fewer give a warp.
+            # group of its own, fewer seldom give a warp.
             nothing = top == rate[k] == -math.inf
             if nothing and k >= _FEW and len(order) > 2 * k and pairs_meet():
                 why = f"up to {k} drivers give no warp, and pairs meet soon without one"
@@ -158,22 +160,24 @@ def _laplace_block_from_draws(
 def _closer(grids: list[_Grids], seed: int, largest: int) -> _Built | str:
     # The warp whose modes and factors add up over groups of axes, or the one whose precisions
     # do, by the rate at which a settled chain accepts their draws. The one that leaves less
-    # interaction between its groups comes first. The other is not tried where it leaves
-    # _CLEARLY times as much or more, where the rate of the first cannot rise by more than the
-    # factor _NEAR, or where one group holds all axes in both, which leaves nothing to add up.
+    # interaction between its groups comes first, or has the smaller grids where neither leaves
+    # more than _INTERACT. The other is not tried where it leaves _CLEARLY times as much or
+    # more, or where the rate of the first is high enough.
+    if len(grids[0].surface.theta) == 1:
+        return _joined(grids[0], seed, largest)
     groups = [_groups(each.apart, largest) for each in grids]
     left = [max(_left(grids[i].apart, groups[i]), _INTERACT) for i in range(2)]
-    one, two = sorted(range(2), key=lambda i: left[i])
+    one, two = sorted(range(2), key=lambda i: (left[i], max(map(len, groups[i]))))
     first = _joined(grids[one], seed, largest)
-    if len(grids[0].surface.theta) == 1:
+    if first == _RISES:
         return first
     if not isinstance(first, str) and (
-        left[two] >= _CLEARLY * left[one]
-        or first.fit.acceptance * _NEAR >= 1
-        or len(groups[0]) == len(groups[1]) == 1
+        left[two] >= _CLEARLY * left[one] or first.fit.acceptance * _ENOUGH >= 1
     ):
         return first
     second = _joined(grids[two], seed, largest)
+    if second == _RISES:
+        return second
     if isinstance(second, str):
         return first
     if isinstance(first, str) or second.fit.log_overlap > first.fit.log_overlap:

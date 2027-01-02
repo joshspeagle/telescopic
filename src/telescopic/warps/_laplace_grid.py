@@ -325,7 +325,11 @@ def _sum_error(
             a + b - c for a, b, c in zip(fields(one), fields(two), fields(center), strict=True)
         )
         factor = entries * np.exp(log_diagonal)
-    turned = np.linalg.solve(corner.factor[0], factor)
+    try:
+        turned = np.linalg.solve(corner.factor[0], factor)
+    except np.linalg.LinAlgError:
+        # As in _Conditional.follow.
+        return math.inf
     shift = (corner.mode[0] - mode) @ factor
     log_ratio = np.log(np.diagonal(factor) / np.diagonal(corner.factor[0]))
     divergence = 0.5 * (np.sum(turned**2) - len(mode) + shift @ shift) - log_ratio.sum()

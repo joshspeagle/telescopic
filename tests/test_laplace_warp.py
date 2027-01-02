@@ -1087,6 +1087,18 @@ def test_the_search_after_a_warm_up_finds_how_many_drivers_there_are(sizes):
     assert fit.acceptance >= 0.95
 
 
+def test_three_scales_that_share_a_mean_take_no_grid_of_three_axes():
+    # That grid alone takes 70,000 gradients, and the precisions add up as well without it.
+    model = Scales(6, 5, 5)
+    searched = _searched(model)
+    before = model.target.n_grad
+    warp, _, fit = _laplace_block_from_draws(model.target, *searched)
+    assert warp.add_precisions
+    assert max(map(len, warp.groups)) < 3
+    assert fit.effective > 0.9
+    assert model.target.n_grad - before < 50_000
+
+
 @pytest.mark.parametrize(("sizes", "nodes"), [((5,) * 6, 5000), ((8,) * 8, 2500)])
 def test_the_cost_of_a_search_grows_with_the_drivers_and_not_as_a_power(sizes, nodes):
     # One grid over 8 drivers would have 10^9 nodes, and one over the three that interact most
@@ -1505,13 +1517,16 @@ def test_an_axis_of_the_precisions_sum_moves_the_drivers_of_its_group_alone():
         ((0.04, 0.04), ((-1.0, 0.5), "none"), [0, 1], 0),
         ((0.04, 0.04), ("none", (-9.0, 0.1)), [0, 1], 1),
         ((0.04, 0.04), ("none", "neither"), [0, 1], 0),
-        # A rate that cannot rise by a factor of 1.05, one grid for all in both, and a clear case
-        # either way, unless the clear one gives no warp.
-        ((0.04, 0.04), ((-1.0, 0.96), (-0.9, 1.0)), [0], 0),
-        ((1.0, 2.0), ((-1.0, 0.5), (-0.9, 0.55)), [0], 0),
+        # A rate that is high enough, neither with an interaction that counts and smaller grids
+        # for the precisions, and a clear case either way, unless the clear one gives no warp.
+        ((0.04, 0.04), ((-1.0, 0.92), (-0.9, 1.0)), [0], 0),
+        ((0.0501, 0.01), ((-1.0, 0.5), (-0.9, 0.95)), [1], 1),
         ((3.0, 0.01), ((-0.9, 0.55), (-1.0, 0.5)), [1], 1),
         ((0.01, 3.0), ((-1.0, 0.5), (-0.9, 0.55)), [0], 0),
         ((3.0, 0.01), ((-0.9, 0.55), "none"), [1, 0], 0),
+        # Mass seen past the end of a grid is not forgotten.
+        ((0.04, 0.04), (_laplace_grid._RISES, (-0.9, 0.95)), [0], 0),
+        ((0.04, 0.04), ((-1.0, 0.5), _laplace_grid._RISES), [0, 1], 1),
     ],
 )
 def test_the_sum_whose_draws_are_accepted_more_often_is_used(
@@ -1523,8 +1538,8 @@ def test_the_sum_whose_draws_are_accepted_more_often_is_used(
             return each
         return SimpleNamespace(fit=SimpleNamespace(log_overlap=each[0], acceptance=each[1]))
 
-    # Three axes, of which up to two share a grid, or two where one grid can hold all.
-    k = 2 if apart == (1.0, 2.0) else 3
+    # Up to three axes share a grid, which leaves some apart where four interact.
+    k = 4 if max(apart) > 1 else 3
     warps, calls = [built(each) for each in fits], []
     grids = [
         SimpleNamespace(
@@ -1537,7 +1552,7 @@ def test_the_sum_whose_draws_are_accepted_more_often_is_used(
         "_joined",
         lambda grids, *args: calls.append(grids.index) or warps[grids.index],
     )
-    assert _laplace_draws._closer(grids, 0, 2) is warps[chosen]
+    assert _laplace_draws._closer(grids, 0, 3) is warps[chosen]
     assert calls == tried
 
 
