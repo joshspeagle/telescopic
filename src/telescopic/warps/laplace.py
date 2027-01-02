@@ -6,7 +6,7 @@ import importlib
 import itertools
 import math
 from collections.abc import Sequence
-from typing import Any, NamedTuple, TypeAlias
+from typing import Any, NamedTuple, TypeAlias, cast
 
 import numpy as np
 import numpy.typing as npt
@@ -14,6 +14,7 @@ from scipy.special import ndtr, ndtri, stdtr, stdtrit
 
 from telescopic._types import BoolArray, FloatArray, IndexArray, real_array, vector
 from telescopic.warps._base import _FusedWarp, _Pull
+from telescopic.warps._precision_sum import _Gaussian, _PrecisionSum
 from telescopic.warps.block import _LOG_SQRT_2PI, _dot, _entries, _field_columns, _Pattern
 
 # The degrees of freedom of the Student-t reference distribution, whose tails the fitted
@@ -37,12 +38,22 @@ MAX_DRIVERS = len(_FINE_NODES)
 
 
 class _Fields(NamedTuple):
-    # At each point: sum_i log L_ii, m, L in the layout of the pattern, and scale, the L_jj of
-    # every entry of that layout.
+    # At each point: sum_i log L_ii, m, L in the layout of the pattern, scale, the L_jj of
+    # every entry of that layout, and whether m and L come from a sum of precisions.
     log_det: FloatArray
     mode: FloatArray
     factor: FloatArray
     scale: FloatArray
+    summed: BoolArray
+
+    def at(self, rows: Any) -> _Fields:
+        return _Fields(
+            self.log_det[rows],
+            self.mode[rows],
+            self.factor[rows],
+            self.scale[rows],
+            self.summed[rows],
+        )
 
 
 class _Edges(NamedTuple):
@@ -115,8 +126,15 @@ class LaplaceBlockWarp(_FusedWarp):
         q(t) = \prod_g q_g(t_g),
 
     for :math:`f` each of :math:`m`, :math:`\log L_{ii}` and :math:`L_{ij} / L_{jj}`. This is
-    exact where the target is a product over the groups, and the map stays a bijection with the
-    Jacobian above where it is not.
+    exact where the target is a product over the groups. Where groups of effects, with a scale
+    each, share their mean or their data, it puts the effects of a small scale in the wrong
+    place, since it adds the moves that the other scales give to them at its center. With
+    ``add_precisions``, :math:`f` is :math:`P = L L^\top` and :math:`P m` for the block instead.
+    This is exact at the nodes for such effects, and wherever the block's density is a product
+    of Gaussian factors whose precision, and precision times mean, each depend on one
+    :math:`t_g` at most. For that, no column of ``axes`` may move the drivers of two groups: one that
+    moves a driver of a second group, however little, changes the whole precision of that
+    driver's effects. The map stays a bijection with the Jacobian above in every case.
 
     Parameters
     ----------
@@ -148,6 +166,13 @@ class LaplaceBlockWarp(_FusedWarp):
         The columns of ``axes`` in each group: every one of them in one group, and 1 to 4 in
         each. Their nodes must include 0, where the groups' modes and factors must agree. By
         default one group of all.
+    add_precisions : bool, optional
+        With ``groups``, add the changes of :math:`L L^\top` and :math:`L L^\top m` over the
+        groups, and not those of :math:`m` and :math:`L`. Where the sum of the precisions is not
+        positive definite, those of :math:`m` and :math:`L` are added all the same. An
+        evaluation at a point then takes of the order of :math:`r^3` operations. Between the
+        nodes the sum loses the least to rounding and to the splines where the coordinates that
+        the groups share come last in ``block``. False by default.
 
     Notes
     -----
@@ -193,6 +218,7 @@ class LaplaceBlockWarp(_FusedWarp):
         log_marginal: npt.ArrayLike | Sequence[npt.ArrayLike],
         block: npt.ArrayLike | None = None,
         groups: Sequence[npt.ArrayLike] | None = None,
+        add_precisions: bool = False,
     ) -> None:
         drv = _integers("drivers", drivers)
         k = len(drv)
@@ -252,7 +278,13 @@ class LaplaceBlockWarp(_FusedWarp):
         self.drivers, self.block = drv, order
         self._log_det_axes = float(np.linalg.slogdet(self.axes)[1])
         flat = [table.factors.reshape(-1, r, r) for table in self._tables]
-        self._pattern = _Pattern(r, *_entries(np.concatenate(flat)))
+        entries = _entries(np.concatenate(flat))
+        self.add_precisions = add_precisions
+        if add_precisions:
+            if groups is None:
+                raise ValueError("add_precisions needs groups")
+            entries = _filled(r, *entries)
+        self._pattern = _Pattern(r, *entries)
         # A dense layout holds the zeros above the diagonal too, which need no spline.
         self._held = np.flatnonzero(self._pattern.rows >= self._pattern.cols)
         columns = [
@@ -266,6 +298,9 @@ class LaplaceBlockWarp(_FusedWarp):
             self._marginal = _DriverMarginal(self._nodes, self._tables[0].log_marginal)
         else:
             self._fields = self._sum(columns)
+            if add_precisions:
+                held = self._pattern.rows[self._held], self._pattern.cols[self._held]
+                self._precisions = _PrecisionSum(self._fields.center, *held, r)
             self._marginal = _Product(
                 self.groups,
                 [
@@ -339,7 +374,7 @@ class LaplaceBlockWarp(_FusedWarp):
                 u_d[rows],
                 t[rows],
                 grad_x,
-                _Fields(*(f[rows] for f in fields)),
+                fields.at(rows),
                 _Marginal(*(f[rows] for f in q)),
             )
 
@@ -368,13 +403,42 @@ class LaplaceBlockWarp(_FusedWarp):
         return out
 
     def _at(self, t: FloatArray) -> _Fields:
-        values, r, diagonal = self._fields(t), len(self.block), self._pattern.diagonal
-        entries = np.zeros((len(t), len(self._pattern.rows)))
+        if not self.add_precisions:
+            return self._interpolated(self._fields(t))
+        pattern, sums = self._pattern, cast(_Sum, self._fields)
+        found = []
+        for rows in self._precisions.chunks(len(t)):
+            parts = sums.parts(t[rows])
+            at, good = self._precisions.sum(parts)
+            # In C order, as the columns come: the sums over a row's entries then do not depend
+            # on the other rows.
+            diagonal = np.diagonal(at.factor, axis1=1, axis2=2)
+            entries = np.ascontiguousarray(at.factor[:, pattern.rows, pattern.cols])
+            fields = _Fields(
+                np.log(np.ascontiguousarray(diagonal)).sum(axis=1),
+                at.mean,
+                self._shaped(entries),
+                np.ascontiguousarray(diagonal[:, pattern.cols]),
+                good,
+            )
+            if not good.all():
+                other = self._interpolated(sums.total([part[~good] for part in parts]))
+                for field, value in zip(fields, other, strict=True):
+                    field[~good] = value
+            found.append(fields)
+        return _Fields(*(np.concatenate(field) for field in zip(*found, strict=True)))
+
+    def _interpolated(self, values: FloatArray) -> _Fields:
+        # The fields from the columns that the splines hold.
+        r, diagonal = len(self.block), self._pattern.diagonal
+        entries = np.zeros((len(values), len(self._pattern.rows)))
         entries[:, self._held] = values[:, 1 + r :]
         scale = np.exp(entries[:, diagonal])[:, self._pattern.cols]
         entries[:, diagonal] = 1.0
-        factor = self._shaped(entries * scale)
-        return _Fields(values[:, 0], values[:, 1 : 1 + r], factor, scale)
+        none = np.zeros(len(values), dtype=bool)
+        return _Fields(
+            values[:, 0], values[:, 1 : 1 + r], self._shaped(entries * scale), scale, none
+        )
 
     def _shaped(self, factor: FloatArray) -> FloatArray:
         r = len(self.block)
@@ -404,11 +468,32 @@ class LaplaceBlockWarp(_FusedWarp):
             dual = np.concatenate(
                 [np.full((len(t), 1), -1.0), g_block, of_entries[:, self._held]], axis=1
             )
-            grad_t += self._fields.gradient(t, dual)
+            if fields.summed.any():
+                plain, at = np.flatnonzero(~fields.summed), np.flatnonzero(fields.summed)
+                grad_t[plain] += self._fields.gradient(t[plain], dual[plain])
+                grad_t[at] += self._summed_gradient(t[at], a[at], w[at], fields.at(at))
+            else:
+                grad_t += self._fields.gradient(t, dual)
             grad_u = np.empty_like(grad_x)
             grad_u[:, self.block] = a
             grad_u[:, self.drivers] = self._marginal.pull(u_d, t, grad_t, q) - u_d
         return grad_u
+
+    def _summed_gradient(
+        self, t: FloatArray, a: FloatArray, w: FloatArray, fields: _Fields
+    ) -> FloatArray:
+        # The same gradient where m and L come from a sum of precisions.
+        pattern, size, sums = self._pattern, len(self.block), cast(_Sum, self._fields)
+        size += size % 2
+        out = np.empty_like(t)
+        u = pattern.times_upper(fields.factor, w)
+        for rows in self._precisions.chunks(len(t)):
+            factor = np.tile(np.eye(size), (len(t[rows]), 1, 1))
+            factor[:, pattern.rows, pattern.cols] = fields.factor[rows].reshape(len(factor), -1)
+            at = _Gaussian(fields.mode[rows], factor)
+            duals = self._precisions.duals(sums.parts(t[rows]), at, a[rows], u[rows])
+            out[rows] = sums.gradient(t[rows], duals)
+        return out
 
     def __reduce__(self) -> tuple[type, tuple[Any, ...]]:
         # A pickle holds the values at the nodes; the splines are rebuilt on load.
@@ -419,15 +504,26 @@ class LaplaceBlockWarp(_FusedWarp):
         groups = None if whole else self.groups
         return (
             LaplaceBlockWarp,
-            (self.drivers, self.center, self.axes, self._nodes, *values, self.block, groups),
+            (
+                self.drivers,
+                self.center,
+                self.axes,
+                self._nodes,
+                *values,
+                self.block,
+                groups,
+                self.add_precisions,
+            ),
         )
 
     def __repr__(self) -> str:
         shape = " + ".join(
             " x ".join(str(len(self._nodes[i])) for i in group) for group in self.groups
         )
+        added = ", add_precisions=True" if self.add_precisions else ""
         return (
-            f"LaplaceBlockWarp(drivers={self.drivers.tolist()}, ndim={self.ndim}, nodes={shape})"
+            f"LaplaceBlockWarp(drivers={self.drivers.tolist()}, ndim={self.ndim}, "
+            f"nodes={shape}{added})"
         )
 
 
@@ -468,25 +564,48 @@ def _partition(groups: Sequence[npt.ArrayLike] | None, k: int) -> tuple[IndexArr
     return out
 
 
+def _filled(r: int, rows: IndexArray, cols: IndexArray) -> tuple[IndexArray, IndexArray]:
+    # The entries below the diagonal that the factor of a matrix with these entries has: those
+    # of the matrix, and wherever two of a column's entries meet.
+    held = np.zeros((r, r), dtype=bool)
+    held[rows, cols] = True
+    for j in range(r):
+        below = np.flatnonzero(held[:, j])
+        held[np.ix_(below, below)] |= np.tri(len(below), k=-1, dtype=bool)
+    at, rest = np.nonzero(held.T)
+    return rest, at
+
+
 class _Sum:
     # Columns that are those at t = 0 and, for each group of the coordinates of t, the change
     # that its spline gives.
     def __init__(
         self, center: FloatArray, groups: Sequence[IndexArray], splines: Sequence[_Spline]
     ) -> None:
-        self._center, self._parts = center, list(zip(groups, splines, strict=True))
+        self.center, self._parts = center, list(zip(groups, splines, strict=True))
+
+    def parts(self, t: FloatArray) -> list[FloatArray]:
+        """For each group, the columns where the coordinates of every other one are 0."""
+        return [self.center + spline(t[:, group]) for group, spline in self._parts]
+
+    def total(self, parts: list[FloatArray]) -> FloatArray:
+        """The columns from the parts."""
+        out: FloatArray = self.center + sum(part - self.center for part in parts)
+        return out
 
     def __call__(self, t: FloatArray) -> FloatArray:
-        out = np.tile(self._center, (len(t), 1))
+        out = np.tile(self.center, (len(t), 1))
         for group, spline in self._parts:
             out += spline(t[:, group])
         return out
 
-    def gradient(self, t: FloatArray, dual: FloatArray) -> FloatArray:
-        """The gradient in t of the products of the columns with the rows of dual."""
+    def gradient(self, t: FloatArray, dual: FloatArray | list[FloatArray]) -> FloatArray:
+        """The gradient in t of the products of the columns with the rows of dual, or of each
+        group's part with those of its own."""
         out = np.empty_like(t)
-        for group, spline in self._parts:
-            out[:, group] = spline.gradient(t[:, group], dual)
+        for g, (group, spline) in enumerate(self._parts):
+            own = dual[g] if isinstance(dual, list) else dual
+            out[:, group] = spline.gradient(t[:, group], own)
         return out
 
 

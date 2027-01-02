@@ -2,6 +2,7 @@ import math
 import pickle
 import re
 import warnings
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -10,6 +11,7 @@ from threadpoolctl import threadpool_limits
 
 from references import GERMINATED, SOWN, assert_z_scores, gaussian_log_prob
 from telescopic import CoupledSampler, Target, _strategies, auto, examples, sample, testsuite
+from telescopic._linalg import symmetric_eigen
 from telescopic._random import root_seed, tuning_draws
 from telescopic._warmup import _climbs, warm_up
 from telescopic.auto import Auto
@@ -34,6 +36,7 @@ from telescopic.warps import (
     detect_laplace_block_warp,
     laplace,
 )
+from telescopic.warps._precision_sum import _PrecisionSum
 
 # Targets with exact answers, and warps on given nodes.
 
@@ -207,7 +210,7 @@ def _random_warp(k, r, *, sparse=False, drivers=None, block=None):
     )
 
 
-def _random_groups(groups, r, *, drivers=None):
+def _random_groups(groups, r, *, drivers=None, add_precisions=False, vary=1.0):
     # As _random_warp, each group of the directions with a grid of its own. The groups agree
     # at the node 0.
     k = sum(len(each) for each in groups)
@@ -217,7 +220,7 @@ def _random_groups(groups, r, *, drivers=None):
     modes, factors, log_marginals = [], [], []
     for each in groups:
         t = _grid([nodes[i] for i in each])
-        shape, size = (5,) * len(each), np.tanh(np.abs(t)).sum(axis=1)
+        shape, size = (5,) * len(each), vary * np.tanh(np.abs(t)).sum(axis=1)
         turn = size[:, None, None] * 0.1 * rng.standard_normal((len(t), r, r))
         scale = np.exp(size[:, None] * 0.15 * rng.standard_normal((len(t), r)))
         modes.append((mode + size[:, None] * rng.standard_normal((len(t), r))).reshape(*shape, r))
@@ -233,11 +236,13 @@ def _random_groups(groups, r, *, drivers=None):
         factors,
         log_marginals,
         groups=groups,
+        add_precisions=add_precisions,
     )
 
 
 # One to four drivers on one grid, first or not, with dense and sparse factors, and the block in
-# a permuted order in two; and more of them, in groups with a grid each.
+# a permuted order in two; and more of them, in groups with a grid each, whose modes and factors
+# add up or whose precisions do. The precisions' sum is not positive definite at every point.
 WARPS = {
     "1 driver, dense": lambda: _random_warp(1, 3, drivers=[2]),
     "1 driver, sparse, permuted": lambda: _random_warp(
@@ -253,6 +258,12 @@ WARPS = {
     "7 drivers in groups": lambda: _random_groups([[3, 0], [1], [6, 2, 4], [5]], 3),
     "9 drivers, a grid each": lambda: _random_groups([[i] for i in range(9)], 3),
     "8 drivers, two grids": lambda: _random_groups([[3, 0, 5, 7], [6, 2, 4, 1]], 2),
+    "3 drivers, precisions add up": lambda: _random_groups(
+        [[0], [1], [2]], 4, drivers=[3, 0, 6], add_precisions=True
+    ),
+    "5 drivers in groups, precisions add up": lambda: _random_groups(
+        [[3, 0], [1], [2, 4]], 19, add_precisions=True, vary=0.5
+    ),
 }
 every_warp = pytest.mark.parametrize("make", WARPS.values(), ids=WARPS)
 
@@ -360,6 +371,82 @@ def test_a_pickled_warp_is_the_same_map():
     np.testing.assert_array_equal(copy.u_to_x(u), warp.u_to_x(u))
     assert repr(copy) == repr(warp)
     assert repr(warp) == "LaplaceBlockWarp(drivers=[0, 1, 2], ndim=6, nodes=5 x 5 + 5)"
+    warp = _random_groups([[2, 0], [1]], 3, add_precisions=True)
+    copy = pickle.loads(pickle.dumps(warp))
+    assert repr(copy) == repr(warp)
+    assert repr(warp).endswith("nodes=5 x 5 + 5, add_precisions=True)")
+    np.testing.assert_array_equal(copy.u_to_x(u), warp.u_to_x(u))
+
+
+def _shared_mean(s):
+    # The block's Gaussian given the log scales s: a mean mu ~ N(0, 10), effects
+    # b_j ~ N(mu, e^(2 s_0)) and c_j ~ N(mu, e^(2 s_1)), and a measurement of each effect. Its
+    # mode, its factor and the log of the marginal of s ~ N(0, I).
+    r = 8
+    y = 3 * np.random.default_rng(5).standard_normal(r - 1)
+    precision, slope = np.diag(np.r_[0.1, np.full(r - 1, 2.0)]), np.r_[0.0, 2 * y]
+    for j in range(1, r):
+        pull = np.zeros(r)
+        pull[[0, j]] = -1, 1
+        precision += np.exp(-2 * s[int(j > 4)]) * np.outer(pull, pull)
+    mode = np.linalg.solve(precision, slope)
+    factor = np.linalg.cholesky(precision)
+    height = 0.5 * slope @ mode - np.log(np.diag(factor)).sum() - s @ [4, 3] - 0.5 * s @ s
+    return mode, factor, height
+
+
+@pytest.mark.parametrize("add_precisions", [True, False])
+def test_precisions_add_up_where_the_effects_of_two_scales_share_a_mean(add_precisions):
+    # From a grid for each scale, the block is exact where both are at nodes, off the axes of
+    # the grids too. The sum of the changes in the modes and factors is not: where s_0 is -4,
+    # the effects are held to within 0.02 of the mean, and it puts them many times that off.
+    t = np.linspace(-4, 4, 9)
+    along = [
+        [_shared_mean(np.array(at)) for at in side]
+        for side in ([(v, 0) for v in t], [(0, v) for v in t])
+    ]
+    values = [[np.array(each) for each in zip(*side, strict=True)] for side in along]
+    warp = LaplaceBlockWarp(
+        [0, 1],
+        np.zeros(2),
+        np.eye(2),
+        [t, t],
+        *([each[i] for each in values] for i in range(3)),
+        groups=[[0], [1]],
+        add_precisions=add_precisions,
+    )
+    s = _grid([t, t])
+    exact = [_shared_mean(each) for each in s]
+    fields = warp._at(s)
+    off = np.array(
+        [
+            np.abs(factor.T @ (mode - m)).max()
+            for (mode, factor, _), m in zip(exact, fields.mode, strict=True)
+        ]
+    )
+    log_det = np.array([np.log(np.diag(factor)).sum() for _, factor, _ in exact])
+    if add_precisions:
+        assert off.max() < 1e-6
+        np.testing.assert_allclose(fields.log_det, log_det, atol=1e-9)
+    else:
+        assert off.max() > 20
+
+
+def test_precisions_that_do_not_add_up_to_one_leave_the_sum_of_the_factors():
+    # Each driver halves the standard deviation of one effect; with both at 0.1 of the center's
+    # precision, P_0 + P_1 - P_c = (0.1 + 0.1 - 1) P_c.
+    t = np.linspace(-2, 2, 5)
+    factors = np.exp(0.5 * np.log(10) * t / 2)[:, None, None]
+    given = [0, 1], np.zeros(2), np.eye(2), [t, t], [np.zeros((5, 1))] * 2, [factors] * 2
+    both, plain = (
+        LaplaceBlockWarp(*given, [-(t**2) / 2] * 2, groups=[[0], [1]], add_precisions=each)
+        for each in (True, False)
+    )
+    s = np.array([[-2.0, -2.0], [2.0, 2.0], [-2.0, 2.0]])
+    fields = both._at(s)
+    np.testing.assert_array_equal(fields.summed, [False, True, True])
+    np.testing.assert_allclose(np.exp(2 * fields.log_det), [0.01, 19, 9.1], rtol=1e-12)
+    np.testing.assert_allclose(np.exp(2 * plain._at(s).log_det), [0.01, 100, 1], rtol=1e-12)
 
 
 def test_groups_give_the_product_of_the_warps_of_independent_parts():
@@ -992,15 +1079,24 @@ def _searched(model):
     return _settled(states), states[-1], rng
 
 
-@pytest.mark.parametrize(
-    ("sizes", "accepted"), [((8,), 0.95), ((12, 10), 0.95), ((6, 5, 5), 0.95)]
-)
-def test_the_search_after_a_warm_up_finds_how_many_drivers_there_are(sizes, accepted):
-    # The groups share the mean, so their scales interact: three go on one grid.
+@pytest.mark.parametrize("sizes", [(8,), (12, 10), (6, 5, 5)])
+def test_the_search_after_a_warm_up_finds_how_many_drivers_there_are(sizes):
     model = Scales(*sizes)
     warp, _, fit = _laplace_block_from_draws(model.target, *_searched(model))
     np.testing.assert_array_equal(warp.drivers, model.drivers)
-    assert fit.acceptance >= accepted
+    assert fit.acceptance >= 0.95
+
+
+def test_three_scales_that_share_a_mean_take_no_grid_of_three_axes():
+    # That grid alone takes 70,000 gradients, and the precisions add up as well without it.
+    model = Scales(6, 5, 5)
+    searched = _searched(model)
+    before = model.target.n_grad
+    warp, _, fit = _laplace_block_from_draws(model.target, *searched)
+    assert warp.add_precisions
+    assert max(map(len, warp.groups)) < 3
+    assert fit.effective > 0.9
+    assert model.target.n_grad - before < 50_000
 
 
 @pytest.mark.parametrize(("sizes", "nodes"), [((5,) * 6, 5000), ((8,) * 8, 2500)])
@@ -1293,9 +1389,15 @@ def test_a_refused_set_of_drivers_gives_way_to_the_next_best(monkeypatch):
     assert (warp, reason, fit.effective) == (None, _laplace_missed._SECOND, 0.0)
 
 
-@pytest.mark.parametrize("soon", [False, True])
-def test_the_search_ends_where_few_drivers_give_no_warp_and_pairs_meet_soon(monkeypatch, soon):
-    target, draws = _funnels(9, 2)
+@pytest.mark.parametrize(
+    ("drivers", "soon", "tried"),
+    [(9, False, [1, 2, 4, 8, 9]), (9, True, [1, 2, 4]), (8, True, [1, 2, 4, 8])],
+)
+def test_the_search_ends_where_few_of_many_drivers_give_no_warp_and_pairs_meet_soon(
+    monkeypatch, drivers, soon, tried
+):
+    # The set that holds all drivers is tried all the same.
+    target, draws = _funnels(drivers, 2)
     sets = []
 
     def highest(target, drivers, *args):
@@ -1305,8 +1407,8 @@ def test_the_search_ends_where_few_drivers_give_no_warp_and_pairs_meet_soon(monk
     rng = np.random.default_rng(0)
     warp, reason, _ = _laplace_block_from_draws(target, draws, draws, rng, lambda: soon)
     assert warp is None
-    assert sets == ([1, 2, 4] if soon else [1, 2, 4, 8, 9])
-    assert ("pairs meet soon" in reason) == soon
+    assert sets == tried
+    assert ("pairs meet soon" in reason) == (tried[-1] < drivers)
 
 
 def test_the_search_allows_a_nan_after_it_ran_the_kernel_without_a_warp(monkeypatch):
@@ -1377,6 +1479,142 @@ def test_two_drivers_that_interact_share_a_grid(turn):
         [[0, 1], [2], [3]] if turn else [[0], [1], [2], [3]]
     )
     assert fit.effective > 0.9
+
+
+def test_precisions_add_up_to_a_good_warp_where_the_scales_are_correlated():
+    # Where the data hardly tell the effects of two groups from their mean, their scales are
+    # correlated in the marginal. An axis that moves both leaves the sum of the precisions far
+    # off.
+    model = Scales(6, 5)
+    x = np.vstack([np.zeros(model.ndim), _searched(model)[1]])
+    surface = _laplace_draws._highest(model.target, model.drivers, x, np.ones(model.ndim))
+    grids = _laplace_grid._Grids(surface, 1e-2, add_precisions=True)
+    built = _laplace_draws._joined(grids, 0, 3)
+    np.testing.assert_array_equal(built.warp.axes, np.diag(np.diag(built.warp.axes)))
+    assert len(built.warp.groups) == 2
+    assert built.fit.effective > 0.9
+
+
+def test_an_axis_of_the_precisions_sum_moves_the_drivers_of_its_group_alone():
+    # The modes and factors add up along the axes of all drivers, and the precisions along those
+    # of the covariance of a group's own drivers.
+    model = Scales(6, 5, 4)
+    x = np.vstack([np.zeros(model.ndim), _searched(model)[1]])
+    surface = _laplace_draws._highest(model.target, model.drivers, x, np.ones(model.ndim))
+    every = _laplace_grid._Grids(surface).axes([0, 1, 2])
+    axes = _laplace_grid._Grids(surface, add_precisions=True).axes([0, 2])
+    cov = every @ every.T
+    assert abs(cov[0, 2]) > 0.01 * np.sqrt(cov[0, 0] * cov[2, 2])
+    np.testing.assert_allclose(axes @ axes.T, cov * np.outer([1, 0, 1], [1, 0, 1]), atol=1e-12)
+
+
+@pytest.mark.parametrize(
+    ("apart", "fits", "tried", "chosen"),
+    [
+        # Alike in what they leave between the grids: the one accepted more often, or that exists.
+        ((0.04, 0.04), ((-1.0, 0.5), (-0.9, 0.55)), [0, 1], 1),
+        ((0.04, 0.04), ((-1.0, 0.5), (-1.1, 0.45)), [0, 1], 0),
+        ((0.04, 0.04), ((-1.0, 0.5), "none"), [0, 1], 0),
+        ((0.04, 0.04), ("none", (-9.0, 0.1)), [0, 1], 1),
+        ((0.04, 0.04), ("none", "neither"), [0, 1], 0),
+        # A rate that is high enough, neither with an interaction that counts and smaller grids
+        # for the precisions, and a clear case either way, unless the clear one gives no warp.
+        ((0.04, 0.04), ((-1.0, 0.92), (-0.9, 1.0)), [0], 0),
+        ((0.0501, 0.01), ((-1.0, 0.5), (-0.9, 0.95)), [1], 1),
+        # One grid holds all axes in both.
+        ((0.2, 0.3), ((-1.0, 0.5), (-1.0, 0.5)), [0], 0),
+        ((3.0, 0.01), ((-0.9, 0.55), (-1.0, 0.5)), [1], 1),
+        ((0.01, 3.0), ((-1.0, 0.5), (-0.9, 0.55)), [0], 0),
+        ((3.0, 0.01), ((-0.9, 0.55), "none"), [1, 0], 0),
+        # Mass seen past the end of a grid is not forgotten.
+        ((0.04, 0.04), (_laplace_grid._RISES, (-0.9, 0.95)), [0], 0),
+        ((0.04, 0.04), ((-1.0, 0.5), _laplace_grid._RISES), [0, 1], 1),
+    ],
+)
+def test_the_sum_whose_draws_are_accepted_more_often_is_used(
+    monkeypatch, apart, fits, tried, chosen
+):
+    def built(each):
+        # A warp by the log of its rate, and the share that is accepted.
+        if isinstance(each, str):
+            return each
+        return SimpleNamespace(fit=SimpleNamespace(log_overlap=each[0], acceptance=each[1]))
+
+    # Up to three axes share a grid, which leaves some apart where four interact.
+    k = 4 if max(apart) > 1 else 3
+    warps, calls = [built(each) for each in fits], []
+    grids = [
+        SimpleNamespace(
+            apart=each * (1 - np.eye(k)), surface=SimpleNamespace(theta=np.zeros(k)), index=i
+        )
+        for i, each in enumerate(apart)
+    ]
+    monkeypatch.setattr(
+        _laplace_draws,
+        "_joined",
+        lambda grids, *args: calls.append(grids.index) or warps[grids.index],
+    )
+    assert _laplace_draws._closer(grids, 0, 3) is warps[chosen]
+    assert calls == tried
+
+
+@pytest.mark.parametrize(("size", "good"), [(1e-2, True), (1e-3, False)])
+def test_a_sum_of_precisions_that_rounding_can_spoil_is_refused(size, good):
+    # L^-1 holds 0.88 / size^2, though no L_jj^2 is below 5e-7 of the terms of P_jj.
+    factor = np.array([[1, 0, 0], [1.1, size, 0], [0.5, 0.8, size]])
+    rows, cols = np.tril_indices(3)
+    entries = (factor / np.diag(factor))[rows, cols]
+    entries[rows == cols] = np.log(np.diag(factor))
+    columns = np.concatenate([np.zeros(4), entries])
+    gaussian, found = _PrecisionSum(columns, rows, cols, 3).sum([columns[None]])
+    assert found.tolist() == [good]
+    # Rounding takes 2.6e-5 of the last entry where the sum is refused.
+    if good:
+        np.testing.assert_allclose(gaussian.factor[0, :3, :3], factor, rtol=1e-6, atol=1e-15)
+
+
+@pytest.mark.parametrize("rows", [0, 1])
+def test_a_warp_that_adds_precisions_takes_an_empty_batch(rows):
+    warp = WARPS["3 drivers, precisions add up"]()
+    u = np.zeros((rows, warp.ndim))
+    x = warp.u_to_x(u)
+    assert x.shape == u.shape
+    assert warp.log_det_jacobian(u).shape == (rows,)
+    assert warp.grad_x_to_grad_u(x, x).shape == u.shape
+
+
+def test_modes_and_factors_add_up_where_two_scales_act_on_the_same_effects():
+    # Ten effects b_j ~ N(0, e^(2 s_0 + 2 a_j s_1)), a_j = 1 for half and -1 for the rest: log L
+    # is linear in the scales, and the precision is no sum.
+    sign = np.repeat([1, -1], 5)
+
+    def both(x):
+        size = x[:, :1] + sign * x[:, 1:2]
+        z = x[:, 2:] * np.exp(-size)
+        pull = np.column_stack([(z**2 - 1).sum(1), (sign * (z**2 - 1)).sum(1)])
+        log_p = -0.5 * (x[:, :2] ** 2).sum(1) - size.sum(1) - 0.5 * (z**2).sum(1)
+        return log_p, np.hstack([pull - x[:, :2], -z * np.exp(-size)])
+
+    target = Target(lambda x: both(x)[0], log_prob_and_grad=both, vectorize=True)
+    x = np.random.default_rng(0).standard_normal((256, 12))
+    x[:, 2:] *= np.exp(x[:, :1] + sign * x[:, 1:2])
+    warp, _, fit = _laplace_block_from_draws(target, x, x[:16], np.random.default_rng(1))
+    np.testing.assert_array_equal(warp.drivers, [0, 1])
+    assert not warp.add_precisions
+    assert fit.effective > 0.9
+
+
+@pytest.mark.parametrize("largest", [3, 2, 1, 0])
+def test_axes_that_interact_share_a_grid_in_the_largest_groups_that_give_a_warp(
+    monkeypatch, largest
+):
+    def build(grids, rng, groups):
+        return "too large" if max(map(len, groups)) > largest else groups
+
+    monkeypatch.setattr(_laplace_draws, "_build", build)
+    grids = SimpleNamespace(apart=np.array([[0, 2, 1], [2, 0, 1], [1, 1, 0.0]]))
+    expected = ["too large", [[0], [1], [2]], [[0, 1], [2]], [[0, 1, 2]]][largest]
+    assert _laplace_draws._joined(grids, 0, 3) == expected
 
 
 @pytest.mark.parametrize(("share", "found"), [(1e-3, True), (0.05, False)])
@@ -1451,6 +1689,26 @@ def test_the_mass_of_all_maxima_off_the_grid_counts_and_that_of_one_only_once():
     warp, reason, _ = _laplace_block_from_draws(target, x[:256], x[224:], rng)
     assert warp is None
     assert reason == "the drivers' marginal has another maximum past the end of its grid"
+
+
+def test_a_factor_that_rounding_makes_singular_does_not_end_the_search():
+    # Elimination with pivots leaves a pivot of 0 in this factor, whose rows are 1e34 apart in
+    # size. An error there ended the search on a model whose scale had come to e^-131.
+    factor = np.array([[1, 0, 0], [1, 1, 0], [1e17, 1e34, 1e34]])
+    with pytest.raises(np.linalg.LinAlgError):
+        np.linalg.solve(factor, np.ones(3))
+
+    def both(x):
+        white = x[:, 1:] @ factor
+        log_p = -0.5 * (x[:, 0] ** 2 + (white**2).sum(1))
+        return log_p, -np.column_stack([x[:, 0], white @ factor.T])
+
+    target = Target(lambda x: both(x)[0], log_prob_and_grad=both, vectorize=True)
+    block = _laplace_marginal._Conditional(target, np.array([0]), 4)
+    here = block.modes(np.zeros((1, 1)), np.zeros((1, 3)), np.array([[1, 1, 1e-34]]))
+    there = block.follow(np.ones((1, 1)), here)
+    assert there.found.all()
+    np.testing.assert_allclose(there.factor, here.factor, rtol=1e-6)
 
 
 def test_the_height_of_a_place_that_a_climb_did_not_leave_counts():
@@ -1639,8 +1897,16 @@ def test_three_scales_are_found_where_rounding_ends_the_grid_of_one():
     assert modes.found.all()
     warp, _, fit = _laplace_block_from_draws(target, draws, states[-1], rng)
     np.testing.assert_array_equal(warp.drivers, [15, 16, 17])
-    # Grids of one and two axes are enough at this rate.
-    assert fit.acceptance > _laplace_draws._CLOSE
+    # s_a and s_y interact, so they share a grid. With a grid for each 9 in 10 draws were
+    # accepted, and the lowest 5% of s_a under the warp had 1.3 to 1.4 times that mass.
+    assert [list(group) for group in warp.groups] == [[0, 2], [1]]
+    u = rng.standard_normal((50_000, 18))
+    x = warp.u_to_x(u)
+    log_w = target.log_prob(x) + warp.log_det_jacobian(u) + 0.5 * (u**2).sum(1)
+    w = np.exp(log_w - log_w.max())
+    low = x[:, 15] < np.quantile(x[:, 15], 0.05)
+    np.testing.assert_allclose(w[low].mean() / w.mean(), 1, atol=0.1)
+    assert fit.effective > 0.9
 
 
 def test_a_block_is_refused_where_a_few_chains_sit_in_another_mode(four_scales):
@@ -2068,12 +2334,13 @@ def test_a_mode_search_that_found_none_is_a_note(monkeypatch):
     ("outcome", "soon", "strategy", "note"),
     [
         (0.01, False, "warped_laplace", "found LaplaceBlockWarp"),
-        (0.01, True, "pilot", "no Laplace block warp: after a warm-up, its fit is not close"),
+        (0.01, True, "warped_laplace", "found LaplaceBlockWarp"),
+        (0.009, False, "warped_laplace", "found LaplaceBlockWarp"),
         (
             0.009,
-            False,
+            True,
             "pilot",
-            "no Laplace block warp: after a warm-up, its fit is poor: a block",
+            "no Laplace block warp: after a warm-up, pairs meet soon without it, and its fit is poor",
         ),
         (None, False, "pilot", "no Laplace block warp: after a warm-up, nothing here"),
         (
@@ -2083,7 +2350,14 @@ def test_a_mode_search_that_found_none_is_a_note(monkeypatch):
             "no Laplace block warp: after a warm-up, the search raised OverflowError: math range",
         ),
     ],
-    ids=["accepted", "pairs meet without it", "rarely accepted", "none", "raises"],
+    ids=[
+        "accepted",
+        "though pairs meet without it",
+        "rarely accepted",
+        "and pairs meet without it",
+        "none",
+        "raises",
+    ],
 )
 def test_auto_uses_the_pilots_kernel_where_a_warm_up_leads_to_no_block(
     monkeypatch, outcome, soon, strategy, note
@@ -2174,14 +2448,16 @@ def test_a_warp_that_leaves_out_a_place_where_the_chains_were_is_not_close():
     assert not misses(states, _Fit(0.4, 0.5, 0.0))
 
 
-def test_auto_leaves_aside_a_warp_of_a_narrow_peak_alone(monkeypatch):
-    # Through such a warp 7 of 15 runs ended 5 to 18 standard errors off. Whether the search
-    # finds it depends on rounding, so it is given.
+@pytest.mark.parametrize("soon", [True, False])
+def test_auto_does_not_rely_on_a_warp_of_a_narrow_peak_alone(monkeypatch, soon):
+    # Through such a warp 7 of 15 runs ended 5 to 18 standard errors off. It gives way to the
+    # kernel without one, or where the pairs of that one do not meet soon has steps without the
+    # warp beside its own. Whether the search finds it depends on rounding, so it is given.
     warp, fit = _peak_warp()
     monkeypatch.setattr(
         _strategies, "_laplace_block_from_draws", lambda *args: (warp, "a block", fit)
     )
-    monkeypatch.setattr(_strategies._Choice, "meets_soon", lambda *args: True)
+    monkeypatch.setattr(_strategies._Choice, "meets_soon", lambda *args: soon)
     target = Target(lambda x: _peak(x)[0], log_prob_and_grad=_peak, vectorize=True)
     choice = _choice(target)
     bulk, misses, seen = choice._block_in_the_bulk, choice._misses, []
@@ -2190,8 +2466,13 @@ def test_auto_leaves_aside_a_warp_of_a_narrow_peak_alone(monkeypatch):
     )
     monkeypatch.setattr(choice, "_misses", lambda *args: seen.append(args[2]) or misses(*args))
     starts = 2 * np.random.default_rng(1).standard_normal((32, 3))
-    *_, strategy = choice.after_warm_up(starts, True)
-    assert strategy == "pilot"
+    kernel, *_, strategy = choice.after_warm_up(starts, True)
+    if soon:
+        assert strategy == "pilot"
+    else:
+        assert strategy == "warped_laplace"
+        np.testing.assert_allclose(kernel.weights, [0.9, 0.1])
+        assert isinstance(kernel.kernels[1], HMC)
     assert any("leaves out a place where the warm-up's chains were" in n for n in choice.notes)
     # The check looks at the last quarter of the warm-up.
     states, late = seen
@@ -2306,6 +2587,18 @@ def test_a_warp_is_used_alone_where_the_steps_beside_it_cannot_be_tuned(monkeypa
     assert "steps without it could not be tuned (ValueError: no step size)" in note
 
 
+def test_a_refused_warp_is_not_used_alone(monkeypatch):
+    # As above, with a fit whose effective share a check has set to 0.
+    def refuse(**options):
+        raise ValueError("no step size")
+
+    monkeypatch.setattr(_strategies, "HMC", refuse)
+    choice = _choice(_student_t(None, 3))
+    points = np.random.default_rng(0).standard_normal((32, 3))
+    fit = _Fit(0.0, 0.5, 0.0)
+    assert choice._through(_identity_warp(3), fit, points, np.random.default_rng(1)) is None
+
+
 def test_the_steps_beside_a_warp_free_a_chain_where_it_fits_badly():
     # The target is N(0, I). The warp puts x_0 < -2 in an interval of u that is 1,000 times
     # narrower, so a proposal in u to leave it is accepted about once in 1,000 steps.
@@ -2393,3 +2686,23 @@ def test_automatic_estimates_on_a_model_of_two_scales_are_unbiased():
         return np.array(z)
 
     assert_z_scores(z_scores, 200, 32)
+
+
+def test_eigenvalues_are_found_where_the_library_does_not_converge(monkeypatch):
+    # NumPy's divide and conquer failed on an 88 x 88 Hessian of the model election88, and the
+    # run then went without a warp.
+    a = np.random.default_rng(1).standard_normal((3, 2, 6, 6))
+    a = a + a.swapaxes(-1, -2)
+    expected = np.linalg.eigvalsh(a)
+
+    def fails(matrices):
+        raise np.linalg.LinAlgError("Eigenvalues did not converge")
+
+    monkeypatch.setattr(np.linalg, "eigh", fails)
+    values, vectors = symmetric_eigen(a)
+    np.testing.assert_allclose(values, expected, rtol=1e-10)
+    np.testing.assert_allclose((vectors * values[..., None, :]) @ vectors.swapaxes(-1, -2), a)
+    assert symmetric_eigen(a[0, 0])[1].shape == (6, 6)
+    a[0, 0, 0, 0] = np.nan
+    with pytest.raises(np.linalg.LinAlgError):
+        symmetric_eigen(a)

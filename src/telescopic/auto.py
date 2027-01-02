@@ -166,15 +166,14 @@ class Auto(Kernel):
     steps each, and adapt their step sizes and a shared diagonal metric. The number of
     iterations is doubled, up to 2,560, while the median log-density of most chains
     is higher over the last quarter of them than over the quarter before it. A block close to
-    Gaussian is then looked for from their later states. Its warp is used when at least half of
-    1,024 independent draws of its fit are effective and it leaves out no place where the
-    warm-up's chains were, or, where pairs of ``"pilot"`` do not meet soon, when a settled
-    chain accepts at least 0.01 of such draws. Otherwise, or without
-    a warp, ``"pilot"`` is used, tuned from the chains' last states. A chain of the warm-up that
-    stops moving, or ends more than :math:`10d` below the median log-density of the chains,
-    is left out with a note, and with a warning where it still moved or its density is as
-    high as another's. In one dimension, and with
-    ``detect_warps=False``, ``"pilot"`` is used without this search.
+    Gaussian is then looked for from their later states. Its warp is used, unless pairs of
+    ``"pilot"`` meet soon and the warp is a poor one: a settled chain accepts less than 0.01 of
+    1,024 independent draws of its fit, or at least half of them are effective and it leaves
+    out a place where the warm-up's chains were. Otherwise, or without a warp, ``"pilot"`` is
+    used, tuned from the chains' last states. A chain of the warm-up that stops moving, or ends
+    more than :math:`10d` below the median log-density of the chains, is left out with a note,
+    and with a warning where it still moved or its density is as high as another's. In one
+    dimension, and with ``detect_warps=False``, ``"pilot"`` is used without this search.
 
     The Laplace fit of ``"unimodal"`` and ``"multimodal"`` is checked with 32 uncoupled
     chains, run for 25 steps from the fitted start. They are chains of the kernel, or of its

@@ -1,4 +1,4 @@
-"""Products of a matrix with the rows of a batch for kernels, and validated covariances."""
+"""Products of a matrix with the rows of a batch, covariances and symmetric eigenproblems."""
 
 # Spec R-KER-6 and D-20.
 
@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import numpy as np
 import numpy.typing as npt
-from scipy.linalg import solve_triangular
+from scipy.linalg import eigh, solve_triangular
 
 from telescopic._types import FloatArray, real_array
 
@@ -31,6 +31,22 @@ def inverse_lower(chol: FloatArray) -> FloatArray:
     # whitening is a matvec.
     inverse: FloatArray = solve_triangular(chol, np.eye(len(chol)), lower=True)
     return inverse
+
+
+def symmetric_eigen(matrices: FloatArray) -> tuple[FloatArray, FloatArray]:
+    # Ascending eigenvalues and eigenvectors of a symmetric matrix, or of each of a stack. NumPy's
+    # divide and conquer can fail to converge on an ordinary finite matrix, with OpenBLAS on some
+    # processors; the QR iteration then solves it.
+    try:
+        values, vectors = np.linalg.eigh(matrices)
+    except np.linalg.LinAlgError:
+        if not np.isfinite(matrices).all():
+            raise
+        d = matrices.shape[-1]
+        each = [eigh(m, driver="ev") for m in matrices.reshape(-1, d, d)]
+        values = np.reshape([v for v, _ in each], matrices.shape[:-1])
+        vectors = np.reshape([w for _, w in each], matrices.shape)
+    return values, vectors
 
 
 def covariance(

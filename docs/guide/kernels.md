@@ -506,9 +506,12 @@ later.
   of the block at $\theta$. $G$ maps one driver at a time through the quantiles of its
   fitted distribution given those before it (the Rosenblatt transform). The warp
   interpolates $m$, $L$ and the marginal of $\theta$ between the nodes of a small grid. One grid
-  serves up to four drivers. With `groups`, drivers that interact share a grid, the others
-  have one each, and $m$, $\log L_{ii}$ and $L_{ij}/L_{jj}$ add up the changes along all of them, so the number of
-  nodes grows in proportion to the number of drivers.
+  serves up to four drivers. With `groups`, drivers that interact share a grid and the
+  others have one each, so the number of nodes grows in proportion to the number of drivers.
+  $m$, $\log L_{ii}$ and $L_{ij}/L_{jj}$ then add up the changes along all of them. With `add_precisions`, $L L^\top$ and
+  $L L^\top m$ add up instead, which is exact at the nodes for groups of Gaussian effects that
+  share a mean or data and have a scale each, where each axis of the grids moves the scales of
+  one group only. The automatic mode takes the sum that fits better.
   The target in $u$ is close to the standard Gaussian where the block is close to Gaussian.
   A poor fit leaves the target of the kernel unchanged and makes pairs meet later. A fit that
   misses part of the mass, such as a second mode, can make pairs meet fast while the chains
@@ -789,18 +792,19 @@ with 1 to 32 leapfrog steps each. It costs about 84,000 gradient evaluations. Wh
 the chains still climb in log-density at the end, as where the scales of a target differ
 much, the number of iterations is doubled, up to 2,560 and 680,000 evaluations. Auto then
 looks for a Laplace block again, now from the states of the warm-up and with as many
-drivers as make its warp fit better. It uses the block's warp (`warped_laplace`) when at least
-half of 1,024 independent draws of its fit are effective and the warp leaves out no place where
-the chains of the warm-up were. A warp can fit a narrow peak exactly and leave out the rest of
-the mass around it, which its own draws cannot show. Such a warp is then treated as one
-whose fit is not close. With a fit that is not close, Auto uses the warp if a settled
-chain accepts at least 0.01 of such draws and fewer than 7 in 8 of 16 pairs of the kernel of
-`pilot` meet within 1,000 gradient evaluations of each chain (of 0.85 MALA and 0.15
+drivers as make its warp fit better. It uses the block's warp (`warped_laplace`) unless the warp
+is a poor one and pairs of `pilot` meet soon. A warp is poor where a settled chain accepts less
+than 0.01 of 1,024 independent draws of its fit. It is also poor where it fits a narrow peak
+exactly and leaves out the rest of the mass around it, which its own draws cannot show but the
+chains of the warm-up can: at least half of its draws are effective, and more than 1 in 16 of the
+late states of the chains lie in such a place. Pairs meet soon where 7 in 8 of 16 pairs of the
+kernel of `pilot` do within 1,000 gradient evaluations of each chain (of 0.85 MALA and 0.15
 `Independence`, where the trajectories of that kernel would be longer than 20 leapfrog steps).
-Where the fit of a Laplace block's warp is not close, in this search or the first, adaptive Metropolis chains in $u$ also fit the mean and variance of each
-coordinate, and the kernel takes them if its proposals are then accepted sooner, unless the
-chains were caught in a place of little mass. A tenth of
-the steps are then Hamiltonian ones without the warp, which move a chain where the warp fits
+Where the fit of a Laplace block's warp is not close, in this search or the first, adaptive
+Metropolis chains in $u$ also fit the mean and variance of each coordinate, and the kernel takes
+them if its proposals are then accepted sooner, unless the chains were caught in a place of
+little mass. A tenth of the steps are then Hamiltonian ones without the warp, which move a chain
+where the warp fits
 badly and its own steps are hardly ever accepted. Without such a warp it
 uses `pilot`, whose pairs can meet late, and the notes say why there is none. For `pilot`, 32
 more Hamiltonian chains run from the last states for 200 iterations, up to four times while
