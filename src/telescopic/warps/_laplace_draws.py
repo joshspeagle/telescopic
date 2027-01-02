@@ -15,6 +15,7 @@ from telescopic.warps._laplace_grid import (
     _RISES,
     _build,
     _Built,
+    _closer,
     _Grids,
     _groups,
 )
@@ -92,7 +93,7 @@ def _laplace_block_from_draws(
             surface = _highest(target, some, highest, spread)
             rate[k] = -math.inf
             if surface is not None:
-                grids[k] = _Grids(surface, _ALLOWED)
+                grids[k] = _closer(surface, _ALLOWED)
                 built = _joined(grids[k], seed, 2)
                 if not isinstance(built, str):
                     rate[k] = built.fit.log_overlap

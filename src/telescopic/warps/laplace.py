@@ -127,10 +127,12 @@ class LaplaceBlockWarp(_FusedWarp):
 
     for :math:`f` each of :math:`m`, :math:`\log L_{ii}` and :math:`L_{ij} / L_{jj}`. This is
     exact where the target is a product over the groups. With ``add_precisions``,
-    :math:`f` is :math:`P = L L^\top` and :math:`P m` instead. This is exact for the block where
-    its density is a product of Gaussian factors, each with a precision and a mean that depend
-    on the drivers of one group at most, as where groups of effects with a scale each share
-    their mean or their data. The first sum holds such effects in the wrong place where one
+    :math:`f` is :math:`P = L L^\top` and :math:`P m` instead. This is exact at the
+    nodes where the block's density is a product of Gaussian factors, each with a precision and
+    a precision times a mean that depend on one :math:`t_g` at most. So it is where groups of
+    effects, with a scale each, share their mean or their data, as long as ``axes`` does not
+    mix the drivers of two groups: one that moves with another's axis, however little, changes
+    the whole precision of its effects. The first sum holds such effects in the wrong place where one
     scale is small: it adds the moves that the other scales give to them at its center. The map
     stays a bijection with the Jacobian above in every case.
 
@@ -168,8 +170,9 @@ class LaplaceBlockWarp(_FusedWarp):
         With ``groups``, add the changes of :math:`L L^\top` and :math:`L L^\top m` over the
         groups, and not those of :math:`m` and :math:`L`. Where the sum of the precisions is not
         positive definite, those of :math:`m` and :math:`L` are added all the same. An
-        evaluation at a point then takes of the order of :math:`r^3` operations. False by
-        default.
+        evaluation at a point then takes of the order of :math:`r^3` operations. Between the
+        nodes the sum loses the least to rounding and to the splines where the coordinates that
+        the groups share come last in ``block``. False by default.
 
     Notes
     -----
@@ -517,8 +520,10 @@ class LaplaceBlockWarp(_FusedWarp):
         shape = " + ".join(
             " x ".join(str(len(self._nodes[i])) for i in group) for group in self.groups
         )
+        added = ", add_precisions=True" if self.add_precisions else ""
         return (
-            f"LaplaceBlockWarp(drivers={self.drivers.tolist()}, ndim={self.ndim}, nodes={shape})"
+            f"LaplaceBlockWarp(drivers={self.drivers.tolist()}, ndim={self.ndim}, "
+            f"nodes={shape}{added})"
         )
 
 

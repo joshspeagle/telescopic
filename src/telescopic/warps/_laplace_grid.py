@@ -35,6 +35,8 @@ _BEYOND = 5e-4
 # own changes leaves out is more than this, in nats.
 _CORNERS = 1.5
 _INTERACT = 0.05
+# An interaction that is only the error of the modes that Newton's method finds.
+_NONE = 1e-6
 # The most numbers in the factors of a grid, 1 GB of them. The warp takes several times that
 # while it is built.
 _MOST = 2**27
@@ -194,26 +196,26 @@ def _axes(surface: _Surface) -> FloatArray:
 class _Grids:
     # The grids of one set of drivers, from the maximum of their marginal, each computed once:
     # warps of the same drivers with other groups of their axes share most of them.
-    def __init__(self, surface: _Surface, allowed: float = _BEYOND) -> None:
+    # With add_precisions, those of groups add up the precisions, and not the modes and factors.
+    # That sum is exact where each factor of the target has the drivers of one group at most, so
+    # each axis is then that of one driver: one that moved a second driver a little as well
+    # would change the whole precision of its effects, which is large, and where the second
+    # driver is large a small one is left of it.
+    def __init__(
+        self, surface: _Surface, allowed: float = _BEYOND, add_precisions: bool = False
+    ) -> None:
         # At most about the mass allowed may lie past an end of a side that comes early.
         self.surface, self.axes, self._allowed = surface, _axes(surface), allowed
+        self.add_precisions = add_precisions
+        if add_precisions:
+            self.axes = np.diag(np.linalg.norm(self.axes, axis=1))
         self._sides: dict[tuple[int, float], _Side] = {}
         self._grids: dict[tuple[int, ...], tuple[_Modes, int]] = {}
 
     @functools.cached_property
-    def _rules(self) -> FloatArray:
-        return _interactions(self)
-
-    @property
-    def add_precisions(self) -> bool:
-        """Whether precisions add up better over the axes than modes and factors do."""
-        return float(self._rules[1].sum()) < float(self._rules[0].sum())
-
-    @property
     def apart(self) -> FloatArray:
-        """How much each two axes interact where what the groups give is added that way."""
-        out: FloatArray = self._rules[int(self.add_precisions)]
-        return out
+        """How much each two axes interact where what the groups give adds up."""
+        return _interactions(self)
 
     def sides(self, group: list[int]) -> list[_Side]:
         """The nodes along each axis of a group."""
@@ -230,6 +232,20 @@ class _Grids:
             grid, tried = _grid(self.surface, self.sides(group), self.axes[:, group])
             self._grids[key] = grid, int(tried.sum())
         return self._grids[key]
+
+
+def _closer(surface: _Surface, allowed: float) -> _Grids:
+    # The grids whose sum is the closer one: that of the precisions, or that of the modes and
+    # factors, which costs less to add up and is exact where the axes do not interact. Two axes
+    # that interact by 1 or more share a grid if they can, and count as 1. An interaction far
+    # below _INTERACT still tells the two apart: on a model of two crossed effects, the draws of
+    # the first were 88% effective and those of the second 41%, which was off by 1e-4 here.
+    grids = _Grids(surface, allowed)
+    if len(grids.axes) > 1 and grids.apart.max() > _NONE:
+        other = _Grids(surface, allowed, add_precisions=True)
+        if np.minimum(other.apart, 1).sum() < np.minimum(grids.apart, 1).sum():
+            return other
+    return grids
 
 
 def _groups(apart: FloatArray, most: int) -> list[list[int]]:
@@ -249,15 +265,14 @@ def _groups(apart: FloatArray, most: int) -> list[list[int]]:
 
 def _interactions(grids: _Grids) -> FloatArray:
     # For each two axes, how far the block and the log marginal at the corners between them are
-    # from the sums of their changes along either axis, in the modes and factors and then in the
-    # precisions: the mean over the four corners of the squared error of the log marginal and
-    # twice the Kullback-Leibler divergence of the block's Gaussian from that of the sums, about
-    # the variance of the log weights that they cost. A corner, or an axis, without a mode says
-    # nothing of the error and counts as 1, which puts the two on one grid; one corner counts as
-    # at most 25, so that it cannot hide the rest.
+    # from the sums of their changes along either axis: the mean over the four corners of the
+    # squared error of the log marginal and twice the Kullback-Leibler divergence of the block's
+    # Gaussian from that of the sums, about the variance of the log weights that they cost. A
+    # corner, or an axis, without a mode says nothing of the error and counts as 1, which puts
+    # the two on one grid; one corner counts as at most 25, so that it cannot hide the rest.
     surface, axes = grids.surface, grids.axes
     k = len(axes)
-    out = np.zeros((2, k, k))
+    out = np.zeros((k, k))
     # The two ways along each axis, as far as there is a mode.
     ways = np.concatenate([-axes.T, axes.T])
     steps = np.zeros(2 * k)
@@ -271,50 +286,52 @@ def _interactions(grids: _Grids) -> FloatArray:
         for field, value in zip(along, modes, strict=True):
             field[left[modes.found]] = value[modes.found]
     for i, j in combinations(range(k), 2):
-        total = np.zeros(2)
+        total = 0.0
         for one, two in product((i, i + k), (j, j + k)):
-            lost = np.ones(2)
+            lost = 1.0
             if steps[one] and steps[two]:
                 theta = surface.theta + steps[one] * ways[one] + steps[two] * ways[two]
                 first, second = (along.at(slice(at, at + 1)) for at in (one, two))
                 corner = surface.conditional.follow(theta[None], first)
                 if corner.found[0]:
-                    lost = _sum_errors(surface.best, first, second, corner)
-            total += np.minimum(lost, 25.0)
-        out[:, i, j] = out[:, j, i] = total / 4
+                    places = surface.best, first, second, corner
+                    lost = _sum_error(*places, grids.add_precisions)
+            total += min(lost, 25.0)
+        out[i, j] = out[j, i] = total / 4
     return out
 
 
-def _sum_errors(center: _Modes, one: _Modes, two: _Modes, corner: _Modes) -> FloatArray:
-    # The errors at a corner of the two sums of the changes from the center to two places.
+def _sum_error(
+    center: _Modes, one: _Modes, two: _Modes, corner: _Modes, add_precisions: bool
+) -> float:
+    # The error at a corner of the sum of the changes from the center to two places.
     def fields(modes: _Modes) -> tuple[FloatArray, FloatArray, FloatArray]:
         diagonal = np.diagonal(modes.factor[0])
         return modes.mode[0], np.log(diagonal), modes.factor[0] / diagonal
 
-    def error(mode: FloatArray, factor: FloatArray) -> float:
-        turned = np.linalg.solve(corner.factor[0], factor)
-        shift = (corner.mode[0] - mode) @ factor
-        log_ratio = np.log(np.diagonal(factor) / np.diagonal(corner.factor[0]))
-        divergence = 0.5 * (np.sum(turned**2) - len(mode) + shift @ shift) - log_ratio.sum()
-        return float(height[0] ** 2 + 2 * divergence)
-
+    if add_precisions:
+        here, *others = (each.factor[0] @ each.factor[0].T for each in (center, one, two))
+        try:
+            factor = np.linalg.cholesky(sum(others) - here)
+        except np.linalg.LinAlgError:
+            return math.inf
+        # The modes are taken from that at the center, whose slope is then 0.
+        slope = sum(
+            precision @ (each.mode[0] - center.mode[0])
+            for precision, each in zip(others, (one, two), strict=True)
+        )
+        mode = center.mode[0] + np.linalg.solve(factor.T, np.linalg.solve(factor, slope))
+    else:
+        mode, log_diagonal, entries = (
+            a + b - c for a, b, c in zip(fields(one), fields(two), fields(center), strict=True)
+        )
+        factor = entries * np.exp(log_diagonal)
+    turned = np.linalg.solve(corner.factor[0], factor)
+    shift = (corner.mode[0] - mode) @ factor
+    log_ratio = np.log(np.diagonal(factor) / np.diagonal(corner.factor[0]))
+    divergence = 0.5 * (np.sum(turned**2) - len(mode) + shift @ shift) - log_ratio.sum()
     height = one.log_marginal + two.log_marginal - center.log_marginal - corner.log_marginal
-    mode, log_diagonal, entries = (
-        a + b - c for a, b, c in zip(fields(one), fields(two), fields(center), strict=True)
-    )
-    of_factors = error(mode, entries * np.exp(log_diagonal))
-    here, *others = (each.factor[0] @ each.factor[0].T for each in (center, one, two))
-    try:
-        factor = np.linalg.cholesky(sum(others) - here)
-    except np.linalg.LinAlgError:
-        return np.array([of_factors, math.inf])
-    # The modes are taken from that at the center, whose slope is then 0.
-    slope = sum(
-        precision @ (each.mode[0] - center.mode[0])
-        for precision, each in zip(others, (one, two), strict=True)
-    )
-    away = np.linalg.solve(factor.T, np.linalg.solve(factor, slope))
-    return np.array([of_factors, error(center.mode[0] + away, factor)])
+    return float(height[0] ** 2 + 2 * divergence)
 
 
 def _build(

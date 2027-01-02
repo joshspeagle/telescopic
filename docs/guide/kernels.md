@@ -509,8 +509,9 @@ later.
   serves up to four drivers. With `groups`, drivers that interact share a grid and the
   others have one each, so the number of nodes grows in proportion to the number of drivers.
   $m$, $\log L_{ii}$ and $L_{ij}/L_{jj}$ then add up the changes along all of them. With `add_precisions`, $L L^\top$ and
-  $L L^\top m$ add up instead, which is exact for groups of Gaussian effects that share a mean or
-  data and have a scale each. The automatic mode takes the sum that fits better.
+  $L L^\top m$ add up instead, which is exact at the nodes for groups of Gaussian effects that
+  share a mean or data and have a scale each, where each axis of the grids moves the scales of
+  one group only. The automatic mode takes the sum that fits better.
   The target in $u$ is close to the standard Gaussian where the block is close to Gaussian.
   A poor fit leaves the target of the kernel unchanged and makes pairs meet later. A fit that
   misses part of the mass, such as a second mode, can make pairs meet fast while the chains

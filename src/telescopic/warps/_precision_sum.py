@@ -12,9 +12,8 @@ from telescopic._types import BoolArray, FloatArray, IndexArray
 
 _threadpools = importlib.import_module("threadpoolctl").ThreadpoolController()
 _CHUNK_NUMBERS = 2**18
-# The least share of a coordinate's precision given the others, P_jj, that L_jj^2, that given
-# the coordinates after it, may be. An error e of P, relative to P_jj, is one of e over this share
-# in L, so below it the rounding of t would be seen in the inverse of the map.
+# The least that L_jj^2 may be as a share of the sum of the sizes of the terms of P_jj. Rounding
+# errors of these terms of e, relative to their sizes, are at most about e over this share in L.
 _LEAST = 1e-10
 # A triangular matrix of at most this size is inverted whole.
 _WHOLE = 16
@@ -45,8 +44,9 @@ class _PrecisionSum:
         self._precision = self._center.factor[0] @ self._center.factor[0].T
 
     def chunks(self, n: int) -> Iterator[slice]:
+        # At least one, which is empty where there are no rows.
         size = max(1, _CHUNK_NUMBERS // self._size**2)
-        return (slice(start, start + size) for start in range(0, n, size))
+        return (slice(start, start + size) for start in range(0, max(n, 1), size))
 
     def sum(self, parts: Sequence[FloatArray]) -> tuple[_Gaussian, BoolArray]:
         # The Gaussian at each row, and where there is one: where P is positive definite, by more
@@ -54,16 +54,19 @@ class _PrecisionSum:
         r, n = self._r, len(parts[0])
         with _threadpools.limit(limits=1), np.errstate(all="ignore"):
             precision = np.tile((1 - len(parts)) * self._precision, (n, 1, 1))
+            size = np.abs(_diagonal(precision))
             slope = np.zeros((n, self._size, 1))
             for part in parts:
                 each = self._gaussian(part)
                 upper = each.factor.transpose(0, 2, 1)
-                precision += each.factor @ upper
+                own = each.factor @ upper
+                precision += own
+                size = size + _diagonal(own)
                 slope += each.factor @ (upper @ self._column(each.mean - self._center.mean))
             factor = _cholesky(precision)
             inverse = _inverse(factor)
             away = inverse.transpose(0, 2, 1) @ (inverse @ slope)
-            good = (_diagonal(factor) ** 2 > _LEAST * _diagonal(precision)).all(axis=1)
+            good = (_diagonal(factor) ** 2 > _LEAST * size).all(axis=1)
             good &= np.isfinite(away).all(axis=(1, 2))
         return _Gaussian(self._center.mean + away[:, :r, 0], factor), good
 
@@ -125,13 +128,10 @@ def _cholesky(matrices: FloatArray) -> FloatArray:
     try:
         return np.linalg.cholesky(matrices)
     except np.linalg.LinAlgError:
-        out = np.full_like(matrices, np.nan)
-        for i, each in enumerate(matrices):
-            try:
-                out[i] = np.linalg.cholesky(each)
-            except np.linalg.LinAlgError:
-                continue
-        return out
+        half = len(matrices) // 2
+        if not half:
+            return np.full_like(matrices, np.nan)
+        return np.concatenate([_cholesky(matrices[:half]), _cholesky(matrices[half:])])
 
 
 def _inverse(factors: FloatArray) -> FloatArray:

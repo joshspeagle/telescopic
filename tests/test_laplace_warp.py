@@ -372,7 +372,8 @@ def test_a_pickled_warp_is_the_same_map():
     assert repr(warp) == "LaplaceBlockWarp(drivers=[0, 1, 2], ndim=6, nodes=5 x 5 + 5)"
     warp = _random_groups([[2, 0], [1]], 3, add_precisions=True)
     copy = pickle.loads(pickle.dumps(warp))
-    assert copy.add_precisions
+    assert repr(copy) == repr(warp)
+    assert repr(warp).endswith("nodes=5 x 5 + 5, add_precisions=True)")
     np.testing.assert_array_equal(copy.u_to_x(u), warp.u_to_x(u))
 
 
@@ -1461,6 +1462,29 @@ def test_two_drivers_that_interact_share_a_grid(turn):
         [[0, 1], [2], [3]] if turn else [[0], [1], [2], [3]]
     )
     assert fit.effective > 0.9
+
+
+def test_precisions_are_added_along_the_axes_of_the_drivers():
+    # Where the data hardly tell the effects of two groups from their mean, their scales are
+    # correlated in the marginal. An axis that moves both leaves the sum of the precisions far
+    # off, and the sum of the modes and factors then looked like the closer one.
+    model = Scales(6, 5)
+    draws, seen, rng = _searched(model)
+    warp, _, fit = _laplace_block_from_draws(model.target, draws, seen, rng)
+    assert warp.add_precisions
+    np.testing.assert_array_equal(warp.axes, np.diag(np.diag(warp.axes)))
+    assert len(warp.groups) == 2
+    assert fit.effective > 0.9
+
+
+@pytest.mark.parametrize("rows", [0, 1])
+def test_a_warp_that_adds_precisions_takes_an_empty_batch(rows):
+    warp = WARPS["3 drivers, precisions add up"]()
+    u = np.zeros((rows, warp.ndim))
+    x = warp.u_to_x(u)
+    assert x.shape == u.shape
+    assert warp.log_det_jacobian(u).shape == (rows,)
+    assert warp.grad_x_to_grad_u(x, x).shape == u.shape
 
 
 def test_modes_and_factors_add_up_where_two_scales_act_on_the_same_effects():

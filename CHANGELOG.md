@@ -12,7 +12,8 @@ All notable changes to this project are documented here. The format follows
   Gaussian given a few others, as the effects of a logistic regression given their
   scales, through their Laplace approximation on a small grid, or with many scales on one
   for each group of scales that interact. With `add_precisions=True`, the precisions that the
-  groups give the block add up, and not its modes and factors.
+  groups give the block add up where their sum is positive definite, and not its modes and
+  factors.
   `telescopic.warps.detect_laplace_block_warp(target, points, rng=None)` finds up to three
   of these others and builds the warp from gradients.
 - `telescopic.testing.check_warp` compares a warp of your own with finite differences and
